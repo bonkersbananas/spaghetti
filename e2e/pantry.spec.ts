@@ -48,8 +48,10 @@ test("empty slots stay in their places, quiet, one tap from loading them", { tag
   await expect(unit.getByText("Empty", { exact: true })).toHaveCount(0);
   // The external holder is one quiet line: an offer to load it.
   const external = page.getByRole("region", { name: "External spool" });
-  await expect(external).toHaveAttribute("data-empty", "");
-  await expect(external.getByRole("button", { name: "External empty, load a spool" })).toBeVisible();
+  await expect(external.getByRole("button", { name: "External empty, load a spool" })).toHaveAttribute(
+    "data-empty",
+    "",
+  );
 
   // One tap on a quiet bay opens that slot's picker.
   await page.getByRole("button", { name: "A3 empty, load a spool" }).click();

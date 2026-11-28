@@ -5,7 +5,6 @@ import { daysAgo } from "@shared/time";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type DragEvent, lazy, Suspense, useState } from "react";
 import { DryIt } from "@/components/pantry/DryIt";
-import { OfferChip } from "@/components/ui/ForOffer";
 import { DriedIcon, PlusIcon } from "@/components/ui/icons";
 import { MetaList } from "@/components/ui/MetaList";
 import { RemainingMeter } from "@/components/ui/RemainingMeter";
@@ -211,31 +210,40 @@ function Slot({ slot, spool, onOpen, onDropSpool, shape = "bay", readOnly, unkno
 }
 
 /**
- * The external holder when it is empty: one quiet line in its place ("External · + Load"), an offer rather than a
- * row of nothing. The line takes a dropped spool on desktop.
+ * The external holder when it is empty: one quiet line in its place ("External · + Load"), drawn as the quiet bays
+ * are (a soft inset, no surface, no dashed ring), the whole line one tap into the slot's sheet and a drop target on
+ * desktop. Read-only (offline) it says "Empty" and offers nothing.
  */
 function QuietExternal({ onOpen, onDropSpool, readOnly }: Pick<SlotProps, "onOpen" | "onDropSpool" | "readOnly">) {
   const { over, handlers } = useSlotDrop(EXTERNAL_SLOT, onDropSpool, readOnly);
   return (
-    <section
-      aria-label="External spool"
-      data-slot={EXTERNAL_SLOT}
-      data-empty=""
-      {...handlers}
-      className={cn(
-        "duration-fast flex items-center gap-3 rounded-xl px-4 py-1 transition-shadow",
-        over && "shadow-ring bg-semolina-soft/60",
-      )}
-    >
-      <span className="text-caption text-ink-faint tabular font-semibold tracking-wider uppercase">External</span>
-      {readOnly ? (
-        // Nothing can be loaded (offline): a fact, not a dead offer.
-        <span className="text-small text-ink-faint">Empty</span>
-      ) : (
-        <OfferChip aria-label="External empty, load a spool" onClick={() => onOpen(EXTERNAL_SLOT)}>
-          Load
-        </OfferChip>
-      )}
+    <section aria-label="External spool">
+      <button
+        type="button"
+        data-slot={EXTERNAL_SLOT}
+        data-empty=""
+        aria-label={readOnly ? "External empty" : "External empty, load a spool"}
+        onClick={() => onOpen(EXTERNAL_SLOT)}
+        disabled={readOnly}
+        {...handlers}
+        className={cn(
+          "pressable focus-ring bg-ink/2 text-ink-faint duration-fast flex min-h-11 w-full items-center gap-3 rounded-xl px-4 transition-colors disabled:cursor-default",
+          !readOnly && "hover:bg-ink/5 hover:text-ink-soft",
+          over && "shadow-ring bg-semolina-soft/60 text-semolina-ink",
+        )}
+      >
+        <span className="text-caption tabular font-semibold tracking-wider uppercase">External</span>
+        <span className="text-small inline-flex items-center gap-1 font-semibold">
+          {readOnly ? (
+            "Empty"
+          ) : (
+            <>
+              <PlusIcon size={14} weight="bold" aria-hidden />
+              Load
+            </>
+          )}
+        </span>
+      </button>
     </section>
   );
 }

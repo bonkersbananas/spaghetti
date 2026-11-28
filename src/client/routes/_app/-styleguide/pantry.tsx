@@ -314,7 +314,7 @@ export function PantrySection() {
       <Label>
         Partly empty (only the first spool loaded here): every slot keeps its place, the empty ones quiet (a faint label
         and a plus that open the slot; read-only here, so no plus and the external holder says "Empty"; live, it is one
-        "External · + Load" line)
+        quiet "External · + Load" line)
       </Label>
       <AmsLoadout readOnly slots={firstLoaded} className="md:max-w-3xl" />
       <Label>Nothing loaded: the unit with four quiet slots (live, with one pasta line under them)</Label>
