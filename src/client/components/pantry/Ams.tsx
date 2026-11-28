@@ -3,7 +3,7 @@ import type { UnknownTray } from "@shared/bridge";
 import { amsUnitLetters, EXTERNAL_SLOT, softSlashes, spoolName, unitSlots } from "@shared/spools";
 import { daysAgo } from "@shared/time";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { type DragEvent, lazy, Suspense, useState } from "react";
+import { type DragEvent, useState } from "react";
 import { DryIt } from "@/components/pantry/DryIt";
 import { DriedIcon, PlusIcon } from "@/components/ui/icons";
 import { MetaList } from "@/components/ui/MetaList";
@@ -12,11 +12,13 @@ import { SpoolDisc } from "@/components/ui/SpoolDisc";
 import { cn } from "@/lib/cn";
 import { loadSlot } from "@/lib/pantry";
 import { printerQuery, spoolsQuery } from "@/lib/pantry-queries";
+import { preloaded } from "@/lib/preloaded";
 import { useWarmSoon } from "@/lib/warm-soon";
 
 // The slot sheet (and the sheet library behind it) is fetched just after the first screen, or at the first touch.
 const loadSlotSheet = () => import("./SlotSheet");
-const SlotSheet = lazy(() => loadSlotSheet().then((m) => ({ default: m.SlotSheet })));
+// Rendered from the loaded module, not through React.lazy, whose first reveal sat ~300 ms behind the tap.
+const slotSheet = preloaded(loadSlotSheet);
 
 /** The drag type for a spool being moved onto a slot. */
 export const SPOOL_DRAG_TYPE = "application/x-spaghetti-spool";
@@ -277,7 +279,9 @@ export function AmsLoadout({ readOnly, onSlot, onAddSpool, slots: given, classNa
   const [sheetOpen, setSheetOpen] = useState(false);
   const [sheetAsked, setSheetAsked] = useState(false);
   if (sheetOpen && !sheetAsked) setSheetAsked(true);
-  useWarmSoon(loadSlotSheet);
+  useWarmSoon(() => slotSheet.start());
+  const slotModule = slotSheet.use();
+  if (sheetAsked && !slotModule) void slotSheet.start();
   const byId = new Map((spools.data ?? []).map((spool) => [spool.id, spool]));
   const slots = given ?? printer.data?.slots ?? {};
   const unknownTray = (slot: string) => printer.data?.bridge?.unknownTrays.find((tray) => tray.slot === slot);
@@ -355,28 +359,26 @@ export function AmsLoadout({ readOnly, onSlot, onAddSpool, slots: given, classNa
           />
         </section>
       )}
-      {!onSlot && !readOnly && sheetAsked && (
-        <Suspense fallback={null}>
-          <SlotSheet
-            slot={picking}
-            open={sheetOpen}
-            onOpenChange={setSheetOpen}
-            spools={spools.data ?? []}
-            current={picking ? spoolIn(picking) : undefined}
-            onPick={(spoolId) => {
-              if (picking) void loadSlot(queryClient, picking, spoolId);
-              setSheetOpen(false);
-            }}
-            onAddSpool={
-              onAddSpool && picking
-                ? () => {
-                    setSheetOpen(false);
-                    onAddSpool(picking);
-                  }
-                : undefined
-            }
-          />
-        </Suspense>
+      {!onSlot && !readOnly && sheetAsked && slotModule && (
+        <slotModule.SlotSheet
+          slot={picking}
+          open={sheetOpen}
+          onOpenChange={setSheetOpen}
+          spools={spools.data ?? []}
+          current={picking ? spoolIn(picking) : undefined}
+          onPick={(spoolId) => {
+            if (picking) void loadSlot(queryClient, picking, spoolId);
+            setSheetOpen(false);
+          }}
+          onAddSpool={
+            onAddSpool && picking
+              ? () => {
+                  setSheetOpen(false);
+                  onAddSpool(picking);
+                }
+              : undefined
+          }
+        />
       )}
     </div>
   );

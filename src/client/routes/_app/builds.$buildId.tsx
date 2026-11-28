@@ -9,13 +9,14 @@ import { fullTime, inlineTime } from "@shared/time";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { AnimatePresence } from "motion/react";
-import { lazy, Suspense, startTransition, useEffect, useRef, useState } from "react";
+import { startTransition, useEffect, useRef, useState } from "react";
 import { AttemptEntry } from "@/components/builds/AttemptEntry";
 import { AttemptRow } from "@/components/builds/AttemptRow";
 import { AttemptSheet } from "@/components/builds/AttemptSheet";
 import { BuildSummary } from "@/components/builds/BuildSummary";
 import { BuildTitleLine } from "@/components/builds/BuildTitleLine";
 import { type ComparePair, CompareSheet } from "@/components/builds/CompareSheet";
+import { moveAttemptSheet, warmMoveAttemptSheet } from "@/components/builds/move-attempt-sheet-load";
 import { OpenOnlyFile, onlyOpenable } from "@/components/builds/OpenInStudio";
 import { outcomeIcons, outcomeTones } from "@/components/builds/Outcome";
 import { AddPartsButton, PartsSection } from "@/components/builds/parts/PartsSection";
@@ -95,16 +96,12 @@ import { useStickyColumn } from "@/lib/sticky-column";
 import { twistFromBuild, useTwists } from "@/lib/twists";
 import { useItemFilePicker } from "@/lib/use-item-file-picker";
 import { useAfterPaint, useIsDesktop } from "@/lib/use-media-query";
+import { useWarmSoon } from "@/lib/warm-soon";
 import { useWho } from "@/lib/who";
 
 /** A build with more attempts than this shows only its newest few, with a line that unfolds the rest. */
 const FOLD_AFTER = 5;
 const SHOWN_ATTEMPTS = 3;
-
-// "Move to another build" (decision 0076): loaded with the first tap on it.
-const MoveAttemptSheet = lazy(() =>
-  import("@/components/builds/MoveAttemptSheet").then((m) => ({ default: m.MoveAttemptSheet })),
-);
 
 export const Route = createFileRoute("/_app/builds/$buildId")({
   validateSearch: (search: Record<string, unknown>): { new?: boolean; attempt?: string; finish?: string } => ({
@@ -570,6 +567,9 @@ function Build({ item }: { item: ItemView }) {
   const [movingId, setMovingId] = useState<string | null>(null);
   const [movingOpen, setMovingOpen] = useState(false);
   const movingAttempt = movingId ? item.attempts.find((attempt) => attempt.id === movingId) : undefined;
+  useWarmSoon(warmMoveAttemptSheet);
+  const moveSheet = moveAttemptSheet.use();
+  if (movingAttempt && !moveSheet) void warmMoveAttemptSheet();
   const setMoving = (attemptId: string) => {
     setMovingId(attemptId);
     setMovingOpen(true);
@@ -1144,10 +1144,13 @@ function Build({ item }: { item: ItemView }) {
               }}
             />
             <SaveRecipeSheet source={savingRecipe} onOpenChange={(open) => !open && setSavingRecipe(null)} />
-            {movingAttempt && (
-              <Suspense fallback={null}>
-                <MoveAttemptSheet open={movingOpen} onOpenChange={setMovingOpen} item={item} attempt={movingAttempt} />
-              </Suspense>
+            {movingAttempt && moveSheet && (
+              <moveSheet.MoveAttemptSheet
+                open={movingOpen}
+                onOpenChange={setMovingOpen}
+                item={item}
+                attempt={movingAttempt}
+              />
             )}
             <RecipeSheet recipeId={openRecipe} onOpenChange={(open) => !open && setOpenRecipe(null)} />
           </>

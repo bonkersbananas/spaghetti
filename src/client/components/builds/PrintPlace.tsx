@@ -3,7 +3,7 @@ import { asksWhichBuild } from "@shared/attempts";
 import { filedWords, namesIn, readableTitle, rowWords, sharedWords } from "@shared/print-match";
 import { inlineTime } from "@shared/time";
 import { useQuery } from "@tanstack/react-query";
-import { lazy, Suspense, useState } from "react";
+import { useState } from "react";
 import { AskLine, AskName } from "@/components/ui/AskLine";
 import { Button } from "@/components/ui/Button";
 import { MoveIntoIcon, PrinterIcon, SearchIcon, SparkleIcon } from "@/components/ui/icons";
@@ -16,9 +16,9 @@ import { peopleQuery } from "@/lib/queries";
 import { useReadOnly } from "@/lib/read-only";
 import { itemName } from "@/lib/recent";
 import { useIsDesktop } from "@/lib/use-media-query";
+import { useWarmSoon } from "@/lib/warm-soon";
 import { useWho } from "@/lib/who";
-
-const MoveAttemptSheet = lazy(() => import("./MoveAttemptSheet").then((m) => ({ default: m.MoveAttemptSheet })));
+import { moveAttemptSheet, warmMoveAttemptSheet } from "./move-attempt-sheet-load";
 
 interface PrintPlaceProps {
   /** The build the attempt is in. */
@@ -59,6 +59,9 @@ export default function PrintPlace({ item, attempt, where, follow, brief = false
     setAsked(true);
     setOpen(true);
   };
+  useWarmSoon(warmMoveAttemptSheet);
+  const sheetModule = moveAttemptSheet.use();
+  if (asked && !sheetModule) void warmMoveAttemptSheet();
   const print = attempt.print;
 
   let content: React.ReactNode = null;
@@ -93,17 +96,15 @@ export default function PrintPlace({ item, attempt, where, follow, brief = false
   return (
     <div className={className}>
       {content}
-      {asked && (
-        <Suspense fallback={null}>
-          <MoveAttemptSheet
-            open={open}
-            onOpenChange={setOpen}
-            item={item}
-            attempt={attempt}
-            notThis={passed}
-            follow={follow}
-          />
-        </Suspense>
+      {asked && sheetModule && (
+        <sheetModule.MoveAttemptSheet
+          open={open}
+          onOpenChange={setOpen}
+          item={item}
+          attempt={attempt}
+          notThis={passed}
+          follow={follow}
+        />
       )}
     </div>
   );
