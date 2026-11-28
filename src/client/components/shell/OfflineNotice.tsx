@@ -29,7 +29,9 @@ export function OfflineNotice() {
       role="status"
       className={cn(
         "duration-base grid transition-[grid-template-rows,opacity] ease-out",
-        online ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr] opacity-100",
+        // Open only once the words are here, so opening offline eases the page down a beat after its first draw
+        // instead of snapping it 88 px in one frame.
+        online || !loaded ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr] opacity-100",
       )}
     >
       <div className="overflow-hidden">
