@@ -111,7 +111,7 @@ if (kind === "route") {
   assertFree(path("src/client/routes/_app", `${kebab}.tsx`), path("e2e", `${kebab}.spec.ts`));
   const placement = args.includes("--section") ? "sections" : args.includes("--workshop") ? "workshop" : null;
   const keys = flag("--shortcut") ?? `g ${kebab[0]}`;
-  if (placement && readFileSync(path("src/shared/shortcuts.ts"), "utf8").includes(`keys: ["${keys}"]`)) {
+  if (placement && readFileSync(path("src/shared/shortcuts.ts"), "utf8").includes(`: ["${keys}"]`)) {
     console.error(`✗ The keys "${keys}" are taken: pass another with --shortcut "g x". Nothing was created.`);
     process.exit(1);
   }
@@ -125,11 +125,12 @@ if (kind === "route") {
   );
   if (placement) {
     const id = `go${toPascal(kebab)}`;
+    wire(path("src/shared/shortcuts.ts"), / {2}paletteNext: /, `  ${id}: ["${keys}"],`, `add ${id}: ["${keys}"]`);
     wire(
-      path("src/shared/shortcuts.ts"),
+      path("src/shared/shortcut-list.ts"),
       /id: "paletteNext"/,
-      `  { id: "${id}", group: "anywhere", label: "Go to ${toLabel(kebab)}", keys: ["${keys}"] },`,
-      `add { id: "${id}", group: "anywhere", label: "Go to ${toLabel(kebab)}", keys: ["${keys}"] }`,
+      `  { id: "${id}", group: "anywhere", label: "Go to ${toLabel(kebab)}" },`,
+      `add { id: "${id}", group: "anywhere", label: "Go to ${toLabel(kebab)}" }`,
     );
     const sectionsFile = path("src/client/components/shell/sections.ts");
     const source = readFileSync(sectionsFile, "utf8");

@@ -338,7 +338,7 @@ When two pull requests add a migration, the second to merge renumbers. Merge mai
 
 ### Keyboard shortcuts and the command palette
 
-- Every shortcut is an entry in `src/shared/shortcuts.ts` (id, group, label, keys). Bind a handler to its id with `useHotkeys({ buildLog: fn })` (`lib/hotkeys.ts`); pass `undefined` when it would do nothing right now. Never match `event.key` by hand in a screen for a shortcut people should know about: add it to the registry so `?` lists it. Show hints with `shortcutCaps(id)`.
+- Every shortcut is an entry in `src/shared/shortcuts.ts` (id, keys) and in `src/shared/shortcut-list.ts` (id, group, label: only the `?` overlay loads it, so the hotkey listener in every first load carries no labels). Bind a handler to its id with `useHotkeys({ buildLog: fn })` (`lib/hotkeys.ts`); pass `undefined` when it would do nothing right now. Never match `event.key` by hand in a screen for a shortcut people should know about: add it to the registry so `?` lists it. Show hints with `shortcutCaps(id)`.
 - Hotkeys are ignored while typing in a field or with a dialog open (`⌘K` works in fields). Keys inside a field (Enter to save in the capture note) are field behavior, not shortcuts.
 - Screens offer actions to the command palette with `useScreenActions("This build", [{ id, label, icon, shortcut?, keywords?, run }])` (lib/palette.tsx); a detail screen also calls `useRememberItem` so it shows under "Recent". General actions and "Go to" rows live in `components/shell/CommandPalette.tsx`. A new top-level section appears in the palette from `sections.ts`.
 - There is no palette or shortcut list on phones (`useIsDesktop`).

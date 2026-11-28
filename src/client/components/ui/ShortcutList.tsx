@@ -1,4 +1,5 @@
-import { GROUP_LABELS, keycaps, SHORTCUT_COLUMNS, type ShortcutGroup, shortcutsIn } from "@shared/shortcuts";
+import { GROUP_LABELS, SHORTCUT_COLUMNS, type ShortcutGroup, shortcutsIn } from "@shared/shortcut-list";
+import { keycaps } from "@shared/shortcuts";
 import { cn } from "@/lib/cn";
 import { isMac } from "@/lib/hotkeys";
 import { Kbd } from "./Kbd";

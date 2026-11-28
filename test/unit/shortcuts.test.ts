@@ -1,17 +1,12 @@
 import { describe, expect, it } from "vitest";
-import {
-  isShortcut,
-  keycaps,
-  SHORTCUT_COLUMNS,
-  SHORTCUT_GROUPS,
-  SHORTCUTS,
-  shortcutsIn,
-} from "../../src/shared/shortcuts.ts";
+import { SHORTCUT_COLUMNS, SHORTCUT_GROUPS, SHORTCUTS, shortcutsIn } from "../../src/shared/shortcut-list.ts";
+import { isShortcut, keycaps, SHORTCUT_ENTRIES } from "../../src/shared/shortcuts.ts";
 
 describe("shortcut registry", () => {
-  it("gives every shortcut its own id", () => {
+  it("gives every shortcut its own id, and lists each one once", () => {
     const ids = SHORTCUTS.map((shortcut) => shortcut.id);
     expect(new Set(ids).size).toBe(ids.length);
+    expect([...ids].sort()).toEqual(SHORTCUT_ENTRIES.map(([id]) => id).sort());
   });
 
   it("lists every group, and every shortcut sits in a known one", () => {
@@ -36,7 +31,7 @@ describe("shortcut registry", () => {
   });
 
   it("writes keys in the form the listener reports them", () => {
-    for (const { keys } of SHORTCUTS) {
+    for (const [, keys] of SHORTCUT_ENTRIES) {
       for (const key of keys) expect(key).toBe(key.toLowerCase());
     }
   });
