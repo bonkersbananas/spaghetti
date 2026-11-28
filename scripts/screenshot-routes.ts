@@ -9704,6 +9704,13 @@ export const shots: Shot[] = [
  * cache and the data from the saved copy, as they would next to the printer.
  */
 async function goOffline(page: Page) {
+  // Thumbnails below the fold are lazy and the app warms them for offline only after a head start: bring every
+  // picture in while there is still a connection, so the service worker has seen what the shot will need.
+  await page.evaluate(async () => {
+    const images = Array.from(document.images);
+    for (const image of images) image.loading = "eager";
+    await Promise.all(images.map((image) => image.decode().catch(() => undefined)));
+  });
   await page.context().setOffline(true);
   if (await page.evaluate(() => !!navigator.serviceWorker?.controller)) {
     await page.reload({ waitUntil: "load" });
