@@ -2556,6 +2556,33 @@ async function unmockToday(page: Page) {
   await page.unrouteAll({ behavior: "ignoreErrors" });
 }
 
+/** The spools taken out of the AMS for a shot (slot and spool), for `restoreSlots` to load back. */
+const unloadedSlots: Array<{ slot: string; spoolId: string }> = [];
+
+/** Takes the spools out of these slots (the seed fills A1-A4 and the external holder) and reloads the page. */
+async function unloadSlots(page: Page, slots: string[]) {
+  const headers = { Origin: new URL(page.url()).origin };
+  const printer = (await (await page.request.get("/api/printer")).json()) as { slots: Record<string, string> };
+  for (const slot of slots) {
+    const spoolId = printer.slots[slot];
+    if (!spoolId) continue;
+    unloadedSlots.push({ slot, spoolId });
+    await page.request.put(`/api/printer/slots/${slot}`, { headers, data: { spoolId: null } });
+  }
+  await page.reload();
+}
+
+/** Waits until a slot shows as empty, on main (a dashed "Empty" bay) as on a branch that folds it into the line. */
+async function slotShownEmpty(page: Page, slot: string) {
+  await page.locator(`[data-slot="${slot}"][data-empty], [data-slot="${slot}"]:has-text("Empty")`).first().waitFor();
+}
+
+async function restoreSlots(page: Page) {
+  const headers = { Origin: new URL(page.url()).origin };
+  for (const { slot, spoolId } of unloadedSlots.splice(0))
+    await page.request.put(`/api/printer/slots/${slot}`, { headers, data: { spoolId } });
+}
+
 /**
  * The screens `pnpm screenshots` captures, at 390×844 and 1440×900.
  * Add your feature's screens here.
@@ -2656,7 +2683,10 @@ async function prepareOffer(page: Page, scroll: boolean) {
   const offer = page.getByRole("region", { name: "Turn on notifications" });
   await offer.waitFor();
   if (scroll) await offer.evaluate((node) => node.scrollIntoView({ block: "center" }));
-  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));
+  // Time-based ones only: a scroll-driven one (a chip row's fading ends) is "running" for as long as it is drawn.
+  await page.waitForFunction(() =>
+    document.getAnimations().every((a) => !(a.timeline instanceof DocumentTimeline) || a.playState !== "running"),
+  );
 }
 
 async function undoOffer(page: Page) {
@@ -3052,7 +3082,64 @@ export const shots: Shot[] = [
       await page.locator("section[aria-label='On the bed']").waitFor();
       await page.waitForTimeout(1500);
     },
+    // The reload gets back a scroll an earlier /journal shot left: show the top, after the pictures are loaded.
+    beforeShot: async (page) => {
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.waitForTimeout(300);
+    },
     cleanup: unmockToday,
+  },
+  // The phone Journal's first screen with every notice: the prints in their row, one line each for the comment, the
+  // upkeep and the offer to turn notifications on, then the picks and the filters.
+  {
+    name: "journal-now-notices",
+    path: "/journal",
+    width: 390,
+    prepare: async (page) => {
+      await prepareOffer(page, false);
+      await page.locator("section[aria-label='On the bed']").waitFor();
+      await page.waitForTimeout(1500);
+    },
+    cleanup: undoOffer,
+  },
+  // Now's row swiped to its second card: the print off the bed that Claude has read, its suggestion on the answer.
+  {
+    name: "journal-now-row-middle",
+    path: "/journal",
+    width: 390,
+    prepare: async (page) => {
+      const bed = page.locator("section[aria-label='On the bed']");
+      await bed.waitFor();
+      await page.waitForTimeout(1500);
+      await bed
+        .locator("article")
+        .nth(1)
+        .evaluate((node) => {
+          const row = node.closest("section");
+          if (row)
+            row.scrollTo({
+              left: row.scrollLeft + node.getBoundingClientRect().left - row.getBoundingClientRect().left - 20,
+            });
+        });
+      await page.waitForTimeout(600);
+    },
+    cleanup: (page) => page.locator("section[aria-label='On the bed']").evaluate((node) => node.scrollTo({ left: 0 })),
+  },
+  // Now's row swiped to its end: the answered print asking which build beside the print on the bed, each card as tall
+  // as its own words.
+  {
+    name: "journal-now-row-end",
+    path: "/journal",
+    width: 390,
+    prepare: async (page) => {
+      const bed = page.locator("section[aria-label='On the bed']");
+      await bed.waitFor();
+      await page.waitForTimeout(1500);
+      await bed.evaluate((node) => node.scrollTo({ left: node.scrollWidth }));
+      await page.waitForTimeout(600);
+    },
+    // The router keeps scrolled elements for the entry: put the row back for the next /journal shot.
+    cleanup: (page) => page.locator("section[aria-label='On the bed']").evaluate((node) => node.scrollTo({ left: 0 })),
   },
   // Today: full (two prints, one that should be done by now), partly empty, quiet and brand new.
   {
@@ -8002,6 +8089,37 @@ export const shots: Shot[] = [
     },
   },
   {
+    // The AMS partly empty, as it often is: one spool in A1, A2-A4 and the external holder free. The loaded bay
+    // leads as a wide row and the empty slots are one line of chips under it.
+    name: "pantry-ams-partly",
+    path: "/pantry",
+    prepare: async (page) => {
+      await unloadSlots(page, ["A2", "A3", "A4", "Ext"]);
+      await slotShownEmpty(page, "Ext");
+    },
+    cleanup: restoreSlots,
+  },
+  {
+    // One bay free (A3): the three loaded bays share the unit's width, the external holder stays, and A3 is the line.
+    name: "pantry-ams-gap",
+    path: "/pantry",
+    prepare: async (page) => {
+      await unloadSlots(page, ["A3"]);
+      await slotShownEmpty(page, "A3");
+    },
+    cleanup: restoreSlots,
+  },
+  {
+    // Nothing in the printer: no unit card, only the line of slots to fill.
+    name: "pantry-ams-empty",
+    path: "/pantry",
+    prepare: async (page) => {
+      await unloadSlots(page, ["A1", "A2", "A3", "A4", "Ext"]);
+      await slotShownEmpty(page, "A1");
+    },
+    cleanup: restoreSlots,
+  },
+  {
     // Desktop only: the pantry as a list (the choice is remembered per device, so cards come back after).
     name: "pantry-list",
     path: "/pantry",
@@ -8685,6 +8803,67 @@ export const shots: Shot[] = [
     },
   },
   {
+    // "Match prices": every page Claude found, in one sheet, one already used and one turned down.
+    name: "shopping-match-prices",
+    path: "/shopping",
+    prepare: async (page) => {
+      await page.getByRole("button", { name: "Match prices" }).click({ timeout: 20_000 });
+      const sheet = page.getByRole("dialog", { name: "Match prices" });
+      await sheet.getByRole("list", { name: "Pages to check" }).waitFor();
+      await page.waitForTimeout(400);
+    },
+    cleanup: async (page) => {
+      await page.keyboard.press("Escape");
+    },
+  },
+  {
+    // Two of them answered: one used (its price read from the page), one turned down; both stay where they were.
+    name: "shopping-match-prices-answered",
+    path: "/shopping",
+    prepare: async (page) => {
+      await page.getByRole("button", { name: "Match prices" }).click({ timeout: 20_000 });
+      const sheet = page.getByRole("dialog", { name: "Match prices" });
+      const row = (name: string) => sheet.getByRole("listitem").filter({ hasText: `For “${name}”` });
+      await row("PTFE tube, 1 m").getByRole("button", { name: "Use it" }).click();
+      await row("Velcro cable ties, 50 pcs").getByRole("button", { name: "Not this one" }).click();
+      // The page is read in the background and the list refreshed: its price arrives in the row.
+      await row("PTFE tube, 1 m")
+        .getByText(/Matched ·/)
+        .waitFor({ timeout: 30_000 })
+        .catch(() => undefined);
+      await page.waitForTimeout(400);
+    },
+    cleanup: async (page) => {
+      await page.keyboard.press("Escape");
+    },
+  },
+  {
+    // Long product names on the list: two balanced lines, price and handle level with the first.
+    name: "shopping-long-names",
+    path: "/shopping",
+    prepare: async (page) => {
+      await page
+        .getByRole("button", { name: /^Digital caliper, 150 mm/ })
+        .evaluate((name) => name.scrollIntoView({ block: "center" }));
+      await page.waitForTimeout(400);
+    },
+  },
+  {
+    // A thing ticked off: it went to Bought, and the toast holds its Undo.
+    name: "shopping-ticked",
+    path: "/shopping",
+    prepare: async (page) => {
+      await page.getByRole("checkbox", { name: "Bought: Hex key set" }).click();
+      await page.getByRole("button", { name: "Undo" }).waitFor();
+      await page.waitForTimeout(400);
+    },
+    cleanup: async (page) => {
+      // Back on the list for the next shot, whether or not the toast is still up.
+      await page.getByRole("list", { name: "Bought" }).getByRole("checkbox", { name: "Bought: Hex key set" }).click();
+      await page.getByRole("list", { name: "To buy" }).getByText("Hex key set").waitFor();
+    },
+  },
+  {
     // Filament bought, three at once and a nozzle: the filament rows offer the pantry, the nozzle nothing.
     name: "shopping-bought-filament",
     path: "/shopping",
@@ -8788,6 +8967,21 @@ export const shots: Shot[] = [
     },
   },
   {
+    // A long product name, cut on the list, whole in its sheet: the name field wraps.
+    name: "shopping-long-name-sheet",
+    path: "/shopping",
+    prepare: async (page) => {
+      await page
+        .getByRole("button", {
+          name: "AMS Lite replacement feeder assembly with hub and buffer, complete kit",
+          exact: true,
+        })
+        .click();
+      await page.getByRole("dialog").getByRole("list", { name: "Cheapest offers" }).waitFor({ timeout: 20_000 });
+      await page.waitForTimeout(300);
+    },
+  },
+  {
     // A thing with a Prisjakt page, open: its picture, the cheapest price found and the offers, as tappable rows.
     name: "shopping-prices-sheet",
     path: "/shopping",
@@ -8827,6 +9021,54 @@ export const shots: Shot[] = [
     },
   },
   { name: "workshop", path: "/workshop", fullPage: true },
+  {
+    // One spool in the AMS: the Printer tile shows it in A1's place and says "1 of 4 loaded".
+    name: "workshop-ams-partly",
+    path: "/workshop",
+    fullPage: true,
+    prepare: async (page) => {
+      await unloadSlots(page, ["A2", "A3", "A4", "Ext"]);
+      await page.waitForLoadState("networkidle");
+      await page
+        .locator("main")
+        .getByRole("link", { name: /^Printer/ })
+        .filter({ hasText: /due|in order/ })
+        .waitFor();
+    },
+    cleanup: restoreSlots,
+  },
+  {
+    // A3 free: the tile keeps the other three discs in their places, a faint dot in A3's.
+    name: "workshop-ams-gap",
+    path: "/workshop",
+    fullPage: true,
+    prepare: async (page) => {
+      await unloadSlots(page, ["A3"]);
+      await page.waitForLoadState("networkidle");
+      await page
+        .locator("main")
+        .getByRole("link", { name: /^Printer/ })
+        .filter({ hasText: /due|in order/ })
+        .waitFor();
+    },
+    cleanup: restoreSlots,
+  },
+  {
+    // Nothing loaded: the printer's glyph and "AMS empty", no placeholders.
+    name: "workshop-ams-empty",
+    path: "/workshop",
+    fullPage: true,
+    prepare: async (page) => {
+      await unloadSlots(page, ["A1", "A2", "A3", "A4", "Ext"]);
+      await page.waitForLoadState("networkidle");
+      await page
+        .locator("main")
+        .getByRole("link", { name: /^Printer/ })
+        .filter({ hasText: /due|in order/ })
+        .waitFor();
+    },
+    cleanup: restoreSlots,
+  },
   {
     // A new notebook: no spools, nothing loaded, nothing due, nothing to buy.
     name: "workshop-empty",
