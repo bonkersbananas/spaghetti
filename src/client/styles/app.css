@@ -617,6 +617,12 @@
 .sg-tabbar {
   view-transition-name: tabbar;
 }
+/* Under an ActionBar tray (ActionBar sets the attribute) the tab bar is the tray's solid cream with no shadow of its own, so
+ * the two are one surface. Here rather than in TabBar's classes, which every screen's first load carries. */
+html[data-action-tray] .sg-tabbar {
+  background-color: var(--sg-cream);
+  box-shadow: none;
+}
 ::view-transition-group(tabbar) {
   animation-duration: 0s;
 }
