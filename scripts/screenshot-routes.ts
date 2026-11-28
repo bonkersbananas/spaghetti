@@ -2556,6 +2556,33 @@ async function unmockToday(page: Page) {
   await page.unrouteAll({ behavior: "ignoreErrors" });
 }
 
+/** The spools taken out of the AMS for a shot (slot and spool), for `restoreSlots` to load back. */
+const unloadedSlots: Array<{ slot: string; spoolId: string }> = [];
+
+/** Takes the spools out of these slots (the seed fills A1-A4 and the external holder) and reloads the page. */
+async function unloadSlots(page: Page, slots: string[]) {
+  const headers = { Origin: new URL(page.url()).origin };
+  const printer = (await (await page.request.get("/api/printer")).json()) as { slots: Record<string, string> };
+  for (const slot of slots) {
+    const spoolId = printer.slots[slot];
+    if (!spoolId) continue;
+    unloadedSlots.push({ slot, spoolId });
+    await page.request.put(`/api/printer/slots/${slot}`, { headers, data: { spoolId: null } });
+  }
+  await page.reload();
+}
+
+/** Waits until a slot shows as empty, on main (a dashed "Empty" bay) as on a branch that folds it into the line. */
+async function slotShownEmpty(page: Page, slot: string) {
+  await page.locator(`[data-slot="${slot}"][data-empty], [data-slot="${slot}"]:has-text("Empty")`).first().waitFor();
+}
+
+async function restoreSlots(page: Page) {
+  const headers = { Origin: new URL(page.url()).origin };
+  for (const { slot, spoolId } of unloadedSlots.splice(0))
+    await page.request.put(`/api/printer/slots/${slot}`, { headers, data: { spoolId } });
+}
+
 /**
  * The screens `pnpm screenshots` captures, at 390×844 and 1440×900.
  * Add your feature's screens here.
@@ -2656,7 +2683,10 @@ async function prepareOffer(page: Page, scroll: boolean) {
   const offer = page.getByRole("region", { name: "Turn on notifications" });
   await offer.waitFor();
   if (scroll) await offer.evaluate((node) => node.scrollIntoView({ block: "center" }));
-  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));
+  // Time-based ones only: a scroll-driven one (a chip row's fading ends) is "running" for as long as it is drawn.
+  await page.waitForFunction(() =>
+    document.getAnimations().every((a) => !(a.timeline instanceof DocumentTimeline) || a.playState !== "running"),
+  );
 }
 
 async function undoOffer(page: Page) {
@@ -3092,7 +3122,64 @@ export const shots: Shot[] = [
       await page.locator("section[aria-label='On the bed']").waitFor();
       await page.waitForTimeout(1500);
     },
+    // The reload gets back a scroll an earlier /journal shot left: show the top, after the pictures are loaded.
+    beforeShot: async (page) => {
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.waitForTimeout(300);
+    },
     cleanup: unmockToday,
+  },
+  // The phone Journal's first screen with every notice: the prints in their row, one line each for the comment, the
+  // upkeep and the offer to turn notifications on, then the picks and the filters.
+  {
+    name: "journal-now-notices",
+    path: "/journal",
+    width: 390,
+    prepare: async (page) => {
+      await prepareOffer(page, false);
+      await page.locator("section[aria-label='On the bed']").waitFor();
+      await page.waitForTimeout(1500);
+    },
+    cleanup: undoOffer,
+  },
+  // Now's row swiped to its second card: the print off the bed that Claude has read, its suggestion on the answer.
+  {
+    name: "journal-now-row-middle",
+    path: "/journal",
+    width: 390,
+    prepare: async (page) => {
+      const bed = page.locator("section[aria-label='On the bed']");
+      await bed.waitFor();
+      await page.waitForTimeout(1500);
+      await bed
+        .locator("article")
+        .nth(1)
+        .evaluate((node) => {
+          const row = node.closest("section");
+          if (row)
+            row.scrollTo({
+              left: row.scrollLeft + node.getBoundingClientRect().left - row.getBoundingClientRect().left - 20,
+            });
+        });
+      await page.waitForTimeout(600);
+    },
+    cleanup: (page) => page.locator("section[aria-label='On the bed']").evaluate((node) => node.scrollTo({ left: 0 })),
+  },
+  // Now's row swiped to its end: the answered print asking which build beside the print on the bed, each card as tall
+  // as its own words.
+  {
+    name: "journal-now-row-end",
+    path: "/journal",
+    width: 390,
+    prepare: async (page) => {
+      const bed = page.locator("section[aria-label='On the bed']");
+      await bed.waitFor();
+      await page.waitForTimeout(1500);
+      await bed.evaluate((node) => node.scrollTo({ left: node.scrollWidth }));
+      await page.waitForTimeout(600);
+    },
+    // The router keeps scrolled elements for the entry: put the row back for the next /journal shot.
+    cleanup: (page) => page.locator("section[aria-label='On the bed']").evaluate((node) => node.scrollTo({ left: 0 })),
   },
   // Today: full (two prints, one that should be done by now), partly empty, quiet and brand new.
   {
@@ -3750,7 +3837,7 @@ export const shots: Shot[] = [
     cleanup: (page) => setQueue(page, 2),
   },
   {
-    // "Needs designing" picked beside The rest: the ink pill around the label and its count.
+    // "Needs designing" picked beside The rest: the ink pill moves from All to it.
     name: "ideas-needs-designing",
     path: "/ideas",
     prepare: async (page) => {
@@ -3772,14 +3859,15 @@ export const shots: Shot[] = [
       });
       await page.reload();
       await page.getByRole("button", { name: /^Needs designing/ }).click();
-      await page.getByText(/Tap “Needs designing” again/).waitFor();
+      // Main says "Tap “Needs designing” again", the filter row with All "Tap All".
+      await page.getByText(/Tap (“Needs designing” again|All) to see every idea/).waitFor();
       await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
       await page.waitForTimeout(400);
     },
     cleanup: unmockToday,
   },
   {
-    // The phone's Wishlists line when you haven't picked any yet.
+    // The phone's Wishlists pill in the header when you haven't picked any yet: the semolina star for covers.
     name: "ideas-wishlists-none",
     path: "/ideas",
     width: 390,
@@ -3787,12 +3875,78 @@ export const shots: Shot[] = [
     cleanup: unmockToday,
   },
   {
-    // The phone's Wishlists line when Sam keeps theirs private: only yours is counted.
+    // The phone's Wishlists pill when Sam keeps theirs private: only yours is counted (for a screen reader).
     name: "ideas-wishlists-private",
     path: "/ideas",
     width: 390,
     prepare: (page) => mockWishlists(page, "private"),
     cleanup: unmockToday,
+  },
+  // Ideas shows photos sooner on a phone (the third look, choice 3): Wishlists is a pill in the header, one tap from
+  // the inbox. This is the tap: the wishlists it opens.
+  {
+    name: "ideas-wishlists-open",
+    path: "/ideas",
+    width: 390,
+    prepare: async (page) => {
+      await page.getByRole("link", { name: /^Wishlists/ }).click();
+      await waitForWishlist(page);
+    },
+  },
+  {
+    // Nothing in Up next: the inbox comes straight under the header.
+    name: "ideas-up-next-none",
+    path: "/ideas",
+    prepare: async (page) => {
+      await setQueue(page, 0);
+      await page.reload();
+      await page.getByRole("list", { name: "Ideas" }).waitFor();
+      await page.waitForTimeout(500);
+      await page.evaluate(() => {
+        for (const animation of document.getAnimations()) animation.finish();
+      });
+    },
+    cleanup: (page) => setQueue(page, 2),
+  },
+  {
+    // A model-only idea in Up next: no photo, so its slicer file's plate is the cover, on the render ground.
+    name: "ideas-up-next-model",
+    path: "/ideas",
+    prepare: async (page) => {
+      // First in the queue, so the phone's strip shows it whole.
+      const headers = { Origin: new URL(page.url()).origin };
+      await setQueue(page, 0);
+      for (const id of [SEED_IDS.bigTugboat, ...SEED_QUEUE]) {
+        await page.request.patch(`/api/items/${id}`, { headers, data: { upNext: true } });
+      }
+      await page.route(/\/api\/items\?stage=idea/, async (route) => {
+        const response = await route.fetch();
+        const json = (await response.json()) as { items: Array<{ id: string; photos: unknown[] }> };
+        const items = json.items.map((item) => (item.id === SEED_IDS.bigTugboat ? { ...item, photos: [] } : item));
+        await route.fulfill({ response, json: { ...json, items } });
+      });
+      await page.reload();
+      await page.getByRole("heading", { level: 2, name: /^Up next\s*3$/ }).waitFor();
+      await page.waitForTimeout(500);
+      await page.evaluate(() => {
+        for (const animation of document.getAnimations()) animation.finish();
+      });
+    },
+    cleanup: async (page) => {
+      await unmockToday(page);
+      await setQueue(page, 2);
+    },
+  },
+  {
+    // The filter chips reached with the keyboard: the focus ring on "Has a model" (desktop's way through the page).
+    name: "ideas-filter-focus",
+    path: "/ideas",
+    width: 1440,
+    why: "Keyboard focus is the desktop's; phones tap.",
+    prepare: async (page) => {
+      await page.getByRole("button", { name: /^Has a model/ }).focus();
+      await page.waitForTimeout(300);
+    },
   },
   {
     // A long inbox (two-digit counts beside The rest), at the narrowest phones too (--width 375).
@@ -7975,6 +8129,37 @@ export const shots: Shot[] = [
     },
   },
   {
+    // The AMS partly empty, as it often is: one spool in A1, A2-A4 and the external holder free. The loaded bay
+    // leads as a wide row and the empty slots are one line of chips under it.
+    name: "pantry-ams-partly",
+    path: "/pantry",
+    prepare: async (page) => {
+      await unloadSlots(page, ["A2", "A3", "A4", "Ext"]);
+      await slotShownEmpty(page, "Ext");
+    },
+    cleanup: restoreSlots,
+  },
+  {
+    // One bay free (A3): the three loaded bays share the unit's width, the external holder stays, and A3 is the line.
+    name: "pantry-ams-gap",
+    path: "/pantry",
+    prepare: async (page) => {
+      await unloadSlots(page, ["A3"]);
+      await slotShownEmpty(page, "A3");
+    },
+    cleanup: restoreSlots,
+  },
+  {
+    // Nothing in the printer: no unit card, only the line of slots to fill.
+    name: "pantry-ams-empty",
+    path: "/pantry",
+    prepare: async (page) => {
+      await unloadSlots(page, ["A1", "A2", "A3", "A4", "Ext"]);
+      await slotShownEmpty(page, "A1");
+    },
+    cleanup: restoreSlots,
+  },
+  {
     // Desktop only: the pantry as a list (the choice is remembered per device, so cards come back after).
     name: "pantry-list",
     path: "/pantry",
@@ -8876,6 +9061,54 @@ export const shots: Shot[] = [
     },
   },
   { name: "workshop", path: "/workshop", fullPage: true },
+  {
+    // One spool in the AMS: the Printer tile shows it in A1's place and says "1 of 4 loaded".
+    name: "workshop-ams-partly",
+    path: "/workshop",
+    fullPage: true,
+    prepare: async (page) => {
+      await unloadSlots(page, ["A2", "A3", "A4", "Ext"]);
+      await page.waitForLoadState("networkidle");
+      await page
+        .locator("main")
+        .getByRole("link", { name: /^Printer/ })
+        .filter({ hasText: /due|in order/ })
+        .waitFor();
+    },
+    cleanup: restoreSlots,
+  },
+  {
+    // A3 free: the tile keeps the other three discs in their places, a faint dot in A3's.
+    name: "workshop-ams-gap",
+    path: "/workshop",
+    fullPage: true,
+    prepare: async (page) => {
+      await unloadSlots(page, ["A3"]);
+      await page.waitForLoadState("networkidle");
+      await page
+        .locator("main")
+        .getByRole("link", { name: /^Printer/ })
+        .filter({ hasText: /due|in order/ })
+        .waitFor();
+    },
+    cleanup: restoreSlots,
+  },
+  {
+    // Nothing loaded: the printer's glyph and "AMS empty", no placeholders.
+    name: "workshop-ams-empty",
+    path: "/workshop",
+    fullPage: true,
+    prepare: async (page) => {
+      await unloadSlots(page, ["A1", "A2", "A3", "A4", "Ext"]);
+      await page.waitForLoadState("networkidle");
+      await page
+        .locator("main")
+        .getByRole("link", { name: /^Printer/ })
+        .filter({ hasText: /due|in order/ })
+        .waitFor();
+    },
+    cleanup: restoreSlots,
+  },
   {
     // A new notebook: no spools, nothing loaded, nothing due, nothing to buy.
     name: "workshop-empty",
