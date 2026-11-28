@@ -1,4 +1,4 @@
-import { keycaps, SHORTCUTS, type ShortcutId, shortcutKeys } from "@shared/shortcuts";
+import { keycaps, SHORTCUT_ENTRIES, type ShortcutId, shortcutKeys } from "@shared/shortcuts";
 import { useEffect, useRef } from "react";
 
 /** What to do for each shortcut a screen handles. Leave a key out (or undefined) when it would do nothing. */
@@ -93,9 +93,9 @@ export function useHotkeys(handlers: HotkeyHandlers) {
     /** Combo → handler, for the shortcuts this screen handles right now. */
     function bound(): Map<string, () => void> {
       const map = new Map<string, () => void>();
-      for (const shortcut of SHORTCUTS) {
-        const handler = handlersRef.current[shortcut.id];
-        if (handler) for (const key of shortcut.keys) map.set(key, handler);
+      for (const [id, keys] of SHORTCUT_ENTRIES) {
+        const handler = handlersRef.current[id];
+        if (handler) for (const key of keys) map.set(key, handler);
       }
       return map;
     }

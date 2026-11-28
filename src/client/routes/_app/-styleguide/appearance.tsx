@@ -1,4 +1,4 @@
-import { OfflineBanner } from "@/components/shell/OfflineNotice";
+import { OfflineBanner } from "@/components/shell/OfflineBanner";
 import { ThemeSwitch } from "@/components/shell/ThemeSwitch";
 import { Label, Panel, Section } from "./shared";
 

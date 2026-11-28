@@ -1,6 +1,5 @@
 import { lazy, Suspense, useState } from "react";
 import { useWhenIdle } from "@/lib/when-idle";
-import { SparkleIcon } from "./icons";
 
 type Sonner = typeof import("sonner");
 
@@ -34,9 +33,9 @@ export function Toaster() {
 }
 
 /** Runs `show` with sonner's toast as soon as the Toaster is there. */
-function show(run: (toast: Sonner["toast"]) => void) {
+function show<T = undefined>(run: (toast: Sonner["toast"], extra: T) => void, extra?: Promise<T>) {
   wantHost();
-  void Promise.all([loadSonner(), ready]).then(([module]) => run(module.toast));
+  void Promise.all([loadSonner(), ready, extra]).then(([module, , more]) => run(module.toast, more as T));
 }
 
 interface UndoOptions {
@@ -67,14 +66,17 @@ export const toast = {
    * build finished after some spaghetti. It can carry one action (Undo).
    */
   delight: (message: string, description?: string, action?: { label: string; onClick: () => void }) =>
-    show((t) =>
-      t(message, {
-        description,
-        action,
-        icon: <SparkleIcon size={18} weight="fill" />,
-        duration: action ? 7000 : 5000,
-        className: "sg-delight",
-      }),
+    // The sparkle comes with the toast's other late parts, not with every first load.
+    show(
+      (t, { DelightIcon }) =>
+        t(message, {
+          description,
+          action,
+          icon: <DelightIcon />,
+          duration: action ? 7000 : 5000,
+          className: "sg-delight",
+        }),
+      import("./DelightIcon"),
     ),
   /** A toast with one action, such as "View" after saving from another screen. */
   action: (message: string, action: { label: string; onClick: () => void }, description?: string) =>
