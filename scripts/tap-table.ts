@@ -856,6 +856,41 @@ const scenarios: Scenario[] = [
     },
   },
   {
+    name: "move an attempt",
+    run: async (env, _shared, run) => {
+      const ids: string[] = [];
+      try {
+        // A build with one answered attempt, and another build to move it to.
+        const mine = crypto.randomUUID();
+        await api(env, "post", "/api/items", { id: mine, title: `Move me ${env.profile} ${run}`, stage: "building" });
+        ids.push(mine);
+        await api(env, "post", `/api/items/${mine}/attempts`, {
+          id: crypto.randomUUID(),
+          outcome: "success",
+          printedAt: Date.now() - 60 * MINUTE,
+        });
+        const other = await buildKeeping(env, `Move target ${env.profile} ${run}`, `target-${run}.gcode.3mf`);
+        ids.push(other);
+        await goto(env, `/builds/${mine}`, env.page.getByRole("button", { name: /Options for attempt/ }));
+        await env.settle();
+        await env.press(env.page.getByRole("button", { name: /Options for attempt/ }).first());
+        const row = env.page.getByRole("button", { name: "Move to another build" });
+        await row.waitFor();
+        await env.settle();
+        const tap = await tapLatency(
+          env.page,
+          () => env.press(row),
+          `${dialogNamed("Move attempt 1")} && !!document.querySelector('[role=dialog] button')`,
+        );
+        await env.page.waitForTimeout(800);
+        await closeDialog(env.page);
+        return { "build page: Move to another build → sheet": tap };
+      } finally {
+        await deleteItems(env, ids);
+      }
+    },
+  },
+  {
     name: "open an AMS slot",
     run: async (env) => {
       const slot = env.page.getByRole("button", { name: /^A1 / }).first();
