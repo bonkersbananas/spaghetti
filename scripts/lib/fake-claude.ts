@@ -456,8 +456,18 @@ async function answerScout(base: string, always: boolean, body: string, response
   // specs share the database and must find Today as they left it.
   const models =
     !always && !words.includes("scout") ? [] : words.includes("scout-hollow") ? SCOUT_MODELS.slice(3) : SCOUT_MODELS;
+  // The scout never suggests a model twice (its prompt lists what it showed before, one "- title" line each), and a
+  // test run can cross into a new week and ask again: every earlier pick moves the ids on, so a later round has fresh
+  // models under the same titles.
+  const earlier = /already suggested before[^\n]*\n((?:- [^\n]*\n?)*)/.exec(words)?.[1]?.match(/^- /gm)?.length ?? 0;
+  const fresh = (url: string) =>
+    url.replace(/(models\/|thing:)(\d+)/, (_, head, id) => `${head}${Number(id) + earlier * 10}`);
   const answer = {
-    suggestions: models.map((model, index) => ({ ...model, imageUrl: `${base}/images/${(index % 3) + 1}.jpg` })),
+    suggestions: models.map((model, index) => ({
+      ...model,
+      url: fresh(model.url),
+      imageUrl: `${base}/images/${(index % 3) + 1}.jpg`,
+    })),
   };
   response.end(
     JSON.stringify({
