@@ -597,6 +597,9 @@ export async function saveItemChanges(
   return { replayed };
 }
 
+/** A field's server copy after a send with no answer: matches nothing typed, so the next save sends the field. */
+const UNKNOWN_WORDS = "\u0000unknown";
+
 /**
  * The title and note of an idea or build, as fields that autosave. They follow the
  * server's copy (the other person's edit, a note added from the capture sheet) until
@@ -632,10 +635,21 @@ export function useItemFields(item: Pick<ItemView, "id" | "title" | "note" | "fo
       if (value.title !== known.current.title) changes.title = value.title.trim() || null;
       if (value.note !== known.current.note) changes.note = value.note;
       if (value.forWhom !== known.current.forWhom) changes.forWhom = value.forWhom.trim() || null;
-      if (!Object.keys(changes).length) return;
-      const { replayed } = await sendPending(keys.current, changes, (key) =>
-        saveItemChanges(queryClient, item.id, changes, key),
-      );
+      // Nothing left to send (typed back to what the server has): the change is over, and so is its key.
+      if (!Object.keys(changes).length) return keys.current.done();
+      let replayed: boolean;
+      try {
+        ({ replayed } = await sendPending(keys.current, changes, (key) =>
+          saveItemChanges(queryClient, item.id, changes, key),
+        ));
+      } catch (error) {
+        // No answer: the server may have these words now, or the old ones. Whatever the field says next is sent,
+        // even if it is typed back to the old words.
+        if (!wasAnswered(error)) {
+          for (const field of Object.keys(changes) as Array<keyof typeof changes>) known.current[field] = UNKNOWN_WORDS;
+        }
+        throw error;
+      }
       known.current = { title: value.title, note: value.note, forWhom: value.forWhom };
       // These words had landed before, and the server's copy may have moved on since: a field still showing them
       // takes the server's.

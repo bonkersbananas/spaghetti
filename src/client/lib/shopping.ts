@@ -4,7 +4,7 @@ import { type QueryClient, queryOptions, useQuery } from "@tanstack/react-query"
 import { toast } from "@/components/ui/Toast";
 import { ApiError, api, wasAnswered } from "./api";
 import { featuresQuery } from "./drafts";
-import { keptId, sentId } from "./kept-ids";
+import { forgetLanded, keptId, sentId } from "./kept-ids";
 import { linkPreviewQuery } from "./queries";
 import { canEdit } from "./read-only";
 import { keepUnsent, unsent } from "./unsent";
@@ -12,7 +12,12 @@ import { keepUnsent, unsent } from "./unsent";
 /** The shopping list: what's still to buy in its order, then what was bought, the latest first. */
 export const shoppingQuery = queryOptions({
   queryKey: ["shopping"] as const,
-  queryFn: async () => (await api<ShoppingItemsResponse>("/shopping-items")).shoppingItems,
+  queryFn: async () => {
+    const { shoppingItems } = await api<ShoppingItemsResponse>("/shopping-items");
+    // An add whose answer was lost but which landed: its id is spent, and the same line added later is a new thing.
+    forgetLanded(shoppingItems.map((item) => item.id));
+    return shoppingItems;
+  },
   staleTime: 30_000,
 });
 

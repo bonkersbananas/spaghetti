@@ -79,3 +79,92 @@ test("a tick whose answers were all lost, ticked again after the other person un
   await box.click();
   await expect.poll(() => boughtOnServer(page, id)).toBe(true);
 });
+
+test("a comment that landed while its page closed: the same words written later are a new comment", async ({
+  page,
+}) => {
+  const id = crypto.randomUUID();
+  await page.request.post("/api/items", { headers: headers(page), data: { id, title: "Twice Done", note: "" } });
+  await page.goto(`/ideas/${id}`);
+  const field = page.getByRole("textbox", { name: /Say something to/ });
+  const held = await holdAnswer(page, `**/api/items/${id}/comments`, { method: "POST" });
+  await field.fill("Done");
+  await field.press("Enter");
+  await held.landed;
+  await page.goto("about:blank");
+  await held.lose();
+  await page.goto(`/ideas/${id}`);
+  // The thread shows it: it landed.
+  await expect(page.getByRole("list", { name: "Comments" }).getByText("Done", { exact: true })).toHaveCount(1);
+  // Later the same person writes the same word again: a second comment, not the first one's id.
+  await expect(field).toHaveValue("");
+  await field.fill("Done");
+  await field.press("Enter");
+  const comments = async () =>
+    ((await (await page.request.get(`/api/items/${id}/comments`)).json()) as { comments: unknown[] }).comments.length;
+  await expect.poll(comments).toBe(2);
+  await page.request.delete(`/api/items/${id}`, { headers: headers(page) });
+});
+
+test("a line added while its page closed, bought, then added again is a new thing to buy", async ({ page }) => {
+  const name = `PLA black ${tag()}`;
+  await page.goto("/shopping");
+  const field = page.getByRole("textbox", { name: "Add something to buy" });
+  const held = await holdAnswer(page, "**/api/shopping-items", { method: "POST" });
+  await field.fill(name);
+  await field.press("Enter");
+  await held.landed;
+  await page.goto("about:blank");
+  await held.lose();
+  await page.goto("/shopping");
+  const box = page.getByRole("checkbox", { name: `Bought: ${name}` });
+  await expect(box).toBeVisible();
+  await box.click();
+  await expect(box).toBeChecked();
+  await field.fill(name);
+  await field.press("Enter");
+  const rows = async () =>
+    (
+      (await (await page.request.get("/api/shopping-items")).json()) as {
+        shoppingItems: Array<{ name: string; boughtAt: number | null }>;
+      }
+    ).shoppingItems.filter((item) => item.name === name);
+  await expect
+    .poll(async () => (await rows()).map((row) => (row.boughtAt === null ? "to buy" : "bought")).sort())
+    .toEqual(["bought", "to buy"]);
+});
+
+test("a title typed back to the old one after a lost answer is saved, and a later edit isn't swallowed", async ({
+  page,
+}) => {
+  const id = crypto.randomUUID();
+  await page.request.post("/api/items", { headers: headers(page), data: { id, title: "Start", note: "" } });
+  await page.goto(`/ideas/${id}`);
+  const title = page.getByRole("textbox", { name: "Title" });
+  await expect(title).toHaveValue("Start");
+  const titleOf = async () =>
+    ((await (await page.request.get(`/api/items/${id}`)).json()) as { item: { title: string | null } }).item.title;
+  // The change feed doesn't get through while the connection is bad: the field hears nothing of the landed send.
+  await page.route("**/api/changes*", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), changes: [] } });
+  });
+  const lost = await loseAnswer(page, `**/api/items/${id}`, { method: "PATCH" });
+  await title.fill("Mine");
+  // The send and its own resend both land, and both answers are lost: the save has failed, as far as the page knows.
+  await lost.landed(2);
+  await page.waitForTimeout(300);
+  // Typed back before any answer came: the server has "Mine" though, so "Start" must go.
+  await title.fill("Start");
+  await lost.stop();
+  await expect.poll(titleOf, { timeout: 20_000 }).toBe("Start");
+  await page.unroute("**/api/changes*");
+  // The other person names it, and later this person types the first edit again: it is saved.
+  expect(
+    (await page.request.patch(`/api/items/${id}`, { headers: headers(page), data: { title: "Theirs" } })).ok(),
+  ).toBe(true);
+  await expect(title).toHaveValue("Theirs", { timeout: 20_000 });
+  await title.fill("Mine");
+  await expect.poll(titleOf, { timeout: 20_000 }).toBe("Mine");
+  await page.request.delete(`/api/items/${id}`, { headers: headers(page) });
+});

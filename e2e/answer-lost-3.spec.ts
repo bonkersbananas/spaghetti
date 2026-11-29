@@ -25,6 +25,28 @@ const ideas = async (page: Page) =>
 const itemOf = async (page: Page, id: string) =>
   ((await (await page.request.get(`/api/items/${id}`)).json()) as { item: ServerItem }).item;
 
+/** Photos still waiting in the outbox (IndexedDB "spaghetti", store "outbox"), on this device. */
+const waitingPhotos = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<number>((resolve) => {
+        const open = indexedDB.open("spaghetti");
+        open.onerror = () => resolve(-1);
+        open.onsuccess = () => {
+          const db = open.result;
+          if (!db.objectStoreNames.contains("outbox")) return resolve(0);
+          const all = db.transaction("outbox").objectStore("outbox").getAll();
+          all.onsuccess = () =>
+            resolve(
+              (all.result as Array<{ photos?: unknown[] }>).reduce(
+                (sum, entry) => sum + (entry.photos?.length ?? 0),
+                0,
+              ),
+            );
+        };
+      }),
+  );
+
 async function capture(page: Page, note: string, photo?: string) {
   await page.keyboard.press("c");
   const sheet = page.getByRole("dialog", { name: "New idea" });
@@ -87,9 +109,42 @@ test("a photo whose upload answer was lost isn't brought back by its retry after
     { timeout: 20_000 },
   );
   await lost.stop();
-  await retried;
+  const answer = await retried;
+  // The same upload, built again: answered from memory (a new form's boundary doesn't make it another request).
+  expect(answer.status()).toBeLessThan(300);
+  expect(answer.headers()["idempotent-replayed"]).toBe("true");
   await page.waitForTimeout(1000);
   expect((await itemOf(page, id)).photos).toHaveLength(0);
+  await expect.poll(() => waitingPhotos(page)).toBe(0);
+});
+
+test("a photo refused as a reused key doesn't hold up what is queued behind it", async ({ page }) => {
+  const id = crypto.randomUUID();
+  await page.request.post("/api/items", { headers: headers(page), data: { id, title: "Stuck photo", note: "" } });
+  await page.goto(`/ideas/${id}`);
+  await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("Stuck photo");
+  // As an older server answered a photo whose form came out with other bytes: the key is known, the body isn't.
+  let refused = 0;
+  await page.route(`**/api/items/${id}/photos/*`, async (route) => {
+    if (route.request().method() !== "PUT") return route.fallback();
+    refused += 1;
+    await route.fulfill({
+      status: 422,
+      json: { error: { code: "key_reused", message: "That Idempotency-Key was used for another request." } },
+    });
+  });
+  await page.getByTestId("photo-input").first().setInputFiles("e2e/fixtures/tugboat.jpg");
+  await expect.poll(() => refused).toBeGreaterThan(0);
+  // A capture made after it reaches the server, and the photo isn't tried for ever.
+  await page.goto("/ideas");
+  await expect(page.getByRole("heading", { level: 1, name: "Ideas" })).toBeVisible();
+  await capture(page, "Queued behind a stuck photo");
+  await expect
+    .poll(async () => (await ideas(page)).some((item) => item.note === "Queued behind a stuck photo"), {
+      timeout: 20_000,
+    })
+    .toBe(true);
+  expect(refused).toBe(1);
 });
 
 test("a title typed while a capture's answer was lost reaches the server after the retry", async ({ page }) => {

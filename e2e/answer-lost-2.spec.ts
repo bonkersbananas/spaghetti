@@ -78,6 +78,12 @@ test("a thing added to the shopping list whose answer was lost, added again, is 
     (
       (await (await page.request.get("/api/shopping-items")).json()) as { shoppingItems: Array<{ name: string }> }
     ).shoppingItems.filter((item) => item.name === name);
+  // The change feed doesn't get through either: the screen hasn't heard the add landed (once it has, the id is
+  // spent and the same line is a new thing: answer-lost-4.spec.ts).
+  await page.route("**/api/changes*", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), changes: [] } });
+  });
   const lost = await loseAnswer(page, "**/api/shopping-items", { method: "POST" });
   const field = page.getByRole("textbox", { name: "Add something to buy" });
   await field.fill(name);

@@ -835,6 +835,14 @@ class Outbox {
       this.handlers.photoDropped?.("A photo was refused by the server and couldn't be saved.");
       return;
     }
+    if (response.status === 422 && errorCode(response.body) === "key_reused") {
+      // Its key went with an upload the server has, which this one doesn't match exactly (an older server compared
+      // a form's bytes): the photo landed. Retrying would only meet the same refusal, and hold up everything queued
+      // behind it. The screen is fetched again to show what the server has.
+      notifyReplay();
+      this.dropPhoto(entry.itemId, pending.id);
+      return;
+    }
     if (response.status < 200 || response.status >= 300) throw new RetryLater();
 
     const { photo } = JSON.parse(response.body) as PhotoResponse;
@@ -854,6 +862,15 @@ class Outbox {
     this.setProgress(photoId, null);
     const latest = this.entry(itemId);
     if (latest) void this.save({ ...latest, photos: latest.photos.filter((p) => p.id !== photoId) });
+  }
+}
+
+/** The `error.code` of an answer's JSON body, if it has one. */
+function errorCode(body: string): string | undefined {
+  try {
+    return (JSON.parse(body) as { error?: { code?: string } }).error?.code;
+  } catch {
+    return undefined;
   }
 }
 

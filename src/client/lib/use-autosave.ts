@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { SaveState } from "@/components/ui/SaveStatus";
-import { ApiError } from "./api";
+import { ApiError, wasAnswered } from "./api";
 import { isOnline, subscribeConnection } from "./connection";
 import { pendingKey, sendPending } from "./pending-key";
 import { keepUnsent, unsent } from "./unsent";
 
 const RETRY_MS = [2000, 5000, 10_000, 30_000];
+/** `saved` after a save with no answer: equal to no value. */
+const UNSAVED = { "\u0000unsaved": true };
 
 /**
  * Saves `value` a moment after it stops changing, with no save button.
@@ -75,6 +77,8 @@ export function useAutosave<T>(
           else again = true;
         } else if (mounted.current) setState("saved");
       } catch (error) {
+        // No answer: what the server has is unknown, so the value is sent even if it is changed back to the old one.
+        if (!wasAnswered(error)) saved.current = UNSAVED as T;
         // A request the server answered with a refusal won't succeed by repeating it, and nobody is left to see it.
         if (!mounted.current && error instanceof ApiError && error.status < 500 && error.status !== 429) return;
         if (mounted.current) setState(isOnline() ? "error" : "waiting");
@@ -157,6 +161,11 @@ export function useFollowServer(
     now.onFollow?.(now.server);
   }, []);
 }
+
+/** What the server has after a send with no answer: unknown, equal to no value, so the next save sends the field. */
+const UNKNOWN = { "\u0000unknown": true };
+const unknownFor = <T>(changes: Partial<T>) =>
+  Object.fromEntries(Object.keys(changes).map((key) => [key, UNKNOWN])) as Partial<T>;
 
 const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
 
@@ -250,8 +259,17 @@ export function useLiveFields<T extends Record<string, unknown>>(
       for (const key of Object.keys(sending) as Array<keyof T>) {
         if (!same(sending[key], known.current[key])) changes[key] = sending[key];
       }
-      if (!Object.keys(changes).length) return;
-      const answer = await sendPending(keys.current, changes, (key) => saveRef.current(changes, { key }));
+      // Nothing left to send (changed back to what the server has): the change is over, and so is its key.
+      if (!Object.keys(changes).length) return keys.current.done();
+      let answer: Awaited<ReturnType<typeof save>>;
+      try {
+        answer = await sendPending(keys.current, changes, (key) => saveRef.current(changes, { key }));
+      } catch (error) {
+        // No answer: the server may have these values now, or the old ones. Whatever the fields say next is sent,
+        // even changed back to the old values.
+        if (!wasAnswered(error)) known.current = { ...known.current, ...unknownFor(changes) };
+        throw error;
+      }
       known.current = { ...known.current, ...changes };
       remember();
       // These changes had landed before, and the server's copy may have moved on since: fields still showing them

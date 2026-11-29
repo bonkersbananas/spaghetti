@@ -18,16 +18,37 @@ const MAX_HASHED = 16 * 1024 * 1024;
 const hex = (digest: ArrayBuffer) =>
   [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 
+const sha256 = async (bytes: ArrayBuffer | Uint8Array) => hex(await crypto.subtle.digest("SHA-256", bytes));
+
 /**
- * SHA-256 of the body's bytes, so that a key sent again with other content is told apart. Read from a copy of the
- * request, so the route gets the body untouched (JSON, a form, a raw image). Null for a body over MAX_HASHED or of no
- * stated length, which can't be compared: a key reused on it is refused.
+ * SHA-256 of the body, so that a key sent again with other content is told apart. Read from a copy of the request,
+ * so the route gets the body untouched. A form (multipart) is hashed by its parts, in order (each name, and its text
+ * or its file's name, type and bytes), not by its bytes: a browser picks a new boundary each time it builds the same
+ * form, so the same upload sent again would never match. Anything else (JSON, a raw image) by its bytes. Null for a
+ * body over MAX_HASHED or of no stated length, which can't be compared: a key reused on it is refused.
  */
 async function bodyHash(c: Context<AppEnv>): Promise<string | null> {
-  if (!c.req.raw.body) return hex(await crypto.subtle.digest("SHA-256", new Uint8Array()));
+  if (!c.req.raw.body) return sha256(new Uint8Array());
   const length = Number(c.req.header("Content-Length") ?? Number.NaN);
   if (!Number.isFinite(length) || length > MAX_HASHED) return null;
-  return hex(await crypto.subtle.digest("SHA-256", await c.req.raw.clone().arrayBuffer()));
+  if (!c.req.header("Content-Type")?.startsWith("multipart/form-data")) {
+    return sha256(await c.req.raw.clone().arrayBuffer());
+  }
+  const form = await c.req.raw
+    .clone()
+    .formData()
+    .catch(() => null);
+  if (!form) return sha256(await c.req.raw.clone().arrayBuffer());
+  const parts: string[] = [];
+  for (const [name, value] of form.entries()) {
+    const part = value as unknown as string | File;
+    parts.push(
+      typeof part === "string"
+        ? JSON.stringify([name, part])
+        : JSON.stringify([name, part.name, part.type, await sha256(await part.arrayBuffer())]),
+    );
+  }
+  return sha256(new TextEncoder().encode(parts.join("\n")));
 }
 
 /**
@@ -73,20 +94,25 @@ export const idempotent = createMiddleware<AppEnv>(async (c, next) => {
   await next();
   const { status } = c.res;
   if (status >= 500) return;
-  try {
-    let body: string | null = null;
-    if (status !== 204) {
-      if (!c.res.headers.get("Content-Type")?.includes("application/json")) return;
-      body = await c.res.clone().text();
-      if (body.length > MAX_BODY) return;
-    }
+  if (status !== 204 && !c.res.headers.get("Content-Type")?.includes("application/json")) return;
+  // The answer is read here (JSON, in memory: a copy read later would wait for the answer to be read, which a page
+  // that went away never does); only the insert happens after the answer has gone, so the write doesn't wait on it.
+  const body = status === 204 ? null : await c.res.clone().text();
+  if (body !== null && body.length > MAX_BODY) return;
+  const record = (async () => {
     await db
       .insert(idempotentRequests)
       .values({ id, method: c.req.method, path, bodyHash: hash, status, body, at: new Date() })
       .onConflictDoNothing();
-  } catch (error) {
+  })().catch((error) => {
     // The write landed and its answer goes back as it is; a resend of it is then done again, as without a key.
     console.error("idempotency record failed", error);
+  });
+  try {
+    c.executionCtx.waitUntil(record);
+  } catch {
+    // No execution context (a test calling the app directly): written before answering.
+    await record;
   }
 });
 
