@@ -75,7 +75,7 @@ export function StartBuildSheet({ open, onOpenChange, onFromScratch }: StartBuil
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const isDesktop = useIsDesktop();
-  const { items: ideas } = useIdeas();
+  const { items: ideas, isPending: ideasLoading } = useIdeas();
   const [search, setSearch] = useState("");
   const [step, setStep] = useState<"ideas" | "model">("ideas");
   const [link, setLink] = useState("");
@@ -85,7 +85,13 @@ export function StartBuildSheet({ open, onOpenChange, onFromScratch }: StartBuil
   const groups = useMemo(() => groupIdeas(ideas, search), [ideas, search]);
   const flat = useMemo(() => [...groups.upNext, ...groups.withModel, ...groups.others], [groups]);
   const active = isDesktop ? (flat.find((idea) => idea.id === activeId) ?? flat[0]) : undefined;
-  const noIdeas = ideas.length === 0;
+  // Which view shows (the link field when there are no ideas, the search and the grid otherwise) follows the ideas
+  // only until something is typed: ideas arriving mid-typing (a first load, a cached empty list made fresh) would
+  // swap the field, and the rest of a link would land in the other one. While they load, the search shows.
+  const noIdeasNow = !ideasLoading && ideas.length === 0;
+  const shownNoIdeas = useRef(noIdeasNow);
+  if (!search && !link) shownNoIdeas.current = noIdeasNow;
+  const noIdeas = shownNoIdeas.current;
   const showModel = step === "model" || noIdeas;
 
   // Keep the ringed tile in view while the arrow keys move it (not when the pointer or fresh data does: the list stays where it was scrolled).
@@ -328,7 +334,7 @@ export function StartBuildSheet({ open, onOpenChange, onFromScratch }: StartBuil
             {section("Up next", groups.upNext)}
             {section("Has a model", groups.withModel)}
             {section("The rest", groups.others)}
-            {flat.length === 0 && !isLink(search) && (
+            {flat.length === 0 && !isLink(search) && !ideasLoading && (
               <p className="text-body text-ink-soft py-6">No idea by that name.</p>
             )}
           </div>
