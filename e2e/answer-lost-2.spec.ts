@@ -1,0 +1,164 @@
+import { expect, type Page, test } from "@playwright/test";
+import { loseAnswer } from "./fixtures/answer-lost";
+import { clearIdeas, signIn } from "./helpers";
+
+/**
+ * Principle 7, the answer-lost case for things made with a new id: a comment, a thing on the shopping list, a
+ * weighing, a new build for a moved print. When no answer came, the screen says it couldn't, and the person does it
+ * again; the send may have landed, so doing it again must not make a second one.
+ */
+const origin = (page: Page) => new URL(page.url()).origin;
+const headers = (page: Page) => ({ Origin: origin(page) });
+const tag = () => Math.random().toString(36).slice(2, 7);
+
+test.beforeEach(async ({ page }) => {
+  await signIn(page);
+  await clearIdeas(page);
+});
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await clearIdeas(page);
+  const { spools } = await (await page.request.get("/api/spools")).json();
+  for (const spool of spools) await page.request.delete(`/api/spools/${spool.id}`, { headers: headers(page) });
+});
+
+/**
+ * A lost answer counts as no connection for a moment (lib/connection.ts probes /api/health every 8 s), when the
+ * screen is read-only: wait for the probe that finds it back (none comes if it never went), and for the banner to go.
+ */
+async function backOnline(page: Page) {
+  await page
+    .waitForResponse((response) => response.url().endsWith("/api/health") && response.ok(), { timeout: 12_000 })
+    .catch(() => undefined);
+  await expect(page.getByText(/^Offline\./)).toHaveCount(0);
+}
+
+async function makeItem(page: Page, title: string, stage?: "building") {
+  const id = crypto.randomUUID();
+  const made = await page.request.post("/api/items", {
+    headers: headers(page),
+    data: { id, title, note: "", ...(stage ? { stage } : {}) },
+  });
+  expect(made.ok()).toBe(true);
+  return id;
+}
+
+test("a comment whose every answer was lost, sent again from the box, is there once", async ({ page }) => {
+  const id = await makeItem(page, "Talk");
+  await page.goto(`/ideas/${id}`);
+  const comments = async () =>
+    ((await (await page.request.get(`/api/items/${id}/comments`)).json()) as { comments: Array<{ body: string }> })
+      .comments;
+  const lost = await loseAnswer(page, `**/api/items/${id}/comments`, { method: "POST" });
+  const field = page.getByRole("textbox", { name: /Say something to/ });
+  await field.fill("Glue stick on the plate");
+  await field.press("Enter");
+  // The send and its retries all land; no answer comes back.
+  await expect(page.getByText("Couldn't send that")).toBeVisible({ timeout: 20_000 });
+  await expect(field).toHaveValue("Glue stick on the plate");
+  expect(await comments()).toHaveLength(1);
+  await lost.stop();
+  await backOnline(page);
+  await field.press("Enter");
+  await expect(field).toHaveValue("");
+  await page.waitForTimeout(1500);
+  expect(await comments()).toHaveLength(1);
+  await expect(page.getByText("Glue stick on the plate")).toHaveCount(1);
+});
+
+test("a thing added to the shopping list whose answer was lost, added again, is on the list once", async ({ page }) => {
+  await page.goto("/shopping");
+  const name = `Nozzle wipes ${tag()}`;
+  const onServer = async () =>
+    (
+      (await (await page.request.get("/api/shopping-items")).json()) as { shoppingItems: Array<{ name: string }> }
+    ).shoppingItems.filter((item) => item.name === name);
+  const lost = await loseAnswer(page, "**/api/shopping-items", { method: "POST" });
+  const field = page.getByRole("textbox", { name: "Add something to buy" });
+  await field.fill(name);
+  await field.press("Enter");
+  await expect(page.getByText("Couldn't add that")).toBeVisible();
+  expect(await onServer()).toHaveLength(1);
+  await lost.stop();
+  await backOnline(page);
+  await field.fill(name);
+  await field.press("Enter");
+  await expect(field).toHaveValue("");
+  await page.waitForTimeout(1500);
+  expect(await onServer()).toHaveLength(1);
+  await page.reload();
+  await expect(page.getByRole("list", { name: "To buy" }).getByRole("listitem").filter({ hasText: name })).toHaveCount(
+    1,
+  );
+});
+
+test("a weighing whose answer was lost, saved again, is one weighing", async ({ page }) => {
+  const id = crypto.randomUUID();
+  await page.request.post("/api/spools", { headers: headers(page), data: { id, material: "PLA", colorName: "Scale" } });
+  // Counted in grams: a first weighing.
+  await page.request.post(`/api/spools/${id}/weighings`, {
+    headers: headers(page),
+    data: { id: crypto.randomUUID(), gramsLeft: 900 },
+  });
+  await page.goto(`/pantry/${id}`);
+  const weighings = async () =>
+    ((await (await page.request.get(`/api/spools/${id}/usage`)).json()) as { weighings: unknown[] }).weighings;
+  const weigh = async () => {
+    await page.getByRole("button", { name: "Weigh it" }).click();
+    const sheet = page.getByRole("dialog", { name: "Weigh it" });
+    await sheet.getByLabel("On the scale").fill("700");
+    await sheet.getByLabel("The empty spool weighs").fill("250");
+    await sheet.getByRole("button", { name: "Save weighing" }).click();
+  };
+  const lost = await loseAnswer(page, `**/api/spools/${id}/weighings`, { method: "POST" });
+  await weigh();
+  await expect(page.getByText("Couldn't save the weighing")).toBeVisible();
+  expect(await weighings()).toHaveLength(2);
+  await lost.stop();
+  await backOnline(page);
+  await weigh();
+  await expect(page.getByText("Weighed: about 450 g")).toBeVisible();
+  expect(await weighings()).toHaveLength(2);
+});
+
+test("a print moved to a new build whose answer was lost, moved again, makes one new build", async ({ page }) => {
+  const id = await makeItem(page, "Two prints", "building");
+  for (const outcome of ["success", "failed"]) {
+    const made = await page.request.post(`/api/items/${id}/attempts`, {
+      headers: headers(page),
+      data: { id: crypto.randomUUID(), outcome, printedAt: Date.now() - 60_000 },
+    });
+    expect(made.ok()).toBe(true);
+  }
+  const builds = async () =>
+    ((await (await page.request.get("/api/items?stage=building")).json()) as { items: Array<{ id: string }> }).items;
+  await page.goto(`/builds/${id}`);
+  await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("Two prints");
+  // The change feed doesn't get through either, so the screen keeps what it put back.
+  await page.route("**/api/changes*", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), changes: [] } });
+  });
+  const move = async () => {
+    await page
+      .getByRole("button", { name: /Options for attempt 2/ })
+      .first()
+      .click();
+    await page.getByRole("button", { name: "Move to another build" }).click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: /Its own build/ })
+      .click();
+  };
+  const lost = await loseAnswer(page, /\/api\/attempts\/[^/]+\/move$/, { method: "POST" });
+  await move();
+  await expect(page.getByText("Couldn't move that")).toBeVisible();
+  expect(await builds()).toHaveLength(2);
+  await lost.stop();
+  await backOnline(page);
+  // The screen put it back where it was; the person moves it again.
+  await move();
+  await expect(page.getByText(/^Moved to/)).toBeVisible();
+  await page.waitForTimeout(1000);
+  expect(await builds()).toHaveLength(2);
+});

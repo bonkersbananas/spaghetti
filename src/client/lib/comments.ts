@@ -3,8 +3,9 @@ import { conflictKind, editBase, isUnread, rebasedOn } from "@shared/comments";
 import { type QueryClient, queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { toast } from "@/components/ui/Toast";
-import { api } from "./api";
+import { ApiError, api } from "./api";
 import { isOnline, subscribeConnection } from "./connection";
+import { keptId, sentId, wasAnswered } from "./kept-ids";
 import { reactTo } from "./reactions";
 import { canEdit } from "./read-only";
 import { unreadQuery } from "./unread-comments";
@@ -116,13 +117,15 @@ if (typeof window !== "undefined") {
 export function sendComment(queryClient: QueryClient, itemId: string, me: string, text: string) {
   const body = text.trim();
   if (!body || !canEdit()) return false;
-  const id = crypto.randomUUID();
+  // The same words sent again after no answer came go under the same id: the server may have them already.
+  const what = `comment:${itemId}:${body}`;
+  const id = keptId(what);
   const comment: Comment = { id, itemId, authorId: me, via: null, body, createdAt: Date.now(), editedAt: null };
   unsentComments.set(id, comment);
   // Before the thread has loaded there is no copy to add to: it starts as this one comment, and the answer joins it.
   if (!queryClient.getQueryData(commentsQuery(itemId).queryKey)) {
     queryClient.setQueryData<CommentsResponse>(commentsQuery(itemId).queryKey, { comments: [comment], readAt: null });
-  } else withComments(queryClient, itemId, (list) => [...list, comment]);
+  } else withComments(queryClient, itemId, (list) => (list.some((c) => c.id === id) ? list : [...list, comment]));
   setDraft(itemId, "");
   const done = (async () => {
     for (let attempt = 0; ; attempt++) {
@@ -131,6 +134,7 @@ export function sendComment(queryClient: QueryClient, itemId: string, me: string
           method: "POST",
           json: { id, body },
         });
+        sentId(what, id, true);
         const sent = retrying.get(id);
         retrying.delete(id);
         // The page came back (back/forward cache) and the retry landed: it is not unsent any more.
@@ -151,6 +155,7 @@ export function sendComment(queryClient: QueryClient, itemId: string, me: string
         const wait = SEND_RETRIES[attempt];
         const final = (error as { status?: number }).status !== undefined && (error as { status: number }).status < 500;
         if (wait === undefined || final) {
+          sentId(what, id, wasAnswered(error));
           const restored = retrying.get(id)?.restored;
           retrying.delete(id);
           failedSends.add(id);
@@ -352,6 +357,8 @@ export function deleteComment(queryClient: QueryClient, comment: Comment) {
     })
     .catch((error) => {
       if (error instanceof Skipped) throw error;
+      // Gone already: an earlier delete of it landed while its answer was lost.
+      if (error instanceof ApiError && error.status === 404) return;
       put();
       toast.error("Couldn't delete that comment", "It's back where it was.");
       throw new Error("delete failed");

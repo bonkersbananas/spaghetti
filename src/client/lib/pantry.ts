@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import { toast } from "@/components/ui/Toast";
 import { ApiError, api } from "./api";
 import { processPhoto } from "./images";
+import { keptId, sentId, wasAnswered } from "./kept-ids";
 import {
   asSpoolLike,
   printerQuery,
@@ -236,9 +237,12 @@ export async function weighSpool(
   spool: Spool,
   weighing: { onScale?: number; gramsLeft?: number; tareGrams?: number | null },
 ) {
-  const id = crypto.randomUUID();
+  // The same weighing sent again after no answer came goes under the same id: the server may have it already.
   const tare = weighing.tareGrams !== undefined ? weighing.tareGrams : spool.tareGrams;
   const left = weighing.gramsLeft ?? gramsFromScale(weighing.onScale ?? 0, tare);
+  // By what it comes to: the empty spool's weight, saved by the first send, isn't asked for again.
+  const what = `weighing:${spool.id}:${left}`;
+  const id = keptId(what);
   const change = (current: Spool, gramsLeft: number | null): Spool => {
     const next = { ...current, gramsLeft, weighedAt: gramsLeft === null ? null : Date.now() };
     return { ...next, remaining: levelOf(next) };
@@ -258,9 +262,11 @@ export async function weighSpool(
       json: { id, ...weighing },
       keepalive: true,
     });
+    sentId(what, id, true);
     replaceSpool(queryClient, stored);
     void queryClient.invalidateQueries({ queryKey: ["spools", spool.id, "usage"] });
-  } catch {
+  } catch (error) {
+    sentId(what, id, wasAnswered(error));
     restoreWeight(queryClient, spool);
     toast.error("Couldn't save the weighing", "It's back the way it was.");
     return;

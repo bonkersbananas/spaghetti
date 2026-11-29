@@ -11,6 +11,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { toast } from "@/components/ui/Toast";
 import { api } from "./api";
 import { type AttemptView, cachedItem, type ItemView, insertCachedItem, patchCachedItem } from "./items";
+import { keptId, sentId, wasAnswered } from "./kept-ids";
 import { canEdit } from "./read-only";
 import { itemName } from "./recent";
 
@@ -123,7 +124,10 @@ interface MoveOptions {
 export function moveAttempt(queryClient: QueryClient, { attempt, from, to, go, onMoved }: MoveOptions): boolean {
   if (!canEdit(attempt.pending || from.pending)) return false;
   const own = attempt.print?.ownItemId;
-  const targetId = "item" in to ? to.item.id : own && own !== from.id ? own : crypto.randomUUID();
+  // A new build for it, made again after no answer came, is the one the server may have made already.
+  const newWhat = `move-new:${attempt.id}:${from.id}`;
+  const targetId = "item" in to ? to.item.id : own && own !== from.id ? own : keptId(newWhat);
+  const made = "newBuild" in to && targetId !== own;
   const printName = attempt.print?.name;
   const newTitle = "newBuild" in to ? (to.newBuild.title ?? (printName ? readableTitle(printName) : null)) : null;
   const fromBefore = cachedItem(queryClient, from.id) ?? (from as Item);
@@ -179,10 +183,12 @@ export function moveAttempt(queryClient: QueryClient, { attempt, from, to, go, o
     json: "item" in to ? { targetId } : { newBuild: { id: targetId, title: newTitle } },
   }).then(
     (answer) => {
+      if (made) sentId(newWhat, targetId, true);
       settle(answer, from.id);
       return true;
     },
-    () => {
+    (error) => {
+      if (made) sentId(newWhat, targetId, wasAnswered(error));
       putBack();
       toast.error("Couldn't move that", "It's back where it was.");
       return false;
