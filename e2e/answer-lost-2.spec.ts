@@ -23,7 +23,7 @@ test.afterEach(async ({ page }) => {
 });
 
 /**
- * A lost answer counts as no connection for a moment (lib/connection.ts probes /api/health every 8 s), when the
+ * A lost answer counts as no connection for a moment (lib/connection.ts probes /api/health after 1 s, 3 s later, then every 8 s), when the
  * screen is read-only: wait for the probe that finds it back (none comes if it never went), and for the banner to go.
  */
 async function backOnline(page: Page) {
