@@ -10,6 +10,7 @@ import type {
 } from "@shared/api";
 import { ONE_REQUEST_FILE_BYTES } from "@shared/api";
 import { type AttemptSettings, isOutcome, type Outcome } from "@shared/attempts";
+import { IDEMPOTENCY_KEY_HEADER } from "@shared/idempotency";
 import type { AttemptPart } from "@shared/parts";
 import type { FileKind } from "@shared/slicing/types.ts";
 import { useSyncExternalStore } from "react";
@@ -29,6 +30,11 @@ export interface PendingPhoto {
   processed?: ProcessedPhoto;
   /** The print attempt it belongs to, if any. */
   attemptId?: string;
+  /**
+   * The Idempotency-Key its upload goes with, the same on every retry: one whose first send landed while its answer
+   * was lost is answered from memory, and doesn't bring back a photo deleted since. A new one after an Undo.
+   */
+  sendKey?: string;
 }
 
 /** A print attempt waiting to reach the server. Its photos wait behind it. */
@@ -42,6 +48,8 @@ export interface PendingAttempt {
   settings: AttemptSettings;
   /** What it printed of the build's parts. */
   parts?: AttemptPart[];
+  /** What its first send carried (see `createAttempt`). */
+  sent?: Omit<PendingAttempt, "sent">;
   createdBy: string;
   createdAt: number;
 }
@@ -101,6 +109,11 @@ export interface OutboxEntry {
     twistId?: string;
     /** The title came with a share (the page's own), not from the person: a draft may replace it. Typing one clears this. */
     titleShared?: boolean;
+    /**
+     * What the first send of the create carried. A later try may find the item made by it (its answer was lost), and
+     * then the server ignores the try's words: edits made here since the first send are sent after it as a PATCH.
+     */
+    sent?: { title: string | null; note: string; stage: "idea" | "building" };
   };
   /** Attempts to log, sent after the item and before the photos. */
   attempts?: PendingAttempt[];
@@ -332,7 +345,8 @@ class Outbox {
 
   restorePhoto(itemId: string, photo: PendingPhoto) {
     this.cancelledPhotos.delete(photo.id);
-    void this.add({ itemId, photos: [photo], queuedAt: Date.now() });
+    // A new request: brought back, it is sent again even if its first upload landed (and was deleted since).
+    void this.add({ itemId, photos: [{ ...photo, sendKey: undefined }], queuedAt: Date.now() });
   }
 
   /**
@@ -495,6 +509,13 @@ class Outbox {
     const create = entry.create;
     if (!create) return;
     let item: Item;
+    const sentStage = (create.stage ?? "idea") === "idea" ? "idea" : "building";
+    // The first send's words are what the server has if any try landed: kept, so that edits are measured from them.
+    const first = create.sent ?? { title: create.title, note: create.note, stage: sentStage };
+    if (!create.sent) {
+      const latest = this.entry(entry.itemId);
+      if (latest?.create) await this.save({ ...latest, create: { ...latest.create, sent: first } });
+    }
     try {
       ({ item } = await api<ItemResponse>("/items", {
         method: "POST",
@@ -504,7 +525,7 @@ class Outbox {
           note: create.note,
           createdAt: create.createdAt,
           // A capture is an idea unless it says otherwise; a build finished offline is created as a build.
-          stage: (create.stage ?? "idea") === "idea" ? "idea" : "building",
+          stage: sentStage,
           ...(create.twistId ? { twistId: create.twistId } : {}),
           // The photos coming after it: Claude starts naming an untitled idea (and its screens say so) at once.
           ...(entry.photos.length ? { photos: entry.photos.filter((photo) => !photo.attemptId).length } : {}),
@@ -527,17 +548,23 @@ class Outbox {
       if (!restored) throw new RetryLater();
       item = restored.item;
     }
-    // Edits made meanwhile went into the entry; send them now.
-    const current = this.entry(entry.itemId);
-    const stage = current?.create?.stage ?? "idea";
-    if (
-      current?.create &&
-      (current.create.note !== item.note || current.create.title !== item.title || stage !== item.stage)
-    ) {
-      ({ item } = await api<ItemResponse>(`/items/${entry.itemId}`, {
-        method: "PATCH",
-        json: { title: current.create.title, note: current.create.note, stage },
-      }).catch(() => ({ item })));
+    // Edits made here meanwhile went into the entry; send them now. Only those: the server's copy may hold the other
+    // device's edits, made while this create's answer was lost (it was sent again and found the item there).
+    const current = this.entry(entry.itemId)?.create;
+    if (current) {
+      const edits: { title?: string | null; note?: string; stage?: "idea" | "building" } = {};
+      if (current.title !== first.title) edits.title = current.title;
+      if (current.note !== first.note) edits.note = current.note;
+      const stage = (current.stage ?? "idea") === "idea" ? "idea" : "building";
+      if (stage !== first.stage) edits.stage = stage;
+      if (Object.keys(edits).length) {
+        try {
+          ({ item } = await api<ItemResponse>(`/items/${entry.itemId}`, { method: "PATCH", json: edits }));
+        } catch (error) {
+          // Refused (the words can't be saved): nothing to retry. Otherwise the create is tried again, and with it this.
+          if (!(error instanceof ApiError && error.status < 500)) throw new RetryLater();
+        }
+      }
     }
     const sharedTitle = this.entry(entry.itemId)?.create?.titleShared ? item.title : null;
     this.handlers.itemSaved?.(item, { sharedTitle });
@@ -547,6 +574,19 @@ class Outbox {
 
   private async createAttempt(entry: OutboxEntry, pending: PendingAttempt) {
     let attempt: Attempt;
+    // What this first send carries, kept: a later try may find the attempt made by it (its answer lost), and then
+    // its fields are ignored; the edits are measured from these.
+    if (!pending.sent) {
+      const { sent: _none, ...carried } = pending;
+      const latest = this.entry(entry.itemId);
+      if (latest) {
+        await this.save({
+          ...latest,
+          attempts: latest.attempts?.map((a) => (a.id === pending.id && !a.sent ? { ...a, sent: carried } : a)),
+        });
+      }
+    }
+
     try {
       ({ attempt } = await api<AttemptResponse>(`/items/${entry.itemId}/attempts`, {
         method: "POST",
@@ -576,23 +616,29 @@ class Outbox {
       return;
     }
     // Edits made while it was on its way, and while those were: sent until the server's copy has the latest.
-    let sent = pending;
+    // Only the fields changed here: the server's copy may hold the other device's edits, made while an answer was lost.
+    // Measured from what the first send carried (kept with the attempt): a later try that found it made sent words
+    // the server ignored.
+    let sent: PendingAttempt = pending.sent ? { ...pending, ...pending.sent } : pending;
     for (;;) {
       const current = this.entry(entry.itemId)?.attempts?.find((a) => a.id === pending.id);
       if (!current || current === sent) break;
+      const fields = ["outcome", "printedAt", "note", "failureTags", "successNotes", "settings", "parts"] as const;
+      const edits = Object.fromEntries(
+        fields
+          .filter(
+            (field) => current[field] !== undefined && JSON.stringify(current[field]) !== JSON.stringify(sent[field]),
+          )
+          .map((field) => [field, current[field]]),
+      );
       sent = current;
-      ({ attempt } = await api<AttemptResponse>(`/attempts/${pending.id}`, {
-        method: "PATCH",
-        json: {
-          outcome: current.outcome,
-          printedAt: current.printedAt,
-          note: current.note,
-          failureTags: current.failureTags,
-          successNotes: current.successNotes,
-          settings: current.settings,
-          ...(current.parts ? { parts: current.parts } : {}),
-        },
-      }).catch(() => ({ attempt })));
+      if (!Object.keys(edits).length) continue;
+      try {
+        ({ attempt } = await api<AttemptResponse>(`/attempts/${pending.id}`, { method: "PATCH", json: edits }));
+      } catch (error) {
+        // Refused: nothing to retry. Otherwise the attempt is tried again, its edits measured from the first send.
+        if (!(error instanceof ApiError && error.status < 500)) throw new RetryLater();
+      }
     }
     this.handlers.attemptSaved?.(attempt);
     const latest = this.entry(entry.itemId);
@@ -741,7 +787,9 @@ class Outbox {
         await this.save({
           ...latest,
           photos: latest.photos.map((p) =>
-            p.id === pending.id ? { id: p.id, position: p.position, attemptId: p.attemptId, processed } : p,
+            p.id === pending.id
+              ? { id: p.id, position: p.position, attemptId: p.attemptId, sendKey: p.sendKey, processed }
+              : p,
           ),
         });
       }
@@ -757,9 +805,25 @@ class Outbox {
     form.set("large", processed.large, "large");
     form.set("thumb", processed.thumb, "thumb");
 
+    // One key for every try of this upload, kept with it (a reload, a killed tab).
+    let key = this.entry(entry.itemId)?.photos.find((p) => p.id === pending.id)?.sendKey;
+    if (!key) {
+      const made = crypto.randomUUID();
+      key = made;
+      const latest = this.entry(entry.itemId);
+      if (latest) {
+        await this.save({
+          ...latest,
+          photos: latest.photos.map((p) => (p.id === pending.id ? { ...p, sendKey: made } : p)),
+        });
+      }
+    }
     this.setProgress(pending.id, { status: "uploading", progress: 0 });
-    const response = await send(`/api/items/${entry.itemId}/photos/${pending.id}`, form, (progress) =>
-      this.setProgress(pending.id, { status: "uploading", progress }),
+    const response = await send(
+      `/api/items/${entry.itemId}/photos/${pending.id}`,
+      form,
+      (progress) => this.setProgress(pending.id, { status: "uploading", progress }),
+      key,
     );
     if (response.status === 404 || response.status === 409) {
       // Its item or attempt was deleted meanwhile.
@@ -801,11 +865,12 @@ function registerPreview(photo: PendingPhoto) {
 }
 
 /** fetch() can't report upload progress; XMLHttpRequest can. */
-function send(url: string, body: FormData, onProgress: (fraction: number) => void) {
+function send(url: string, body: FormData, onProgress: (fraction: number) => void, key?: string) {
   return new Promise<{ status: number; body: string }>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("PUT", url);
     xhr.setRequestHeader("Accept", "application/json");
+    if (key) xhr.setRequestHeader(IDEMPOTENCY_KEY_HEADER, key);
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable) onProgress(event.loaded / event.total);
     };
