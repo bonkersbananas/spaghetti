@@ -21,6 +21,7 @@ import { shortcutCaps, useHotkeys } from "@/lib/hotkeys";
 import { type ItemView, sweepUntouched, useBuilds } from "@/lib/items";
 import { useListPicker } from "@/lib/list-picker";
 import { useArrived } from "@/lib/live";
+import { useScreenActions } from "@/lib/palette";
 import { printerQuery } from "@/lib/pantry-queries";
 import { preloaded } from "@/lib/preloaded";
 import { peopleQuery, sessionQuery } from "@/lib/queries";
@@ -70,6 +71,10 @@ function Builds() {
   const [allDone, setAllDone] = useState(false);
   const newBuild = () => setPicking(true);
   useHotkeys({ buildStart: isPending ? undefined : newBuild });
+  useScreenActions(
+    "Builds",
+    isPending ? [] : [{ id: "build-new", label: "New build", icon: PlusIcon, shortcut: "buildStart", run: newBuild }],
+  );
   // A blank build left by closing the tab on it is cleared at the next visit.
   useEffect(() => {
     if (!isPending) sweepUntouched(queryClient, items);

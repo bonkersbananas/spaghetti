@@ -18,6 +18,7 @@ import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { shortcutCaps, useHotkeys } from "@/lib/hotkeys";
 import { useListPicker } from "@/lib/list-picker";
+import { useScreenActions } from "@/lib/palette";
 import { loadSlot, useReplaySpoolPhotos } from "@/lib/pantry";
 import { spoolsQuery } from "@/lib/pantry-queries";
 import { COMPACT_ABOVE, type PantryDensity, type PantryView, usePantryDensity, usePantryView } from "@/lib/pantry-view";
@@ -105,6 +106,21 @@ function Pantry() {
   const AddSpoolSheet = sheetWanted ? loadedSheet?.AddSpoolSheet : undefined;
   const openAdd = (slot: string | null = null) => canEdit() && setAdding({ open: true, slot });
   useHotkeys({ pantryAdd: () => openAdd() });
+  useScreenActions(
+    "The pantry",
+    readOnly
+      ? []
+      : [
+          {
+            id: "pantry-add",
+            label: "Add a spool",
+            icon: PlusIcon,
+            keywords: "new filament",
+            shortcut: "pantryAdd",
+            run: () => openAdd(),
+          },
+        ],
+  );
 
   const loaded = spools?.filter((spool) => spool.slot).length ?? 0;
   const subtitle = spools?.length
