@@ -6,10 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  */
 const online = { value: true };
 const stored = new Map<string, unknown>();
-type Call = { method: string; path: string };
+type Call = { method: string; path: string; id?: string };
 const calls: Call[] = [];
 /** Answers by path: a status, or "network" for a request that never got an answer. */
-let answer: (call: Call) => number | "network" = () => 200;
+let answer: (call: Call) => number | "network" | Promise<number | "network"> = () => 200;
 const xhrKeys: Array<string | undefined> = [];
 
 vi.mock("../../src/client/lib/idb.ts", () => ({
@@ -55,10 +55,10 @@ vi.mock("../../src/client/lib/api.ts", async () => {
   return {
     ApiError,
     notifyReplay: () => undefined,
-    api: async (path: string, init: { method?: string } = {}) => {
-      const call = { method: init.method ?? "GET", path };
+    api: async (path: string, init: { method?: string; json?: unknown } = {}) => {
+      const call = { method: init.method ?? "GET", path, id: (init as { json?: { id?: string } }).json?.id };
       calls.push(call);
-      const result = answer(call);
+      const result = await answer(call);
       if (result === "network") {
         online.value = false;
         throw new TypeError("Failed to fetch");
@@ -93,8 +93,7 @@ class FakeXhr {
     const call = { method: "PUT", path: this.url };
     calls.push(call);
     xhrKeys.push(this.key);
-    const result = answer(call);
-    queueMicrotask(() => {
+    void Promise.resolve(answer(call)).then((result) => {
       if (result === "network") return this.onerror?.();
       this.status = result;
       this.responseText = result < 300 ? JSON.stringify({ photo: { id: this.url.split("/").pop() } }) : "{}";
@@ -109,24 +108,35 @@ type Entry = { itemId: string; photos: unknown[]; queuedAt: number; [key: string
 const { outbox } = (await import(outboxPath)) as {
   outbox: {
     add(entry: Entry): Promise<void>;
-    remove(itemId: string): unknown;
+    remove(itemId: string): Entry | undefined;
+    restore(entry: Entry): void;
+    removePhoto(photoId: string): unknown;
+    retryNow(): void;
     getSnapshot(): { entries: Entry[]; retrying: boolean };
   };
 };
 
-const photo = (id: string, extra: object = {}) => ({
+let n = 0;
+/** Ids no other test has used: the outbox is one module-wide queue, and a removed id stays cancelled. */
+const fresh = <N extends string[]>(...names: N) => {
+  n += 1;
+  return names.map((name) => `${name}${n}`) as { [K in keyof N]: string };
+};
+const photo = (id: string) => ({
   id,
   processed: { large: new Blob(["l"]), thumb: new Blob(["t"]), width: 1, height: 1, color: "#000000", takenAt: null },
-  ...extra,
 });
-const capture = (itemId: string, queuedAt: number, photos = [photo(`${itemId}-p`)]): Entry => ({
+const capture = (itemId: string, queuedAt: number, extra: Partial<Entry> = {}): Entry => ({
   itemId,
   create: { title: null, note: "", createdAt: queuedAt, createdBy: "u" },
-  photos,
+  photos: [photo(`${itemId}-p`)],
   queuedAt,
+  ...extra,
 });
 const paths = () => calls.map((call) => `${call.method} ${call.path}`);
+const photoPuts = (id: string) => calls.filter((c) => c.method === "PUT" && c.path.includes(`/items/${id}/photos/`));
 const entryIds = () => outbox.getSnapshot().entries.map((entry) => entry.itemId);
+const photoOf = (id: string) => (call: Call) => call.path.includes(`/items/${id}/photos/`);
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -148,46 +158,60 @@ afterEach(async () => {
 });
 
 describe("the outbox's head-of-line block", () => {
-  it("sends the next capture while the first one's photo is refused every time", async () => {
-    answer = (call) => (call.path.includes("/photos/a-p") ? 500 : 200);
-    await outbox.add(capture("a", 1));
-    await outbox.add(capture("b", 2));
+  it("sends the next capture while the first one's photo is refused every time, and tries the first again", async () => {
+    const [a, b] = fresh("a", "b");
+    answer = (call) => (photoOf(a)(call) ? 500 : 200);
+    await outbox.add(capture(a, 1));
+    await outbox.add(capture(b, 2));
     await vi.advanceTimersByTimeAsync(10_000);
-    expect(paths()).toContain("PUT /api/items/b/photos/b-p");
-    expect(entryIds()).toEqual(["a"]);
-    // Still tried, on its own backoff, and it stays whole in the store.
-    const tries = () => calls.filter((c) => c.path.includes("/photos/a-p")).length;
-    const before = tries();
+    expect(photoPuts(b)).toHaveLength(1);
+    expect(entryIds()).toEqual([a]);
+    const before = photoPuts(a).length;
     await vi.advanceTimersByTimeAsync(130_000);
-    expect(tries()).toBeGreaterThan(before);
-    expect(stored.get("a")).toBeTruthy();
+    expect(photoPuts(a).length).toBeGreaterThan(before);
+    expect(stored.get(a)).toBeTruthy();
     expect(outbox.getSnapshot().retrying).toBe(true);
   });
 
-  it("sends the parked entry once the server takes it, with the key it always had, and nothing doubles", async () => {
+  it("sends the parked entry once the server takes it, after the one behind it, with its key, and nothing doubles", async () => {
+    const [a, b] = fresh("a", "b");
     let broken = true;
-    answer = (call) => (broken && call.path.includes("/photos/a-p") ? 500 : 200);
-    await outbox.add(capture("a", 1));
-    await outbox.add(capture("b", 2));
+    answer = (call) => (broken && photoOf(a)(call) ? 500 : 200);
+    await outbox.add(capture(a, 1));
+    await outbox.add(capture(b, 2));
     await vi.advanceTimersByTimeAsync(10_000);
     broken = false;
     await vi.advanceTimersByTimeAsync(70_000);
     expect(entryIds()).toEqual([]);
-    const aKeys = calls
-      .map((call, i) => [call, i] as const)
-      .filter(([call]) => call.path.includes("/photos/a-p"))
-      .map(([, i]) => xhrKeys[calls.slice(0, i).filter((c) => c.method === "PUT").length]);
-    expect(new Set(aKeys).size).toBe(1);
-    expect(aKeys[0]).toBeTruthy();
-    // The item was made once more per try at most; each photo went through once on success.
-    expect(calls.filter((c) => c.path === "/items/b" || c.path.includes("/photos/b-p")).length).toBeLessThanOrEqual(3);
+    const order = paths().filter((p) => p.startsWith("PUT"));
+    // b's photo went in while a's was refused, and a's went in last.
+    expect(order.at(-1)).toBe(`PUT /api/items/${a}/photos/${a}-p`);
+    expect(order.indexOf(`PUT /api/items/${b}/photos/${b}-p`)).toBeLessThan(order.lastIndexOf(order.at(-1) ?? ""));
+    // One key for every try of a's photo.
+    const keysOf = (id: string) =>
+      calls.flatMap((call, i) =>
+        photoOf(id)(call) ? [xhrKeys[calls.slice(0, i).filter((c) => c.method === "PUT").length]] : [],
+      );
+    expect(new Set(keysOf(a)).size).toBe(1);
+    expect(keysOf(a)[0]).toBeTruthy();
+    expect(keysOf(a).length).toBeGreaterThanOrEqual(4);
+    // Each item was created once, and b's photo went once.
+    expect(
+      calls
+        .filter((c) => c.method === "POST" && c.path === "/items")
+        .map((c) => c.id)
+        .sort(),
+    ).toEqual([a, b].sort());
+    expect(photoPuts(b)).toHaveLength(1);
     expect(outbox.getSnapshot().retrying).toBe(false);
   });
 
-  it("keeps the first entry's own order: its create, then attempt, then photos", async () => {
-    answer = (call) => (call.path === "/items/a/attempts" ? 500 : 200);
+  it("keeps an entry's own order: its attempt first, then its photo, though the next entry went", async () => {
+    const [a, b] = fresh("a", "b");
+    answer = (call) => (call.path === `/items/${a}/attempts` ? 500 : 200);
     await outbox.add({
-      ...capture("a", 1, [photo("a-p", { attemptId: "att" })]),
+      ...capture(a, 1),
+      photos: [{ ...photo(`${a}-p`), attemptId: "att" }],
       attempts: [
         {
           id: "att",
@@ -196,41 +220,49 @@ describe("the outbox's head-of-line block", () => {
           note: "",
           failureTags: [],
           successNotes: [],
-          settings: {} as never,
+          settings: {},
           createdBy: "u",
           createdAt: 1,
         },
       ],
     });
-    await outbox.add(capture("b", 2));
+    await outbox.add(capture(b, 2));
     await vi.advanceTimersByTimeAsync(10_000);
-    // The photo of the attempt never goes ahead of the attempt, though b's did.
-    expect(paths().some((p) => p === "PUT /api/items/a/photos/a-p")).toBe(false);
-    expect(paths()).toContain("PUT /api/items/b/photos/b-p");
-    expect(entryIds()).toEqual(["a"]);
+    expect(photoPuts(a)).toHaveLength(0);
+    expect(photoPuts(b)).toHaveLength(1);
+    expect(entryIds()).toEqual([a]);
   });
 
-  it("does not skip ahead while the connection is down", async () => {
+  it("does not skip ahead while the connection is down, and goes in order when it is back", async () => {
+    const [a, b] = fresh("a", "b");
     answer = () => "network";
-    await outbox.add(capture("a", 1));
-    await outbox.add(capture("b", 2));
+    await outbox.add(capture(a, 1));
+    await outbox.add(capture(b, 2));
     await vi.advanceTimersByTimeAsync(60_000);
-    expect(calls.every((call) => call.path.includes("/items") && !call.path.includes("/b"))).toBe(true);
-    expect(entryIds()).toEqual(["a", "b"]);
+    expect(calls.length).toBeGreaterThanOrEqual(3);
+    expect(calls.every((call) => call.id !== b && !call.path.includes(b))).toBe(true);
+    expect(entryIds()).toEqual([a, b]);
+    answer = () => 200;
+    online.value = true;
+    await vi.advanceTimersByTimeAsync(70_000);
+    expect(entryIds()).toEqual([]);
+    const created = calls.filter((c) => c.method === "POST" && c.path === "/items" && c.id).map((c) => c.id);
+    expect(created.indexOf(a)).toBeLessThan(created.indexOf(b));
   });
 
   it.each([401, 403, 503])("does not skip ahead on a %i", async (status) => {
+    const [a, b] = fresh("a", "b");
     answer = () => status;
-    await outbox.add(capture("a", 1));
-    await outbox.add(capture("b", 2));
+    await outbox.add(capture(a, 1));
+    await outbox.add(capture(b, 2));
     await vi.advanceTimersByTimeAsync(60_000);
-    expect(calls.some((call) => call.path.includes("/b"))).toBe(false);
+    expect(calls.some((call) => call.id === b || call.path.includes(b))).toBe(false);
     expect(calls.length).toBeGreaterThan(3);
   });
 
-  it("parks on a client exception too", async () => {
-    // An entry whose request can't be built (a throw before any request).
-    const bad = capture("a", 1);
+  it("parks on a client exception too (not a network failure), and the next entry goes", async () => {
+    const [a, b] = fresh("a", "b");
+    const bad = capture(a, 1);
     Object.defineProperty(bad.create, "title", {
       get() {
         throw new Error("cannot read");
@@ -239,10 +271,86 @@ describe("the outbox's head-of-line block", () => {
     });
     const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
     await outbox.add(bad);
-    await outbox.add(capture("b", 2));
+    await outbox.add(capture(b, 2));
     await vi.advanceTimersByTimeAsync(20_000);
-    expect(paths()).toContain("PUT /api/items/b/photos/b-p");
-    expect(entryIds()).toEqual(["a"]);
+    expect(photoPuts(b)).toHaveLength(1);
+    expect(entryIds()).toEqual([a]);
     quiet.mockRestore();
+  });
+
+  it("backs off as a queue when every entry gets a 500: about one request a step, not one per entry", async () => {
+    const ids = Array.from({ length: 6 }, (_, i) => fresh(`q${i}`)[0] as string);
+    answer = () => 500;
+    let at = 1;
+    for (const id of ids) await outbox.add(capture(id, at++));
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    const puts = calls.length;
+    // A few tries to see it is not one entry, then one request per backoff step (up to a minute apart).
+    expect(puts).toBeLessThanOrEqual(16);
+    // The server takes them again: all go, each once.
+    answer = () => 200;
+    await vi.advanceTimersByTimeAsync(3 * 60_000);
+    expect(entryIds()).toEqual([]);
+  });
+
+  it("a visit (retryNow) makes one parked entry due, not all of them", async () => {
+    const ids = Array.from({ length: 4 }, (_, i) => fresh(`v${i}`)[0] as string);
+    answer = () => 500;
+    let at = 1;
+    for (const id of ids) await outbox.add(capture(id, at++));
+    await vi.advanceTimersByTimeAsync(2 * 60_000);
+    const before = calls.length;
+    outbox.retryNow();
+    await vi.advanceTimersByTimeAsync(50);
+    expect(calls.length - before).toBeLessThanOrEqual(2);
+  });
+
+  it("keeps saying it is retrying while an entry stays parked, and a retry still tries it", async () => {
+    const [a, b] = fresh("a", "b");
+    answer = (call) => (photoOf(a)(call) ? 500 : 200);
+    await outbox.add(capture(a, 1));
+    await outbox.add(capture(b, 2));
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(entryIds()).toEqual([a]);
+    expect(outbox.getSnapshot().retrying).toBe(true);
+    const before = photoPuts(a).length;
+    outbox.retryNow();
+    await vi.advanceTimersByTimeAsync(50);
+    expect(photoPuts(a).length).toBe(before + 1);
+  });
+
+  it("takes nothing held against an entry when the step that kept failing is removed from it", async () => {
+    const [a] = fresh("a");
+    answer = (call) => (call.path.endsWith(`/photos/${a}-bad`) ? 500 : 200);
+    await outbox.add(capture(a, 1, { photos: [photo(`${a}-bad`), photo(`${a}-good`)] }));
+    await vi.advanceTimersByTimeAsync(7_000);
+    expect(photoPuts(a).length).toBeGreaterThanOrEqual(3);
+    expect(photoPuts(a).some((c) => c.path.endsWith("-good"))).toBe(false);
+    outbox.removePhoto(`${a}-bad`);
+    await vi.advanceTimersByTimeAsync(100);
+    // The photo behind it goes at once, not when the entry's parking runs out.
+    expect(photoPuts(a).some((c) => c.path.endsWith("-good"))).toBe(true);
+  });
+
+  it("an entry removed while its request failed isn't parked when it comes back (Undo)", async () => {
+    const [a] = fresh("a");
+    let held: ((status: number) => void) | undefined;
+    let tries = 0;
+    answer = (call) => {
+      if (!photoOf(a)(call)) return 200;
+      tries += 1;
+      if (tries < 3) return 500;
+      if (tries === 3) return new Promise<number>((resolve) => (held = resolve));
+      return 200;
+    };
+    await outbox.add(capture(a, 1));
+    await vi.advanceTimersByTimeAsync(7_000);
+    expect(tries).toBe(3);
+    const removed = outbox.remove(a);
+    held?.(500);
+    await vi.advanceTimersByTimeAsync(0);
+    if (removed) outbox.restore(removed);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(tries).toBe(4);
   });
 });
