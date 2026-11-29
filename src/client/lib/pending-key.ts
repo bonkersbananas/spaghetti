@@ -1,3 +1,4 @@
+import { wasAnswered } from "./api";
 import { keepUnsent, unsent } from "./unsent";
 
 /**
@@ -28,4 +29,24 @@ export function pendingKey(name?: string) {
       if (stored) keepUnsent(stored, undefined);
     },
   };
+}
+
+/**
+ * Sends `change` under its pending key and forgets the key once the server has answered: done, or refused (a 4xx,
+ * which the server keeps, so the same key would only get the same refusal back). A lost answer or a server error
+ * keeps it for the retry.
+ */
+export async function sendPending<T>(
+  keys: ReturnType<typeof pendingKey>,
+  change: unknown,
+  send: (key: string) => Promise<T>,
+): Promise<T> {
+  try {
+    const answer = await send(keys.for(change));
+    keys.done();
+    return answer;
+  } catch (error) {
+    if (wasAnswered(error)) keys.done();
+    throw error;
+  }
 }

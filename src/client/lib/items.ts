@@ -27,7 +27,7 @@ import {
   type UploadProgress,
   useOutbox,
 } from "./outbox";
-import { pendingKey } from "./pending-key";
+import { pendingKey, sendPending } from "./pending-key";
 import { peopleQuery } from "./queries";
 import { canEdit } from "./read-only";
 import { forgetItem } from "./recent";
@@ -633,8 +633,9 @@ export function useItemFields(item: Pick<ItemView, "id" | "title" | "note" | "fo
       if (value.note !== known.current.note) changes.note = value.note;
       if (value.forWhom !== known.current.forWhom) changes.forWhom = value.forWhom.trim() || null;
       if (!Object.keys(changes).length) return;
-      const { replayed } = await saveItemChanges(queryClient, item.id, changes, keys.current.for(changes));
-      keys.current.done();
+      const { replayed } = await sendPending(keys.current, changes, (key) =>
+        saveItemChanges(queryClient, item.id, changes, key),
+      );
       known.current = { title: value.title, note: value.note, forWhom: value.forWhom };
       // These words had landed before, and the server's copy may have moved on since: a field still showing them
       // takes the server's.

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { SaveState } from "@/components/ui/SaveStatus";
 import { ApiError } from "./api";
 import { isOnline, subscribeConnection } from "./connection";
-import { pendingKey } from "./pending-key";
+import { pendingKey, sendPending } from "./pending-key";
 import { keepUnsent, unsent } from "./unsent";
 
 const RETRY_MS = [2000, 5000, 10_000, 30_000];
@@ -251,8 +251,7 @@ export function useLiveFields<T extends Record<string, unknown>>(
         if (!same(sending[key], known.current[key])) changes[key] = sending[key];
       }
       if (!Object.keys(changes).length) return;
-      const answer = await saveRef.current(changes, { key: keys.current.for(changes) });
-      keys.current.done();
+      const answer = await sendPending(keys.current, changes, (key) => saveRef.current(changes, { key }));
       known.current = { ...known.current, ...changes };
       remember();
       // These changes had landed before, and the server's copy may have moved on since: fields still showing them
