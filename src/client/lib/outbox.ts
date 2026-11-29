@@ -16,7 +16,7 @@ import type { FileKind } from "@shared/slicing/types.ts";
 import { useSyncExternalStore } from "react";
 import { ApiError, api, notifyReplay } from "./api";
 import { discardUpload, dropUpload, isRefusal, setUpload, uploadInParts } from "./big-upload";
-import { isOnline, reportReachable, reportUnreachable, subscribeConnection } from "./connection";
+import { isFlapping, isOnline, reportReachable, reportUnreachable, subscribeConnection } from "./connection";
 import { openStore } from "./idb";
 import { type ProcessedPhoto, processPhoto, UnreadablePhotoError } from "./images";
 import { setPreview } from "./previews";
@@ -282,7 +282,9 @@ class Outbox {
     if (this.resumed) return;
     this.resumed = true;
     subscribeConnection(() => {
-      if (isOnline()) this.retryNow();
+      // A connection that comes back for a moment between failures (small requests get through, an upload doesn't)
+      // is tried at once, but the backoff goes on from where it was instead of starting over at 2 s.
+      if (isOnline()) this.retryNow(isFlapping());
     });
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible") this.retryNow();
@@ -535,9 +537,9 @@ class Outbox {
     return !!this.entry(itemId)?.create;
   }
 
-  retryNow() {
+  retryNow(keepBackoff = false) {
     if (!this.state.retrying && !this.anyParked()) return;
-    this.attempt = 0;
+    if (!keepBackoff) this.attempt = 0;
     // The connection is back, or the person is looking: one try now (the first parked entry's, or the whole queue's
     // next), not every parked entry at once. If it gets through, the rest follow.
     this.gate = 0;
