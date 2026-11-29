@@ -72,6 +72,7 @@ import { useVia } from "@/lib/agents";
 import { deleteAttempt, finishBuild, heroPhoto, reopenBuild, setCover, shelveBuild, useTagOptions } from "@/lib/builds";
 import { useCaptureHere } from "@/lib/capture";
 import { ariaShortcuts, shortcutCaps, useHotkeys } from "@/lib/hotkeys";
+import { useReplayItemFiles } from "@/lib/item-file-store";
 import {
   type AttemptView,
   addPhotosToItem,
@@ -222,6 +223,7 @@ function Build({ item }: { item: ItemView }) {
   }
 
   const { title, setTitle, note, setNote, forWhom, setForWhom, saveState } = useItemFields(item);
+  useReplayItemFiles(item.id);
   const titleKeep = useKeepEditing(readOnly);
 
   // Photos: the best one leads, then the build's own (from the idea, or added here).

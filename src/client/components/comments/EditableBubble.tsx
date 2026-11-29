@@ -11,6 +11,7 @@ import { Popover } from "@/components/ui/Popover";
 import { Sheet } from "@/components/ui/Sheet";
 import { cn } from "@/lib/cn";
 import { deleteComment, editComment, reactToComment } from "@/lib/comments";
+import { useSaveOnLeave } from "@/lib/kept-draft";
 import { linkify } from "@/lib/linkify";
 import { useEmojiUse } from "@/lib/reactions";
 import { useIsDesktop } from "@/lib/use-media-query";
@@ -54,6 +55,10 @@ export function EditableBubble({
   };
   const [text, setText] = useState(comment.body);
   const cancelled = useRef(false);
+  // A field that is removed or a page that is killed fires no blur: what was typed is sent then, as blur would.
+  useSaveOnLeave(() => {
+    if (!cancelled.current) editComment(queryClient, comment, text);
+  }, editing);
 
   if (editing) {
     return (

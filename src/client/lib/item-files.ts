@@ -4,6 +4,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { toast } from "@/components/ui/Toast";
 import { api } from "./api";
 import { discardUpload, dropUpload, isRefusal, setUpload, uploadInParts } from "./big-upload";
+import { dropItemFile, keepItemFile, settleItemFile } from "./item-file-store";
 import { noteFileAddedHere, patchCachedItem } from "./items";
 import { setPreview } from "./previews";
 import { fileSettings, plateOf, plateThumb, readSlicerFile, type SlicerFileDraft } from "./slicer-files";
@@ -98,12 +99,21 @@ export function keepFile(
  * Reads a picked or dropped file and keeps it with the item. It shows on the page at once; a refusal takes it off
  * again with a word about why. Needs a connection (offline, saved things are read-only).
  */
-export async function addItemFile(queryClient: QueryClient, itemId: string, picked: File): Promise<void> {
+export async function addItemFile(
+  queryClient: QueryClient,
+  itemId: string,
+  picked: File,
+  /** Its place in the device's waiting files, when it was kept already (a replay of what a closed page left). */
+  keptId?: string,
+): Promise<void> {
+  // On this device until the server has it, whatever happens to the page meanwhile.
+  const kept = keptId ?? keepItemFile(itemId, picked);
   const draft = await readSlicerFile(picked);
-  if (!draft) return;
+  if (!draft) return dropItemFile(kept);
+  keptFor.set(draft.id, kept);
   // The draft holds the file under its clean name.
   const file = draft.file;
-  if (draft.kind === "model") return addItemModel(queryClient, itemId, draft);
+  if (draft.kind === "model") return addItemModel(queryClient, itemId, draft, kept);
   const { form, plate, prefill } = bodyOf(draft);
   // The plate's picture shows at once, from this device.
   const thumb = form.get("thumb");
@@ -126,10 +136,12 @@ export async function addItemFile(queryClient: QueryClient, itemId: string, pick
   withFiles(queryClient, itemId, (files) => [...files, shown]);
   await keepFile(`/items/${itemId}/files/${draft.id}`, file, draft.id, "slicer", form, {
     saved: (saved) => {
+      dropItemFile(kept);
       noteFileAddedHere(saved.id, "saved");
       withFiles(queryClient, itemId, (files) => files.map((f) => (f.id === saved.id ? saved : f)));
     },
     giveUp: () => {
+      settleItemFile(kept);
       noteFileAddedHere(draft.id, "gone");
       withFiles(queryClient, itemId, (files) => files.filter((f) => f.id !== draft.id));
       toast.error("Couldn't keep that file", "Check the connection and try again.");
@@ -141,7 +153,7 @@ export async function addItemFile(queryClient: QueryClient, itemId: string, pick
  * A model (.stl or plain .3mf) kept with the item: the original is sent at once, as it is, and slicing starts beside
  * it on this device (lib/slicing/jobs.ts), whose result follows the original to the server. The card shows both.
  */
-async function addItemModel(queryClient: QueryClient, itemId: string, draft: SlicerFileDraft) {
+async function addItemModel(queryClient: QueryClient, itemId: string, draft: SlicerFileDraft, kept: string) {
   const { file } = draft;
   const shown: AttemptFile & { pending: true } = {
     id: draft.id,
@@ -180,10 +192,12 @@ async function addItemModel(queryClient: QueryClient, itemId: string, draft: Sli
   await keepFile(`/items/${itemId}/files/${draft.id}`, file, draft.id, "model", form, {
     // A slice that reached the server first (it waits for this) stays.
     saved: (saved) => {
+      dropItemFile(kept);
       noteFileAddedHere(saved.id, "saved");
       withFiles(queryClient, itemId, (files) => files.map((f) => (f.id === saved.id ? (f.slice ? f : saved) : f)));
     },
     giveUp: () => {
+      settleItemFile(kept);
       jobs.cancelSlice(draft.id);
       noteFileAddedHere(draft.id, "gone");
       withFiles(queryClient, itemId, (files) => files.filter((f) => f.id !== draft.id));
@@ -192,8 +206,14 @@ async function addItemModel(queryClient: QueryClient, itemId: string, draft: Sli
   });
 }
 
+/** The waiting copy (lib/item-file-store.ts) of each file added in this tab, by the file's id: taking the file off ends it. */
+const keptFor = new Map<string, string>();
+
 /** Takes a file off at once, with Undo. */
 export function removeItemFile(queryClient: QueryClient, itemId: string, file: AttemptFile) {
+  const waiting = keptFor.get(file.id);
+  if (waiting) dropItemFile(waiting);
+  keptFor.delete(file.id);
   // A big file still on its way (or stuck) is let go of, with what the server holds of it.
   setUpload(file.id, null);
   void dropUpload(file.id);
