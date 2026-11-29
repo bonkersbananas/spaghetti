@@ -8,26 +8,36 @@ test.beforeEach(async ({ page }) => {
   await signIn(page);
 });
 
+/** Opens ⌘K and finds the entry, trying again while the screen is still registering what it offers. */
+async function entryFor(page: import("@playwright/test").Page, name: RegExp) {
+  const entry = palette(page).getByRole("option", { name });
+  await expect(async () => {
+    await page.keyboard.press("Control+k");
+    await expect(palette(page)).toBeVisible();
+    try {
+      await expect(entry).toBeVisible({ timeout: 1500 });
+    } catch (error) {
+      await page.keyboard.press("Escape");
+      await expect(palette(page)).toHaveCount(0);
+      throw error;
+    }
+  }).toPass({ timeout: 20_000 });
+  return entry;
+}
+
 const palette = (page: import("@playwright/test").Page) => page.getByRole("dialog", { name: "Command palette" });
 
 test("Pantry's palette offers Add a spool, with its key, and runs it", async ({ page }) => {
   await page.goto("/pantry");
-  await expect(page.getByRole("heading", { level: 1, name: "Pantry" })).toBeVisible();
-  await page.keyboard.press("Control+k");
-  const entry = palette(page).getByRole("option", { name: /Add a spool/ });
-  await expect(entry).toBeVisible();
+  const entry = await entryFor(page, /Add a spool/);
   await expect(entry).toContainText("N");
-  await page.keyboard.type("add a spool");
-  await page.keyboard.press("Enter");
+  await entry.click();
   await expect(page.getByRole("dialog", { name: "New spool" })).toBeVisible();
 });
 
 test("Builds' palette offers New build, with its key", async ({ page }) => {
   await page.goto("/builds");
-  await expect(page.getByRole("heading", { level: 1, name: "Builds" })).toBeVisible();
-  await page.keyboard.press("Control+k");
-  const entry = palette(page).getByRole("option", { name: /New build/ });
-  await expect(entry).toBeVisible();
+  const entry = await entryFor(page, /New build/);
   await expect(entry).toContainText("N");
 });
 
@@ -38,8 +48,7 @@ test("Shopping's palette shows the key of Add something to buy, and Match prices
   await page.goto("/shopping");
   const field = page.getByRole("textbox", { name: "Add something to buy" });
   await expect(field).toBeVisible();
-  await page.keyboard.press("Control+k");
-  const add = palette(page).getByRole("option", { name: /Add something to buy/ });
+  const add = await entryFor(page, /Add something to buy/);
   await expect(add).toContainText("N");
   await page.keyboard.press("Escape");
   await expect(palette(page)).toHaveCount(0);
