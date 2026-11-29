@@ -182,13 +182,15 @@ describe("editBase", () => {
 
 describe("conflictKind", () => {
   it("is saved when the comment already says the waiting words", () => {
-    expect(conflictKind({ serverBody: "b2", waiting: { body: "b2", sent: "b1" } })).toBe("saved");
+    expect(conflictKind({ serverBody: "b2", waiting: { body: "b2", sent: ["b1", "b2"] } })).toBe("saved");
   });
   it("is own when the comment says what this device sent last (that send landed, its answer was lost)", () => {
-    expect(conflictKind({ serverBody: "b1", waiting: { body: "b2", sent: "b1" } })).toBe("own");
+    expect(conflictKind({ serverBody: "b1", waiting: { body: "b2", sent: ["b1"] } })).toBe("own");
+    // The retry of the new words has recorded itself too: the earlier send is still known.
+    expect(conflictKind({ serverBody: "b1", waiting: { body: "b2", sent: ["b1", "b2"] } })).toBe("own");
   });
   it("is other when the words are someone else's, also with nothing sent from here", () => {
-    expect(conflictKind({ serverBody: "c", waiting: { body: "b2", sent: "b1" } })).toBe("other");
+    expect(conflictKind({ serverBody: "c", waiting: { body: "b2", sent: ["b1"] } })).toBe("other");
     expect(conflictKind({ serverBody: "c", waiting: { body: "b2" } })).toBe("other");
   });
 });

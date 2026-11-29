@@ -182,8 +182,8 @@ const EDITS = "comment-edits";
 interface KeptEdit {
   body: string;
   base: number;
-  /** The words of the last send tried (it may have landed with its answer lost): a conflict with those is no conflict. */
-  sent?: string;
+  /** The words of every send tried for this comment (any may have landed with its answer lost): a conflict with those is no conflict. */
+  sent?: string[];
 }
 /** Waiting edits live in memory too: where localStorage is blocked or full the edit is still sent. */
 const editsHere = new Map<string, KeptEdit>();
@@ -234,7 +234,7 @@ async function sendEdit(queryClient: QueryClient, comment: Comment) {
   if (!kept) return;
   const { body, base } = kept;
   // Remember what is being sent: if it lands and the answer is lost, the next edit's conflict with it is no conflict.
-  keepEdit(comment.id, { ...kept, sent: body });
+  keepEdit(comment.id, { ...kept, sent: [...new Set([...(kept.sent ?? []), body])].slice(-5) });
   editsSending.add(comment.id);
   let answered: Comment | undefined;
   let again = false;
