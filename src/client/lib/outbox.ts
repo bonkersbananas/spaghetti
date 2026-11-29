@@ -158,7 +158,54 @@ export interface OutboxHandlers {
 
 const RETRY_SECONDS = [2, 4, 8, 15, 30, 60];
 
-class RetryLater extends Error {}
+/**
+ * How many tries in a row an entry may fail on the server's answer (or on an exception here) before it is parked
+ * and the entries behind it go first. Three: a single bad answer (a deploy, a cold start, one flaky 502) clears
+ * within the 2 s and 4 s backoffs, so a healthy queue keeps its order; an entry still failing after about 6 s is
+ * not a blip, and each further minute of waiting would be a minute everything behind it waits too.
+ */
+export const PARK_AFTER = 3;
+
+/**
+ * A send that has to be tried again. `status` is the server's answer when there was one; `network` when it never
+ * got one (the request failed on the way, or timed out).
+ */
+/** Every entry left is parked: wait for the earliest to fall due. */
+class Parked extends Error {
+  readonly due: number;
+  constructor(due: number) {
+    super("Parked");
+    this.due = due;
+  }
+}
+
+class RetryLater extends Error {
+  readonly status?: number;
+  readonly network: boolean;
+  constructor(cause?: unknown, status?: number) {
+    super("Retry later");
+    this.status = status ?? (cause instanceof ApiError ? cause.status : undefined);
+    this.network = this.status === undefined && cause !== undefined;
+  }
+}
+
+/** Answers that say nothing about this entry: the person is signed out, or the platform is down for everyone. */
+const GLOBAL_STATUSES = new Set([401, 403, 408, 429, 502, 503, 504]);
+
+/**
+ * Whether a failure would hit any entry alike, so that skipping ahead only adds requests: the connection is
+ * (thought to be) down, the request never got an answer, or the answer is the platform's or a sign-out.
+ */
+function isGlobalFailure(error: unknown) {
+  if (!isOnline()) return true;
+  if (error instanceof RetryLater)
+    return error.network || (error.status !== undefined && GLOBAL_STATUSES.has(error.status));
+  if (error instanceof ApiError) return GLOBAL_STATUSES.has(error.status);
+  return error instanceof TypeError && /fetch|network/i.test(error.message);
+}
+
+const retryDelay = (strikes: number) =>
+  RETRY_SECONDS[Math.min(Math.max(strikes, 1) - 1, RETRY_SECONDS.length - 1)] ?? 60;
 
 /**
  * The capture outbox. Saving an idea puts it here (and in IndexedDB) at
@@ -173,6 +220,11 @@ class Outbox {
   private running = false;
   private attempt = 0;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
+  /**
+   * Entries whose sends keep failing on their own account, by item id (in memory only: a reload tries every entry
+   * again, in order). `until` is when a parked one is tried again; the entry itself stays where it is, untouched.
+   */
+  private strikes = new Map<string, { count: number; until: number }>();
   private resumed = false;
   /** Removed while their request was in flight: undone on the server when it lands. */
   private cancelledItems = new Set<string>();
@@ -314,6 +366,7 @@ class Outbox {
     const entry = this.entry(itemId);
     if (!entry) return undefined;
     this.cancelledItems.add(itemId);
+    this.strikes.delete(itemId);
     for (const photo of entry.photos) this.cancelledPhotos.add(photo.id);
     for (const attempt of entry.attempts ?? []) this.cancelledAttempts.add(attempt.id);
     for (const file of entry.files ?? []) this.cancelledFiles.add(file.id);
@@ -465,34 +518,83 @@ class Outbox {
   retryNow() {
     if (!this.state.retrying) return;
     this.attempt = 0;
+    // The connection is back, or the person is looking: parked entries get their turn again at once.
+    for (const strike of this.strikes.values()) strike.until = 0;
     clearTimeout(this.retryTimer);
     void this.run();
+  }
+
+  /** The first entry that isn't parked, and when the earliest parked one is due if all are. */
+  private next(): { entry?: OutboxEntry; due?: number } {
+    const now = Date.now();
+    let due: number | undefined;
+    for (const entry of this.state.entries) {
+      const until = this.strikes.get(entry.itemId)?.until ?? 0;
+      if (until <= now) return { entry };
+      due = due === undefined ? until : Math.min(due, until);
+    }
+    return { due };
+  }
+
+  /** An entry's send failed on its own account: park it once it has done so PARK_AFTER times in a row. */
+  private strike(itemId: string): boolean {
+    const count = (this.strikes.get(itemId)?.count ?? 0) + 1;
+    const parked = count >= PARK_AFTER;
+    this.strikes.set(itemId, { count, until: parked ? Date.now() + retryDelay(count) * 1000 : 0 });
+    return parked;
   }
 
   private async run() {
     if (this.running) return;
     this.running = true;
     clearTimeout(this.retryTimer);
+    let failing = "";
     try {
       for (;;) {
-        const entry = this.state.entries[0];
-        if (!entry) break;
-        if (entry.create) await this.createItem(entry);
-        else if (entry.attempts?.[0]) await this.createAttempt(entry, entry.attempts[0]);
-        else if (entry.finishes?.[0]) await this.sendFinish(entry, entry.finishes[0]);
-        else if (entry.files?.[0]) await this.uploadFile(entry, entry.files[0]);
-        else if (entry.photos[0]) await this.uploadPhoto(entry, entry.photos[0]);
-        else this.finish(entry.itemId);
+        // Entries go in the order they were queued; one parked for failing on its own is passed over until it is due.
+        const { entry, due } = this.next();
+        if (!entry) {
+          if (due === undefined) break;
+          throw new Parked(due);
+        }
+        try {
+          if (entry.create) await this.createItem(entry);
+          else if (entry.attempts?.[0]) await this.createAttempt(entry, entry.attempts[0]);
+          else if (entry.finishes?.[0]) await this.sendFinish(entry, entry.finishes[0]);
+          else if (entry.files?.[0]) await this.uploadFile(entry, entry.files[0]);
+          else if (entry.photos[0]) await this.uploadPhoto(entry, entry.photos[0]);
+          else this.finish(entry.itemId);
+        } catch (error) {
+          // Offline, signed out or the platform down: every entry would fail alike, so wait on this one as before.
+          if (isGlobalFailure(error)) throw error;
+          if (!(error instanceof RetryLater)) console.error(error);
+          // Its own failure. The next tries come after the others while it is parked (nothing of it changes).
+          failing = entry.itemId;
+          if (!this.strike(entry.itemId)) throw error;
+          for (const photo of entry.photos) this.setProgress(photo.id, { status: "waiting", progress: 0 });
+          this.set({ retrying: true });
+          continue;
+        }
+        this.strikes.delete(entry.itemId);
         this.attempt = 0;
         if (this.state.retrying) this.set({ retrying: false });
       }
     } catch (error) {
-      if (!(error instanceof RetryLater)) console.error(error);
+      if (!(error instanceof RetryLater) && !(error instanceof Parked)) console.error(error);
       for (const entry of this.state.entries) {
         for (const photo of entry.photos) this.setProgress(photo.id, { status: "waiting", progress: 0 });
       }
-      const seconds = RETRY_SECONDS[Math.min(this.attempt, RETRY_SECONDS.length - 1)] ?? 60;
-      this.attempt += 1;
+      let seconds: number;
+      if (error instanceof Parked) seconds = Math.max(0, (error.due - Date.now()) / 1000);
+      else {
+        // The head failing on its own (not yet parked) waits by its own count; a global failure by the pass's.
+        const own = this.strikes.get(failing)?.count;
+        seconds =
+          isGlobalFailure(error) || !own
+            ? (RETRY_SECONDS[Math.min(this.attempt, RETRY_SECONDS.length - 1)] ?? 60)
+            : retryDelay(own);
+        this.attempt += 1;
+      }
       this.set({ retrying: true });
       this.retryTimer = setTimeout(() => void this.run(), seconds * 1000);
     } finally {
@@ -501,6 +603,7 @@ class Outbox {
   }
 
   private finish(itemId: string) {
+    this.strikes.delete(itemId);
     this.setEntries(this.state.entries.filter((e) => e.itemId !== itemId));
     void this.store.delete(itemId).catch(() => undefined);
   }
@@ -534,7 +637,7 @@ class Outbox {
     } catch (error) {
       // Deleted elsewhere before it got here: nothing left to send.
       if (error instanceof ApiError && [400, 404, 409].includes(error.status)) return this.finish(entry.itemId);
-      throw new RetryLater();
+      throw new RetryLater(error);
     }
     if (this.cancelledItems.has(entry.itemId)) {
       // Deleted while its request was in flight: delete it on the server too.
@@ -562,7 +665,7 @@ class Outbox {
           ({ item } = await api<ItemResponse>(`/items/${entry.itemId}`, { method: "PATCH", json: edits }));
         } catch (error) {
           // Refused (the words can't be saved): nothing to retry. Otherwise the create is tried again, and with it this.
-          if (!(error instanceof ApiError && error.status < 500)) throw new RetryLater();
+          if (!(error instanceof ApiError && error.status < 500)) throw new RetryLater(error);
         }
       }
     }
@@ -608,7 +711,7 @@ class Outbox {
         if (error.status === 400) this.handlers.photoDropped?.("An attempt couldn't be saved.");
         return;
       }
-      throw new RetryLater();
+      throw new RetryLater(error);
     }
     if (this.cancelledAttempts.has(pending.id)) {
       await api(`/attempts/${pending.id}`, { method: "DELETE" }).catch(() => undefined);
@@ -637,7 +740,7 @@ class Outbox {
         ({ attempt } = await api<AttemptResponse>(`/attempts/${pending.id}`, { method: "PATCH", json: edits }));
       } catch (error) {
         // Refused: nothing to retry. Otherwise the attempt is tried again, its edits measured from the first send.
-        if (!(error instanceof ApiError && error.status < 500)) throw new RetryLater();
+        if (!(error instanceof ApiError && error.status < 500)) throw new RetryLater(error);
       }
     }
     this.handlers.attemptSaved?.(attempt);
@@ -665,7 +768,7 @@ class Outbox {
         this.dropFinish(entry.itemId, pending.attemptId);
         return;
       }
-      throw new RetryLater();
+      throw new RetryLater(error);
     }
     const photos =
       this.entry(entry.itemId)?.photos.filter((photo) => photo.attemptId === pending.attemptId).length ?? 0;
@@ -715,7 +818,7 @@ class Outbox {
           return;
         }
         setUpload(pending.id, { fraction: 0, failed: true, retry: () => this.retryNow() });
-        throw new RetryLater();
+        throw new RetryLater(error);
       }
     }
     const form = new FormData();
@@ -753,7 +856,7 @@ class Outbox {
       this.handlers.photoDropped?.("The slicer file was refused by the server and couldn't be kept.");
       return;
     }
-    if (response.status < 200 || response.status >= 300) throw new RetryLater();
+    if (response.status < 200 || response.status >= 300) throw new RetryLater(undefined, response.status);
     const { attempt } = JSON.parse(response.body) as AttemptResponse;
     if (this.cancelledFiles.has(pending.id)) {
       await api(`/attempts/${pending.attemptId}/file`, { method: "DELETE" }).catch(() => undefined);
@@ -845,7 +948,7 @@ class Outbox {
       this.dropPhoto(entry.itemId, pending.id);
       return;
     }
-    if (response.status < 200 || response.status >= 300) throw new RetryLater();
+    if (response.status < 200 || response.status >= 300) throw new RetryLater(undefined, response.status);
 
     const { photo } = JSON.parse(response.body) as PhotoResponse;
     if (this.cancelledPhotos.has(photo.id)) {
@@ -913,9 +1016,9 @@ function send(url: string, body: FormData, onProgress: (fraction: number) => voi
     };
     xhr.onerror = () => {
       reportUnreachable();
-      reject(new RetryLater());
+      reject(new RetryLater(new Error("network")));
     };
-    xhr.ontimeout = () => reject(new RetryLater());
+    xhr.ontimeout = () => reject(new RetryLater(new Error("timeout")));
     xhr.timeout = 120_000;
     xhr.send(body);
   });
