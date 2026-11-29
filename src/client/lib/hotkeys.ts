@@ -28,14 +28,11 @@ if (typeof window !== "undefined") {
   });
 }
 /**
- * Enter presses a control that has the focus the person can see (Tab put it there). A button a mouse click focused
- * has no ring (`:focus-visible` is false), and one the highlight moved on from isn't what they mean.
+ * Enter presses a control that has the focus the person can see (Tab put it there). A button a click focused shows
+ * no ring, and one the highlight moved on from isn't what they mean.
  */
 const pressesControl = (target: EventTarget | null) =>
-  !movedSinceFocus &&
-  target instanceof HTMLElement &&
-  target.matches(`${ACTIVATES}`) &&
-  target.matches(":focus-visible");
+  !movedSinceFocus && !focusedByPointer && target instanceof HTMLElement && target.matches(ACTIVATES);
 
 /**
  * When a text field last lost the focus to nothing (it was removed, or switched to read-only): the letters still
