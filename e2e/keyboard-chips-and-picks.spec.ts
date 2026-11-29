@@ -315,6 +315,22 @@ test("Not tracked can be undone: the weight and every weighing come back", async
   expect(usage.weighings.map((w: { gramsLeft: number }) => w.gramsLeft).sort()).toEqual([640, 800]);
 });
 
+test("Not tracked changes nothing when the weighings can't be read first", async ({ page }) => {
+  const id = await trackedSpool(page);
+  await page.request.post(`/api/spools/${id}/weighings`, {
+    headers: headers(page),
+    data: { id: crypto.randomUUID(), gramsLeft: 700 },
+  });
+  await page.goto(`/pantry/${id}`);
+  await page.getByRole("button", { name: "Set the weight" }).click();
+  await page.route(`**/api/spools/${id}/usage`, (route) => route.abort());
+  await page.getByRole("dialog", { name: "Set the weight" }).getByRole("button", { name: "Not tracked" }).click();
+  await expect(page.getByText("Couldn't stop counting grams")).toBeVisible();
+  const spool = await spoolOf(page, id);
+  expect(spool.netGrams).toBe(1000);
+  expect(spool.gramsLeft).toBe(700);
+});
+
 test("Add to a build: ArrowDown from the search field walks the builds, ArrowUp goes back", async ({ page }) => {
   await build(page, "Arrow home one");
   await build(page, "Arrow home two");

@@ -16,7 +16,9 @@ export async function stopTracking(queryClient: QueryClient, spool: Spool) {
   try {
     weighings = (await api<SpoolUsageResponse>(`/spools/${spool.id}/usage`)).weighings;
   } catch {
-    // Offline or slow: the weight itself is still recoverable, and the weighings are only dropped on the server.
+    // Without the weighings in hand the server's drop could not be undone: nothing is changed.
+    toast.error("Couldn't stop counting grams", "The weighings couldn't be read first. Try again in a moment.");
+    return;
   }
   await setSpoolWeight(queryClient, spool, { netGrams: null });
   toast.undo("Stopped counting grams", {
