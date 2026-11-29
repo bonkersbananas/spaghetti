@@ -179,3 +179,18 @@ export function editBase(options: {
 
 /** An edit that waited behind another one, typed over the copy that other edit has since replaced: now over its answer. */
 export const rebasedOn = (saved: Pick<Comment, "editedAt" | "createdAt">): number => saved.editedAt ?? saved.createdAt;
+
+/**
+ * The server refused a waiting edit as older than the comment's last edit, and this is the comment as it is now.
+ * - "saved": it already says these words (the send landed and its answer was lost).
+ * - "own": it says the words this device sent last (an earlier send landed, its answer was lost): not a conflict, send again.
+ * - "other": someone else's newer words: the waiting words are kept for the person, not sent.
+ */
+export function conflictKind(options: {
+  serverBody: string;
+  waiting: { body: string; sent?: string };
+}): "saved" | "own" | "other" {
+  const { serverBody, waiting } = options;
+  if (serverBody === waiting.body) return "saved";
+  return waiting.sent !== undefined && serverBody === waiting.sent ? "own" : "other";
+}

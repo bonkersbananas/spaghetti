@@ -186,6 +186,11 @@ test("an edit that waited doesn't overwrite a newer edit made on another device"
   await page.reload();
   await expect(page.getByText("Laptop words")).toBeVisible({ timeout: 20_000 });
   expect(await serverBody(page, id)).toBe("Laptop words");
+  // The refused words are not thrown away: they wait in the message box, and a toast says so.
+  await expect(page.getByText("Your edit wasn't saved")).toBeVisible();
+  expect(await page.evaluate((key) => localStorage.getItem(key), `spaghetti.comment-draft.${id}`)).toContain(
+    "Phone words",
+  );
 });
 
 test("a comment edit is sent when the device's storage refuses writes, and shows as edited after a reload", async ({
@@ -236,4 +241,51 @@ test("a second edit typed while the first is on its way is not refused by the se
   await expect.poll(() => serverBody(page, id), { timeout: 20_000 }).toBe("Words two");
   await page.reload();
   await expect(page.getByText("Words two")).toBeVisible();
+});
+
+test("an edit whose answer was lost doesn't make the next edit a conflict", async ({ page }) => {
+  const { id } = await commentOf(page, "Words zero");
+  // The first send lands on the server and its answer never reaches the page; nor does the answer to its retry.
+  let losing = true;
+  let lost = 0;
+  await page.route("**/api/comments/*", async (route) => {
+    if (route.request().method() !== "PATCH" || !losing) return route.fallback();
+    lost++;
+    await route.fetch();
+    await route.abort();
+  });
+  await editTo(page, "Words zero", "Words one");
+  await expect.poll(() => lost).toBeGreaterThan(0);
+  expect(await serverBody(page, id)).toBe("Words one");
+  losing = false;
+  await editTo(page, "Words one", "Words two");
+  await expect.poll(() => serverBody(page, id), { timeout: 20_000 }).toBe("Words two");
+  await expect(page.getByText("Your edit wasn't saved")).toHaveCount(0);
+});
+
+test("a spool photo retaken after a failed one: the newest goes, and nothing older replaces it", async ({ page }) => {
+  const spool = crypto.randomUUID();
+  await page.request.post("/api/spools", {
+    headers: headers(page),
+    data: { id: spool, material: "PLA", colorName: "Retake" },
+  });
+  await page.goto(`/pantry/${spool}`);
+  await expect(page.getByRole("button", { name: "Read the label" })).toBeVisible();
+  await page.route("**/api/spools/*/photo/*", (route) => route.abort());
+  const pick = (file: string) =>
+    page
+      .getByTestId("photo-input")
+      .setInputFiles({ name: file, mimeType: "image/jpeg", buffer: readFileSync(`e2e/fixtures/${file}`) });
+  await pick("label-jade.jpg");
+  await expect(page.getByText("Couldn't save the photo")).toBeVisible();
+  await pick("tugboat.jpg");
+  await expect.poll(() => waitingIn(page, "spaghetti-spool-photos", "photos")).toBe(2);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await page.reload();
+  await expect.poll(() => waitingIn(page, "spaghetti-spool-photos", "photos"), { timeout: 20_000 }).toBe(0);
+  const { spool: now } = await (await page.request.get(`/api/spools/${spool}`)).json();
+  // The second pick (tugboat) went; the first (a label) was not sent, so no label was read from it.
+  expect(now.photo.width).toBeGreaterThan(now.photo.height);
+  expect(now.labelRead).toBeNull();
+  expect(now.brand).toBeNull();
 });
