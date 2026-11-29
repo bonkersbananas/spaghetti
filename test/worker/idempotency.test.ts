@@ -127,6 +127,33 @@ describe("Idempotency-Key", () => {
     expect(bad.status).toBe(400);
   });
 
+  it("refuses the same key with another body instead of answering with the first", async () => {
+    const id = await makeItem("Start");
+    const key = crypto.randomUUID();
+    await request(`/api/items/${id}`, { method: "PATCH", cookie: alex, headers: keyed(key), json: { title: "A" } });
+    const other = await request(`/api/items/${id}`, {
+      method: "PATCH",
+      cookie: alex,
+      headers: keyed(key),
+      json: { title: "B" },
+    });
+    expect(other.status).toBe(422);
+    expect(await titleOf(id)).toBe("A");
+  });
+
+  it("never keeps an answer that holds a secret shown once (an agent's token)", async () => {
+    const key = crypto.randomUUID();
+    const made = await request("/api/agents", {
+      method: "POST",
+      cookie: alex,
+      headers: keyed(key),
+      json: { name: "Helper", scopes: ["read"] },
+    });
+    expect(made.status).toBeLessThan(300);
+    const kept = await env.DB.prepare("SELECT count(*) AS n FROM idempotent_requests").first<{ n: number }>();
+    expect(kept?.n).toBe(0);
+  });
+
   it("forgets answers after two days", async () => {
     const id = await makeItem("Start");
     const key = crypto.randomUUID();

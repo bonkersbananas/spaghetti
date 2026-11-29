@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { AGENT_SCOPES, type AgentScope } from "../../shared/agents.ts";
-import { IDEMPOTENCY_KEY, IDEMPOTENCY_KEY_HEADER, REPLAYED_HEADER } from "../../shared/idempotency.ts";
+import { IDEMPOTENCY_KEY, IDEMPOTENCY_KEY_HEADER, NOT_KEPT, REPLAYED_HEADER } from "../../shared/idempotency.ts";
 import { DELIVERY_HEADER, SIGNATURE_HEADER, TIMESTAMP_HEADER } from "../../shared/webhooks.ts";
 import { needsFor, scopeList } from "../auth/scopes.ts";
 import { SESSION_COOKIE } from "../auth/session.ts";
@@ -176,7 +176,9 @@ export function buildOpenApi(scopes: readonly AgentScope[] | null, origin: strin
         tags: [path.split("/")[2] ?? "api"],
         parameters: [
           ...parametersOf(path, op),
-          ...(method === "GET" || op.public ? [] : [{ $ref: "#/components/parameters/IdempotencyKey" }]),
+          ...(method === "GET" || op.public || NOT_KEPT.test(`/api${route}`)
+            ? []
+            : [{ $ref: "#/components/parameters/IdempotencyKey" }]),
         ],
         ...(body ? { requestBody: body } : {}),
         responses: responsesOf(op, needs !== "person" && !op.public, path.includes("{")),

@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "7b96ca1d-21be-4c36-92a0-ca33d1fd740b",
+  "id": "6e0938ba-c541-476f-8d6d-d7110b6c66b6",
   "prevId": "e310dcaa-f307-4c7d-a4f1-78742fadb244",
   "tables": {
     "agent_tokens": {
@@ -1498,6 +1498,13 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true,
+          "autoincrement": false
+        },
+        "body_hash": {
+          "name": "body_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
           "autoincrement": false
         },
         "status": {

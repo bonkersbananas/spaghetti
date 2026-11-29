@@ -1576,6 +1576,8 @@ export const idempotentRequests = sqliteTable(
     id: text("id").primaryKey(),
     method: text("method").notNull(),
     path: text("path").notNull(),
+    /** SHA-256 of the JSON body, or null for another kind of body (an upload), which isn't compared. */
+    bodyHash: text("body_hash"),
     status: integer("status").notNull(),
     /** The JSON answer as sent, or null for an empty one. */
     body: text("body"),
