@@ -27,6 +27,7 @@ import {
   type UploadProgress,
   useOutbox,
 } from "./outbox";
+import { pendingKey, sendPending } from "./pending-key";
 import { peopleQuery } from "./queries";
 import { canEdit } from "./read-only";
 import { forgetItem } from "./recent";
@@ -558,6 +559,8 @@ export async function saveItemChanges(
   queryClient: QueryClient,
   id: string,
   changes: { title?: string | null; note?: string; forWhom?: string | null },
+  /** The change's own key, the same on its retries (lib/pending-key.ts); a new one for each call otherwise. */
+  idempotencyKey?: string,
 ) {
   patchCachedItem(queryClient, id, (item) => ({ ...item, ...changes }));
   const { forWhom: _forWhom, ...words } = changes;
@@ -575,6 +578,7 @@ export async function saveItemChanges(
       json: changes,
       // Finishes even if the page is closing.
       keepalive: true,
+      idempotencyKey,
       onReplayed: () => {
         replayed = true;
       },
@@ -610,6 +614,8 @@ export function useItemFields(item: Pick<ItemView, "id" | "title" | "note" | "fo
   const [forWhom, setForWhom] = useState(left?.forWhom ?? item.forWhom ?? "");
   // What the server is known to have (as far as this screen has seen or sent).
   const known = useRef({ title: item.title ?? "", note: item.note, forWhom: item.forWhom ?? "" });
+  // One key per change, for its retries and its send after a reload: a send that landed isn't done twice.
+  const keys = useRef(pendingKey(name));
   const followForWhom = useFollowServer(item.forWhom ?? "", forWhom, setForWhom, (value) => {
     known.current.forWhom = value;
   });
@@ -627,7 +633,9 @@ export function useItemFields(item: Pick<ItemView, "id" | "title" | "note" | "fo
       if (value.note !== known.current.note) changes.note = value.note;
       if (value.forWhom !== known.current.forWhom) changes.forWhom = value.forWhom.trim() || null;
       if (!Object.keys(changes).length) return;
-      const { replayed } = await saveItemChanges(queryClient, item.id, changes);
+      const { replayed } = await sendPending(keys.current, changes, (key) =>
+        saveItemChanges(queryClient, item.id, changes, key),
+      );
       known.current = { title: value.title, note: value.note, forWhom: value.forWhom };
       // These words had landed before, and the server's copy may have moved on since: a field still showing them
       // takes the server's.

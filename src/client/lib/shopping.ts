@@ -194,11 +194,19 @@ export async function updateShopping(queryClient: QueryClient, id: string, chang
 
 const TICKS = "shopping-ticks";
 
-/** Ticks that wait for their thing to be added, by id, kept on the device until sent (`undefined` forgets one). */
-function keepTick(id: string, bought: boolean | undefined) {
-  const ticks = { ...unsent<Record<string, boolean>>(TICKS) };
-  if (bought === undefined) delete ticks[id];
-  else ticks[id] = bought;
+/** A kept tick: what it set, and the key it went with (older versions kept only the boolean). */
+type KeptTick = boolean | { bought: boolean; key: string };
+const keptTicks = () => unsent<Record<string, KeptTick>>(TICKS) ?? {};
+
+/**
+ * Ticks that wait for their thing to be added, by id, kept on the device until sent (`undefined` forgets one), with
+ * the key they went with: sent again after a reload, a tick that had landed is answered from memory and doesn't
+ * undo the other person's newer change.
+ */
+function keepTick(id: string, tick: { bought: boolean; key: string } | undefined) {
+  const ticks = { ...keptTicks() };
+  if (tick === undefined) delete ticks[id];
+  else ticks[id] = tick;
   keepUnsent(TICKS, Object.keys(ticks).length ? ticks : undefined);
 }
 
@@ -218,16 +226,23 @@ function forgetTick(id: string, call: number) {
  * server: the add has landed by then, or the thing is gone and its tick is dropped.
  */
 export function replayTicks(queryClient: QueryClient, items: ShoppingItem[], userId: string | null) {
-  const ticks = unsent<Record<string, boolean>>(TICKS) ?? {};
-  for (const [id, bought] of Object.entries(ticks)) {
+  for (const [id, tick] of Object.entries(keptTicks())) {
+    const { bought, key } = typeof tick === "boolean" ? { bought: tick, key: undefined } : tick;
     const item = items.find((candidate) => candidate.id === id);
-    if (item && bought !== (item.boughtAt !== null)) void setBought(queryClient, item, bought, userId);
+    if (item && bought !== (item.boughtAt !== null)) void setBought(queryClient, item, bought, userId, key);
     else keepTick(id, undefined);
   }
 }
 
 /** Ticks a thing off (bought) or puts it back on the list, at once. Back on the list goes to the top. */
-export async function setBought(queryClient: QueryClient, item: ShoppingItem, bought: boolean, userId: string | null) {
+export async function setBought(
+  queryClient: QueryClient,
+  item: ShoppingItem,
+  bought: boolean,
+  userId: string | null,
+  /** A kept tick's own key, when it is that tick sent again (replayTicks); a tap is always a new one. */
+  sentBefore?: string,
+) {
   if (!canEdit() || bought === (item.boughtAt !== null)) return;
   const before = queryClient.getQueryData<ShoppingItem[]>(shoppingQuery.queryKey);
   const position = bought ? item.position : topPosition(before ?? []);
@@ -245,15 +260,23 @@ export async function setBought(queryClient: QueryClient, item: ShoppingItem, bo
     // next visit to the list (replayTicks).
     // The tick is kept on this device until the server has answered it, always: a request started as the page goes can be
     // dropped by the browser before it is sent, and the next visit sends it (replayTicks).
+    const key = sentBefore ?? crypto.randomUUID();
     latestTick.set(item.id, call);
-    keepTick(item.id, bought);
+    keepTick(item.id, { bought, key });
     if (adding.has(item.id)) await afterAdd(item.id);
+    let replayed = false;
     const { shoppingItem } = await api<ShoppingItemResponse>(`/shopping-items/${item.id}`, {
       method: "PATCH",
       json: { bought },
+      idempotencyKey: key,
+      onReplayed: () => {
+        replayed = true;
+      },
     });
     forgetTick(item.id, call);
-    keepServer(queryClient, shoppingItem, edit);
+    // Done before: the answer is as of then, and the other person may have changed it since. The list is fetched.
+    if (replayed) void queryClient.invalidateQueries({ queryKey: shoppingQuery.queryKey });
+    else keepServer(queryClient, shoppingItem, edit);
   } catch {
     forgetTick(item.id, call);
     // Only this tick is undone: other things changed meanwhile stay as they are.

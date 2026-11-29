@@ -10,11 +10,11 @@ import type {
 } from "@shared/api";
 import { ONE_REQUEST_FILE_BYTES } from "@shared/api";
 import { type AttemptSettings, isOutcome, type Outcome } from "@shared/attempts";
-import { IDEMPOTENCY_KEY_HEADER } from "@shared/idempotency";
+import { IDEMPOTENCY_KEY_HEADER, REPLAYED_HEADER } from "@shared/idempotency";
 import type { AttemptPart } from "@shared/parts";
 import type { FileKind } from "@shared/slicing/types.ts";
 import { useSyncExternalStore } from "react";
-import { ApiError, api } from "./api";
+import { ApiError, api, notifyReplay } from "./api";
 import { discardUpload, dropUpload, isRefusal, setUpload, uploadInParts } from "./big-upload";
 import { isOnline, reportReachable, reportUnreachable, subscribeConnection } from "./connection";
 import { openStore } from "./idb";
@@ -840,6 +840,10 @@ class Outbox {
     const { photo } = JSON.parse(response.body) as PhotoResponse;
     if (this.cancelledPhotos.has(photo.id)) {
       await api(`/photos/${photo.id}`, { method: "DELETE" }).catch(() => undefined);
+    } else if (response.replayed) {
+      // Its first upload had landed: this answer is as of then (the photo may have been deleted since). The screen
+      // is fetched again instead of taking it.
+      notifyReplay();
     } else {
       this.handlers.photoSaved?.(photo);
     }
@@ -866,7 +870,7 @@ function registerPreview(photo: PendingPhoto) {
 
 /** fetch() can't report upload progress; XMLHttpRequest can. */
 function send(url: string, body: FormData, onProgress: (fraction: number) => void, key?: string) {
-  return new Promise<{ status: number; body: string }>((resolve, reject) => {
+  return new Promise<{ status: number; body: string; replayed?: boolean }>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("PUT", url);
     xhr.setRequestHeader("Accept", "application/json");
@@ -876,7 +880,11 @@ function send(url: string, body: FormData, onProgress: (fraction: number) => voi
     };
     xhr.onload = () => {
       reportReachable();
-      resolve({ status: xhr.status, body: xhr.responseText });
+      resolve({
+        status: xhr.status,
+        body: xhr.responseText,
+        replayed: xhr.getResponseHeader(REPLAYED_HEADER) === "true",
+      });
     };
     xhr.onerror = () => {
       reportUnreachable();

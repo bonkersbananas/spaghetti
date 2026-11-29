@@ -1,8 +1,7 @@
 import type { ApiErrorBody } from "@shared/api";
-import { IDEMPOTENCY_KEY_HEADER, REPLAYED_HEADER } from "@shared/idempotency";
+import { IDEMPOTENCY_KEY_HEADER, REPLAYED_HEADER, UNKEYED } from "@shared/idempotency";
 import { reportReachable, reportUnreachable } from "./connection";
 import { reserveKeepalive, wantsKeepalive } from "./keepalive";
-import { answered, keyFor } from "./resend";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -14,6 +13,20 @@ export class ApiError extends Error {
     this.status = status;
     this.code = code;
   }
+}
+
+const replayListeners = new Set<() => void>();
+/** Calls `listener` after every answer given from the server's memory (lib/live.ts fetches the screen again). */
+export function onReplay(listener: () => void) {
+  replayListeners.add(listener);
+  return () => replayListeners.delete(listener);
+}
+
+/** Tells the listeners an answer came from the server's memory: after the caller has taken it, so fresh copies land over it. */
+export function notifyReplay() {
+  setTimeout(() => {
+    for (const listener of replayListeners) listener();
+  });
 }
 
 /** Whether a failed request was answered (a refusal, 4xx): settled. A lost answer or a server error may have landed. */
@@ -31,20 +44,22 @@ const comparable = (body: unknown) => body === undefined || body === null || typ
 /**
  * Fetches JSON from the Worker's /api. Throws ApiError on any non-2xx.
  *
- * A write goes with an idempotency key (lib/resend.ts). When its answer is lost it is sent once more at once under the
- * same key, and the server answers that from memory if the first send had landed; a later resend of the same request
- * (an autosave's retry, the next visit) goes with that key too. `onReplayed` is called when the answer says the
- * request had been done by an earlier send: what the server has may have changed since, so a screen that shows
- * the value it sent may want to look again.
+ * A write goes with an idempotency key, one per call (one action), unless the caller gives its own: an autosave's
+ * retries of one change, a kept tick sent after a reload, the outbox's tries of one upload, which are that action's
+ * resends. When the answer is lost the call sends it once more at once under the same key, and the server answers
+ * that from memory if the first send had landed. Paths the server never answers from memory (UNKEYED: one-time codes,
+ * secrets, deliveries) are neither keyed nor sent again. `onReplayed` is called when the answer says the request had
+ * been done by an earlier send: that answer is as of then, and a screen should fetch the thing again rather than
+ * take it.
  */
 export async function api<T>(
   path: string,
-  init: RequestInit & { json?: unknown; onReplayed?: () => void } = {},
+  init: RequestInit & { json?: unknown; onReplayed?: () => void; idempotencyKey?: string } = {},
 ): Promise<T> {
-  const { json, headers, onReplayed, ...rest } = init;
+  const { json, headers, onReplayed, idempotencyKey, ...rest } = init;
   const jsonBody = json !== undefined ? JSON.stringify(json) : rest.body;
-  const write = isWrite(rest.method);
-  const key = write ? keyFor(rest.method ?? "POST", path, jsonBody) : undefined;
+  const keyed = isWrite(rest.method) && !UNKEYED.test(path);
+  const key = keyed ? (idempotencyKey ?? crypto.randomUUID()) : undefined;
   const send = async () => {
     // Small writes finish even if the page goes away right after (see keepalive.ts); an explicit keepalive wins.
     const release =
@@ -83,8 +98,10 @@ export async function api<T>(
     throw error;
   }
   reportReachable();
-  if (key) answered(path, key);
-  if (response.headers.get(REPLAYED_HEADER) === "true") onReplayed?.();
+  if (response.headers.get(REPLAYED_HEADER) === "true") {
+    onReplayed?.();
+    notifyReplay();
+  }
   if (response.status === 204) return undefined as T;
   const body = await response.json().catch(() => null);
   if (!response.ok) {

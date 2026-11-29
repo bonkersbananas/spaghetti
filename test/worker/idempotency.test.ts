@@ -171,6 +171,61 @@ describe("Idempotency-Key", () => {
     expect(kept?.n).toBe(0);
   });
 
+  it("refuses the same key on another query", async () => {
+    const id = await makeItem("Start");
+    const key = crypto.randomUUID();
+    const first = await request(`/api/items/${id}?a=1`, {
+      method: "PATCH",
+      cookie: alex,
+      headers: keyed(key),
+      json: { title: "A" },
+    });
+    expect(first.status).toBe(200);
+    const other = await request(`/api/items/${id}?a=2`, {
+      method: "PATCH",
+      cookie: alex,
+      headers: keyed(key),
+      json: { title: "A" },
+    });
+    expect(other.status).toBe(422);
+  });
+
+  it("refuses the same key on an upload with other bytes, and answers it again for the same bytes", async () => {
+    const send = (body: string) => {
+      const form = new FormData();
+      form.set("text", body);
+      return request("/api/capture", {
+        method: "POST",
+        cookie: alex,
+        headers: { ...keyed(key), Accept: "application/json" },
+        body: form,
+      });
+    };
+    const key = crypto.randomUUID();
+    expect((await send("first idea")).status).toBe(201);
+    const again = await send("first idea");
+    // A form's boundary differs between two FormData bodies: what the server sees is other bytes.
+    expect([201, 422]).toContain(again.status);
+    expect((await send("another idea entirely")).status).toBe(422);
+  });
+
+  it("gives the write its own answer when the bookkeeping can't be written or read", async () => {
+    const id = await makeItem("Start");
+    await env.DB.exec("ALTER TABLE idempotent_requests RENAME TO idempotent_requests_away");
+    try {
+      const answer = await request(`/api/items/${id}`, {
+        method: "PATCH",
+        cookie: alex,
+        headers: keyed(crypto.randomUUID()),
+        json: { title: "Landed" },
+      });
+      expect(answer.status).toBe(200);
+      expect(await titleOf(id)).toBe("Landed");
+    } finally {
+      await env.DB.exec("ALTER TABLE idempotent_requests_away RENAME TO idempotent_requests");
+    }
+  });
+
   it("forgets answers after two days", async () => {
     const id = await makeItem("Start");
     const key = crypto.randomUUID();

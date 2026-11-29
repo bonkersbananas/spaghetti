@@ -286,6 +286,8 @@ export async function saveAttemptChanges(
   changes: PendingAttemptChanges,
   /** Which settings `changes.settings` changes, when only some did: the server applies just those to its own copy. */
   settingsMerge?: SettingsMerge,
+  /** The change's own key, the same on its retries (lib/pending-key.ts); a new one for each call otherwise. */
+  idempotencyKey?: string,
 ) {
   const now = Date.now();
   noteAttemptEdit(attemptId, changes);
@@ -310,6 +312,7 @@ export async function saveAttemptChanges(
     // Settings go as the settings that changed (merged on the server), unless the whole object is the change.
     json: settingsMerge ? { ...rest, settingsMerge } : changes,
     keepalive: true,
+    idempotencyKey,
     onReplayed: () => {
       replayed = true;
     },

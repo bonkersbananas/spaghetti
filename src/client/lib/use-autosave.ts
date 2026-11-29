@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { SaveState } from "@/components/ui/SaveStatus";
 import { ApiError } from "./api";
 import { isOnline, subscribeConnection } from "./connection";
+import { pendingKey, sendPending } from "./pending-key";
 import { keepUnsent, unsent } from "./unsent";
 
 const RETRY_MS = [2000, 5000, 10_000, 30_000];
@@ -175,8 +176,11 @@ const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.s
  */
 export function useLiveFields<T extends Record<string, unknown>>(
   server: T,
-  /** Sends the changes; resolving with `{ replayed: true }` says an earlier send of them had landed (lib/api.ts). */
-  save: (changes: Partial<T>) => Promise<{ replayed?: boolean } | undefined | void>,
+  /**
+   * Sends the changes, under `key` if it can (the same on every retry of these changes and their send after a
+   * reload: lib/pending-key.ts). Resolving with `{ replayed: true }` says an earlier send of them had landed.
+   */
+  save: (changes: Partial<T>, options: { key: string }) => Promise<{ replayed?: boolean } | undefined | void>,
   {
     delay,
     hold = false,
@@ -234,6 +238,7 @@ export function useLiveFields<T extends Record<string, unknown>>(
 
   const saveRef = useRef(save);
   saveRef.current = save;
+  const keys = useRef(pendingKey(keepAs));
   // While held, autosave keeps seeing what it saw last, so nothing is sent until the hold ends.
   // Text kept from an earlier visit isn't "seen" yet: the hold ends with it still to send.
   const held = useRef(left ? server : value);
@@ -246,7 +251,7 @@ export function useLiveFields<T extends Record<string, unknown>>(
         if (!same(sending[key], known.current[key])) changes[key] = sending[key];
       }
       if (!Object.keys(changes).length) return;
-      const answer = await saveRef.current(changes);
+      const answer = await sendPending(keys.current, changes, (key) => saveRef.current(changes, { key }));
       known.current = { ...known.current, ...changes };
       remember();
       // These changes had landed before, and the server's copy may have moved on since: fields still showing them

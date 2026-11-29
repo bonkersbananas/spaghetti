@@ -80,9 +80,9 @@ export function EditAttempt({
     saveState,
   } = useLiveFields<SheetFields>(
     server,
-    (changes) => {
+    (changes, { key }) => {
       const { changes: send, settingsMerge } = toChanges(changes, latestSettings.current);
-      return saveAttemptChanges(queryClient, item.id, attempt.id, send, settingsMerge);
+      return saveAttemptChanges(queryClient, item.id, attempt.id, send, settingsMerge, key);
     },
     { delay: 500, hold: readOnly === "finish" || finishQueued.current, keepAs: `attempt:${attempt.id}` },
   );

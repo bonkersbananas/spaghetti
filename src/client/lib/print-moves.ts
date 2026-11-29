@@ -170,10 +170,13 @@ export function moveAttempt(queryClient: QueryClient, { attempt, from, to, go, o
     if (toBefore) insertCachedItem(queryClient, toBefore);
     else patchCachedItem(queryClient, targetId, () => null);
   };
-  const settle = ({ from: left, to: there }: MoveAttemptResponse, leftId: string) => {
+  const settle = ({ from: left, to: there }: MoveAttemptResponse, leftId: string, goneExpected = true) => {
     insertCachedItem(queryClient, there);
     if (left) insertCachedItem(queryClient, left);
-    else patchCachedItem(queryClient, leftId, () => null);
+    // No build left behind: it went with the print, or (a move sent again after its answer was lost) the print was
+    // there already and nothing moved. Only a build expected to go is taken out; otherwise it is fetched again.
+    else if (goneExpected) patchCachedItem(queryClient, leftId, () => null);
+    else void queryClient.invalidateQueries({ queryKey: ["items"] });
     void queryClient.invalidateQueries({ queryKey: ["print-suggestions"] });
   };
 
@@ -184,7 +187,7 @@ export function moveAttempt(queryClient: QueryClient, { attempt, from, to, go, o
   }).then(
     (answer) => {
       if (made) sentId(newWhat, targetId, true);
-      settle(answer, from.id);
+      settle(answer, from.id, fromGoes);
       return true;
     },
     (error) => {
