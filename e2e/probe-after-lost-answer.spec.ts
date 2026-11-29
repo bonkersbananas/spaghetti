@@ -24,11 +24,15 @@ test("the app is writable again within a few seconds of a lost answer, with the 
   await expect(note).toBeVisible();
 
   const lost = await loseAnswer(page, "**/api/items/*", { method: "PATCH", times: 2 });
+  // Only a probe is scheduled while the app is offline, so the answer of /api/health is what brings it back: it is
+  // asked for after 1 s (8 s before). Waiting for that answer, rather than for the notice, doesn't depend on whether
+  // another answer (a poll already under way) set the app online first.
+  const probed = page.waitForResponse((r) => r.url().endsWith("/api/health") && r.ok(), { timeout: 5000 });
   await note.fill("Words sent while the answer is lost");
   await lost.landed(2);
   const lostAt = Date.now();
-  await expect(page.getByText(/^Offline\./)).toBeVisible();
-  await expect(page.getByText(/^Offline\./)).toHaveCount(0, { timeout: 6000 });
+  await probed;
   expect(Date.now() - lostAt).toBeLessThan(4000);
+  await expect(page.getByText(/^Offline\./)).toHaveCount(0);
   await lost.stop();
 });
