@@ -12,7 +12,7 @@ import { ClaudeLine } from "@/components/ui/ClaudeLine";
 import { DragHandle } from "@/components/ui/DragHandle";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { TextField } from "@/components/ui/Field";
-import { PlusIcon } from "@/components/ui/icons";
+import { PlusIcon, PriceIcon } from "@/components/ui/icons";
 import { Kbd } from "@/components/ui/Kbd";
 import { OfferCard } from "@/components/ui/OfferCard";
 import { Section } from "@/components/ui/Section";
@@ -122,7 +122,22 @@ function Shopping() {
   useHotkeys({ shoppingAdd: readOnly ? undefined : focusAdd });
   useScreenActions(
     "Shopping list",
-    readOnly ? [] : [{ id: "shopping-add", label: "Add something to buy", icon: PlusIcon, run: focusAdd }],
+    readOnly
+      ? []
+      : [
+          { id: "shopping-add", label: "Add something to buy", icon: PlusIcon, shortcut: "shoppingAdd", run: focusAdd },
+          ...(toMatch.length > 0
+            ? [
+                {
+                  id: "shopping-match",
+                  label: "Match prices",
+                  icon: PriceIcon,
+                  keywords: "prisjakt cheapest",
+                  run: () => setMatching(true),
+                },
+              ]
+            : []),
+        ],
   );
 
   const shownBought = allBought ? bought : bought.slice(0, BOUGHT_SHOWN);
