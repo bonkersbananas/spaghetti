@@ -222,10 +222,10 @@ export async function setBought(queryClient: QueryClient, item: ShoppingItem, bo
     // A thing still being added isn't on the server yet: its tick follows the add, or it would answer "not found".
     // The page may go before the add is answered (a reload): the tick is kept on this device then, and sent on the
     // next visit to the list (replayTicks).
-    if (adding.has(item.id)) {
-      keepTick(item.id, bought);
-      await afterAdd(item.id);
-    }
+    // The tick is kept on this device until the server has answered it, always: a request started as the page goes can be
+    // dropped by the browser before it is sent, and the next visit sends it (replayTicks).
+    keepTick(item.id, bought);
+    if (adding.has(item.id)) await afterAdd(item.id);
     const { shoppingItem } = await api<ShoppingItemResponse>(`/shopping-items/${item.id}`, {
       method: "PATCH",
       json: { bought },
