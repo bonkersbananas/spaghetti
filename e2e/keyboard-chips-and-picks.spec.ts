@@ -359,7 +359,9 @@ test("Start a build: the link row leaves the arrows to the grid", async ({ page 
   await expect(page.getByRole("heading", { level: 1, name: "Builds" })).toBeVisible();
   await page.keyboard.press("n");
   const sheet = page.getByRole("dialog");
-  const field = sheet.getByRole("textbox").first();
+  // Until the ideas have loaded the sheet shows the link field (no ideas yet): wait for the search, or the first
+  // letters go into the link field and the rest into the search when the ideas arrive.
+  const field = sheet.getByRole("textbox", { name: "Search ideas" });
   await expect(field).toBeFocused();
   await page.keyboard.type("https://www.printables.com/model/4-carrying-handle");
   const row = sheet.getByRole("button", { name: /Start a build with this link/ });
