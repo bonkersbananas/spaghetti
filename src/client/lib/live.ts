@@ -7,7 +7,7 @@ import { useRouter } from "@tanstack/react-router";
 import { useEffect, useSyncExternalStore } from "react";
 import { toast } from "@/components/ui/Toast";
 import { agentsQuery } from "./agents-query";
-import { api } from "./api";
+import { api, onReplay } from "./api";
 import { isOnline, subscribeConnection } from "./connection";
 import { itemKeys } from "./items";
 import { peopleQuery, sessionQuery } from "./queries";
@@ -303,6 +303,11 @@ export function followChanges(queryClient: QueryClient, screen: LiveScreen) {
     wasOnline = now;
   });
   start();
+  // An answer from the server's memory is as of the first send: what is on screen may have been written from it over
+  // something newer. Rare (only after a lost answer): everything shown is fetched again.
+  const stopReplays = onReplay(() => {
+    void queryClient.invalidateQueries();
+  });
 
   return () => {
     stopped = true;
@@ -310,6 +315,7 @@ export function followChanges(queryClient: QueryClient, screen: LiveScreen) {
     document.removeEventListener("visibilitychange", onVisibility);
     window.removeEventListener("focus", onFocus);
     unsubscribe();
+    stopReplays();
   };
 }
 

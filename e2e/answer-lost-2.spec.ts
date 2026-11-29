@@ -166,6 +166,9 @@ test("a print moved to a new build whose answer was lost, moved again, makes one
   await expect(page.getByText(/^Moved to/)).toBeVisible();
   await page.waitForTimeout(1000);
   expect(await builds()).toHaveLength(2);
+  // The build it came from is still there, and still shown: the answer to a move with nothing left to move.
+  await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("Two prints");
+  await expect(page.getByRole("button", { name: /Options for attempt 1/ })).toBeVisible();
 });
 
 test("Undo of a delete whose answers were all lost brings it back on the server", async ({ page }) => {
