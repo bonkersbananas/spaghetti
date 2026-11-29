@@ -141,6 +141,23 @@ describe("Idempotency-Key", () => {
     expect(await titleOf(id)).toBe("A");
   });
 
+  it("leaves a body that isn't JSON unread for its route (a raw image to capture, with no Content-Type)", async () => {
+    // A JPEG's start with its size (1600 × 1200): read as text, its 0xff bytes would come out mangled.
+    const jpeg = new Uint8Array([
+      0xff, 0xd8, 0xff, 0xc0, 0x00, 0x11, 0x08, 0x04, 0xb0, 0x06, 0x40, 0x03, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1,
+    ]);
+    const made = await request("/api/capture", {
+      method: "POST",
+      cookie: alex,
+      headers: { ...keyed(crypto.randomUUID()), Accept: "application/json" },
+      body: jpeg,
+    });
+    expect(made.status).toBe(201);
+    const { id } = await made.json<{ id: string }>();
+    const { item } = await (await request(`/api/items/${id}`, { cookie: alex })).json<ItemResponse>();
+    expect(item.photos[0]).toMatchObject({ width: 1600, height: 1200 });
+  });
+
   it("never keeps an answer that holds a secret shown once (an agent's token)", async () => {
     const key = crypto.randomUUID();
     const made = await request("/api/agents", {

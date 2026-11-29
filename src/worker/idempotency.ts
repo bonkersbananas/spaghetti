@@ -12,11 +12,22 @@ const KEPT_MS = 2 * 24 * 60 * 60 * 1000;
 /** Larger answers aren't kept (a resend is then done again, which every write survives, if less well). */
 const MAX_BODY = 256 * 1024;
 
-/** SHA-256 of a JSON body (or of nothing), so that a key sent again with other content is told apart. */
+/** Larger JSON bodies aren't read here just to be hashed (none of the app's are near it). */
+const MAX_HASHED = 1024 * 1024;
+
+/**
+ * SHA-256 of the body when it is empty or JSON, so that a key sent again with other content is told apart; null for
+ * any other body (an upload, a raw image, one with no Content-Type), which is left unread for its route.
+ */
 async function bodyHash(c: Context<AppEnv>): Promise<string | null> {
-  const type = c.req.header("Content-Type") ?? "";
-  if (type && !type.includes("application/json")) return null;
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(await c.req.text()));
+  const text = !c.req.raw.body
+    ? ""
+    : c.req.header("Content-Type")?.includes("application/json") &&
+        Number(c.req.header("Content-Length") ?? 0) <= MAX_HASHED
+      ? await c.req.text()
+      : null;
+  if (text === null) return null;
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
