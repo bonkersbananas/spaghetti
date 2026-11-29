@@ -93,8 +93,9 @@ export async function api<T>(
       response = await send();
     }
   } catch (error) {
-    // fetch only rejects when the request never got an answer.
-    reportUnreachable();
+    // fetch only rejects when the request never got an answer. A request the caller cancelled (a search typed over)
+    // says nothing about the connection.
+    if (!(rest.signal?.aborted || (error instanceof DOMException && error.name === "AbortError"))) reportUnreachable();
     throw error;
   }
   reportReachable();

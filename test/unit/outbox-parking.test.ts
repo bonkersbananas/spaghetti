@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  * go; offline, a sign-out or the platform being down hold up the head as before.
  */
 const online = { value: true };
+const flapping = { value: false };
+const listeners = new Set<() => void>();
 const stored = new Map<string, unknown>();
 type Call = { method: string; path: string; id?: string };
 const calls: Call[] = [];
@@ -26,7 +28,11 @@ vi.mock("../../src/client/lib/connection.ts", () => ({
   reportUnreachable: () => {
     online.value = false;
   },
-  subscribeConnection: () => () => undefined,
+  isFlapping: () => flapping.value,
+  subscribeConnection: (listener: () => void) => {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  },
 }));
 vi.mock("../../src/client/lib/previews.ts", () => ({ setPreview: () => undefined }));
 vi.mock("../../src/client/lib/images.ts", () => ({
@@ -112,6 +118,7 @@ const { outbox } = (await import(outboxPath)) as {
     restore(entry: Entry): void;
     removePhoto(photoId: string): unknown;
     retryNow(): void;
+    resume(): Promise<void>;
     getSnapshot(): { entries: Entry[]; retrying: boolean };
   };
 };
@@ -142,6 +149,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal("XMLHttpRequest", FakeXhr);
   online.value = true;
+  flapping.value = false;
   calls.length = 0;
   xhrKeys.length = 0;
   stored.clear();
@@ -353,4 +361,28 @@ describe("the outbox's head-of-line block", () => {
     await vi.advanceTimersByTimeAsync(100);
     expect(tries).toBe(4);
   });
+
+  it.each([[false], [true]])(
+    "a reconnect after a short spell online (flapping: %s) keeps or restarts the backoff",
+    async (isFlapping) => {
+      const [a] = fresh("a");
+      answer = () => "network";
+      // resume() hooks the connection (and the document, which this test environment lacks).
+      vi.stubGlobal("document", { addEventListener: () => undefined, visibilityState: "hidden" });
+      await outbox.resume();
+      await outbox.add(capture(a, 1));
+      // Tries at 0, 2, 6 s: the next wait is 8 s.
+      await vi.advanceTimersByTimeAsync(7_000);
+      const before = calls.length;
+      flapping.value = isFlapping;
+      online.value = true;
+      for (const listener of listeners) listener();
+      await vi.advanceTimersByTimeAsync(50);
+      expect(calls.length).toBe(before + 1);
+      // It failed again: the wait after it is 2 s if the backoff started over, longer if it went on.
+      online.value = true;
+      await vi.advanceTimersByTimeAsync(2_500);
+      expect(calls.length).toBe(isFlapping ? before + 1 : before + 2);
+    },
+  );
 });

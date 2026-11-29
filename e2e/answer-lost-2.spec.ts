@@ -23,7 +23,7 @@ test.afterEach(async ({ page }) => {
 });
 
 /**
- * A lost answer counts as no connection for a moment (lib/connection.ts probes /api/health every 8 s), when the
+ * A lost answer counts as no connection for a moment (lib/connection.ts probes /api/health after 1 s, 3 s later, then every 8 s), when the
  * screen is read-only: wait for the probe that finds it back (none comes if it never went), and for the banner to go.
  */
 async function backOnline(page: Page) {
@@ -168,8 +168,12 @@ test("a print moved to a new build whose answer was lost, moved again, makes one
   await lost.stop();
   await backOnline(page);
   // The screen put it back where it was; the person moves it again.
+  const answered = page.waitForResponse((r) => /\/api\/attempts\/[^/]+\/move$/.test(r.url()) && r.ok());
   await move();
-  await expect(page.getByText(/^Moved to/)).toBeVisible();
+  // The second move really went out and was answered. (The first move's toast, shown at once, can still be up: the
+  // app is back sooner now, and a new toast comes first.)
+  await answered;
+  await expect(page.getByText(/^Moved to/).first()).toBeVisible();
   await page.waitForTimeout(1000);
   expect(await builds()).toHaveLength(2);
   // The build it came from is still there, and still shown: the answer to a move with nothing left to move.
