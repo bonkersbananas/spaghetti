@@ -60,3 +60,20 @@ export function sentId(what: string, id: string, answered: boolean) {
   delete kept[what];
   write(kept);
 }
+
+/**
+ * The server's list or thread holds these ids: whatever was kept under them landed, and the next one of the same
+ * words is something new (the same "Done" in a thread, "PLA black" added again after it was bought). Returns what
+ * each forgotten one was kept for.
+ */
+export function forgetLanded(ids: Iterable<string>): string[] {
+  const kept = read();
+  const landed = new Set(ids);
+  const forgotten = Object.entries(kept)
+    .filter(([, entry]) => landed.has(entry.id) && !sending.has(entry.id))
+    .map(([what]) => what);
+  if (!forgotten.length) return [];
+  for (const what of forgotten) delete kept[what];
+  write(kept);
+  return forgotten;
+}

@@ -17,6 +17,12 @@ beforeEach(async () => {
 });
 
 const keyed = (key: string) => ({ "Idempotency-Key": key });
+/** The answer is kept after it has gone (waitUntil): waits until it is, as a resend a moment later would find it. */
+async function kept(count = 1) {
+  await expect
+    .poll(async () => (await env.DB.prepare("SELECT count(*) AS n FROM idempotent_requests").first<{ n: number }>())?.n)
+    .toBeGreaterThanOrEqual(count);
+}
 
 async function makeItem(title: string) {
   const id = crypto.randomUUID();
@@ -42,6 +48,7 @@ describe("Idempotency-Key", () => {
     expect(first.status).toBe(200);
     expect(first.headers.get("Idempotent-Replayed")).toBeNull();
     const firstBody = await first.text();
+    await kept();
     // The other person names it afterwards.
     await request(`/api/items/${id}`, { method: "PATCH", cookie: sam, json: { title: "Theirs" } });
     const changes = await changesFor(id);
@@ -64,6 +71,7 @@ describe("Idempotency-Key", () => {
     const key = crypto.randomUUID();
     const first = await request(`/api/items/${id}`, { method: "DELETE", cookie: alex, headers: keyed(key) });
     expect(first.status).toBe(204);
+    await kept();
     const again = await request(`/api/items/${id}`, { method: "DELETE", cookie: alex, headers: keyed(key) });
     expect(again.status).toBe(204);
     expect(again.headers.get("Idempotent-Replayed")).toBe("true");
@@ -81,6 +89,7 @@ describe("Idempotency-Key", () => {
       json: { title: "Nobody" },
     });
     expect(first.status).toBe(404);
+    await kept();
     const again = await request(`/api/items/${missing}`, {
       method: "PATCH",
       cookie: alex,
@@ -110,6 +119,7 @@ describe("Idempotency-Key", () => {
     const other = await makeItem("Other");
     const key = crypto.randomUUID();
     await request(`/api/items/${id}`, { method: "PATCH", cookie: alex, headers: keyed(key), json: { title: "A" } });
+    await kept();
     const reused = await request(`/api/items/${other}`, {
       method: "PATCH",
       cookie: alex,
@@ -131,6 +141,7 @@ describe("Idempotency-Key", () => {
     const id = await makeItem("Start");
     const key = crypto.randomUUID();
     await request(`/api/items/${id}`, { method: "PATCH", cookie: alex, headers: keyed(key), json: { title: "A" } });
+    await kept();
     const other = await request(`/api/items/${id}`, {
       method: "PATCH",
       cookie: alex,
@@ -181,6 +192,7 @@ describe("Idempotency-Key", () => {
       json: { title: "A" },
     });
     expect(first.status).toBe(200);
+    await kept();
     const other = await request(`/api/items/${id}?a=2`, {
       method: "PATCH",
       cookie: alex,
@@ -202,10 +214,15 @@ describe("Idempotency-Key", () => {
       });
     };
     const key = crypto.randomUUID();
-    expect((await send("first idea")).status).toBe(201);
+    const first = await send("first idea");
+    expect(first.status).toBe(201);
+    const { id } = await first.json<{ id: string }>();
+    await kept();
+    // The same form built again has another boundary: it is the same request all the same, answered from memory.
     const again = await send("first idea");
-    // A form's boundary differs between two FormData bodies: what the server sees is other bytes.
-    expect([201, 422]).toContain(again.status);
+    expect(again.status).toBe(201);
+    expect(again.headers.get("Idempotent-Replayed")).toBe("true");
+    expect((await again.json<{ id: string }>()).id).toBe(id);
     expect((await send("another idea entirely")).status).toBe(422);
   });
 
@@ -224,6 +241,34 @@ describe("Idempotency-Key", () => {
     } finally {
       await env.DB.exec("ALTER TABLE idempotent_requests_away RENAME TO idempotent_requests");
     }
+  });
+
+  it("answers a photo upload sent again with a new form the same way", async () => {
+    const id = await makeItem("Photos");
+    const photoId = crypto.randomUUID();
+    const key = crypto.randomUUID();
+    const upload = () => {
+      const form = new FormData();
+      form.set("width", "2048");
+      form.set("height", "1536");
+      form.set("color", "#A08060");
+      form.set("large", new File([new Uint8Array([1, 2, 3, 4])], "large", { type: "image/webp" }));
+      form.set("thumb", new File([new Uint8Array([5, 6])], "thumb", { type: "image/webp" }));
+      return request(`/api/items/${id}/photos/${photoId}`, {
+        method: "PUT",
+        body: form,
+        cookie: alex,
+        headers: keyed(key),
+      });
+    };
+    expect((await upload()).status).toBeLessThan(300);
+    await kept();
+    // The other person deletes it before the retry: the retry is answered from memory and doesn't bring it back.
+    expect((await request(`/api/photos/${photoId}`, { method: "DELETE", cookie: sam })).status).toBe(204);
+    const again = await upload();
+    expect(again.headers.get("Idempotent-Replayed")).toBe("true");
+    const { item } = await (await request(`/api/items/${id}`, { cookie: alex })).json<ItemResponse>();
+    expect(item.photos).toHaveLength(0);
   });
 
   it("forgets answers after two days", async () => {

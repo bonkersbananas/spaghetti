@@ -5,7 +5,7 @@ import { useEffect, useRef, useSyncExternalStore } from "react";
 import { toast } from "@/components/ui/Toast";
 import { ApiError, api, wasAnswered } from "./api";
 import { isOnline, subscribeConnection } from "./connection";
-import { keptId, sentId } from "./kept-ids";
+import { forgetLanded, keptId, sentId } from "./kept-ids";
 import { reactTo } from "./reactions";
 import { canEdit } from "./read-only";
 import { unreadQuery } from "./unread-comments";
@@ -19,6 +19,19 @@ export const commentsQuery = (itemId: string) =>
     queryKey: ["comments", itemId] as const,
     queryFn: async () => {
       const answer = await api<CommentsResponse>(`/items/${itemId}/comments`);
+      // A send whose answer was lost but which landed: its id is spent, and if its words went back into the box
+      // (it looked as if it had failed) they come out again, since the thread has them now.
+      // A send that looked failed but is in the thread landed: it is edited and deleted like any other.
+      for (const c of answer.comments) failedSends.delete(c.id);
+      const prefix = `comment:${itemId}:`;
+      for (const what of forgetLanded(answer.comments.map((c) => c.id))) {
+        if (!what.startsWith(prefix)) continue;
+        const body = what.slice(prefix.length);
+        // Only as the failure put them back (alone, or ahead of what was typed then): words edited since stay.
+        const draft = readDraft(itemId);
+        if (draft === body) setDraft(itemId, "");
+        else if (draft.startsWith(`${body}\n`)) setDraft(itemId, draft.slice(body.length + 1));
+      }
       // An answer that was on its way while a comment was sent (or one the server read before the send landed) doesn't
       // have it yet: it stays in the thread until its own answer comes.
       const unsent = [...unsentComments.values()].filter(
