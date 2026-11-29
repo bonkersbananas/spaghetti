@@ -60,9 +60,3 @@ export function sentId(what: string, id: string, answered: boolean) {
   delete kept[what];
   write(kept);
 }
-
-/** Whether the server answered, so the send is settled: a refusal (4xx) was; a lost answer or a server error may not be. */
-export const wasAnswered = (error: unknown) => {
-  const status = error && typeof error === "object" && "status" in error ? Number(error.status) : undefined;
-  return status !== undefined && status < 500;
-};

@@ -16,6 +16,9 @@ export class ApiError extends Error {
   }
 }
 
+/** Whether a failed request was answered (a refusal, 4xx): settled. A lost answer or a server error may have landed. */
+export const wasAnswered = (error: unknown) => error instanceof ApiError && error.status < 500;
+
 /** How long a write whose answer was lost waits before it is sent once more (under the same key). */
 export const RESEND_MS = 700;
 

@@ -2,9 +2,9 @@ import type { ShoppingItem, ShoppingItemResponse, ShoppingItemsResponse } from "
 import { parseEntry, shoppingName, splitShopping, tidyPageTitle } from "@shared/shopping";
 import { type QueryClient, queryOptions, useQuery } from "@tanstack/react-query";
 import { toast } from "@/components/ui/Toast";
-import { ApiError, api } from "./api";
+import { ApiError, api, wasAnswered } from "./api";
 import { featuresQuery } from "./drafts";
-import { keptId, sentId, wasAnswered } from "./kept-ids";
+import { keptId, sentId } from "./kept-ids";
 import { linkPreviewQuery } from "./queries";
 import { canEdit } from "./read-only";
 import { keepUnsent, unsent } from "./unsent";

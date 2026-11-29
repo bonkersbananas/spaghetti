@@ -162,3 +162,19 @@ test("a print moved to a new build whose answer was lost, moved again, makes one
   await page.waitForTimeout(1000);
   expect(await builds()).toHaveLength(2);
 });
+
+test("Undo of a delete whose answers were all lost brings it back on the server", async ({ page }) => {
+  const id = await makeItem(page, "Deleted, or not");
+  await page.goto(`/ideas/${id}`);
+  await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("Deleted, or not");
+  const lost = await loseAnswer(page, `**/api/items/${id}`, { method: "DELETE" });
+  await page.getByRole("button", { name: "Delete idea" }).click();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await lost.landed();
+  await expect(page.getByText("Couldn't delete that idea")).toBeVisible();
+  // The delete landed, though the screen couldn't tell.
+  expect((await page.request.get(`/api/items/${id}`)).status()).toBe(404);
+  await lost.stop();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect.poll(async () => (await page.request.get(`/api/items/${id}`)).status()).toBe(200);
+});

@@ -3,9 +3,9 @@ import { conflictKind, editBase, isUnread, rebasedOn } from "@shared/comments";
 import { type QueryClient, queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { toast } from "@/components/ui/Toast";
-import { ApiError, api } from "./api";
+import { ApiError, api, wasAnswered } from "./api";
 import { isOnline, subscribeConnection } from "./connection";
-import { keptId, sentId, wasAnswered } from "./kept-ids";
+import { keptId, sentId } from "./kept-ids";
 import { reactTo } from "./reactions";
 import { canEdit } from "./read-only";
 import { unreadQuery } from "./unread-comments";
@@ -361,7 +361,7 @@ export function deleteComment(queryClient: QueryClient, comment: Comment) {
       if (error instanceof ApiError && error.status === 404) return;
       put();
       toast.error("Couldn't delete that comment", "It's back where it was.");
-      throw new Error("delete failed");
+      throw error;
     });
   deleted.catch(() => undefined);
   toast.undo("Comment deleted", {
@@ -369,8 +369,9 @@ export function deleteComment(queryClient: QueryClient, comment: Comment) {
     onUndo: async () => {
       try {
         await deleted;
-      } catch {
-        return;
+      } catch (error) {
+        // Refused, or its send failed: never deleted. With no answer it may have been: bring it back all the same.
+        if (error instanceof Skipped || wasAnswered(error)) return;
       }
       put();
       try {

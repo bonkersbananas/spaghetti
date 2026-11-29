@@ -9,9 +9,9 @@ import { inlineTime } from "@shared/time";
 import { type QueryClient, queryOptions, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "@/components/ui/Toast";
-import { api } from "./api";
+import { api, wasAnswered } from "./api";
 import { type AttemptView, cachedItem, type ItemView, insertCachedItem, patchCachedItem } from "./items";
-import { keptId, sentId, wasAnswered } from "./kept-ids";
+import { keptId, sentId } from "./kept-ids";
 import { canEdit } from "./read-only";
 import { itemName } from "./recent";
 

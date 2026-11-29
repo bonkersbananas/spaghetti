@@ -3,9 +3,9 @@ import { gramsFromScale, levelOf } from "@shared/ledger";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { toast } from "@/components/ui/Toast";
-import { ApiError, api } from "./api";
+import { ApiError, api, wasAnswered } from "./api";
 import { processPhoto } from "./images";
-import { keptId, sentId, wasAnswered } from "./kept-ids";
+import { keptId, sentId } from "./kept-ids";
 import {
   asSpoolLike,
   printerQuery,
