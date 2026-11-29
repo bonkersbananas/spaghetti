@@ -111,6 +111,12 @@ test("a chip group is one Tab stop and the arrows walk it; in a one-choice group
   await expect(pla).toBeFocused();
   await expect(pla).toHaveAttribute("aria-pressed", "true");
   // One stop: Tab leaves the group instead of visiting its other thirteen chips.
+  // "Other" opens a field of its own: arrowing past it must not pick it and pull the focus out of the chips.
+  await material.getByRole("button", { name: "PVA", exact: true }).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(material.getByRole("button", { name: "Other" })).toBeFocused();
+  await expect(sheet.getByRole("textbox", { name: "Other material" })).toHaveCount(0);
+  await pla.focus();
   await page.keyboard.press("Tab");
   const inGroup = await page.evaluate(() => !!document.activeElement?.closest("[role=group][aria-label=Material]"));
   expect(inGroup).toBe(false);

@@ -36,6 +36,7 @@ export function WeightPicker({
           </ToggleChip>
         ))}
         <ToggleChip
+          data-roving-open=""
           selected={custom}
           onClick={() => {
             setCustom(true);

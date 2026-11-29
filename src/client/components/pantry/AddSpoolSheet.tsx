@@ -302,6 +302,7 @@ export function AddSpoolSheet({
               </ToggleChip>
             ))}
             <ToggleChip
+              data-roving-open=""
               selected={otherMaterial}
               onClick={() => {
                 setOtherMaterial(true);
