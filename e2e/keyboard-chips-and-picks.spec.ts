@@ -122,6 +122,13 @@ test("a chip group is one Tab stop and the arrows walk it; in a one-choice group
   expect(inGroup).toBe(false);
   // Every chip is still in the page for a screen reader's swipe: only the Tab key skips them.
   expect(await material.getByRole("button").count()).toBeGreaterThan(10);
+  // The colour swatches are one stop too, and the arrows pick one colour.
+  const common = sheet.getByRole("radiogroup", { name: "Common colors" });
+  const swatches = common.getByRole("radio");
+  await swatches.first().focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(swatches.nth(1)).toBeFocused();
+  await expect(swatches.nth(1)).toHaveAttribute("aria-checked", "true");
   // The sheet is a short walk to "Add to pantry" now (about 45 Tabs before).
   await pla.focus();
   let tabs = 0;
@@ -130,7 +137,7 @@ test("a chip group is one Tab stop and the arrows walk it; in a one-choice group
     await page.keyboard.press("Tab");
     tabs++;
   }
-  expect(tabs).toBeLessThan(25);
+  expect(tabs).toBeLessThan(14);
 });
 
 test("filter chips: one Tab stop, arrows move the focus without toggling", async ({ page }) => {

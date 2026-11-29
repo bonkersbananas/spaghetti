@@ -9,16 +9,17 @@ const ITEM = "[data-roving]";
  * `PersonColorPicker` does. Every chip stays in the page's reading order, so a screen reader's swipe still reaches
  * each one: only the Tab key skips them. Works on the DOM (a group's chips come and go, and are drawn by others).
  */
-export function useRoving(ref: RefObject<HTMLElement | null>, single = false) {
+export function useRoving(ref: RefObject<HTMLElement | null>, single = false, present = true) {
   useEffect(() => {
     const group = ref.current;
-    if (!group) return;
+    if (!group || !present) return;
     let stop: HTMLElement | null = null;
     const items = () => [...group.querySelectorAll<HTMLElement>(ITEM)].filter((el) => !el.hasAttribute("disabled"));
     const apply = () => {
       const all = items();
       if (!stop?.isConnected || !all.includes(stop))
-        stop = all.find((el) => el.ariaPressed === "true") ?? all[0] ?? null;
+        stop =
+          all.find((el) => el.ariaPressed === "true" || el.getAttribute("aria-checked") === "true") ?? all[0] ?? null;
       for (const el of all) el.tabIndex = el === stop ? 0 : -1;
     };
     const onFocusIn = (event: FocusEvent) => {
@@ -60,7 +61,7 @@ export function useRoving(ref: RefObject<HTMLElement | null>, single = false) {
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ["aria-pressed", "disabled"],
+      attributeFilter: ["aria-pressed", "aria-checked", "disabled"],
     });
     group.addEventListener("focusin", onFocusIn);
     group.addEventListener("keydown", onKeyDown);
@@ -69,5 +70,5 @@ export function useRoving(ref: RefObject<HTMLElement | null>, single = false) {
       group.removeEventListener("focusin", onFocusIn);
       group.removeEventListener("keydown", onKeyDown);
     };
-  }, [ref, single]);
+  }, [ref, single, present]);
 }
