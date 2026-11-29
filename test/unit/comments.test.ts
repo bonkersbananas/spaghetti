@@ -172,8 +172,8 @@ describe("editBase", () => {
       editBase({ waiting: { base: 100 }, sending: false, unsent: false, comment: { editedAt: 900, createdAt: 100 } }),
     ).toBe(100);
   });
-  it("is unknown while the first edit is on its way, and the next one is rebased on the answer", () => {
-    expect(editBase({ waiting: { base: 100 }, sending: true, unsent: false, comment: server })).toBe(0);
+  it("keeps the base while the first edit is on its way (it may fail), and is rebased on the answer if it lands", () => {
+    expect(editBase({ waiting: { base: 100 }, sending: true, unsent: false, comment: server })).toBe(100);
     expect(rebasedOn({ editedAt: 700, createdAt: 100 })).toBe(700);
     expect(rebasedOn({ editedAt: null, createdAt: 100 })).toBe(100);
   });

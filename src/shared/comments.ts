@@ -160,8 +160,8 @@ export function splitTrailingLink(body: string): { text: string; url: string | n
 
 /**
  * The time of the copy a comment edit is typed over, for the server to refuse words that would undo a newer edit made
- * elsewhere (0: unknown, nothing to check). Words still waiting keep the base they were typed over, unless they are on
- * their way now: the copy those are sent over is the server's answer to them, which `rebasedOn` puts on the next edit.
+ * elsewhere (0: unknown, nothing to check). Words still waiting keep the base they were typed over, also while they are
+ * on their way (the send may fail); if it lands, `rebasedOn` puts the server's answer on the next edit.
  */
 export function editBase(options: {
   waiting: { base: number } | undefined;
@@ -171,8 +171,9 @@ export function editBase(options: {
   comment: Pick<Comment, "editedAt" | "createdAt">;
 }): number {
   const { waiting, sending, unsent, comment } = options;
-  if (sending) return 0;
+  // On its way: the words typed meanwhile keep the base too (the send may fail); the answer rebases them if it lands.
   if (waiting) return waiting.base;
+  if (sending) return 0;
   return unsent ? 0 : (comment.editedAt ?? comment.createdAt);
 }
 
