@@ -154,3 +154,43 @@ test("an earlier tick's answer doesn't forget the later un-tick still on its way
   gates[1]?.();
   await expect.poll(() => page.evaluate(() => localStorage.getItem("spaghetti:unsent:shopping-ticks"))).toBeNull();
 });
+
+test("tick, un-tick, tick again: the first answer doesn't forget the last tick still on its way", async ({ page }) => {
+  await page.goto("/shopping");
+  const field = page.getByRole("textbox", { name: "Add something to buy" });
+  const name = `Audit retick ${Math.random().toString(36).slice(2, 7)}`;
+  await field.fill(name);
+  await field.press("Enter");
+  await expect(page.getByRole("checkbox", { name: `Bought: ${name}` })).toBeVisible();
+  await expect
+    .poll(async () => (await (await page.request.get("/api/shopping-items")).json()).shoppingItems.length)
+    .toBeGreaterThan(0);
+  const gates: Array<() => void> = [];
+  let seen = 0;
+  await page.route("**/api/shopping-items/*", async (route) => {
+    if (route.request().method() !== "PATCH") return route.fallback();
+    const mine = seen++;
+    await new Promise<void>((resolve) => {
+      gates[mine] = resolve;
+    });
+    await route.fallback();
+  });
+  const box = () => page.getByRole("checkbox", { name: `Bought: ${name}` });
+  await box().click();
+  await expect.poll(() => seen).toBe(1);
+  await box().click();
+  await expect.poll(() => seen).toBe(2);
+  await box().click();
+  await expect.poll(() => seen).toBe(3);
+  const answered = page.waitForResponse(
+    (r) => r.request().method() === "PATCH" && r.url().includes("/shopping-items/"),
+  );
+  gates[0]?.();
+  await answered;
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  // The third tick is still on its way: it is still the kept one.
+  expect(await page.evaluate(() => localStorage.getItem("spaghetti:unsent:shopping-ticks"))).toContain("true");
+  gates[1]?.();
+  gates[2]?.();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("spaghetti:unsent:shopping-ticks"))).toBeNull();
+});
