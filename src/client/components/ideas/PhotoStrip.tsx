@@ -384,6 +384,8 @@ function OwnPhoto({
   return (
     <Reorder.Item
       value={id}
+      // Motion makes the first item a tab stop that does nothing: the row's own buttons are the stops.
+      tabIndex={-1}
       drag={movable ? "x" : false}
       dragListener={false}
       dragControls={controls}

@@ -203,6 +203,8 @@ export default function LargePhotos({
               ref={placeStrip}
               onScroll={onScroll}
               // pan-x: a finger moving sideways goes to the next photo; one moving down is the pull that closes.
+              // Chrome makes a scroller with nothing to focus a tab stop of its own: the dialog takes the arrow keys.
+              tabIndex={-1}
               className="flex size-full [touch-action:pan-x] snap-x snap-mandatory overflow-x-auto overscroll-x-contain [&::-webkit-scrollbar]:hidden"
               style={{ scrollbarWidth: "none" }}
             >
