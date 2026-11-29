@@ -2,6 +2,7 @@ import { DEFAULT_NET_GRAMS, MAX_SPOOL_GRAMS, NET_WEIGHT_PRESETS } from "@shared/
 import { useState } from "react";
 import { ToggleChip } from "@/components/ui/Chip";
 import { NumberField } from "@/components/ui/Field";
+import { ChipGroup } from "@/components/ui/FilterChips";
 
 /**
  * What a spool held when new: the common sizes as chips (1 kg is what Bambu sells), or any number.
@@ -20,8 +21,7 @@ export function WeightPicker({
   const [custom, setCustom] = useState(value !== null && !preset);
   return (
     <div className="flex flex-col gap-3">
-      {/* biome-ignore lint/a11y/useSemanticElements: a row of chips, not a form field set. */}
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Weight when new">
+      <ChipGroup label="Weight when new" single>
         {NET_WEIGHT_PRESETS.map((grams) => (
           <ToggleChip
             key={grams}
@@ -55,7 +55,7 @@ export function WeightPicker({
             Not tracked
           </ToggleChip>
         )}
-      </div>
+      </ChipGroup>
       {custom && (
         <NumberField
           size="sm"

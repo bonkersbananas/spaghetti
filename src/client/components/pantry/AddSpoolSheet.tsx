@@ -10,7 +10,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { ToggleChip } from "@/components/ui/Chip";
 import { TextField } from "@/components/ui/Field";
-import { ChipRow } from "@/components/ui/FilterChips";
+import { ChipGroup, ChipRow } from "@/components/ui/FilterChips";
 import { CameraIcon, CheckIcon, ImageIcon, PlusIcon, SparkleIcon } from "@/components/ui/icons";
 import { AddPhotoTile, PhotoThumb, useFilePicker } from "@/components/ui/PhotoTiles";
 import { Sheet } from "@/components/ui/Sheet";
@@ -288,7 +288,7 @@ export function AddSpoolSheet({
 
         <fieldset className="flex flex-col gap-2.5">
           <legend className="text-small text-ink-soft mb-2.5 px-0.5 font-semibold">Material</legend>
-          <div className="flex flex-wrap gap-2">
+          <ChipGroup label="Material" single>
             {SPOOL_MATERIALS.map((material) => (
               <ToggleChip
                 key={material}
@@ -310,7 +310,7 @@ export function AddSpoolSheet({
             >
               Other
             </ToggleChip>
-          </div>
+          </ChipGroup>
           {otherMaterial && (
             <TextField
               size="sm"
@@ -404,7 +404,7 @@ export function AddSpoolSheet({
 
         <fieldset className="flex flex-col">
           <legend className="text-small text-ink-soft mb-2.5 px-0.5 font-semibold">Finish</legend>
-          <div className="flex flex-wrap gap-2">
+          <ChipGroup label="Finish">
             {FINISHES.map((finish) => (
               <ToggleChip
                 key={finish}
@@ -414,7 +414,7 @@ export function AddSpoolSheet({
                 {finishLabel(finish)}
               </ToggleChip>
             ))}
-          </div>
+          </ChipGroup>
         </fieldset>
 
         <fieldset className="flex flex-col">
