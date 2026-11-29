@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SaveState } from "@/components/ui/SaveStatus";
 import { ApiError, wasAnswered } from "./api";
 import { isOnline, subscribeConnection } from "./connection";
@@ -152,7 +152,7 @@ export function useFollowServer(
    * `sent` was found to be on the server already, from an earlier send whose answer was lost: the server's copy is
    * the newer one. The field follows it now if it still shows `sent`, and the next copy of the server's if not yet.
    */
-  return useCallback((sent: string) => {
+  const rebase = useCallback((sent: string) => {
     const now = latest.current;
     seen.current = sent;
     if (now.local !== sent || now.server === sent) return;
@@ -160,7 +160,18 @@ export function useFollowServer(
     now.setLocal(now.server);
     now.onFollow?.(now.server);
   }, []);
+  /**
+   * A send of this field got no answer: what the server has is unknown, so the next copy that comes (the words that
+   * landed, say) isn't taken over what the field shows (typed back to the old words, still to be sent).
+   */
+  const unknown = useCallback(() => {
+    seen.current = UNKNOWN_TEXT;
+  }, []);
+  return useMemo(() => Object.assign(rebase, { unknown }), [rebase, unknown]);
 }
+
+/** `seen` after a send with no answer: equal to no text. */
+const UNKNOWN_TEXT = "\u0000unknown";
 
 /** What the server has after a send with no answer: unknown, equal to no value, so the next save sends the field. */
 const UNKNOWN = { "\u0000unknown": true };
@@ -267,7 +278,12 @@ export function useLiveFields<T extends Record<string, unknown>>(
       } catch (error) {
         // No answer: the server may have these values now, or the old ones. Whatever the fields say next is sent,
         // even changed back to the old values.
-        if (!wasAnswered(error)) known.current = { ...known.current, ...unknownFor(changes) };
+        if (!wasAnswered(error)) {
+          known.current = { ...known.current, ...unknownFor(changes) };
+          // Nor is the next copy of the server's taken over these fields: it may be the words that landed, and the
+          // field may have been changed back since.
+          seen.current = { ...seen.current, ...unknownFor(changes) };
+        }
         throw error;
       }
       known.current = { ...known.current, ...changes };
