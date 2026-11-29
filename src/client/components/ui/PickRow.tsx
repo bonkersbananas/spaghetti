@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
+import { pickArrows } from "@/lib/pick-arrows";
 import type { Icon } from "./icons";
 import { Photo } from "./Photo";
 
@@ -46,6 +47,8 @@ export function PickRow({
   return (
     <button
       type="button"
+      data-pick=""
+      onKeyDown={pickArrows}
       onClick={onSelect}
       // biome-ignore lint/a11y/noAutofocus: the suggested row takes Enter in a sheet that was just opened to choose.
       autoFocus={autoFocus}

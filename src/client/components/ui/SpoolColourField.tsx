@@ -1,6 +1,7 @@
 import { QUICK_COLORS, spoolColors } from "@shared/spools";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { cn } from "@/lib/cn";
+import { useRoving } from "@/lib/roving";
 import { SegmentedControl } from "./SegmentedControl";
 import { SpoolDisc } from "./SpoolDisc";
 import { Swatch, SwatchPicker } from "./Swatch";
@@ -67,6 +68,12 @@ export function SpoolColourField({ value, onChange, className }: SpoolColourFiel
     if (advance && slot < count - 1) setActive(slot + 1);
   };
 
+  // The swatches are one Tab stop per group, and arrows walk them (and pick, for a one-colour spool: with several
+  // colours each pick advances to the next one, so there the arrows only move and Space or Enter picks).
+  const slotsRef = useRef<HTMLDivElement>(null);
+  const commonRef = useRef<HTMLDivElement>(null);
+  useRoving(slotsRef, false, count > 1);
+  useRoving(commonRef, count === 1);
   return (
     <div className={cn("flex flex-col gap-3", className)}>
       <SegmentedControl
@@ -79,12 +86,13 @@ export function SpoolColourField({ value, onChange, className }: SpoolColourFiel
       {count > 1 && (
         <div className="flex items-center gap-3">
           <SpoolDisc color={null} colors={colors} size="md" label={`${count} colours`} />
-          <div className="flex gap-2" role="radiogroup" aria-label="Colour to change">
+          <div ref={slotsRef} className="flex gap-2" role="radiogroup" aria-label="Colour to change">
             {colors.map((hex, index) => (
               // biome-ignore lint/a11y/useSemanticElements: a swatch, not a form radio.
               <button
                 key={SLOT_NAMES[index]}
                 type="button"
+                data-roving=""
                 role="radio"
                 aria-checked={index === slot}
                 aria-label={`Colour ${index + 1}`}
@@ -101,7 +109,7 @@ export function SpoolColourField({ value, onChange, className }: SpoolColourFiel
         </div>
       )}
       {count > 1 && <p className="text-small text-ink-faint">Pick the colours in order.</p>}
-      <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Common colors">
+      <div ref={commonRef} className="flex flex-wrap gap-2" role="radiogroup" aria-label="Common colors">
         {QUICK_COLORS.map((color) => {
           const selected = colors[slot] === color.hex;
           return (
@@ -109,6 +117,7 @@ export function SpoolColourField({ value, onChange, className }: SpoolColourFiel
             <button
               key={color.hex}
               type="button"
+              data-roving=""
               role="radio"
               aria-checked={selected}
               aria-label={color.name}

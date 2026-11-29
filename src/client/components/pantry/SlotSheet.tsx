@@ -6,6 +6,7 @@ import { RemainingMeter } from "@/components/ui/RemainingMeter";
 import { Sheet } from "@/components/ui/Sheet";
 import { SpoolDisc } from "@/components/ui/SpoolDisc";
 import { cn } from "@/lib/cn";
+import { pickArrows } from "@/lib/pick-arrows";
 
 interface SlotSheetProps {
   slot: string | null;
@@ -60,6 +61,8 @@ export function SlotSheet({ slot, open, onOpenChange, spools, current, onPick, o
               <li key={spool.id}>
                 <button
                   type="button"
+                  data-pick=""
+                  onKeyDown={pickArrows}
                   onClick={() => onPick(spool.id)}
                   aria-current={here || undefined}
                   className={cn(

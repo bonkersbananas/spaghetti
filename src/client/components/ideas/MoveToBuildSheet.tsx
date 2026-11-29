@@ -17,6 +17,7 @@ import { findPrinting } from "@/lib/builds";
 import { cn } from "@/lib/cn";
 import { type AttemptView, type ItemView, useBuilds } from "@/lib/items";
 import { moveIntoBuild } from "@/lib/move";
+import { pickArrows } from "@/lib/pick-arrows";
 import { fileThumbSrc, photoSrc } from "@/lib/previews";
 import { itemName } from "@/lib/recent";
 import { useIsDesktop } from "@/lib/use-media-query";
@@ -190,6 +191,7 @@ export function MoveToBuildSheet({ open, onOpenChange, idea, onMoved }: MoveToBu
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               onKeyDown={(event) => {
+                pickArrows(event);
                 const first = active[0] ?? finished[0];
                 if (event.key === "Enter" && first) {
                   event.preventDefault();

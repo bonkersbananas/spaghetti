@@ -12,6 +12,7 @@ import { Overline } from "@/components/ui/Overline";
 import { PickRow } from "@/components/ui/PickRow";
 import { Sheet } from "@/components/ui/Sheet";
 import { type AttemptView, type ItemView, useBuilds, useIdeas } from "@/lib/items";
+import { pickArrows } from "@/lib/pick-arrows";
 import { type MoveTarget, offerLines, suggestionsQuery, useMoveAttempt } from "@/lib/print-moves";
 import { itemName } from "@/lib/recent";
 import { useIsDesktop } from "@/lib/use-media-query";
@@ -119,6 +120,7 @@ export function MoveAttemptSheet({ open, onOpenChange, item, attempt, notThis, f
       value={search}
       onChange={(event) => setSearch(event.target.value)}
       onKeyDown={(event) => {
+        pickArrows(event);
         if (event.key === "Enter" && first) {
           event.preventDefault();
           moveTo({ item: first });

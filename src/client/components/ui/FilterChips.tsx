@@ -1,5 +1,6 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useRef } from "react";
 import { cn } from "@/lib/cn";
+import { useRoving } from "@/lib/roving";
 import { Overline } from "./Overline";
 
 /**
@@ -20,9 +21,12 @@ export function ChipRow({
   /** Wrap onto rows on phones too, for a few suggestions to see at once rather than swipe through. */
   wrap?: boolean;
 }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useRoving(ref);
   return (
     // biome-ignore lint/a11y/useSemanticElements: a group of toggle buttons, not a form fieldset.
     <div
+      ref={ref}
       role="group"
       aria-label={label}
       className={cn(
@@ -47,11 +51,40 @@ export function ChipDivider() {
 
 /** One kind of filter in a desktop filter column: a quiet caption over its chips. */
 export function FilterGroup({ label, children }: { label: string; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useRoving(ref);
   return (
     // biome-ignore lint/a11y/useSemanticElements: a group of toggle buttons, not a form fieldset.
     <div role="group" aria-label={label} className="flex flex-col gap-2.5">
       <Overline>{label}</Overline>
-      <div className="flex flex-wrap gap-2">{children}</div>
+      <div ref={ref} className="flex flex-wrap gap-2">
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A plain group of chips where the row's phone scrolling isn't wanted (the New spool sheet's material, finish and
+ * weight): one Tab stop, arrows walk the chips. `single`: one choice, so the arrows pick too.
+ */
+export function ChipGroup({
+  label,
+  children,
+  className,
+  single = false,
+}: {
+  label: string;
+  children: ReactNode;
+  className?: string;
+  single?: boolean;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useRoving(ref, single);
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: a group of toggle buttons, not a form fieldset.
+    <div ref={ref} role="group" aria-label={label} className={cn("flex flex-wrap gap-2", className)}>
+      {children}
     </div>
   );
 }

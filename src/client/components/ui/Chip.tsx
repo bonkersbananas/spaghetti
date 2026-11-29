@@ -117,6 +117,7 @@ export function ToggleChip({
   return (
     <button
       type="button"
+      data-roving=""
       aria-pressed={selected}
       className={cn(
         base,

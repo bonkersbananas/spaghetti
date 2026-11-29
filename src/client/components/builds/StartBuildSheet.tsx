@@ -149,7 +149,7 @@ export function StartBuildSheet({ open, onOpenChange, onFromScratch }: StartBuil
   /** Arrows across the grid: left and right go tile by tile, up and down to the nearest tile in that direction. */
   function walk(event: KeyboardEvent<HTMLElement>) {
     const arrows = ["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight"];
-    if (!arrows.includes(event.key) || !active) return;
+    if (!arrows.includes(event.key) || !active || event.defaultPrevented) return;
     // In the search field, left and right still move the caret.
     if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
       if (event.target instanceof HTMLInputElement && event.target.value) return;
