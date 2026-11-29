@@ -64,6 +64,11 @@ test("a comment whose every answer was lost, sent again from the box, is there o
   await page.waitForTimeout(1500);
   expect(await comments()).toHaveLength(1);
   await expect(page.getByText("Glue stick on the plate")).toHaveCount(1);
+  // It is a comment like any other: deleting it deletes it on the server.
+  await page.getByRole("list", { name: "Comments" }).getByText("Glue stick on the plate").hover();
+  await page.getByRole("button", { name: "Options for your comment" }).click();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect.poll(async () => (await comments()).length).toBe(0);
 });
 
 test("a thing added to the shopping list whose answer was lost, added again, is on the list once", async ({ page }) => {

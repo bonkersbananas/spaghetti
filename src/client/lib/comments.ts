@@ -120,6 +120,8 @@ export function sendComment(queryClient: QueryClient, itemId: string, me: string
   // The same words sent again after no answer came go under the same id: the server may have them already.
   const what = `comment:${itemId}:${body}`;
   const id = keptId(what);
+  // Sent again under the id of a send that failed: it is a live send now, to be edited and deleted like any other.
+  failedSends.delete(id);
   const comment: Comment = { id, itemId, authorId: me, via: null, body, createdAt: Date.now(), editedAt: null };
   unsentComments.set(id, comment);
   // Before the thread has loaded there is no copy to add to: it starts as this one comment, and the answer joins it.
