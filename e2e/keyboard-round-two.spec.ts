@@ -144,7 +144,7 @@ test("Match prices: 'Use it' moves the focus on to the next row's buttons", asyn
     .poll(() =>
       page.evaluate(() => document.activeElement?.closest("[role=dialog]") && document.activeElement?.tagName),
     )
-    .toMatch(/^(BUTTON|A)$/);
+    .toBe("BUTTON");
 });
 
 test("the photo strip has no tab stop that does nothing", async ({ page }) => {

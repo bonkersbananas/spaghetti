@@ -25,8 +25,9 @@ export function handOffFocus(
     const active = document.activeElement;
     if (active && active !== document.body && active !== home) return;
     const now = controls();
-    const from_ = Math.min(at, now.length - 1);
-    (prefer ? now.slice(from_).find((el) => el.matches(prefer)) : undefined)?.focus() ?? now[from_]?.focus();
+    const start = Math.min(at, now.length - 1);
+    const target = (prefer ? now.slice(start).find((el) => el.matches(prefer)) : undefined) ?? now[start];
+    target?.focus();
   };
   requestAnimationFrame(settle);
 }
