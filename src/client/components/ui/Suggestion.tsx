@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
+import { handOffFocus } from "@/lib/focus-handoff";
 import { Button } from "./Button";
 import { ClaudeLine } from "./ClaudeLine";
 import { CheckIcon, ExternalIcon, PriceIcon } from "./icons";
@@ -94,6 +95,12 @@ function TitleWithArrow({ title }: { title: string }) {
  * read from it. Calmer than a `SuggestionCard`: the sheet's description says once who found them.
  */
 export function MatchRow({ name, title, href, answer, price, onUse, onDismiss, disabled }: MatchRowProps) {
+  // The buttons give way to a line saying what was answered: the focus goes on to the next row's buttons.
+  const answered = (answer: () => void) => {
+    const held = document.activeElement;
+    answer();
+    handOffFocus(held, held?.closest("[role=dialog]"), "button");
+  };
   return (
     <div className="flex flex-col gap-2 py-3 md:flex-row md:items-center md:gap-4">
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -130,10 +137,22 @@ export function MatchRow({ name, title, href, answer, price, onUse, onDismiss, d
         </p>
       ) : (
         <div className="flex shrink-0 items-center gap-2">
-          <Button variant="secondary" size="sm" className="touch-target relative" disabled={disabled} onClick={onUse}>
+          <Button
+            variant="secondary"
+            size="sm"
+            className="touch-target relative"
+            disabled={disabled}
+            onClick={() => answered(onUse)}
+          >
             Use it
           </Button>
-          <Button variant="quiet" size="sm" className="touch-target relative" disabled={disabled} onClick={onDismiss}>
+          <Button
+            variant="quiet"
+            size="sm"
+            className="touch-target relative"
+            disabled={disabled}
+            onClick={() => answered(onDismiss)}
+          >
             Not this one
           </Button>
         </div>

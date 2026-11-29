@@ -182,6 +182,7 @@ export function PhotoViewer({
           onScroll={onScroll}
           // Reachable with Tab when it scrolls (several photos), so arrow keys can move through them without a mouse.
           tabIndex={many ? 0 : undefined}
+          {...(many ? { role: "group", "aria-label": "Photos: arrow keys step through them" } : {})}
           className={cn(
             "focus-ring bg-paper-deep flex max-h-[72dvh] w-full snap-x snap-mandatory overflow-x-auto overscroll-x-contain md:rounded-xl [&::-webkit-scrollbar]:hidden",
             capOnPhone && "max-md:max-h-[40dvh]",
