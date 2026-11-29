@@ -33,6 +33,15 @@ export const PopoverRoot = RadixPopover.Root;
 export const PopoverAnchor = RadixPopover.Anchor;
 export const PopoverTrigger = RadixPopover.Trigger;
 
+/**
+ * Whether something outside the popover already took the focus as it closed: a row that opens a sheet ("Move to
+ * another build") hands the focus to the sheet's field, and going back to the trigger would take it from there.
+ */
+export function focusMovedOn(): boolean {
+  const held = document.activeElement;
+  return !!held && held !== document.body && !held.closest("[data-radix-popper-content-wrapper]");
+}
+
 /** A popover's floating panel, 8 px from what it opens from and at least 16 px from the window's edges. */
 export function PopoverPanel({
   children,
@@ -64,7 +73,7 @@ export function PopoverPanel({
         // Clear of the window's edges, so it floats: its corners and shadow show, and its height stops short of them.
         collisionPadding={16}
         aria-label={label}
-        onCloseAutoFocus={onCloseAutoFocus}
+        onCloseAutoFocus={onCloseAutoFocus ?? ((event) => focusMovedOn() && event.preventDefault())}
         onInteractOutside={(event) => {
           if (!keepOpenIn) return;
           const inside =
