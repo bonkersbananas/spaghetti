@@ -562,25 +562,35 @@ export async function saveItemChanges(
   patchCachedItem(queryClient, id, (item) => ({ ...item, ...changes }));
   const { forWhom: _forWhom, ...words } = changes;
   // An idea still in the outbox takes its words there; who it is for waits until the server has it.
-  if (outbox.updatePending(id, words)) return;
+  if (outbox.updatePending(id, words)) return { replayed: false };
   const saved = savedWords.get(id) ?? { words: {}, open: 0, doneAt: 0 };
   savedWords.set(id, saved);
   Object.assign(saved.words, changes);
   saved.open += 1;
   let item: Item;
+  let replayed = false;
   try {
     ({ item } = await api<ItemResponse>(`/items/${id}`, {
       method: "PATCH",
       json: changes,
       // Finishes even if the page is closing.
       keepalive: true,
+      onReplayed: () => {
+        replayed = true;
+      },
     }));
   } finally {
     saved.open -= 1;
     saved.doneAt = performance.now();
   }
+  // An earlier send of these words had landed (its answer was lost): the server may have newer ones since.
+  if (replayed) {
+    void queryClient.invalidateQueries({ queryKey: itemKeys.detail(id) });
+    return { replayed };
+  }
   // Only what the server works out itself: the words stay as they are here, which may be newer than this answer.
   patchCachedItem(queryClient, id, (cached) => ({ ...cached, updatedAt: item.updatedAt }));
+  return { replayed };
 }
 
 /**
@@ -600,13 +610,13 @@ export function useItemFields(item: Pick<ItemView, "id" | "title" | "note" | "fo
   const [forWhom, setForWhom] = useState(left?.forWhom ?? item.forWhom ?? "");
   // What the server is known to have (as far as this screen has seen or sent).
   const known = useRef({ title: item.title ?? "", note: item.note, forWhom: item.forWhom ?? "" });
-  useFollowServer(item.forWhom ?? "", forWhom, setForWhom, (value) => {
+  const followForWhom = useFollowServer(item.forWhom ?? "", forWhom, setForWhom, (value) => {
     known.current.forWhom = value;
   });
-  useFollowServer(item.title ?? "", title, setTitle, (value) => {
+  const followTitle = useFollowServer(item.title ?? "", title, setTitle, (value) => {
     known.current.title = value;
   });
-  useFollowServer(item.note, note, setNote, (value) => {
+  const followNote = useFollowServer(item.note, note, setNote, (value) => {
     known.current.note = value;
   });
   const saveState = useAutosave(
@@ -617,8 +627,15 @@ export function useItemFields(item: Pick<ItemView, "id" | "title" | "note" | "fo
       if (value.note !== known.current.note) changes.note = value.note;
       if (value.forWhom !== known.current.forWhom) changes.forWhom = value.forWhom.trim() || null;
       if (!Object.keys(changes).length) return;
-      await saveItemChanges(queryClient, item.id, changes);
+      const { replayed } = await saveItemChanges(queryClient, item.id, changes);
       known.current = { title: value.title, note: value.note, forWhom: value.forWhom };
+      // These words had landed before, and the server's copy may have moved on since: a field still showing them
+      // takes the server's.
+      if (replayed) {
+        if ("title" in changes) followTitle(value.title);
+        if ("note" in changes) followNote(value.note);
+        if ("forWhom" in changes) followForWhom(value.forWhom);
+      }
     },
     {
       keepAs: name,

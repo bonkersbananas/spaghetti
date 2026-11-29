@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { AGENT_SCOPES, type AgentScope } from "../../shared/agents.ts";
+import { IDEMPOTENCY_KEY, IDEMPOTENCY_KEY_HEADER, NOT_KEPT, REPLAYED_HEADER } from "../../shared/idempotency.ts";
 import { DELIVERY_HEADER, SIGNATURE_HEADER, TIMESTAMP_HEADER } from "../../shared/webhooks.ts";
 import { needsFor, scopeList } from "../auth/scopes.ts";
 import { SESSION_COOKIE } from "../auth/session.ts";
@@ -173,7 +174,12 @@ export function buildOpenApi(scopes: readonly AgentScope[] | null, origin: strin
         summary: op.summary,
         description,
         tags: [path.split("/")[2] ?? "api"],
-        parameters: parametersOf(path, op),
+        parameters: [
+          ...parametersOf(path, op),
+          ...(method === "GET" || op.public || NOT_KEPT.test(`/api${route}`)
+            ? []
+            : [{ $ref: "#/components/parameters/IdempotencyKey" }]),
+        ],
         ...(body ? { requestBody: body } : {}),
         responses: responsesOf(op, needs !== "person" && !op.public, path.includes("{")),
         security: op.public
@@ -213,6 +219,15 @@ export function buildOpenApi(scopes: readonly AgentScope[] | null, origin: strin
           in: "cookie",
           name: SESSION_COOKIE,
           description: "A signed-in person's session.",
+        },
+      },
+      parameters: {
+        IdempotencyKey: {
+          name: IDEMPOTENCY_KEY_HEADER,
+          in: "header",
+          required: false,
+          schema: { type: "string", pattern: IDEMPOTENCY_KEY.source },
+          description: `Optional: a key of your own for this write (a UUID). Sent again with the same key, the write isn't done twice: the first answer comes back, with \`${REPLAYED_HEADER}: true\`. Use it when an answer may have been lost. Kept two days; the same key on another request is refused (422).`,
         },
       },
       schemas: {},
