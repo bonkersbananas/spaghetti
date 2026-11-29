@@ -27,8 +27,10 @@ export const commentsQuery = (itemId: string) =>
       for (const what of forgetLanded(answer.comments.map((c) => c.id))) {
         if (!what.startsWith(prefix)) continue;
         const body = what.slice(prefix.length);
+        // Only as the failure put them back (alone, or ahead of what was typed then): words edited since stay.
         const draft = readDraft(itemId);
-        if (draft.includes(body)) setDraft(itemId, draft.replace(`${body}\n`, "").replace(body, "").trim());
+        if (draft === body) setDraft(itemId, "");
+        else if (draft.startsWith(`${body}\n`)) setDraft(itemId, draft.slice(body.length + 1));
       }
       // An answer that was on its way while a comment was sent (or one the server read before the send landed) doesn't
       // have it yet: it stays in the thread until its own answer comes.

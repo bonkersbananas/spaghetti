@@ -168,3 +168,26 @@ test("a title typed back to the old one after a lost answer is saved, and a late
   await expect.poll(titleOf, { timeout: 20_000 }).toBe("Mine");
   await page.request.delete(`/api/items/${id}`, { headers: headers(page) });
 });
+
+test("a draft that holds a landed comment's words among others keeps them when the thread shows it", async ({
+  page,
+}) => {
+  const id = crypto.randomUUID();
+  await page.request.post("/api/items", { headers: headers(page), data: { id, title: "Kept draft", note: "" } });
+  await page.goto(`/ideas/${id}`);
+  const field = page.getByRole("textbox", { name: /Say something to/ });
+  const held = await holdAnswer(page, `**/api/items/${id}/comments`, { method: "POST" });
+  await field.fill("Done");
+  await field.press("Enter");
+  await held.landed;
+  await page.goto("about:blank");
+  await held.lose();
+  // The words went back into the box as the page closed; the person makes them a longer message elsewhere (a tab).
+  await page.goto(`/ideas/${id}`);
+  await page.evaluate((key) => localStorage.setItem(key, "Done and dusted"), `spaghetti.comment-draft.${id}`);
+  await page.reload();
+  await expect(page.getByRole("list", { name: "Comments" }).getByText("Done", { exact: true })).toHaveCount(1);
+  await page.waitForTimeout(800);
+  await expect(field).toHaveValue("Done and dusted");
+  await page.request.delete(`/api/items/${id}`, { headers: headers(page) });
+});
