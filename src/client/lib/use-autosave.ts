@@ -133,6 +133,8 @@ export function useFollowServer(
   onFollow?: (value: string) => void,
 ) {
   const seen = useRef(server);
+  const latest = useRef({ server, local, setLocal, onFollow });
+  latest.current = { server, local, setLocal, onFollow };
   useEffect(() => {
     if (server === seen.current) return;
     if (local === seen.current) {
@@ -141,6 +143,18 @@ export function useFollowServer(
     }
     seen.current = server;
   }, [server, local, setLocal, onFollow]);
+  /**
+   * `sent` was found to be on the server already, from an earlier send whose answer was lost: the server's copy is
+   * the newer one. The field follows it now if it still shows `sent`, and the next copy of the server's if not yet.
+   */
+  return useCallback((sent: string) => {
+    const now = latest.current;
+    seen.current = sent;
+    if (now.local !== sent || now.server === sent) return;
+    seen.current = now.server;
+    now.setLocal(now.server);
+    now.onFollow?.(now.server);
+  }, []);
 }
 
 const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
@@ -161,7 +175,8 @@ const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.s
  */
 export function useLiveFields<T extends Record<string, unknown>>(
   server: T,
-  save: (changes: Partial<T>) => Promise<void>,
+  /** Sends the changes; resolving with `{ replayed: true }` says an earlier send of them had landed (lib/api.ts). */
+  save: (changes: Partial<T>) => Promise<{ replayed?: boolean } | undefined | void>,
   {
     delay,
     hold = false,
@@ -183,19 +198,22 @@ export function useLiveFields<T extends Record<string, unknown>>(
   // What the server is known to have (as far as this screen has seen or sent), and what it showed last time.
   const known = useRef<T>(server);
   const seen = useRef<T>(server);
+  const serverRef = useRef(server);
+  serverRef.current = server;
 
-  useEffect(() => {
+  const follow = useCallback((next: T) => {
     const followed: Partial<T> = {};
-    for (const key of Object.keys(server) as Array<keyof T>) {
-      if (same(server[key], seen.current[key])) continue;
+    for (const key of Object.keys(next) as Array<keyof T>) {
+      if (same(next[key], seen.current[key])) continue;
       // Untouched here since it last matched the server: follow. Otherwise it is the person's own text.
-      if (same(latest.current[key], seen.current[key])) followed[key] = server[key];
+      if (same(latest.current[key], seen.current[key])) followed[key] = next[key];
     }
-    seen.current = server;
+    seen.current = next;
     if (!Object.keys(followed).length) return;
     known.current = { ...known.current, ...followed };
     setValue((current) => ({ ...current, ...followed }));
-  }, [server]);
+  }, []);
+  useEffect(() => follow(server), [server, follow]);
 
   const change = useCallback((next: Partial<T> | ((current: T) => Partial<T>)) => {
     setValue((current) => ({ ...current, ...(typeof next === "function" ? next(current) : next) }));
@@ -228,9 +246,15 @@ export function useLiveFields<T extends Record<string, unknown>>(
         if (!same(sending[key], known.current[key])) changes[key] = sending[key];
       }
       if (!Object.keys(changes).length) return;
-      await saveRef.current(changes);
+      const answer = await saveRef.current(changes);
       known.current = { ...known.current, ...changes };
       remember();
+      // These changes had landed before, and the server's copy may have moved on since: fields still showing them
+      // take the server's (now, and from the next copy that comes).
+      if (answer && answer.replayed) {
+        seen.current = { ...seen.current, ...changes };
+        follow(serverRef.current);
+      }
     },
     { ...(delay === undefined ? {} : { delay }), from: server },
   );

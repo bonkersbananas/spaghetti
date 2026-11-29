@@ -1,0 +1,145 @@
+import { env } from "cloudflare:workers";
+import { beforeEach, describe, expect, it } from "vitest";
+import type { ItemResponse } from "../../src/shared/api.ts";
+import { getDb } from "../../src/worker/db/index.ts";
+import { pruneIdempotent } from "../../src/worker/idempotency.ts";
+import { addUser, request, resetDb, signIn } from "./helpers.ts";
+
+let alex: string;
+let sam: string;
+
+beforeEach(async () => {
+  await resetDb();
+  await addUser("alex", "correct horse", "Alex Rivera", "tomato");
+  await addUser("sam", "battery staple", "Sam Okafor", "basil");
+  alex = await signIn("alex", "correct horse");
+  sam = await signIn("sam", "battery staple");
+});
+
+const keyed = (key: string) => ({ "Idempotency-Key": key });
+
+async function makeItem(title: string) {
+  const id = crypto.randomUUID();
+  const made = await request("/api/items", { method: "POST", cookie: alex, json: { id, title } });
+  expect(made.status).toBe(201);
+  return id;
+}
+const titleOf = async (id: string) =>
+  (await (await request(`/api/items/${id}`, { cookie: alex })).json<ItemResponse>()).item.title;
+const changesFor = async (id: string) =>
+  (await env.DB.prepare("SELECT count(*) AS n FROM changes WHERE entity_id = ?").bind(id).first<{ n: number }>())?.n;
+
+describe("Idempotency-Key", () => {
+  it("answers a resend with the first answer and doesn't undo what changed since", async () => {
+    const id = await makeItem("Start");
+    const key = crypto.randomUUID();
+    const first = await request(`/api/items/${id}`, {
+      method: "PATCH",
+      cookie: alex,
+      headers: keyed(key),
+      json: { title: "Mine" },
+    });
+    expect(first.status).toBe(200);
+    expect(first.headers.get("Idempotent-Replayed")).toBeNull();
+    const firstBody = await first.text();
+    // The other person names it afterwards.
+    await request(`/api/items/${id}`, { method: "PATCH", cookie: sam, json: { title: "Theirs" } });
+    const changes = await changesFor(id);
+    // The first answer was lost: the same request again.
+    const again = await request(`/api/items/${id}`, {
+      method: "PATCH",
+      cookie: alex,
+      headers: keyed(key),
+      json: { title: "Mine" },
+    });
+    expect(again.status).toBe(200);
+    expect(again.headers.get("Idempotent-Replayed")).toBe("true");
+    expect(await again.text()).toBe(firstBody);
+    expect(await titleOf(id)).toBe("Theirs");
+    expect(await changesFor(id)).toBe(changes);
+  });
+
+  it("answers a resent delete with its 204, not a 404", async () => {
+    const id = await makeItem("Gone");
+    const key = crypto.randomUUID();
+    const first = await request(`/api/items/${id}`, { method: "DELETE", cookie: alex, headers: keyed(key) });
+    expect(first.status).toBe(204);
+    const again = await request(`/api/items/${id}`, { method: "DELETE", cookie: alex, headers: keyed(key) });
+    expect(again.status).toBe(204);
+    expect(again.headers.get("Idempotent-Replayed")).toBe("true");
+    // Without the key it is a second delete, as before.
+    expect((await request(`/api/items/${id}`, { method: "DELETE", cookie: alex })).status).toBe(404);
+  });
+
+  it("keeps a refusal too, but not a server error", async () => {
+    const key = crypto.randomUUID();
+    const missing = crypto.randomUUID();
+    const first = await request(`/api/items/${missing}`, {
+      method: "PATCH",
+      cookie: alex,
+      headers: keyed(key),
+      json: { title: "Nobody" },
+    });
+    expect(first.status).toBe(404);
+    const again = await request(`/api/items/${missing}`, {
+      method: "PATCH",
+      cookie: alex,
+      headers: keyed(key),
+      json: { title: "Nobody" },
+    });
+    expect(again.status).toBe(404);
+    expect(again.headers.get("Idempotent-Replayed")).toBe("true");
+  });
+
+  it("is each sender's own: the same key from someone else is their own request", async () => {
+    const id = await makeItem("Start");
+    const key = crypto.randomUUID();
+    await request(`/api/items/${id}`, { method: "PATCH", cookie: alex, headers: keyed(key), json: { title: "A" } });
+    const theirs = await request(`/api/items/${id}`, {
+      method: "PATCH",
+      cookie: sam,
+      headers: keyed(key),
+      json: { title: "S" },
+    });
+    expect(theirs.headers.get("Idempotent-Replayed")).toBeNull();
+    expect(await titleOf(id)).toBe("S");
+  });
+
+  it("refuses the same key on another request, and a key that can't be one", async () => {
+    const id = await makeItem("Start");
+    const other = await makeItem("Other");
+    const key = crypto.randomUUID();
+    await request(`/api/items/${id}`, { method: "PATCH", cookie: alex, headers: keyed(key), json: { title: "A" } });
+    const reused = await request(`/api/items/${other}`, {
+      method: "PATCH",
+      cookie: alex,
+      headers: keyed(key),
+      json: { title: "B" },
+    });
+    expect(reused.status).toBe(422);
+    expect(await titleOf(other)).toBe("Other");
+    const bad = await request(`/api/items/${id}`, {
+      method: "PATCH",
+      cookie: alex,
+      headers: keyed("no spaces allowed"),
+      json: { title: "C" },
+    });
+    expect(bad.status).toBe(400);
+  });
+
+  it("forgets answers after two days", async () => {
+    const id = await makeItem("Start");
+    const key = crypto.randomUUID();
+    await request(`/api/items/${id}`, { method: "PATCH", cookie: alex, headers: keyed(key), json: { title: "A" } });
+    await pruneIdempotent(getDb(env.DB), Date.now() + 3 * 24 * 60 * 60 * 1000);
+    await request(`/api/items/${id}`, { method: "PATCH", cookie: sam, json: { title: "S" } });
+    const again = await request(`/api/items/${id}`, {
+      method: "PATCH",
+      cookie: alex,
+      headers: keyed(key),
+      json: { title: "A" },
+    });
+    expect(again.headers.get("Idempotent-Replayed")).toBeNull();
+    expect(await titleOf(id)).toBe("A");
+  });
+});

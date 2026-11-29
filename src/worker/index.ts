@@ -4,6 +4,7 @@ import { getDb } from "./db/index.ts";
 import { resumeDrafts } from "./draft/run.ts";
 import { guestRoute } from "./guest/index.tsx";
 import { home } from "./home.ts";
+import { pruneIdempotent } from "./idempotency.ts";
 import { resumeLabelReads } from "./label-read/run.ts";
 import { mcpRoutes } from "./mcp/index.ts";
 import { pruneOauth } from "./oauth/grants.ts";
@@ -74,6 +75,7 @@ export default {
       ctx.waitUntil(pruneDeliveries(env).catch((error) => console.error("webhook tidy failed", error)));
       ctx.waitUntil(purgeScoutPictures(env).catch((error) => console.error("scout tidy failed", error)));
       ctx.waitUntil(pruneDownloads(getDb(env.DB)).catch((error) => console.error("download tidy failed", error)));
+      ctx.waitUntil(pruneIdempotent(getDb(env.DB)).catch((error) => console.error("resend tidy failed", error)));
     } else {
       // Webhooks: new changes become deliveries, and what is due (first tries and retries) is sent.
       ctx.waitUntil(

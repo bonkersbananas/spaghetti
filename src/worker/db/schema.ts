@@ -1563,3 +1563,23 @@ export const scoutPicks = sqliteTable(
 );
 
 export type ScoutPickRow = typeof scoutPicks.$inferSelect;
+
+/**
+ * The answers to writes sent with an `Idempotency-Key` header, so that the same request sent again (its first answer
+ * was lost on the way back: a closed page, Wi-Fi that dropped) gets the same answer instead of being done twice or
+ * undoing what landed since. Keyed by who sent it and the key; kept two days (worker/idempotency.ts).
+ */
+export const idempotentRequests = sqliteTable(
+  "idempotent_requests",
+  {
+    /** `<actor kind>:<actor id>:<key>`: a key is only ever its sender's. */
+    id: text("id").primaryKey(),
+    method: text("method").notNull(),
+    path: text("path").notNull(),
+    status: integer("status").notNull(),
+    /** The JSON answer as sent, or null for an empty one. */
+    body: text("body"),
+    at: integer("at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [index("idempotent_requests_at_idx").on(table.at)],
+);

@@ -28,6 +28,7 @@ import { useMemo } from "react";
 import { toast } from "@/components/ui/Toast";
 import { ApiError, api } from "./api";
 import type { DraftPhoto } from "./capture";
+import { itemKeys } from "./item-keys";
 import {
   type AttemptView,
   cachedItem,
@@ -301,14 +302,20 @@ export async function saveAttemptChanges(
         : attempt,
     ),
   }));
-  if (outbox.updatePendingAttempt(attemptId, changes)) return;
+  if (outbox.updatePendingAttempt(attemptId, changes)) return { replayed: false };
   const { settings: _whole, ...rest } = changes;
+  let replayed = false;
   const { attempt: saved } = await api<AttemptResponse>(`/attempts/${attemptId}`, {
     method: "PATCH",
     // Settings go as the settings that changed (merged on the server), unless the whole object is the change.
     json: settingsMerge ? { ...rest, settingsMerge } : changes,
     keepalive: true,
+    onReplayed: () => {
+      replayed = true;
+    },
   });
+  // An earlier send of these changes had landed (its answer was lost): the server may have newer words since.
+  if (replayed) void queryClient.invalidateQueries({ queryKey: itemKeys.detail(itemId) });
   // The outcome, filaments or spools may have changed what a spool has left.
   void queryClient.invalidateQueries({ queryKey: ["spools"] });
   // Only what the server works out itself: later local edits stay.
@@ -320,6 +327,7 @@ export async function saveAttemptChanges(
         : attempt,
     ),
   }));
+  return { replayed };
 }
 
 /** Deletes an attempt and its photos at once, with Undo. */
