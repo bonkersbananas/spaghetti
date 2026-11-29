@@ -25,6 +25,10 @@ test.afterEach(async ({ page }) => {
     for (const token of agent.tokens)
       await page.request.delete(`/api/agents/${agent.id}/tokens/${token.id}`, { headers: { Origin: origin(page) } });
   tokens.splice(0);
+  // The slot test's spools (and the New spool sheet's draft): other specs expect an empty pantry.
+  const headers = { Origin: origin(page) };
+  const { spools } = await (await page.request.get("/api/spools")).json();
+  for (const spool of spools) await page.request.delete(`/api/spools/${spool.id}`, { headers });
 });
 
 async function build(page: Page, title: string) {
