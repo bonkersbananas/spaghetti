@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   type Comment,
   commentPushText,
+  conflictKind,
   editBase,
   GROUP_GAP_MS,
   groupThread,
@@ -176,5 +177,20 @@ describe("editBase", () => {
     expect(editBase({ waiting: { base: 100 }, sending: true, unsent: false, comment: server })).toBe(100);
     expect(rebasedOn({ editedAt: 700, createdAt: 100 })).toBe(700);
     expect(rebasedOn({ editedAt: null, createdAt: 100 })).toBe(100);
+  });
+});
+
+describe("conflictKind", () => {
+  it("is saved when the comment already says the waiting words", () => {
+    expect(conflictKind({ serverBody: "b2", waiting: { body: "b2", sent: ["b1", "b2"] } })).toBe("saved");
+  });
+  it("is own when the comment says what this device sent last (that send landed, its answer was lost)", () => {
+    expect(conflictKind({ serverBody: "b1", waiting: { body: "b2", sent: ["b1"] } })).toBe("own");
+    // The retry of the new words has recorded itself too: the earlier send is still known.
+    expect(conflictKind({ serverBody: "b1", waiting: { body: "b2", sent: ["b1", "b2"] } })).toBe("own");
+  });
+  it("is other when the words are someone else's, also with nothing sent from here", () => {
+    expect(conflictKind({ serverBody: "c", waiting: { body: "b2", sent: ["b1"] } })).toBe("other");
+    expect(conflictKind({ serverBody: "c", waiting: { body: "b2" } })).toBe("other");
   });
 });

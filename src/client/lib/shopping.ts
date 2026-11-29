@@ -193,6 +193,17 @@ function keepTick(id: string, bought: boolean | undefined) {
   keepUnsent(TICKS, Object.keys(ticks).length ? ticks : undefined);
 }
 
+/** The newest tick made here for each thing, by call: an older call's answer must not forget what a newer one keeps. */
+const latestTick = new Map<string, number>();
+let tickCalls = 0;
+
+/** Forgets a kept tick once it is answered, unless a later tick of the same thing has replaced it (still on its way). */
+function forgetTick(id: string, call: number) {
+  if (latestTick.get(id) !== call) return;
+  latestTick.delete(id);
+  keepTick(id, undefined);
+}
+
 /**
  * Sends the ticks a closed page left waiting for their thing's add (see setBought), once the list is fresh from the
  * server: the add has landed by then, or the thing is gone and its tick is dropped.
@@ -218,22 +229,24 @@ export async function setBought(queryClient: QueryClient, item: ShoppingItem, bo
     position,
   }));
   const edit = edits.get(item.id) ?? 0;
+  const call = ++tickCalls;
   try {
     // A thing still being added isn't on the server yet: its tick follows the add, or it would answer "not found".
     // The page may go before the add is answered (a reload): the tick is kept on this device then, and sent on the
     // next visit to the list (replayTicks).
-    if (adding.has(item.id)) {
-      keepTick(item.id, bought);
-      await afterAdd(item.id);
-    }
+    // The tick is kept on this device until the server has answered it, always: a request started as the page goes can be
+    // dropped by the browser before it is sent, and the next visit sends it (replayTicks).
+    latestTick.set(item.id, call);
+    keepTick(item.id, bought);
+    if (adding.has(item.id)) await afterAdd(item.id);
     const { shoppingItem } = await api<ShoppingItemResponse>(`/shopping-items/${item.id}`, {
       method: "PATCH",
       json: { bought },
     });
-    keepTick(item.id, undefined);
+    forgetTick(item.id, call);
     keepServer(queryClient, shoppingItem, edit);
   } catch {
-    keepTick(item.id, undefined);
+    forgetTick(item.id, call);
     // Only this tick is undone: other things changed meanwhile stay as they are.
     const was = before?.find((i) => i.id === item.id);
     if (was)

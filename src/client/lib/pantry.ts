@@ -305,9 +305,15 @@ export async function setSpoolPhoto(
     toast.error("Couldn't save the photo", error instanceof Error ? error.message : undefined);
     return false;
   }
+  let before: Spool["photo"] | undefined;
+  let shown: string | undefined;
   try {
     const photoId = crypto.randomUUID();
     setPreview(photoId, processed.thumb, processed.large);
+    // The picture the server has, to put back if this one doesn't get there: the next one is picked over that.
+    before =
+      queryClient.getQueryData<Spool[]>(spoolsQuery.queryKey)?.find((spool) => spool.id === spoolId)?.photo ?? null;
+    shown = photoId;
     patchSpool(queryClient, spoolId, (spool) => ({
       ...spool,
       photo: { id: photoId, width: processed.width, height: processed.height, color: processed.color },
@@ -322,6 +328,11 @@ export async function setSpoolPhoto(
     dropSpoolPhoto(keptId);
     return true;
   } catch (error) {
+    // The spool shows the picture the server has again (unless another was picked since): that is what the next pick is over.
+    if (before !== undefined)
+      patchSpool(queryClient, spoolId, (spool) =>
+        spool.photo?.id === shown ? { ...spool, photo: before ?? null } : spool,
+      );
     // A refusal won't change by sending it again; anything else is tried again at the next visit to the pantry.
     if (error instanceof ApiError && error.status < 500 && error.status !== 429) dropSpoolPhoto(keptId);
     else settleSpoolPhoto(keptId);
@@ -335,7 +346,15 @@ export async function setSpoolPhoto(
  * server's list of spools in hand. A photo whose spool isn't there (its save never landed) waits a day, then goes.
  */
 export async function replaySpoolPhotos(queryClient: QueryClient) {
-  const waiting = (await waitingSpoolPhotos()).filter((entry) => !uploadingHere.has(entry.id));
+  const all = (await waitingSpoolPhotos()).filter((entry) => !uploadingHere.has(entry.id));
+  // The newest picture picked for a spool is the one that goes: the older ones were replaced by it.
+  const newest = new Map<string, number>();
+  for (const entry of all) newest.set(entry.spoolId, Math.max(newest.get(entry.spoolId) ?? 0, entry.at));
+  const waiting = all.filter((entry) => {
+    if (entry.at === newest.get(entry.spoolId)) return true;
+    dropSpoolPhoto(entry.id);
+    return false;
+  });
   if (!waiting.length) return;
   const spools = await queryClient.fetchQuery({ ...spoolsQuery, staleTime: 0 });
   for (const entry of waiting) {

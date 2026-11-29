@@ -1,5 +1,5 @@
 import type { Comment, CommentsResponse, UnreadCommentsResponse } from "@shared/comments";
-import { editBase, isUnread, rebasedOn } from "@shared/comments";
+import { conflictKind, editBase, isUnread, rebasedOn } from "@shared/comments";
 import { type QueryClient, queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { toast } from "@/components/ui/Toast";
@@ -182,6 +182,8 @@ const EDITS = "comment-edits";
 interface KeptEdit {
   body: string;
   base: number;
+  /** The words of every send tried for this comment (any may have landed with its answer lost): a conflict with those is no conflict. */
+  sent?: string[];
 }
 /** Waiting edits live in memory too: where localStorage is blocked or full the edit is still sent. */
 const editsHere = new Map<string, KeptEdit>();
@@ -231,8 +233,11 @@ async function sendEdit(queryClient: QueryClient, comment: Comment) {
   const kept = keptEdit(comment.id);
   if (!kept) return;
   const { body, base } = kept;
+  // Remember what is being sent: if it lands and the answer is lost, the next edit's conflict with it is no conflict.
+  keepEdit(comment.id, { ...kept, sent: [...new Set([...(kept.sent ?? []), body])].slice(-5) });
   editsSending.add(comment.id);
   let answered: Comment | undefined;
+  let again = false;
   try {
     const { comment: saved } = await api<{ comment: Comment }>(`/comments/${comment.id}`, {
       method: "PATCH",
@@ -247,10 +252,11 @@ async function sendEdit(queryClient: QueryClient, comment: Comment) {
     );
   } catch (error) {
     const status = (error as { status?: number }).status;
-    if (status !== undefined && status < 500 && status !== 429) {
+    if (status === 409) again = await settleConflict(queryClient, comment);
+    else if (status !== undefined && status < 500 && status !== 429) {
       keepEdit(comment.id, undefined);
       void queryClient.invalidateQueries({ queryKey: commentsQuery(comment.itemId).queryKey });
-      if (status !== 409) toast.error("Couldn't change that comment", "It's back as it was.");
+      toast.error("Couldn't change that comment", "It's back as it was.");
     } else setTimeout(() => void sendEdit(queryClient, comment), 15_000);
   } finally {
     editsSending.delete(comment.id);
@@ -258,16 +264,64 @@ async function sendEdit(queryClient: QueryClient, comment: Comment) {
   const newer = keptEdit(comment.id);
   if (newer && newer.body !== body) {
     // Typed while the first was on its way: now over the server's answer to it (a failed first send keeps its base).
-    if (answered) keepEdit(comment.id, { body: newer.body, base: rebasedOn(answered) });
+    if (answered) keepEdit(comment.id, { ...newer, base: rebasedOn(answered) });
     void sendEdit(queryClient, comment);
+  } else if (again) void sendEdit(queryClient, comment);
+}
+
+/**
+ * The server says the comment was edited after the copy the waiting words were typed over. Looks at the comment as it is:
+ * the same words, or the words this device sent last (that send landed, its answer was lost), are no conflict (the edit
+ * is rebased and sent again, true); words from the other device are the newer ones, and the refused words are put in the
+ * message box, with a toast saying so, so nothing typed is thrown away. Where the comment can't be fetched the words wait.
+ */
+async function settleConflict(queryClient: QueryClient, comment: Comment): Promise<boolean> {
+  const waiting = keptEdit(comment.id);
+  if (!waiting) return false;
+  let current: Comment | undefined;
+  try {
+    const answer = await api<CommentsResponse>(`/items/${comment.itemId}/comments`);
+    current = answer.comments.find((c) => c.id === comment.id);
+  } catch {
+    // No connection to look with: the words keep waiting, and are shown as waiting, not as saved.
+    setTimeout(() => void sendEdit(queryClient, comment), 15_000);
+    return false;
   }
+  const settled = (copy: Comment | undefined) => {
+    keepEdit(comment.id, undefined);
+    if (copy) withComments(queryClient, comment.itemId, (list) => list.map((c) => (c.id === comment.id ? copy : c)));
+    void queryClient.invalidateQueries({ queryKey: commentsQuery(comment.itemId).queryKey });
+  };
+  // Deleted meanwhile: nothing to edit.
+  if (!current) {
+    settled(undefined);
+    return false;
+  }
+  const kind = conflictKind({ serverBody: current.body, waiting });
+  if (kind === "saved") {
+    settled(current);
+    return false;
+  }
+  if (kind === "own") {
+    keepEdit(comment.id, { ...waiting, base: rebasedOn(current) });
+    return true;
+  }
+  settled(current);
+  const typed = readDraft(comment.itemId);
+  setDraft(comment.itemId, typed ? `${waiting.body}\n${typed}` : waiting.body);
+  toast.error(
+    "Your edit wasn't saved",
+    "The comment was changed on another device. Your words are in the message box.",
+  );
+  return false;
 }
 
 /** Changes the text of your own comment, at once. Words that can't be sent yet wait on this device and go when they can. */
 export function editComment(queryClient: QueryClient, comment: Comment, text: string) {
   const body = text.trim();
   if (!body || body === comment.body) return;
-  const edited = { ...comment, body, editedAt: Date.now() };
+  // "(edited)" shows at once; the time is the copy's own, never this device's clock (it is a base for the server to check).
+  const edited = { ...comment, body, editedAt: comment.editedAt ?? comment.createdAt };
   // Still waiting words keep the base they were typed over: it is the server's copy that counts, not an earlier edit.
   const base = editBase({
     waiting: keptEdit(comment.id),
@@ -277,7 +331,7 @@ export function editComment(queryClient: QueryClient, comment: Comment, text: st
   });
   if (unsentComments.has(comment.id)) unsentComments.set(comment.id, edited);
   withComments(queryClient, comment.itemId, (list) => list.map((c) => (c.id === comment.id ? edited : c)));
-  keepEdit(comment.id, { body, base });
+  keepEdit(comment.id, { body, base, sent: keptEdit(comment.id)?.sent });
   void sendEdit(queryClient, comment);
 }
 
