@@ -68,12 +68,12 @@ export function SpoolColourField({ value, onChange, className }: SpoolColourFiel
     if (advance && slot < count - 1) setActive(slot + 1);
   };
 
-  // The swatches are one Tab stop per group, and arrows walk them (and pick, for a one-colour spool: with several
-  // colours each pick advances to the next one, so there the arrows only move and Space or Enter picks).
+  // The swatches are one Tab stop per group, and the arrows walk them: Space or Enter picks (the spool page saves a
+  // pick at once, and a custom colour must not be replaced by passing over a swatch).
   const slotsRef = useRef<HTMLDivElement>(null);
   const commonRef = useRef<HTMLDivElement>(null);
-  useRoving(slotsRef, false, count > 1);
-  useRoving(commonRef, count === 1);
+  useRoving(slotsRef, count > 1);
+  useRoving(commonRef);
   return (
     <div className={cn("flex flex-col gap-3", className)}>
       <SegmentedControl

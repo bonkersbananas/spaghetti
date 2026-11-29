@@ -321,6 +321,7 @@ export function StartBuildSheet({ open, onOpenChange, onFromScratch }: StartBuil
                 title="Start a build with this link"
                 meta={recognised(search) ?? search.trim()}
                 onSelect={() => withLink(search)}
+                arrows={false}
                 className="mb-4"
               />
             )}

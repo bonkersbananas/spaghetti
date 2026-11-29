@@ -21,7 +21,7 @@ export function WeightPicker({
   const [custom, setCustom] = useState(value !== null && !preset);
   return (
     <div className="flex flex-col gap-3">
-      <ChipGroup label="Weight when new" single>
+      <ChipGroup label="Weight when new">
         {NET_WEIGHT_PRESETS.map((grams) => (
           <ToggleChip
             key={grams}
@@ -36,7 +36,6 @@ export function WeightPicker({
           </ToggleChip>
         ))}
         <ToggleChip
-          data-roving-open=""
           selected={custom}
           onClick={() => {
             setCustom(true);

@@ -185,6 +185,7 @@ export function MoveToBuildSheet({ open, onOpenChange, idea, onMoved }: MoveToBu
             <TextField
               aria-label="Search builds"
               placeholder="Search builds"
+              data-pick-field=""
               icon={SearchIcon}
               size="sm"
               autoFocus

@@ -98,7 +98,7 @@ async function bridgeFiles(page: Page, name: string) {
   return { ownId, attemptId };
 }
 
-test("a chip group is one Tab stop and the arrows walk it; in a one-choice group they pick", async ({ page }) => {
+test("a chip group is one Tab stop and the arrows walk it without picking", async ({ page }) => {
   await page.goto("/pantry");
   await expect(page.getByRole("heading", { level: 1, name: "Pantry" })).toBeVisible();
   await page.keyboard.press("n");
@@ -110,16 +110,27 @@ test("a chip group is one Tab stop and the arrows walk it; in a one-choice group
   await page.keyboard.press("ArrowRight");
   const plus = material.getByRole("button", { name: "PLA+", exact: true });
   await expect(plus).toBeFocused();
+  // Moving doesn't pick: Space or Enter does.
+  await expect(plus).toHaveAttribute("aria-pressed", "false");
+  await page.keyboard.press("Space");
   await expect(plus).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.press("ArrowLeft");
   await expect(pla).toBeFocused();
-  await expect(pla).toHaveAttribute("aria-pressed", "true");
+  await expect(plus).toHaveAttribute("aria-pressed", "true");
   // One stop: Tab leaves the group instead of visiting its other thirteen chips.
   // "Other" opens a field of its own: arrowing past it must not pick it and pull the focus out of the chips.
   await material.getByRole("button", { name: "PVA", exact: true }).focus();
   await page.keyboard.press("ArrowRight");
   await expect(material.getByRole("button", { name: "Other" })).toBeFocused();
   await expect(sheet.getByRole("textbox", { name: "Other material" })).toHaveCount(0);
+  // Typed text survives walking back through the chips.
+  await page.keyboard.press("Enter");
+  const other = sheet.getByRole("textbox", { name: "Other material" });
+  await expect(other).toBeFocused();
+  await page.keyboard.type("PPA-CF");
+  await material.getByRole("button", { name: "Other" }).focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(other).toHaveValue("PPA-CF");
   await pla.focus();
   await page.keyboard.press("Tab");
   const inGroup = await page.evaluate(() => !!document.activeElement?.closest("[role=group][aria-label=Material]"));
@@ -132,6 +143,8 @@ test("a chip group is one Tab stop and the arrows walk it; in a one-choice group
   await swatches.first().focus();
   await page.keyboard.press("ArrowRight");
   await expect(swatches.nth(1)).toBeFocused();
+  await expect(swatches.nth(1)).toHaveAttribute("aria-checked", "false");
+  await page.keyboard.press("Space");
   await expect(swatches.nth(1)).toHaveAttribute("aria-checked", "true");
   // The sheet is a short walk to "Add to pantry" now (about 45 Tabs before).
   await pla.focus();
@@ -218,4 +231,139 @@ test("a slot's spool list: arrows step through the spools", async ({ page }) => 
   await expect(rows.nth(1)).toBeFocused();
   await page.keyboard.press("ArrowUp");
   await expect(rows.first()).toBeFocused();
+});
+
+const headers = (page: Page) => ({ Origin: origin(page) });
+
+async function trackedSpool(page: Page, data: Record<string, unknown> = {}) {
+  const id = crypto.randomUUID();
+  await page.request.post("/api/spools", {
+    headers: headers(page),
+    data: { id, material: "PLA", colorName: "Walk", ...data },
+  });
+  await page.request.put(`/api/spools/${id}/weight`, { headers: headers(page), data: { netGrams: 1000 } });
+  return id;
+}
+const spoolOf = async (page: Page, id: string) =>
+  (await (await page.request.get(`/api/spools/${id}`)).json()).spool as {
+    netGrams: number | null;
+    gramsLeft: number | null;
+    colorHex: string | null;
+  };
+
+test("Set the weight: the arrows look around and save nothing; Space picks", async ({ page }) => {
+  const id = await trackedSpool(page);
+  await page.request.post(`/api/spools/${id}/weighings`, {
+    headers: headers(page),
+    data: { id: crypto.randomUUID(), gramsLeft: 640 },
+  });
+  const puts: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "PUT" && request.url().includes(`/api/spools/${id}/weight`)) puts.push(request.url());
+  });
+  await page.goto(`/pantry/${id}`);
+  await page.getByRole("button", { name: "Set the weight" }).click();
+  const sheet = page.getByRole("dialog", { name: "Set the weight" });
+  await expect(sheet).toBeVisible();
+  // The sheet's first focus is on its first chip: walking from there, to both ends and past Other, saves nothing.
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("End");
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("Home");
+  await page.waitForTimeout(800);
+  expect(puts).toEqual([]);
+  expect((await spoolOf(page, id)).netGrams).toBe(1000);
+  expect((await spoolOf(page, id)).gramsLeft).toBe(640);
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Space");
+  await expect.poll(async () => (await spoolOf(page, id)).netGrams).toBe(500);
+});
+
+test("the spool page's colours: arrowing through the swatches keeps a custom colour", async ({ page }) => {
+  const id = await trackedSpool(page, { colorHex: "#123456", colorName: "Label teal" });
+  await page.goto(`/pantry/${id}`);
+  const common = page.getByRole("radiogroup", { name: "Common colors" });
+  await expect(common).toBeVisible();
+  const swatches = common.getByRole("radio");
+  await swatches.first().focus();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("End");
+  // The page autosaves a moment after a change.
+  await page.waitForTimeout(1500);
+  expect((await spoolOf(page, id)).colorHex).toBe("#123456");
+  await page.keyboard.press("Space");
+  await expect.poll(async () => (await spoolOf(page, id)).colorHex).not.toBe("#123456");
+});
+
+test("Not tracked can be undone: the weight and every weighing come back", async ({ page }) => {
+  const id = await trackedSpool(page);
+  for (const gramsLeft of [800, 640])
+    await page.request.post(`/api/spools/${id}/weighings`, {
+      headers: headers(page),
+      data: { id: crypto.randomUUID(), gramsLeft },
+    });
+  await page.goto(`/pantry/${id}`);
+  await page.getByRole("button", { name: "Set the weight" }).click();
+  const sheet = page.getByRole("dialog", { name: "Set the weight" });
+  await sheet.getByRole("button", { name: "Not tracked" }).click();
+  await expect.poll(async () => (await spoolOf(page, id)).gramsLeft).toBeNull();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect.poll(async () => (await spoolOf(page, id)).netGrams).toBe(1000);
+  await expect.poll(async () => (await spoolOf(page, id)).gramsLeft).toBe(640);
+  const usage = await (await page.request.get(`/api/spools/${id}/usage`)).json();
+  expect(usage.weighings.map((w: { gramsLeft: number }) => w.gramsLeft).sort()).toEqual([640, 800]);
+});
+
+test("Not tracked changes nothing when the weighings can't be read first", async ({ page }) => {
+  const id = await trackedSpool(page);
+  await page.request.post(`/api/spools/${id}/weighings`, {
+    headers: headers(page),
+    data: { id: crypto.randomUUID(), gramsLeft: 700 },
+  });
+  await page.goto(`/pantry/${id}`);
+  await page.getByRole("button", { name: "Set the weight" }).click();
+  await page.route(`**/api/spools/${id}/usage`, (route) => route.abort());
+  await page.getByRole("dialog", { name: "Set the weight" }).getByRole("button", { name: "Not tracked" }).click();
+  await expect(page.getByText("Couldn't stop counting grams")).toBeVisible();
+  const spool = await spoolOf(page, id);
+  expect(spool.netGrams).toBe(1000);
+  expect(spool.gramsLeft).toBe(700);
+});
+
+test("Add to a build: ArrowDown from the search field walks the builds, ArrowUp goes back", async ({ page }) => {
+  await build(page, "Arrow home one");
+  await build(page, "Arrow home two");
+  const idea = crypto.randomUUID();
+  await page.request.post("/api/items", { headers: headers(page), data: { id: idea, title: "Arrow idea" } });
+  await page.goto(`/ideas/${idea}`);
+  await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("Arrow idea");
+  await page.keyboard.press("a");
+  const sheet = page.getByRole("dialog");
+  const field = sheet.getByRole("textbox", { name: "Search builds" });
+  await expect(field).toBeFocused();
+  const rows = sheet.locator("[data-pick]");
+  await page.keyboard.press("ArrowDown");
+  await expect(rows.first()).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(field).toBeFocused();
+});
+
+test("Start a build: the link row leaves the arrows to the grid", async ({ page }) => {
+  // With ideas to pick from the sheet is a search and a grid.
+  await page.request.post("/api/items", {
+    headers: headers(page),
+    data: { id: crypto.randomUUID(), title: "Grid idea" },
+  });
+  await page.goto("/builds");
+  await expect(page.getByRole("heading", { level: 1, name: "Builds" })).toBeVisible();
+  await page.keyboard.press("n");
+  const sheet = page.getByRole("dialog");
+  const field = sheet.getByRole("textbox").first();
+  await expect(field).toBeFocused();
+  await page.keyboard.type("https://www.printables.com/model/4-carrying-handle");
+  const row = sheet.getByRole("button", { name: /Start a build with this link/ });
+  await expect(row).toBeVisible();
+  // The grid walks its tiles with the arrows; the row mustn't take them for a list of its own.
+  await expect(row).not.toHaveAttribute("data-pick");
 });

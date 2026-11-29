@@ -66,21 +66,11 @@ export function FilterGroup({ label, children }: { label: string; children: Reac
 
 /**
  * A plain group of chips where the row's phone scrolling isn't wanted (the New spool sheet's material, finish and
- * weight): one Tab stop, arrows walk the chips. `single`: one choice, so the arrows pick too.
+ * weight): one Tab stop, arrows walk the chips.
  */
-export function ChipGroup({
-  label,
-  children,
-  className,
-  single = false,
-}: {
-  label: string;
-  children: ReactNode;
-  className?: string;
-  single?: boolean;
-}) {
+export function ChipGroup({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
   const ref = useRef<HTMLDivElement>(null);
-  useRoving(ref, single);
+  useRoving(ref);
   return (
     // biome-ignore lint/a11y/useSemanticElements: a group of toggle buttons, not a form fieldset.
     <div ref={ref} role="group" aria-label={label} className={cn("flex flex-wrap gap-2", className)}>

@@ -8,6 +8,7 @@ import { NumberField } from "@/components/ui/Field";
 import { CheckIcon } from "@/components/ui/icons";
 import { Sheet } from "@/components/ui/Sheet";
 import { setSpoolWeight, weighSpool } from "@/lib/pantry";
+import { stopTracking } from "@/lib/spool-untrack";
 import { useIsDesktop } from "@/lib/use-media-query";
 import { WeightPicker } from "./WeightPicker";
 
@@ -136,7 +137,11 @@ export function SetWeightSheet({
       <div className="flex flex-col gap-6">
         <WeightPicker
           value={spool.netGrams}
-          onChange={(netGrams) => void setSpoolWeight(queryClient, spool, { netGrams })}
+          onChange={(netGrams) =>
+            void (netGrams === null
+              ? stopTracking(queryClient, spool)
+              : setSpoolWeight(queryClient, spool, { netGrams }))
+          }
         />
         <p className="text-small text-ink-faint">Without a weight, the level stays the one you set by hand.</p>
       </div>

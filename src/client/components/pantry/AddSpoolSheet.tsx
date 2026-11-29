@@ -288,7 +288,7 @@ export function AddSpoolSheet({
 
         <fieldset className="flex flex-col gap-2.5">
           <legend className="text-small text-ink-soft mb-2.5 px-0.5 font-semibold">Material</legend>
-          <ChipGroup label="Material" single>
+          <ChipGroup label="Material">
             {SPOOL_MATERIALS.map((material) => (
               <ToggleChip
                 key={material}
@@ -302,7 +302,6 @@ export function AddSpoolSheet({
               </ToggleChip>
             ))}
             <ToggleChip
-              data-roving-open=""
               selected={otherMaterial}
               onClick={() => {
                 setOtherMaterial(true);
