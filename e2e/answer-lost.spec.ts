@@ -74,9 +74,7 @@ test.describe("a title", () => {
     expect((await serverItem(page, id)).title).toBe("Mine");
   });
 
-  test("lost answers, then the other device renames it: the retries don't put the old title back", async ({
-    page,
-  }) => {
+  test("lost answers, then the other device renames it: the retries don't put the old title back", async ({ page }) => {
     const id = await makeItem(page, "Start");
     await page.goto(`/ideas/${id}`);
     const title = page.getByRole("textbox", { name: "Title" });
