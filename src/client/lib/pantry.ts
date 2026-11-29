@@ -287,8 +287,16 @@ export async function setSpoolPhoto(
   kept?: string,
 ): Promise<boolean> {
   const keptId = kept ?? keepSpoolPhoto(spoolId, file, null);
+  let processed: Awaited<ReturnType<typeof processPhoto>>;
   try {
-    const processed = await processPhoto(file);
+    processed = await processPhoto(file);
+  } catch (error) {
+    // A picture the browser can't read stays unreadable: not kept for another try.
+    dropSpoolPhoto(keptId);
+    toast.error("Couldn't save the photo", error instanceof Error ? error.message : undefined);
+    return false;
+  }
+  try {
     const photoId = crypto.randomUUID();
     setPreview(photoId, processed.thumb, processed.large);
     patchSpool(queryClient, spoolId, (spool) => ({
@@ -322,10 +330,12 @@ export async function replaySpoolPhotos(queryClient: QueryClient) {
   if (!waiting.length) return;
   const spools = await queryClient.fetchQuery({ ...spoolsQuery, staleTime: 0 });
   for (const entry of waiting) {
-    if (!spools.some((spool) => spool.id === entry.spoolId)) {
-      if (Date.now() - entry.at > 24 * 60 * 60 * 1000) dropSpoolPhoto(entry.id);
+    // A day is as long as anything else typed or picked is kept (lib/unsent.ts).
+    if (Date.now() - entry.at > 24 * 60 * 60 * 1000) {
+      dropSpoolPhoto(entry.id);
       continue;
     }
+    if (!spools.some((spool) => spool.id === entry.spoolId)) continue;
     uploadingHere.add(entry.id);
     const uploaded = setSpoolPhoto(queryClient, entry.spoolId, entry.file, entry.id);
     if (entry.read) {

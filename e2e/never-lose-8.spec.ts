@@ -206,3 +206,30 @@ test("a coach suggestion dismissed and a reload at once: it stays dismissed", as
   await expect(ideas.getByText("Warm the bed a little")).toBeVisible({ timeout: 30_000 });
   await expect(ideas.getByText("Add a brim")).toHaveCount(0);
 });
+
+test("a picture the browser can't read is not kept for another try on every visit", async ({ page }) => {
+  await page.goto("/pantry");
+  await page.getByRole("button", { name: "Add a spool" }).click();
+  const sheet = page.getByRole("dialog", { name: "New spool" });
+  await sheet
+    .getByTestId("spool-photo-input")
+    .setInputFiles({ name: "broken.jpg", mimeType: "image/jpeg", buffer: Buffer.from("not an image") });
+  await expect(page.getByText("Couldn't save the photo")).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("textbox", { name: "Brand" })).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          new Promise<number>((resolve) => {
+            const open = indexedDB.open("spaghetti-spool-photos", 1);
+            open.onsuccess = () => {
+              const all = open.result.transaction("photos").objectStore("photos").getAll();
+              all.onsuccess = () => resolve(all.result.length);
+            };
+          }),
+      ),
+    )
+    .toBe(0);
+  await expect(page.getByText("Couldn't save the photo")).toHaveCount(0);
+});

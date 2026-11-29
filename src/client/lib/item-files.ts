@@ -110,6 +110,7 @@ export async function addItemFile(
   const kept = keptId ?? keepItemFile(itemId, picked);
   const draft = await readSlicerFile(picked);
   if (!draft) return dropItemFile(kept);
+  keptFor.set(draft.id, kept);
   // The draft holds the file under its clean name.
   const file = draft.file;
   if (draft.kind === "model") return addItemModel(queryClient, itemId, draft, kept);
@@ -205,8 +206,14 @@ async function addItemModel(queryClient: QueryClient, itemId: string, draft: Sli
   });
 }
 
+/** The waiting copy (lib/item-file-store.ts) of each file added in this tab, by the file's id: taking the file off ends it. */
+const keptFor = new Map<string, string>();
+
 /** Takes a file off at once, with Undo. */
 export function removeItemFile(queryClient: QueryClient, itemId: string, file: AttemptFile) {
+  const waiting = keptFor.get(file.id);
+  if (waiting) dropItemFile(waiting);
+  keptFor.delete(file.id);
   // A big file still on its way (or stuck) is let go of, with what the server holds of it.
   setUpload(file.id, null);
   void dropUpload(file.id);
