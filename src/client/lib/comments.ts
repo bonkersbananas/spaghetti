@@ -4,10 +4,11 @@ import { type QueryClient, queryOptions, useQuery, useQueryClient } from "@tanst
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { toast } from "@/components/ui/Toast";
 import { api } from "./api";
-import { isOnline } from "./connection";
+import { isOnline, subscribeConnection } from "./connection";
 import { reactTo } from "./reactions";
 import { canEdit } from "./read-only";
 import { unreadQuery } from "./unread-comments";
+import { keepUnsent, unsent } from "./unsent";
 
 // --- queries --------------------------------------------------------------------------------------
 
@@ -173,25 +174,70 @@ export function sendComment(queryClient: QueryClient, itemId: string, me: string
   return true;
 }
 
-/** Changes the text of your own comment, at once; put back if the server says no. */
+const EDITS = "comment-edits";
+/** Edits not yet on the server, by comment id, kept on this device (lib/unsent.ts): offline, failed or cut off by the page going. */
+const keptEdits = () => unsent<Record<string, string>>(EDITS) ?? {};
+function keepEdit(id: string, body: string | undefined) {
+  const edits = { ...keptEdits() };
+  if (body === undefined) delete edits[id];
+  else edits[id] = body;
+  keepUnsent(EDITS, Object.keys(edits).length ? edits : undefined);
+}
+const editsSending = new Set<string>();
+
+/** What was typed into a comment and not sent yet, over the server's copy. */
+const withKeptEdits = (list: Comment[]): Comment[] => {
+  const edits = keptEdits();
+  return Object.keys(edits).length ? list.map((c) => (edits[c.id] ? { ...c, body: edits[c.id] as string } : c)) : list;
+};
+
+/**
+ * Sends the edit kept for a comment. A refusal (the server says no) puts the old words back with a toast; anything else
+ * (no connection, a server error) keeps the words and tries again when the connection returns or the thread next opens.
+ */
+async function sendEdit(queryClient: QueryClient, comment: Comment) {
+  if (editsSending.has(comment.id) || !isOnline()) return;
+  editsSending.add(comment.id);
+  // A comment still on its way to the server has nothing to change yet: its edit goes after its send.
+  await afterSend(comment.id);
+  editsSending.delete(comment.id);
+  if (failedSends.has(comment.id)) return;
+  const body = keptEdits()[comment.id];
+  if (!body) return;
+  editsSending.add(comment.id);
+  try {
+    const { comment: saved } = await api<{ comment: Comment }>(`/comments/${comment.id}`, {
+      method: "PATCH",
+      json: { body },
+    });
+    // Edited again since: that newer text stays kept, and goes next.
+    if (keptEdits()[comment.id] === body) keepEdit(comment.id, undefined);
+    withComments(queryClient, comment.itemId, (list) =>
+      list.map((c) => (c.id === comment.id && c.body === body ? saved : c)),
+    );
+  } catch (error) {
+    const status = (error as { status?: number }).status;
+    if (status !== undefined && status < 500 && status !== 429) {
+      keepEdit(comment.id, undefined);
+      void queryClient.invalidateQueries({ queryKey: commentsQuery(comment.itemId).queryKey });
+      toast.error("Couldn't change that comment", "It's back as it was.");
+    } else setTimeout(() => void sendEdit(queryClient, comment), 15_000);
+  } finally {
+    editsSending.delete(comment.id);
+  }
+  const newer = keptEdits()[comment.id];
+  if (newer && newer !== body) void sendEdit(queryClient, comment);
+}
+
+/** Changes the text of your own comment, at once. Words that can't be sent yet wait on this device and go when they can. */
 export function editComment(queryClient: QueryClient, comment: Comment, text: string) {
   const body = text.trim();
-  if (!body || body === comment.body || !canEdit()) return;
+  if (!body || body === comment.body) return;
   const edited = { ...comment, body, editedAt: Date.now() };
   if (unsentComments.has(comment.id)) unsentComments.set(comment.id, edited);
   withComments(queryClient, comment.itemId, (list) => list.map((c) => (c.id === comment.id ? edited : c)));
-  afterSend(comment.id)
-    .then(() => api<{ comment: Comment }>(`/comments/${comment.id}`, { method: "PATCH", json: { body } }))
-    .then(({ comment: saved }) =>
-      // Edited again since: that newer text stays.
-      withComments(queryClient, comment.itemId, (list) =>
-        list.map((c) => (c.id === comment.id && c.body === body ? saved : c)),
-      ),
-    )
-    .catch(() => {
-      withComments(queryClient, comment.itemId, (list) => list.map((c) => (c.id === comment.id ? comment : c)));
-      toast.error("Couldn't change that comment", "It's back as it was.");
-    });
+  keepEdit(comment.id, body);
+  void sendEdit(queryClient, comment);
 }
 
 /** Deletes your comment at once and offers Undo. */
@@ -293,8 +339,23 @@ export function useThread(itemId: string, me: string | undefined) {
       });
   }, [unread, settled, itemId, queryClient]);
 
+  // Edits waiting on this device: shown over the server's copy, and sent once the thread is the server's and online.
+  const loaded = data?.comments;
+  useEffect(() => {
+    if (!loaded || !settled) return;
+    const replay = () => {
+      for (const comment of loaded) {
+        // The copy here may already show the words (it is edited at once), so being equal says nothing: send.
+        if (keptEdits()[comment.id] !== undefined) void sendEdit(queryClient, comment);
+      }
+    };
+    replay();
+    const stop = subscribeConnection(replay);
+    return () => void stop();
+  }, [loaded, settled, queryClient]);
+
   return {
-    comments: data?.comments ?? [],
+    comments: data ? withKeptEdits(data.comments) : [],
     isPending: query.isPending,
     dividerAt: dividerRef.current ? dividerRef.current.at : null,
     ready: !!dividerRef.current,

@@ -216,6 +216,7 @@ export function AddSpoolSheet({
             m.readUploaded(queryClient, spoolId, uploaded, read.placeholders),
           );
         }),
+      read?.placeholders,
     );
     setPhoto(null);
     kept.clear();

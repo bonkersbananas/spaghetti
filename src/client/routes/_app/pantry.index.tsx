@@ -18,7 +18,7 @@ import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { shortcutCaps, useHotkeys } from "@/lib/hotkeys";
 import { useListPicker } from "@/lib/list-picker";
-import { loadSlot } from "@/lib/pantry";
+import { loadSlot, useReplaySpoolPhotos } from "@/lib/pantry";
 import { spoolsQuery } from "@/lib/pantry-queries";
 import { COMPACT_ABOVE, type PantryDensity, type PantryView, usePantryDensity, usePantryView } from "@/lib/pantry-view";
 import { preloaded } from "@/lib/preloaded";
@@ -81,6 +81,7 @@ const byRemaining = (a: Spool, b: Spool) =>
 
 function Pantry() {
   useListPicker();
+  useReplaySpoolPhotos();
   const queryClient = useQueryClient();
   const isDesktop = useIsDesktop();
   const { data: spools, isPending } = useQuery(spoolsQuery);

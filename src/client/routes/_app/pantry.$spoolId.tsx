@@ -52,7 +52,7 @@ import { SpoolDisc } from "@/components/ui/SpoolDisc";
 import { shortcutCaps, useHotkeys } from "@/lib/hotkeys";
 import { labelReadsEnabled, pollWhileReading, requestLabelRead, useLabelReadsEnabled } from "@/lib/label-read";
 import { useBackTo } from "@/lib/origin";
-import { deleteSpool, loadSlot, saveSpool, setSpoolPhoto } from "@/lib/pantry";
+import { deleteSpool, loadSlot, saveSpool, setSpoolPhoto, useReplaySpoolPhotos } from "@/lib/pantry";
 import { spoolAttemptsQuery, spoolsQuery } from "@/lib/pantry-queries";
 import { photoSrc } from "@/lib/previews";
 import { canEdit, useReadOnly } from "@/lib/read-only";
@@ -69,6 +69,7 @@ const back = { to: "/pantry", label: "Pantry" } as const;
 
 function SpoolDetail() {
   const { spoolId } = Route.useParams();
+  useReplaySpoolPhotos();
   const { data: spools, isPending, error } = useQuery(spoolsQuery);
   const spool = spools?.find((s) => s.id === spoolId);
   if (spool) return <SpoolPage key={spool.id} spool={spool} />;
