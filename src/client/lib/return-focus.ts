@@ -28,6 +28,10 @@ export function useReturnFocus(open: boolean, inherit = false) {
       if (opener.current?.closest("[data-palette]") && recent) opener.current = recent;
       else recent = opener.current;
     }
+    // A row of a menu that opens this sheet: the menu goes as it closes, so focus goes back to its button.
+    const menu = opener.current?.closest<HTMLElement>("[data-radix-popper-content-wrapper] [role=dialog][id]");
+    const trigger = menu && document.querySelector<HTMLElement>(`[aria-controls="${CSS.escape(menu.id)}"]`);
+    if (trigger) opener.current = trigger;
     homes.current = containersOf(opener.current);
   }
   wasOpen.current = open;

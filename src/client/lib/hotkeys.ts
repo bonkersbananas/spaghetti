@@ -12,7 +12,30 @@ export function isTyping(target: EventTarget | null): boolean {
 /** A control Enter presses: a shortcut on Enter (open the picked card) must leave it its own press. */
 const ACTIVATES =
   "a[href], button, summary, [role=button], [role=link], [role=menuitem], [role=checkbox], [role=radio], [role=tab], [role=switch], [role=option]";
-const pressesControl = (target: EventTarget | null) => target instanceof HTMLElement && target.matches(ACTIVATES);
+/**
+ * Whether the person moved the highlight (J/K, the arrows) since focus last landed somewhere: then Enter is for the
+ * highlight, not for the control that still holds a focus nobody sees.
+ */
+let movedSinceFocus = false;
+/** Whether the focus the page holds came from a click or touch: it shows no ring, so nobody sees it. */
+let focusedByPointer = false;
+let pointerAt = -Infinity;
+if (typeof window !== "undefined") {
+  window.addEventListener("pointerdown", () => (pointerAt = performance.now()), true);
+  window.addEventListener("focusin", () => {
+    movedSinceFocus = false;
+    focusedByPointer = performance.now() - pointerAt < 400;
+  });
+}
+/**
+ * Enter presses a control that has the focus the person can see (Tab put it there). A button a mouse click focused
+ * has no ring (`:focus-visible` is false), and one the highlight moved on from isn't what they mean.
+ */
+const pressesControl = (target: EventTarget | null) =>
+  !movedSinceFocus &&
+  target instanceof HTMLElement &&
+  target.matches(`${ACTIVATES}`) &&
+  target.matches(":focus-visible");
 
 /**
  * When a text field last lost the focus to nothing (it was removed, or switched to read-only): the letters still
@@ -109,7 +132,12 @@ export function useHotkeys(handlers: HotkeyHandlers) {
       const key = comboOf(event);
       if (event.defaultPrevented || key === null || document.querySelector("[role=dialog]")) return;
       const modified = key.startsWith("mod+");
-      if (key === "enter" && pressesControl(event.target)) return;
+      if (key === "enter" && pressesControl(event.target)) {
+        // Enter ends a two-key sequence too: "g", Enter on a link, "i" is not Go to Ideas.
+        clearTimeout(timer);
+        pending = null;
+        return;
+      }
       if (!modified && (isTyping(event.target) || justLostTyping(event.target))) return;
       // ⌘/Ctrl+Backspace in a field deletes a word, and must not delete an idea.
       if (modified && isTyping(event.target) && (key === "mod+backspace" || key === "mod+delete")) return;
@@ -119,6 +147,7 @@ export function useHotkeys(handlers: HotkeyHandlers) {
         event.preventDefault();
         clearTimeout(timer);
         pending = null;
+        if (key !== "enter") movedSinceFocus = true;
         handler();
         return;
       }

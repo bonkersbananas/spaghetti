@@ -117,6 +117,8 @@ test("'Keep it as its own' hands the focus to the card's next control, not <body
   await page.keyboard.press("Enter");
   await expect(keep).toHaveCount(0);
   await expect.poll(() => card.evaluate((node) => node.contains(document.activeElement))).toBe(true);
+  // The first control after where the question was ("Keep it as its own" was its second button), not one skipped.
+  await expect(card.getByRole("button", { name: "Snap this print" })).toBeFocused();
 });
 
 test("Match prices: 'Use it' moves the focus on to the next row's buttons", async ({ page }) => {
@@ -212,4 +214,67 @@ test("Move to another build from an attempt's menu opens its sheet with the sear
   await page.keyboard.type("Menu target");
   await page.keyboard.press("Enter");
   await expect(page.getByText("Moved to Menu target")).toBeVisible();
+});
+
+test('cancelling the Move sheet opened from an attempt\'s menu puts the focus back on its "…" button', async ({
+  page,
+}) => {
+  await build(page, "Cancel target");
+  const { ownId: id, attemptId } = await bridgeFiles(page, "cancel-move-v1");
+  const answered = await page.request.patch(`/api/attempts/${attemptId}`, {
+    headers: { Origin: origin(page) },
+    data: { endedAt: Date.now(), outcome: "success" },
+  });
+  expect(answered.ok()).toBe(true);
+  await page.goto(`/builds/${id}`);
+  await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("cancel-move-v1");
+  await page.waitForTimeout(1500);
+  const options = page.getByRole("button", { name: /Options for attempt 1/ }).first();
+  await options.focus();
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Move to another build" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(options).toBeFocused();
+});
+
+test("Enter opens the entry J picked, not a filter chip a click left focused without a ring", async ({ page }) => {
+  const id = await build(page, "Journal pick");
+  await attempt(page, id, { outcome: "failed", printedAt: Date.now() - 3_600_000 });
+  await attempt(page, id, { outcome: "partial", printedAt: Date.now() - 1_800_000 });
+  await page.goto("/journal");
+  const chip = page.getByRole("button", { name: "Only failures" });
+  await expect(chip).toBeVisible();
+  await chip.click();
+  await expect(page).toHaveURL(/outcome=failures/);
+  await page.keyboard.press("j");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/builds\//);
+});
+
+test("Enter presses a control Tab put a ring on, even after J picked an entry earlier", async ({ page }) => {
+  const id = await build(page, "Journal tab");
+  await attempt(page, id, { outcome: "failed", printedAt: Date.now() - 3_600_000 });
+  await page.goto("/journal");
+  const chip = page.getByRole("button", { name: "Only failures" });
+  await expect(chip).toBeVisible();
+  await page.keyboard.press("j");
+  await chip.focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/outcome=failures/);
+  await expect(page).toHaveURL(/\/journal/);
+});
+
+test("Enter on a link ends a pending G: G, Enter, I does not go to Ideas", async ({ page }) => {
+  await page.goto("/journal");
+  await expect(page.getByRole("heading", { level: 1, name: "Journal" })).toBeVisible();
+  await page.getByRole("link", { name: /^Today/ }).focus();
+  await page.keyboard.press("g");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/today/);
+  await page.keyboard.press("i");
+  await page.waitForTimeout(500);
+  await expect(page).toHaveURL(/\/today/);
 });
