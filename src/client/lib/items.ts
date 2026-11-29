@@ -15,7 +15,7 @@ import { byPrintTime, changesSince, isOutcome, mergeNote, unionTags } from "@sha
 import { type InfiniteData, type QueryClient, queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useRef, useState } from "react";
 import { toast } from "@/components/ui/Toast";
-import { ApiError, api } from "./api";
+import { ApiError, api, wasAnswered } from "./api";
 import { type ItemList, itemKeys } from "./item-keys";
 import {
   type OutboxEntry,
@@ -817,8 +817,9 @@ export function deleteItem(queryClient: QueryClient, item: ItemView, { silent = 
       if (!onServer) return;
       try {
         await deleted;
-      } catch {
-        return;
+      } catch (error) {
+        // Refused: it was never deleted. With no answer it may have been: bring it back on the server all the same.
+        if (wasAnswered(error)) return;
       }
       if (cached) insertCachedItem(queryClient, cached);
       try {

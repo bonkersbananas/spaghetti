@@ -26,7 +26,7 @@ import { bedOrderKey, compareBedOrder, livePrintProgress, printProgress } from "
 import { type QueryClient, queryOptions, useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { toast } from "@/components/ui/Toast";
-import { ApiError, api } from "./api";
+import { ApiError, api, wasAnswered } from "./api";
 import type { DraftPhoto } from "./capture";
 import { itemKeys } from "./item-keys";
 import {
@@ -366,7 +366,8 @@ export function deleteAttempt(queryClient: QueryClient, itemId: string, attempt:
           putBack(toRestore);
           outbox.restorePhotos(itemId, queuedPhotos);
           toast.error(`Couldn't delete attempt ${attempt.number}`, "It's back where it was.");
-          return false;
+          // Refused: never deleted. With no answer it may have been, and Undo still brings it back on the server.
+          return wasAnswered(error) ? false : "unknown";
         },
       )
     : Promise.resolve(true);
@@ -376,7 +377,7 @@ export function deleteAttempt(queryClient: QueryClient, itemId: string, attempt:
       if (pending) outbox.restoreAttempt(pending);
       if (!toRestore) return;
       // The delete failed and the attempt is back already.
-      if (!(await deleted)) return;
+      if ((await deleted) === false) return;
       putBack(toRestore);
       try {
         await api<AttemptResponse>(`/attempts/${attempt.id}/restore`, { method: "POST" });

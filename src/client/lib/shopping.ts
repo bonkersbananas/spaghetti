@@ -2,8 +2,9 @@ import type { ShoppingItem, ShoppingItemResponse, ShoppingItemsResponse } from "
 import { parseEntry, shoppingName, splitShopping, tidyPageTitle } from "@shared/shopping";
 import { type QueryClient, queryOptions, useQuery } from "@tanstack/react-query";
 import { toast } from "@/components/ui/Toast";
-import { ApiError, api } from "./api";
+import { ApiError, api, wasAnswered } from "./api";
 import { featuresQuery } from "./drafts";
+import { keptId, sentId } from "./kept-ids";
 import { linkPreviewQuery } from "./queries";
 import { canEdit } from "./read-only";
 import { keepUnsent, unsent } from "./unsent";
@@ -71,7 +72,9 @@ const topPosition = (items: ShoppingItem[]) =>
 export async function addToShopping(queryClient: QueryClient, text: string, userId: string): Promise<boolean> {
   const entry = parseEntry(text);
   if (!entry.name && !entry.link && !entry.priceLink) return false;
-  const id = crypto.randomUUID();
+  // The same line added again after no answer came goes under the same id: the server may have it already.
+  const what = `shopping:${shoppingName(entry) ?? text.trim()}`.toLowerCase();
+  const id = keptId(what);
   const now = Date.now();
   const before = queryClient.getQueryData<ShoppingItem[]>(shoppingQuery.queryKey) ?? [];
   const optimistic: ShoppingItem = {
@@ -91,7 +94,9 @@ export async function addToShopping(queryClient: QueryClient, text: string, user
     createdAt: now,
     updatedAt: now,
   };
-  queryClient.setQueryData<ShoppingItem[]>(shoppingQuery.queryKey, (items) => [optimistic, ...(items ?? [])]);
+  queryClient.setQueryData<ShoppingItem[]>(shoppingQuery.queryKey, (items) =>
+    items?.some((item) => item.id === id) ? items : [optimistic, ...(items ?? [])],
+  );
   const sending = api<ShoppingItemResponse>("/shopping-items", {
     method: "POST",
     json: {
@@ -104,6 +109,10 @@ export async function addToShopping(queryClient: QueryClient, text: string, user
   const settled = sending.catch(() => undefined);
   adding.set(id, settled);
   void settled.finally(() => adding.delete(id));
+  void sending.then(
+    () => sentId(what, id, true),
+    (error) => sentId(what, id, wasAnswered(error)),
+  );
   try {
     const { shoppingItem } = await sending;
     // The server's copy, in the place the row has here: it may have been moved while it was being saved. A tick made
