@@ -48,6 +48,8 @@ export interface PendingAttempt {
   settings: AttemptSettings;
   /** What it printed of the build's parts. */
   parts?: AttemptPart[];
+  /** What its first send carried (see `createAttempt`). */
+  sent?: Omit<PendingAttempt, "sent">;
   createdBy: string;
   createdAt: number;
 }
@@ -107,6 +109,11 @@ export interface OutboxEntry {
     twistId?: string;
     /** The title came with a share (the page's own), not from the person: a draft may replace it. Typing one clears this. */
     titleShared?: boolean;
+    /**
+     * What the first send of the create carried. A later try may find the item made by it (its answer was lost), and
+     * then the server ignores the try's words: edits made here since the first send are sent after it as a PATCH.
+     */
+    sent?: { title: string | null; note: string; stage: "idea" | "building" };
   };
   /** Attempts to log, sent after the item and before the photos. */
   attempts?: PendingAttempt[];
@@ -503,6 +510,12 @@ class Outbox {
     if (!create) return;
     let item: Item;
     const sentStage = (create.stage ?? "idea") === "idea" ? "idea" : "building";
+    // The first send's words are what the server has if any try landed: kept, so that edits are measured from them.
+    const first = create.sent ?? { title: create.title, note: create.note, stage: sentStage };
+    if (!create.sent) {
+      const latest = this.entry(entry.itemId);
+      if (latest?.create) await this.save({ ...latest, create: { ...latest.create, sent: first } });
+    }
     try {
       ({ item } = await api<ItemResponse>("/items", {
         method: "POST",
@@ -540,14 +553,17 @@ class Outbox {
     const current = this.entry(entry.itemId)?.create;
     if (current) {
       const edits: { title?: string | null; note?: string; stage?: "idea" | "building" } = {};
-      if (current.title !== create.title) edits.title = current.title;
-      if (current.note !== create.note) edits.note = current.note;
+      if (current.title !== first.title) edits.title = current.title;
+      if (current.note !== first.note) edits.note = current.note;
       const stage = (current.stage ?? "idea") === "idea" ? "idea" : "building";
-      if (stage !== sentStage) edits.stage = stage;
+      if (stage !== first.stage) edits.stage = stage;
       if (Object.keys(edits).length) {
-        ({ item } = await api<ItemResponse>(`/items/${entry.itemId}`, { method: "PATCH", json: edits }).catch(() => ({
-          item,
-        })));
+        try {
+          ({ item } = await api<ItemResponse>(`/items/${entry.itemId}`, { method: "PATCH", json: edits }));
+        } catch (error) {
+          // Refused (the words can't be saved): nothing to retry. Otherwise the create is tried again, and with it this.
+          if (!(error instanceof ApiError && error.status < 500)) throw new RetryLater();
+        }
       }
     }
     const sharedTitle = this.entry(entry.itemId)?.create?.titleShared ? item.title : null;
@@ -558,6 +574,19 @@ class Outbox {
 
   private async createAttempt(entry: OutboxEntry, pending: PendingAttempt) {
     let attempt: Attempt;
+    // What this first send carries, kept: a later try may find the attempt made by it (its answer lost), and then
+    // its fields are ignored; the edits are measured from these.
+    if (!pending.sent) {
+      const { sent: _none, ...carried } = pending;
+      const latest = this.entry(entry.itemId);
+      if (latest) {
+        await this.save({
+          ...latest,
+          attempts: latest.attempts?.map((a) => (a.id === pending.id && !a.sent ? { ...a, sent: carried } : a)),
+        });
+      }
+    }
+
     try {
       ({ attempt } = await api<AttemptResponse>(`/items/${entry.itemId}/attempts`, {
         method: "POST",
@@ -588,7 +617,9 @@ class Outbox {
     }
     // Edits made while it was on its way, and while those were: sent until the server's copy has the latest.
     // Only the fields changed here: the server's copy may hold the other device's edits, made while an answer was lost.
-    let sent = pending;
+    // Measured from what the first send carried (kept with the attempt): a later try that found it made sent words
+    // the server ignored.
+    let sent: PendingAttempt = pending.sent ? { ...pending, ...pending.sent } : pending;
     for (;;) {
       const current = this.entry(entry.itemId)?.attempts?.find((a) => a.id === pending.id);
       if (!current || current === sent) break;
@@ -602,9 +633,12 @@ class Outbox {
       );
       sent = current;
       if (!Object.keys(edits).length) continue;
-      ({ attempt } = await api<AttemptResponse>(`/attempts/${pending.id}`, { method: "PATCH", json: edits }).catch(
-        () => ({ attempt }),
-      ));
+      try {
+        ({ attempt } = await api<AttemptResponse>(`/attempts/${pending.id}`, { method: "PATCH", json: edits }));
+      } catch (error) {
+        // Refused: nothing to retry. Otherwise the attempt is tried again, its edits measured from the first send.
+        if (!(error instanceof ApiError && error.status < 500)) throw new RetryLater();
+      }
     }
     this.handlers.attemptSaved?.(attempt);
     const latest = this.entry(entry.itemId);

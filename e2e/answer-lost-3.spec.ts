@@ -91,3 +91,20 @@ test("a photo whose upload answer was lost isn't brought back by its retry after
   await page.waitForTimeout(1000);
   expect((await itemOf(page, id)).photos).toHaveLength(0);
 });
+
+test("a title typed while a capture's answer was lost reaches the server after the retry", async ({ page }) => {
+  const lost = await loseAnswer(page, "**/api/items", { method: "POST" });
+  await capture(page, "Spool holder for the shelf");
+  await lost.landed();
+  const [made] = await ideas(page);
+  const id = (made as ServerItem).id;
+  // Still waiting in the outbox here: the title goes into it.
+  await page.goto(`/ideas/${id}`);
+  const title = page.getByRole("textbox", { name: "Title" });
+  await expect(title).toBeVisible();
+  await title.fill("Shelf spool holder");
+  await page.waitForTimeout(1000);
+  await lost.stop();
+  await expect.poll(async () => (await itemOf(page, id)).title, { timeout: 30_000 }).toBe("Shelf spool holder");
+  expect((await itemOf(page, id)).note).toBe("Spool holder for the shelf");
+});
