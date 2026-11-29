@@ -1,6 +1,7 @@
 import type { PrinterResponse, Spool, SpoolResponse, UpdatePrinterRequest, UpdateSpoolRequest } from "@shared/api";
 import { gramsFromScale, levelOf } from "@shared/ledger";
-import type { QueryClient } from "@tanstack/react-query";
+import { type QueryClient, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
 import { toast } from "@/components/ui/Toast";
 import { ApiError, api } from "./api";
 import { processPhoto } from "./images";
@@ -13,6 +14,13 @@ import {
   usePrinterSetup,
 } from "./pantry-queries";
 import { setPreview } from "./previews";
+import {
+  dropSpoolPhoto,
+  keepSpoolPhoto,
+  settleSpoolPhoto,
+  uploadingHere,
+  waitingSpoolPhotos,
+} from "./spool-photo-store";
 
 export { asSpoolLike, printerQuery, spoolAttemptsQuery, spoolsQuery, spoolUsageQuery, usePrinterSetup };
 
@@ -63,6 +71,8 @@ export function addSpool(
   photo?: File,
   /** Given the photo's upload, for what follows it (Claude reading its label); the spool shows "Reading the label…" meanwhile. */
   afterPhoto?: (uploaded: Promise<boolean>, spoolId: string) => void,
+  /** When the photo is a label to read: the fields the person hadn't set themselves (what a reload replays). */
+  readPlaceholders?: Array<"material" | "netGrams">,
 ): { spool: Spool; saved: Promise<boolean> } {
   const now = Date.now();
   const spool = {
@@ -99,6 +109,8 @@ export function addSpool(
   } satisfies Omit<Spool, "diameterMm" | "dryTempC" | "dryHours" | "productCode"> as Partial<Spool> as Spool;
   patchSpools(queryClient, (spools) => [spool, ...spools]);
   if (!queryClient.getQueryData(spoolsQuery.queryKey)) queryClient.setQueryData(spoolsQuery.queryKey, [spool]);
+  // The picture is on this device until the server has it, whatever happens to the page meanwhile.
+  const keptPhoto = photo ? keepSpoolPhoto(spool.id, photo, readPlaceholders ?? null) : undefined;
   const saved = (async () => {
     try {
       const { spool: stored } = await api<SpoolResponse>("/spools", {
@@ -128,12 +140,13 @@ export function addSpool(
           : { ...stored, photo: current.photo, slot: current.slot },
       );
       if (photo) {
-        const uploaded = setSpoolPhoto(queryClient, spool.id, photo);
+        const uploaded = setSpoolPhoto(queryClient, spool.id, photo, keptPhoto);
         afterPhoto?.(uploaded, spool.id);
       }
       return true;
     } catch {
       patchSpools(queryClient, (spools) => spools.filter((s) => s.id !== spool.id));
+      if (keptPhoto) settleSpoolPhoto(keptPhoto);
       toast.error("Couldn't add that spool", "Check the connection and add it again.");
       return false;
     }
@@ -265,8 +278,15 @@ export async function weighSpool(
   });
 }
 
-/** A new photo of the label: shown from the device at once, then uploaded. */
-export async function setSpoolPhoto(queryClient: QueryClient, spoolId: string, file: File): Promise<boolean> {
+/** A new photo of the label: shown from the device at once, then uploaded. It stays on the device until the server has it. */
+export async function setSpoolPhoto(
+  queryClient: QueryClient,
+  spoolId: string,
+  file: File,
+  /** Its place in the device's waiting photos, when the caller kept it already (a new spool's). */
+  kept?: string,
+): Promise<boolean> {
+  const keptId = kept ?? keepSpoolPhoto(spoolId, file, null);
   try {
     const processed = await processPhoto(file);
     const photoId = crypto.randomUUID();
@@ -282,11 +302,50 @@ export async function setSpoolPhoto(queryClient: QueryClient, spoolId: string, f
     form.set("large", processed.large, "large");
     form.set("thumb", processed.thumb, "thumb");
     await api<SpoolResponse>(`/spools/${spoolId}/photo/${photoId}`, { method: "PUT", body: form });
+    dropSpoolPhoto(keptId);
     return true;
   } catch (error) {
+    // A refusal won't change by sending it again; anything else is tried again at the next visit to the pantry.
+    if (error instanceof ApiError && error.status < 500 && error.status !== 429) dropSpoolPhoto(keptId);
+    else settleSpoolPhoto(keptId);
     toast.error("Couldn't save the photo", error instanceof Error ? error.message : undefined);
     return false;
   }
+}
+
+/**
+ * Sends the photos a closed page left waiting (and reads the labels among them): once per visit to the pantry, with the
+ * server's list of spools in hand. A photo whose spool isn't there (its save never landed) waits a day, then goes.
+ */
+export async function replaySpoolPhotos(queryClient: QueryClient) {
+  const waiting = (await waitingSpoolPhotos()).filter((entry) => !uploadingHere.has(entry.id));
+  if (!waiting.length) return;
+  const spools = await queryClient.fetchQuery({ ...spoolsQuery, staleTime: 0 });
+  for (const entry of waiting) {
+    if (!spools.some((spool) => spool.id === entry.spoolId)) {
+      if (Date.now() - entry.at > 24 * 60 * 60 * 1000) dropSpoolPhoto(entry.id);
+      continue;
+    }
+    uploadingHere.add(entry.id);
+    const uploaded = setSpoolPhoto(queryClient, entry.spoolId, entry.file, entry.id);
+    if (entry.read) {
+      const read = entry.read;
+      void import("@/lib/label-read").then((m) => m.readUploaded(queryClient, entry.spoolId, uploaded, read));
+    } else await uploaded;
+  }
+}
+
+/** The pantry's screens send what a closed page left waiting, once per page. */
+let replayed = false;
+export function useReplaySpoolPhotos() {
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    if (replayed) return;
+    replayed = true;
+    void replaySpoolPhotos(queryClient).catch(() => {
+      replayed = false;
+    });
+  }, [queryClient]);
 }
 
 /** Takes a spool out of the pantry at once, with Undo. Its slot empties, and fills again with Undo. */

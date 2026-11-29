@@ -41,6 +41,7 @@ import { cn } from "@/lib/cn";
 import { useDocumentTitle } from "@/lib/document-title";
 import { announceDraft } from "@/lib/drafts";
 import { ariaShortcuts, shortcutCaps, useHotkeys } from "@/lib/hotkeys";
+import { useReplayItemFiles } from "@/lib/item-file-store";
 import { deleteItem, type ItemView, useIdeas, useItem, useItemFields } from "@/lib/items";
 import { whyNotMove } from "@/lib/move";
 import { useBackTo } from "@/lib/origin";
@@ -150,6 +151,7 @@ const Idea = memo(function Idea({ item }: { item: ItemView }) {
   const via = useVia()(item.createdVia);
 
   const { title, setTitle, note, setNote, forWhom, setForWhom, saveState } = useItemFields(item);
+  useReplayItemFiles(item.id);
   const titleKeep = useKeepEditing(readOnly);
 
   // A draft that lands while this idea is open says so once, with a way to take it back (here or from the other phone).
