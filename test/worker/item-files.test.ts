@@ -79,6 +79,19 @@ describe("files on an idea", () => {
     expect((await request(`/api/files/${first}`)).status).toBe(401);
   });
 
+  it("says whether an id was ever kept with the idea, also once it is removed", async () => {
+    const item = await idea();
+    const id = uuid();
+    const known = async (fileId: string) =>
+      (await (await request(`/api/items/${item.id}/files/${fileId}/known`, { cookie })).json<{ known: boolean }>())
+        .known;
+    expect(await known(id)).toBe(false);
+    await put(item.id, id);
+    expect(await known(id)).toBe(true);
+    await request(`/api/items/${item.id}/files/${id}`, { method: "DELETE", cookie });
+    expect(await known(id)).toBe(true);
+  });
+
   it("lets both people add and remove, and records every write in the feed", async () => {
     const item = await idea();
     const id = uuid();

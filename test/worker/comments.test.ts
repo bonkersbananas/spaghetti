@@ -92,6 +92,28 @@ describe("writing in a thread", () => {
 });
 
 describe("editing and deleting", () => {
+  it("refuses an edit made on a copy older than the comment's last edit", async () => {
+    const itemId = await item();
+    const { id } = await say(itemId, "Frist", alex);
+    const edit = (body: string, basedOn?: number) =>
+      request(`/api/comments/${id}`, {
+        method: "PATCH",
+        cookie: alex,
+        json: { body, ...(basedOn ? { basedOn } : {}) },
+      });
+    const first = await (await edit("Laptop edit")).json<{ comment: Comment }>();
+    const sentAt = first.comment.createdAt;
+    // The phone typed over the copy it had before the laptop's edit: its words are refused.
+    const stale = await edit("Phone edit", sentAt);
+    expect(stale.status).toBe(409);
+    expect(
+      (await (await request(`/api/items/${itemId}/comments`, { cookie: alex })).json<{ comments: Comment[] }>())
+        .comments[0]?.body,
+    ).toBe("Laptop edit");
+    // An edit made over the latest copy goes through.
+    expect((await edit("Phone edit", first.comment.editedAt ?? 0)).status).toBe(200);
+  });
+
   it("lets you edit your own comment, shown as edited, and not the other person's", async () => {
     const itemId = await item();
     const { id } = await say(itemId, "Frist", alex);
