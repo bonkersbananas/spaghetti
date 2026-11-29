@@ -108,3 +108,46 @@ test("a title typed while a capture's answer was lost reaches the server after t
   await expect.poll(async () => (await itemOf(page, id)).title, { timeout: 30_000 }).toBe("Shelf spool holder");
   expect((await itemOf(page, id)).note).toBe("Spool holder for the shelf");
 });
+
+test("a note changed on an attempt while its create's answer was lost reaches the server after the retry", async ({
+  page,
+}) => {
+  const id = crypto.randomUUID();
+  await page.request.post("/api/items", {
+    headers: headers(page),
+    data: { id, title: "Attempt kept", note: "", stage: "building" },
+  });
+  await page.goto(`/builds/${id}`);
+  await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("Attempt kept");
+  const lost = await loseAnswer(page, `**/api/items/${id}/attempts`, { method: "POST" });
+  await page.keyboard.press("a");
+  const sheet = page.getByRole("dialog", { name: "Attempt 1" });
+  await expect(sheet).toBeVisible();
+  await sheet.getByRole("radio", { name: "Spaghetti" }).click();
+  await sheet.getByRole("textbox", { name: "Note" }).fill("Let go at 40%");
+  await sheet.getByRole("button", { name: "Log attempt" }).click();
+  await expect(sheet).toBeHidden();
+  await lost.landed();
+  const attempts = async () =>
+    ((await (await page.request.get(`/api/items/${id}`)).json()) as { item: { attempts: Array<{ note: string }> } })
+      .item.attempts;
+  expect(await attempts()).toHaveLength(1);
+  // The lost answers count as no connection for a moment, when nothing can be edited: the probe finds it back.
+  await page
+    .waitForResponse((response) => response.url().endsWith("/api/health") && response.ok(), { timeout: 12_000 })
+    .catch(() => undefined);
+  // Still waiting in the outbox on this device: the change goes into it.
+  await page.getByRole("button", { name: /^Attempt 1: .*Open/ }).click();
+  const again = page.getByRole("dialog", { name: "Attempt 1" });
+  await again.getByRole("textbox", { name: "Note" }).fill("Let go at 40%, the bed was cold");
+  await page.waitForTimeout(1200);
+  // Closed, and the page gone to another screen: only the outbox sends it now.
+  await page.keyboard.press("Escape");
+  await expect(again).toBeHidden();
+  await page.getByRole("link", { name: "Ideas" }).first().click();
+  await lost.stop();
+  await expect
+    .poll(async () => (await attempts())[0]?.note, { timeout: 30_000 })
+    .toBe("Let go at 40%, the bed was cold");
+  expect(await attempts()).toHaveLength(1);
+});
