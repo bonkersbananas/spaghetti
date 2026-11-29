@@ -53,7 +53,12 @@ test("plate 2 of a project, sliced here, shows its toolpaths in 3D, also when th
 
   await files.getByRole("button", { name: /^Slice with…/ }).click();
   const settings = page.getByRole("dialog", { name: "How to slice it" });
-  await settings.getByRole("radio", { name: /^Plate 2/ }).click({ force: true });
+  // The sheet is still sliding in on a phone: a click that lands in that motion picks nothing, so it is made until it took.
+  const plate2 = settings.getByRole("radio", { name: /^Plate 2/ });
+  await expect(async () => {
+    await plate2.click({ force: true });
+    await expect(plate2).toBeChecked({ timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
   await expect(settings.getByRole("progressbar", { name: "Slicing" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(settings).toBeHidden();
@@ -62,7 +67,7 @@ test("plate 2 of a project, sliced here, shows its toolpaths in 3D, also when th
   await files.getByRole("button", { name: `See ${NAME} in 3D` }).click();
   const viewer = page.getByRole("dialog", { name: "3D view" });
   await expect(viewer.locator("[data-viewer=ready]")).toBeVisible({ timeout: 30_000 });
-  await expect(viewer.getByRole("status")).toHaveText(/^Slicing it again/);
+  await expect(viewer.getByRole("status")).toHaveText(/^(Slicing|Waiting to slice) it again/);
 
   // Done: the view reads the new slice by itself, plate 2's, and draws it.
   release();

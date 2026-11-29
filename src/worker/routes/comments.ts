@@ -17,7 +17,8 @@ import { commentReactions, reactionsFor } from "./reactions.ts";
 
 const body = z.string().trim().min(1).max(COMMENT_MAX);
 const createComment = z.object({ id: z.uuid(), body });
-const updateComment = z.object({ body });
+/** `basedOn`: when the copy the edit was made on was last changed (its edit time, else its sending time), in ms. */
+const updateComment = z.object({ body, basedOn: z.number().int().nonnegative().optional() });
 
 const notFound = "That isn't here any more.";
 
@@ -179,6 +180,11 @@ export const commentRoutes = new Hono<AppEnv>()
     const { row } = found;
     const reactions = (await reactionsFor(c.var.db, [row.id])).get(row.id);
     if (row.body === parsed.data.body) return c.json<{ comment: Comment }>({ comment: toApiComment(row, reactions) });
+    // An edit that waited on a phone (no signal) must not overwrite a newer one made meanwhile on another device.
+    const { basedOn } = parsed.data;
+    if (basedOn && (row.editedAt ?? row.createdAt).getTime() > basedOn) {
+      return apiError(c, 409, "conflict", "That comment was changed since.");
+    }
     const db = c.var.db;
     const [[updated]] = await db.batch([
       db
