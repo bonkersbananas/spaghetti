@@ -193,6 +193,11 @@ function keepTick(id: string, bought: boolean | undefined) {
   keepUnsent(TICKS, Object.keys(ticks).length ? ticks : undefined);
 }
 
+/** Forgets a kept tick once it is answered, unless a later tick of the same thing has replaced it meanwhile (still on its way). */
+function forgetTick(id: string, bought: boolean) {
+  if (unsent<Record<string, boolean>>(TICKS)?.[id] === bought) keepTick(id, undefined);
+}
+
 /**
  * Sends the ticks a closed page left waiting for their thing's add (see setBought), once the list is fresh from the
  * server: the add has landed by then, or the thing is gone and its tick is dropped.
@@ -230,10 +235,10 @@ export async function setBought(queryClient: QueryClient, item: ShoppingItem, bo
       method: "PATCH",
       json: { bought },
     });
-    keepTick(item.id, undefined);
+    forgetTick(item.id, bought);
     keepServer(queryClient, shoppingItem, edit);
   } catch {
-    keepTick(item.id, undefined);
+    forgetTick(item.id, bought);
     // Only this tick is undone: other things changed meanwhile stay as they are.
     const was = before?.find((i) => i.id === item.id);
     if (was)
