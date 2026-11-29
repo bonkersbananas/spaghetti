@@ -169,7 +169,8 @@ test("a print moved to a new build whose answer was lost, moved again, makes one
   await backOnline(page);
   // The screen put it back where it was; the person moves it again.
   await move();
-  await expect(page.getByText(/^Moved to/)).toBeVisible();
+  // The first move's toast (shown at once, before its answer was lost) can still be up: the app is back sooner now.
+  await expect(page.getByText(/^Moved to/).last()).toBeVisible();
   await page.waitForTimeout(1000);
   expect(await builds()).toHaveLength(2);
   // The build it came from is still there, and still shown: the answer to a move with nothing left to move.

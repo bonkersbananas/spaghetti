@@ -9,25 +9,36 @@ import { useSyncExternalStore } from "react";
 let online = typeof navigator === "undefined" ? true : navigator.onLine;
 const listeners = new Set<() => void>();
 let probe: ReturnType<typeof setTimeout> | undefined;
+let probes = 0;
+/**
+ * When the probe asks, counted from going offline: quickly at first, because a request that failed with the network
+ * fine (one lost answer) is the usual case and shouldn't leave the app read-only for long; then every 8 s, so that a
+ * really dropped connection costs one small request now and then, not a stream of them.
+ */
+const PROBE_MS = [1000, 3000, 8000];
 
 function set(next: boolean) {
   if (next === online) return;
   online = next;
+  probes = 0;
   clearTimeout(probe);
   if (!online) scheduleProbe();
   for (const listener of listeners) listener();
 }
 
 function scheduleProbe() {
-  probe = setTimeout(async () => {
-    try {
-      const response = await fetch("/api/health", { cache: "no-store" });
-      if (response.ok) return set(true);
-    } catch {
-      // Still offline.
-    }
-    if (!online) scheduleProbe();
-  }, 8000);
+  probe = setTimeout(
+    async () => {
+      try {
+        const response = await fetch("/api/health", { cache: "no-store" });
+        if (response.ok) return set(true);
+      } catch {
+        // Still offline.
+      }
+      if (!online) scheduleProbe();
+    },
+    PROBE_MS[Math.min(probes++, PROBE_MS.length - 1)],
+  );
 }
 
 /** A request got an answer from the server (any status). */
