@@ -157,3 +157,24 @@ export function splitTrailingLink(body: string): { text: string; url: string | n
   if (!last || last.end !== trimmed.length) return { text: body, url: null };
   return { text: trimmed.slice(0, last.start).trimEnd(), url: last.url };
 }
+
+/**
+ * The time of the copy a comment edit is typed over, for the server to refuse words that would undo a newer edit made
+ * elsewhere (0: unknown, nothing to check). Words still waiting keep the base they were typed over, unless they are on
+ * their way now: the copy those are sent over is the server's answer to them, which `rebasedOn` puts on the next edit.
+ */
+export function editBase(options: {
+  waiting: { base: number } | undefined;
+  sending: boolean;
+  /** The comment itself is still on its way to the server: its time is this device's. */
+  unsent: boolean;
+  comment: Pick<Comment, "editedAt" | "createdAt">;
+}): number {
+  const { waiting, sending, unsent, comment } = options;
+  if (sending) return 0;
+  if (waiting) return waiting.base;
+  return unsent ? 0 : (comment.editedAt ?? comment.createdAt);
+}
+
+/** An edit that waited behind another one, typed over the copy that other edit has since replaced: now over its answer. */
+export const rebasedOn = (saved: Pick<Comment, "editedAt" | "createdAt">): number => saved.editedAt ?? saved.createdAt;

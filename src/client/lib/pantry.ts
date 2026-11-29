@@ -347,7 +347,8 @@ export async function replaySpoolPhotos(queryClient: QueryClient) {
     const spool = spools.find((one) => one.id === entry.spoolId);
     if (!spool) continue;
     // Another picture is the spool's now (retaken, or set on the other device): an older one doesn't replace it.
-    if ((spool.photo?.id ?? null) !== entry.basePhotoId) {
+    // (An entry the first version kept has no base: nothing says the picture changed, so it is sent, and no label read.)
+    if (entry.basePhotoId !== undefined && (spool.photo?.id ?? null) !== entry.basePhotoId) {
       dropSpoolPhoto(entry.id);
       continue;
     }

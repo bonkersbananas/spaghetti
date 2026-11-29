@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   type Comment,
   commentPushText,
+  editBase,
   GROUP_GAP_MS,
   groupThread,
   isUnread,
   PUSH_BATCH_MS,
+  rebasedOn,
   splitTrailingLink,
   threadUrl,
   unreadLine,
@@ -151,5 +153,28 @@ describe("unreadLine", () => {
     expect(unreadLine([{ ...thread, title: null, stage: "idea" }], name)?.lead).toBe("Marie on an idea");
     expect(unreadLine([], name)).toBeNull();
     expect(unreadLine([{ itemId: "i", count: 1, latestAt: 1 }], name)).toBeNull();
+  });
+});
+
+describe("editBase", () => {
+  const server = { editedAt: 500, createdAt: 100 };
+  it("is the copy's edit time, else its sending time", () => {
+    expect(editBase({ waiting: undefined, sending: false, unsent: false, comment: server })).toBe(500);
+    expect(
+      editBase({ waiting: undefined, sending: false, unsent: false, comment: { editedAt: null, createdAt: 100 } }),
+    ).toBe(100);
+  });
+  it("is unknown for a comment still on its way, whose times are this device's", () => {
+    expect(editBase({ waiting: undefined, sending: false, unsent: true, comment: server })).toBe(0);
+  });
+  it("keeps the base of words still waiting, so a second edit is over the same server copy", () => {
+    expect(
+      editBase({ waiting: { base: 100 }, sending: false, unsent: false, comment: { editedAt: 900, createdAt: 100 } }),
+    ).toBe(100);
+  });
+  it("is unknown while the first edit is on its way, and the next one is rebased on the answer", () => {
+    expect(editBase({ waiting: { base: 100 }, sending: true, unsent: false, comment: server })).toBe(0);
+    expect(rebasedOn({ editedAt: 700, createdAt: 100 })).toBe(700);
+    expect(rebasedOn({ editedAt: null, createdAt: 100 })).toBe(100);
   });
 });

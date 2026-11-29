@@ -13,7 +13,7 @@ export interface WaitingSpoolPhoto {
   read: Array<"material" | "netGrams"> | null;
   at: number;
   /** The spool's photo when this one was picked: if it is another by the time of a replay, someone replaced it since. */
-  basePhotoId: string | null;
+  basePhotoId?: string | null;
   /** The spool's `updatedAt` once its own save was answered: a label is read again only for a spool unchanged since. */
   spoolUpdatedAt?: number;
 }

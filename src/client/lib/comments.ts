@@ -1,5 +1,5 @@
 import type { Comment, CommentsResponse, UnreadCommentsResponse } from "@shared/comments";
-import { isUnread } from "@shared/comments";
+import { editBase, isUnread, rebasedOn } from "@shared/comments";
 import { type QueryClient, queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { toast } from "@/components/ui/Toast";
@@ -232,11 +232,13 @@ async function sendEdit(queryClient: QueryClient, comment: Comment) {
   if (!kept) return;
   const { body, base } = kept;
   editsSending.add(comment.id);
+  let answered: Comment | undefined;
   try {
     const { comment: saved } = await api<{ comment: Comment }>(`/comments/${comment.id}`, {
       method: "PATCH",
       json: { body, ...(base ? { basedOn: base } : {}) },
     });
+    answered = saved;
     // Edited again since: that newer text stays kept, and goes next.
     if (keptEdit(comment.id)?.body === body) keepEdit(comment.id, undefined);
     // After a reload the copy here still has the old words: the answer replaces it unless newer words wait.
@@ -254,7 +256,11 @@ async function sendEdit(queryClient: QueryClient, comment: Comment) {
     editsSending.delete(comment.id);
   }
   const newer = keptEdit(comment.id);
-  if (newer && newer.body !== body) void sendEdit(queryClient, comment);
+  if (newer && newer.body !== body) {
+    // Typed while the first was on its way: now over the server's answer to it (a failed first send keeps its base).
+    if (answered) keepEdit(comment.id, { body: newer.body, base: rebasedOn(answered) });
+    void sendEdit(queryClient, comment);
+  }
 }
 
 /** Changes the text of your own comment, at once. Words that can't be sent yet wait on this device and go when they can. */
@@ -263,8 +269,12 @@ export function editComment(queryClient: QueryClient, comment: Comment, text: st
   if (!body || body === comment.body) return;
   const edited = { ...comment, body, editedAt: Date.now() };
   // Still waiting words keep the base they were typed over: it is the server's copy that counts, not an earlier edit.
-  const base =
-    keptEdit(comment.id)?.base ?? (unsentComments.has(comment.id) ? 0 : (comment.editedAt ?? comment.createdAt));
+  const base = editBase({
+    waiting: keptEdit(comment.id),
+    sending: editsSending.has(comment.id),
+    unsent: unsentComments.has(comment.id),
+    comment,
+  });
   if (unsentComments.has(comment.id)) unsentComments.set(comment.id, edited);
   withComments(queryClient, comment.itemId, (list) => list.map((c) => (c.id === comment.id ? edited : c)));
   keepEdit(comment.id, { body, base });

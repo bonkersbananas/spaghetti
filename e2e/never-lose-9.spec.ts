@@ -214,3 +214,26 @@ test("a waiting edit sent after a reload replaces the old words in the thread at
   await expect.poll(() => serverBody(page, id), { timeout: 20_000 }).toBe("New thread words");
   await expect(page.getByText("(edited)")).toBeVisible({ timeout: 5_000 });
 });
+
+test("a second edit typed while the first is on its way is not refused by the server", async ({ page }) => {
+  const { id } = await commentOf(page, "Words zero");
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let first = true;
+  await page.route("**/api/comments/*", async (route) => {
+    if (route.request().method() !== "PATCH" || !first) return route.fallback();
+    first = false;
+    const response = await route.fetch();
+    await gate;
+    await route.fulfill({ response });
+  });
+  await editTo(page, "Words zero", "Words one");
+  await expect.poll(() => serverBody(page, id)).toBe("Words one");
+  await editTo(page, "Words one", "Words two");
+  release();
+  await expect.poll(() => serverBody(page, id), { timeout: 20_000 }).toBe("Words two");
+  await page.reload();
+  await expect(page.getByText("Words two")).toBeVisible();
+});
