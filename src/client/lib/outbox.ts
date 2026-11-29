@@ -328,7 +328,7 @@ class Outbox {
     for (const photo of entry.photos) this.cancelledPhotos.delete(photo.id);
     for (const attempt of entry.attempts ?? []) this.cancelledAttempts.delete(attempt.id);
     for (const file of entry.files ?? []) this.cancelledFiles.delete(file.id);
-    void this.add(entry);
+    void this.add({ ...entry, photos: freshKeys(entry.photos) });
   }
 
   /** Takes one pending photo out. Returns what undo needs to put it back. */
@@ -346,7 +346,7 @@ class Outbox {
   restorePhoto(itemId: string, photo: PendingPhoto) {
     this.cancelledPhotos.delete(photo.id);
     // A new request: brought back, it is sent again even if its first upload landed (and was deleted since).
-    void this.add({ itemId, photos: [{ ...photo, sendKey: undefined }], queuedAt: Date.now() });
+    void this.add({ itemId, photos: freshKeys([photo]), queuedAt: Date.now() });
   }
 
   /**
@@ -408,7 +408,7 @@ class Outbox {
       itemId: removed.itemId,
       attempts: [removed.attempt],
       files: removed.files,
-      photos: removed.photos,
+      photos: freshKeys(removed.photos),
       queuedAt: Date.now(),
     });
   }
@@ -455,7 +455,7 @@ class Outbox {
   restorePhotos(itemId: string, photos: PendingPhoto[]) {
     if (!photos.length) return;
     for (const photo of photos) this.cancelledPhotos.delete(photo.id);
-    void this.add({ itemId, photos, queuedAt: Date.now() });
+    void this.add({ itemId, photos: freshKeys(photos), queuedAt: Date.now() });
   }
 
   isPending(itemId: string) {
@@ -838,8 +838,10 @@ class Outbox {
     if (response.status === 422 && errorCode(response.body) === "key_reused") {
       // Its key went with an upload the server has, which this one doesn't match exactly (an older server compared
       // a form's bytes): the photo landed. Retrying would only meet the same refusal, and hold up everything queued
-      // behind it. The screen is fetched again to show what the server has.
-      notifyReplay();
+      // behind it. Removed meanwhile, it is deleted there too; otherwise the screen is fetched again.
+      if (this.cancelledPhotos.has(pending.id)) {
+        await api(`/photos/${pending.id}`, { method: "DELETE" }).catch(() => undefined);
+      } else notifyReplay();
       this.dropPhoto(entry.itemId, pending.id);
       return;
     }
@@ -864,6 +866,12 @@ class Outbox {
     if (latest) void this.save({ ...latest, photos: latest.photos.filter((p) => p.id !== photoId) });
   }
 }
+
+/**
+ * Photos brought back by an Undo: new requests, with new keys. The old key may hold the server's answer to the
+ * upload before the Undo ("not found", its attempt or build deleted first), which would be replayed and drop them.
+ */
+const freshKeys = (photos: PendingPhoto[]) => photos.map((photo) => ({ ...photo, sendKey: undefined }));
 
 /** The `error.code` of an answer's JSON body, if it has one. */
 function errorCode(body: string): string | undefined {

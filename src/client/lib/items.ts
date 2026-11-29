@@ -647,6 +647,10 @@ export function useItemFields(item: Pick<ItemView, "id" | "title" | "note" | "fo
         // even if it is typed back to the old words.
         if (!wasAnswered(error)) {
           for (const field of Object.keys(changes) as Array<keyof typeof changes>) known.current[field] = UNKNOWN_WORDS;
+          // Nor is the next copy of the server's taken over the field (the words that landed, while it was typed back).
+          if ("title" in changes) followTitle.unknown();
+          if ("note" in changes) followNote.unknown();
+          if ("forWhom" in changes) followForWhom.unknown();
         }
         throw error;
       }
