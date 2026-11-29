@@ -17,6 +17,7 @@ import { Sheet } from "@/components/ui/Sheet";
 import { SpoolColourField, withColourCount } from "@/components/ui/SpoolColourField";
 import { SpoolDisc } from "@/components/ui/SpoolDisc";
 import { cn } from "@/lib/cn";
+import { useKeptDraft } from "@/lib/kept-draft";
 import { labelReadsEnabled, useLabelReadsEnabled } from "@/lib/label-read";
 import { addSpool, type SpoolDraft } from "@/lib/pantry";
 import { sessionQuery } from "@/lib/queries";
@@ -114,6 +115,26 @@ export function AddSpoolSheet({
     setOtherMaterial(!!initial?.material && !(SPOOL_MATERIALS as readonly string[]).includes(initial.material));
   }, [open]);
 
+  // What was filled in and not saved comes back at the next opening (not for a spool that starts from given values).
+  const kept = useKeptDraft<SpoolDraft>(initial ? null : "spool-new", {
+    open,
+    value: draft,
+    blank: blank(),
+    restore: (back) => {
+      const start = blank();
+      setDraft({ ...start, ...back });
+      setNamedByHand(!!back.colorName);
+      setTouched(
+        new Set(
+          Object.keys(back).filter(
+            (key) => JSON.stringify(back[key as keyof SpoolDraft]) !== JSON.stringify(start[key as keyof SpoolDraft]),
+          ),
+        ),
+      );
+      setOtherMaterial(!!back.material && !(SPOOL_MATERIALS as readonly string[]).includes(back.material));
+    },
+  });
+
   const pickPhoto = (files: File[]) => {
     const file = files[0];
     if (!file) return;
@@ -195,8 +216,10 @@ export function AddSpoolSheet({
             m.readUploaded(queryClient, spoolId, uploaded, read.placeholders),
           );
         }),
+      read?.placeholders,
     );
     setPhoto(null);
+    kept.clear();
     onOpenChange(false);
     onAdded?.(spool, saved);
     // On its own page the fields fill in, like the label jumping into the form.

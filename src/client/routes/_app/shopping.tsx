@@ -21,6 +21,7 @@ import { toast } from "@/components/ui/Toast";
 import { cn } from "@/lib/cn";
 import { tap } from "@/lib/haptics";
 import { shortcutCaps, useHotkeys } from "@/lib/hotkeys";
+import { useKeptDraft } from "@/lib/kept-draft";
 import { useScreenActions } from "@/lib/palette";
 import { peopleQuery, sessionQuery } from "@/lib/queries";
 import { canEdit, useReadOnly } from "@/lib/read-only";
@@ -232,11 +233,14 @@ function AddToList({
   const queryClient = useQueryClient();
   const [text, setText] = useState("");
   const [focused, setFocused] = useState(false);
+  // A line typed and not yet added is still there after a reload or a killed tab.
+  const kept = useKeptDraft("shopping-add", { value: text, blank: "", restore: setText });
   function submit(event: FormEvent) {
     event.preventDefault();
     if (!userId || !text.trim()) return;
     const sent = text;
     setText("");
+    kept.clear();
     void addToShopping(queryClient, sent, userId).then((added) => {
       // Nothing typed is lost: a line that couldn't be added comes back.
       if (!added) setText((current) => current || sent);
