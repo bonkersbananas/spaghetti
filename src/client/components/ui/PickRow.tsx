@@ -22,6 +22,8 @@ interface PickRowProps {
   /** Starts with focus (the suggested choice), so Enter takes it. */
   autoFocus?: boolean;
   disabled?: boolean;
+  /** Off where the sheet already walks its choices with the arrows itself (the start-a-build grid). */
+  arrows?: boolean;
   className?: string;
 }
 
@@ -40,6 +42,7 @@ export function PickRow({
   current,
   autoFocus,
   disabled,
+  arrows = true,
   className,
 }: PickRowProps) {
   const tile = cn("shrink-0 rounded-md", quiet ? "size-9 md:size-10" : "size-10 md:size-11");
@@ -47,8 +50,8 @@ export function PickRow({
   return (
     <button
       type="button"
-      data-pick=""
-      onKeyDown={pickArrows}
+      data-pick={arrows ? "" : undefined}
+      onKeyDown={arrows ? pickArrows : undefined}
       onClick={onSelect}
       // biome-ignore lint/a11y/noAutofocus: the suggested row takes Enter in a sheet that was just opened to choose.
       autoFocus={autoFocus}

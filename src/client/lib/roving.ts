@@ -5,11 +5,10 @@ const ITEM = "[data-roving]";
 /**
  * A group of chips is one Tab stop, and the arrow keys walk its chips (roving tabindex): a row of fourteen materials
  * no longer costs fourteen Tabs. Chips opt in with `data-roving` (`ToggleChip` has it), so a group's other controls
- * keep their own stops. Arrows move the focus; with `single` (one choice, like a radio group) they pick as well (except a chip marked `data-roving-open`), as
- * `PersonColorPicker` does. Every chip stays in the page's reading order, so a screen reader's swipe still reaches
+ * keep their own stops. The arrows only move the focus: Space or Enter picks (a pick that saves at once, or opens a field of its own, must never happen by passing over a chip). Every chip stays in the page's reading order, so a screen reader's swipe still reaches
  * each one: only the Tab key skips them. Works on the DOM (a group's chips come and go, and are drawn by others).
  */
-export function useRoving(ref: RefObject<HTMLElement | null>, single = false, present = true) {
+export function useRoving(ref: RefObject<HTMLElement | null>, present = true) {
   useEffect(() => {
     const group = ref.current;
     if (!group || !present) return;
@@ -52,8 +51,6 @@ export function useRoving(ref: RefObject<HTMLElement | null>, single = false, pr
       stop = next;
       apply();
       next.focus();
-      // A chip that opens something of its own ("Other" starts a field) is chosen with Space or Enter, not by passing.
-      if (single && !next.hasAttribute("data-roving-open")) next.click();
     };
     apply();
     const observer = new MutationObserver(apply);
@@ -70,5 +67,5 @@ export function useRoving(ref: RefObject<HTMLElement | null>, single = false, pr
       group.removeEventListener("focusin", onFocusIn);
       group.removeEventListener("keydown", onKeyDown);
     };
-  }, [ref, single, present]);
+  }, [ref, present]);
 }
