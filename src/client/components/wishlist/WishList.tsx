@@ -216,6 +216,8 @@ function EditableRow({
   return (
     <Reorder.Item
       value={item.id}
+      // Motion makes the first item a tab stop that does nothing: the row's own buttons are the stops.
+      tabIndex={-1}
       dragListener={false}
       dragControls={controls}
       drag={readOnly ? false : "y"}

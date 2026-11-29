@@ -3,7 +3,7 @@ import { cn } from "@/lib/cn";
 import { useIsDesktop } from "@/lib/use-media-query";
 import { Button, IconButton } from "./Button";
 import { CheckIcon, type Icon, MoreIcon } from "./icons";
-import { PopoverAnchor, PopoverPanel, PopoverRoot, PopoverTrigger } from "./Popover";
+import { focusMovedOn, PopoverAnchor, PopoverPanel, PopoverRoot, PopoverTrigger } from "./Popover";
 import { Sheet } from "./Sheet";
 
 /** Closes the menu around the row that was chosen. */
@@ -81,7 +81,7 @@ export function ActionMenu({
         onCloseAutoFocus={(event) => {
           if (!returnFocus?.current) return;
           event.preventDefault();
-          returnFocus.current.focus({ preventScroll: true });
+          if (!focusMovedOn()) returnFocus.current.focus({ preventScroll: true });
         }}
       >
         {rows}

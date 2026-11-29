@@ -10,6 +10,7 @@ import { MoveIntoIcon, PrinterIcon, SearchIcon, SparkleIcon } from "@/components
 import { KeepNames, KeptName } from "@/components/ui/KeepNames";
 import { MetaList } from "@/components/ui/MetaList";
 import { WhyLine } from "@/components/ui/WhyLine";
+import { handOffFocus } from "@/lib/focus-handoff";
 import { type AttemptView, type ItemView, useBuilds, useIdeas } from "@/lib/items";
 import { suggestionsQuery, useMoveAttempt } from "@/lib/print-moves";
 import { peopleQuery } from "@/lib/queries";
@@ -174,13 +175,21 @@ function WhichBuild({ item, attempt, onMore, follow, readOnly, glyph, brief }: W
         id: build.id,
         title: itemName(build, build.stage === "idea" ? "idea" : "build"),
         idea: build.stage === "idea",
-        onPick: () => moves.move({ item: build }),
+        onPick: () => {
+          const held = document.activeElement;
+          moves.move({ item: build });
+          handOffFocus(held);
+        },
       }))}
       why={why}
       byClaude={!shared && first?.reasons[0]?.kind === "claude"}
       names={offered.flatMap((one) => namesIn(one.reasons))}
       onMore={() => onMore(offered.map((one) => one.build.id))}
-      onKeep={() => moves.keep()}
+      onKeep={() => {
+        const held = document.activeElement;
+        moves.keep();
+        handOffFocus(held);
+      }}
       disabled={readOnly}
       glyph={glyph}
       brief={brief}

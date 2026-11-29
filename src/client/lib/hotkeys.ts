@@ -9,6 +9,11 @@ export function isTyping(target: EventTarget | null): boolean {
   return target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
 }
 
+/** A control Enter presses: a shortcut on Enter (open the picked card) must leave it its own press. */
+const ACTIVATES =
+  "a[href], button, summary, [role=button], [role=link], [role=menuitem], [role=checkbox], [role=radio], [role=tab], [role=switch], [role=option]";
+const pressesControl = (target: EventTarget | null) => target instanceof HTMLElement && target.matches(ACTIVATES);
+
 /**
  * When a text field last lost the focus to nothing (it was removed, or switched to read-only): the letters still
  * arriving a moment later were typed into it, and are not shortcuts.
@@ -104,6 +109,7 @@ export function useHotkeys(handlers: HotkeyHandlers) {
       const key = comboOf(event);
       if (event.defaultPrevented || key === null || document.querySelector("[role=dialog]")) return;
       const modified = key.startsWith("mod+");
+      if (key === "enter" && pressesControl(event.target)) return;
       if (!modified && (isTyping(event.target) || justLostTyping(event.target))) return;
       // ⌘/Ctrl+Backspace in a field deletes a word, and must not delete an idea.
       if (modified && isTyping(event.target) && (key === "mod+backspace" || key === "mod+delete")) return;
