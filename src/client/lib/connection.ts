@@ -14,7 +14,11 @@ let probes = 0;
 let generation = 0;
 /** When the app last came back, and whether the spell it was online for was short (see `isFlapping`). */
 let onlineAt = 0;
+let offlineAt = 0;
+/** The spell online before the latest drop was short. */
 let flapping = false;
+/** The app is back after a short spell online and a short spell offline: a connection that comes and goes. */
+let flappingBack = false;
 /** A probe that hasn't been answered by now counts as failed (a connection that drops silently never answers). */
 const PROBE_TIMEOUT_MS = 5000;
 /** Online for this long counts as really back: the next time it fails, the probing starts over at 1 s. */
@@ -30,8 +34,11 @@ function set(next: boolean) {
   if (next === online) return;
   online = next;
   generation += 1;
-  if (online) onlineAt = Date.now();
-  else {
+  if (online) {
+    onlineAt = Date.now();
+    flappingBack = flapping && onlineAt - offlineAt < STABLE_MS;
+  } else {
+    offlineAt = Date.now();
     // A connection that comes and goes (Wi-Fi where small requests get through and big ones don't) must not be
     // probed from the start each time: the probing keeps slowing down until it has been back for a while.
     flapping = onlineAt > 0 && Date.now() - onlineAt < STABLE_MS;
@@ -93,8 +100,11 @@ if (typeof window !== "undefined") {
 
 export const isOnline = () => online;
 
-/** Whether the app has just gone offline again after a short spell online: a connection that comes and goes. */
-export const isFlapping = () => flapping;
+/**
+ * Whether the app has just come back after a short spell online followed by a short spell offline: a connection that
+ * comes and goes. After a long spell offline it is false, so what waited can start over at once.
+ */
+export const isFlapping = () => flappingBack;
 
 export function subscribeConnection(listener: () => void) {
   listeners.add(listener);

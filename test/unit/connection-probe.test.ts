@@ -77,6 +77,22 @@ describe("the connection probe", () => {
     expect(isFlapping()).toBe(true);
   });
 
+  it("is not flapping after a long spell offline, even if the spell online before it was short", async () => {
+    fetchAnswer = "down";
+    const { isFlapping, reportReachable, reportUnreachable } = await import("../../src/client/lib/connection.ts");
+    reportUnreachable();
+    await vi.advanceTimersByTimeAsync(2_000);
+    fetchAnswer = "ok";
+    reportReachable(); // back for a moment
+    await vi.advanceTimersByTimeAsync(1_000);
+    fetchAnswer = "down";
+    reportUnreachable();
+    await vi.advanceTimersByTimeAsync(10 * 60_000); // an hour's worth, scaled
+    fetchAnswer = "ok";
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(isFlapping()).toBe(false);
+  });
+
   it("starts over at 1 s once it has been back for a while", async () => {
     const { reportUnreachable } = await import("../../src/client/lib/connection.ts");
     reportUnreachable();
