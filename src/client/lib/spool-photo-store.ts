@@ -12,17 +12,34 @@ export interface WaitingSpoolPhoto {
   /** Set when Claude is to read the label after the upload: the fields the person hadn't set themselves. */
   read: Array<"material" | "netGrams"> | null;
   at: number;
+  /** The spool's photo when this one was picked: if it is another by the time of a replay, someone replaced it since. */
+  basePhotoId: string | null;
+  /** The spool's `updatedAt` once its own save was answered: a label is read again only for a spool unchanged since. */
+  spoolUpdatedAt?: number;
 }
 
 const store = openStore<WaitingSpoolPhoto>("spaghetti-spool-photos", "photos", "id");
 /** Kept by this page and still being uploaded by it: a replay leaves those alone. */
 export const uploadingHere = new Set<string>();
 
-export function keepSpoolPhoto(spoolId: string, file: File, read: WaitingSpoolPhoto["read"]): string {
+export function keepSpoolPhoto(
+  spoolId: string,
+  file: File,
+  read: WaitingSpoolPhoto["read"],
+  basePhotoId: string | null,
+): string {
   const id = crypto.randomUUID();
   uploadingHere.add(id);
-  void store.put({ id, spoolId, file, read, at: Date.now() }).catch(() => undefined);
+  void store.put({ id, spoolId, file, read, at: Date.now(), basePhotoId }).catch(() => undefined);
   return id;
+}
+
+/** The spool's own save was answered: what it looked like then, for a replay to tell whether it changed since. */
+export function noteSpoolSaved(id: string, spoolUpdatedAt: number) {
+  void store
+    .get(id)
+    .then((entry) => entry && store.put({ ...entry, spoolUpdatedAt }))
+    .catch(() => undefined);
 }
 
 export const dropSpoolPhoto = (id: string) => {

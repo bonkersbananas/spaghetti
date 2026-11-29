@@ -17,6 +17,7 @@ import { setPreview } from "./previews";
 import {
   dropSpoolPhoto,
   keepSpoolPhoto,
+  noteSpoolSaved,
   settleSpoolPhoto,
   uploadingHere,
   waitingSpoolPhotos,
@@ -110,7 +111,7 @@ export function addSpool(
   patchSpools(queryClient, (spools) => [spool, ...spools]);
   if (!queryClient.getQueryData(spoolsQuery.queryKey)) queryClient.setQueryData(spoolsQuery.queryKey, [spool]);
   // The picture is on this device until the server has it, whatever happens to the page meanwhile.
-  const keptPhoto = photo ? keepSpoolPhoto(spool.id, photo, readPlaceholders ?? null) : undefined;
+  const keptPhoto = photo ? keepSpoolPhoto(spool.id, photo, readPlaceholders ?? null, null) : undefined;
   const saved = (async () => {
     try {
       const { spool: stored } = await api<SpoolResponse>("/spools", {
@@ -133,6 +134,7 @@ export function addSpool(
           createdAt: now,
         },
       });
+      if (keptPhoto) noteSpoolSaved(keptPhoto, stored.updatedAt);
       // Changes made while it was being added stay (the answer is only the first copy); the server fills in the rest.
       patchSpool(queryClient, spool.id, (current) =>
         changedSinceAdd.has(spool.id)
@@ -286,7 +288,14 @@ export async function setSpoolPhoto(
   /** Its place in the device's waiting photos, when the caller kept it already (a new spool's). */
   kept?: string,
 ): Promise<boolean> {
-  const keptId = kept ?? keepSpoolPhoto(spoolId, file, null);
+  const keptId =
+    kept ??
+    keepSpoolPhoto(
+      spoolId,
+      file,
+      null,
+      queryClient.getQueryData<Spool[]>(spoolsQuery.queryKey)?.find((spool) => spool.id === spoolId)?.photo?.id ?? null,
+    );
   let processed: Awaited<ReturnType<typeof processPhoto>>;
   try {
     processed = await processPhoto(file);
@@ -335,10 +344,17 @@ export async function replaySpoolPhotos(queryClient: QueryClient) {
       dropSpoolPhoto(entry.id);
       continue;
     }
-    if (!spools.some((spool) => spool.id === entry.spoolId)) continue;
+    const spool = spools.find((one) => one.id === entry.spoolId);
+    if (!spool) continue;
+    // Another picture is the spool's now (retaken, or set on the other device): an older one doesn't replace it.
+    if ((spool.photo?.id ?? null) !== entry.basePhotoId) {
+      dropSpoolPhoto(entry.id);
+      continue;
+    }
     uploadingHere.add(entry.id);
     const uploaded = setSpoolPhoto(queryClient, entry.spoolId, entry.file, entry.id);
-    if (entry.read) {
+    // The label is read again only for a spool nobody has edited since it was saved: its fields may be corrected.
+    if (entry.read && entry.spoolUpdatedAt !== undefined && spool.updatedAt === entry.spoolUpdatedAt) {
       const read = entry.read;
       void import("@/lib/label-read").then((m) => m.readUploaded(queryClient, entry.spoolId, uploaded, read));
     } else await uploaded;

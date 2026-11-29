@@ -624,7 +624,10 @@ export const operations: Record<string, Operation> = {
     summary: "Edits your own comment.",
     body: updateComment,
     response: one("comment", z.looseObject({})),
-    errors: { 403: "not_yours: someone else wrote it." },
+    errors: {
+      403: "not_yours: someone else wrote it.",
+      409: "conflict: the comment was edited after the copy `basedOn` names.",
+    },
   },
   "DELETE /comments/:id": { summary: "Deletes your own comment (it can be restored).", response: "empty", status: 204 },
   "POST /comments/:id/restore": {
@@ -752,6 +755,10 @@ export const operations: Record<string, Operation> = {
       409: "too_many: an idea keeps at most 20 files.",
       415: "unsupported: not a picture.",
     },
+  },
+  "GET /items/:id/files/:fileId/known": {
+    summary: "Whether the id was ever kept with the idea, live or removed: `{ known }`.",
+    response: z.object({ known: z.boolean() }),
   },
   "DELETE /items/:id/files/:fileId": {
     summary: "Removes a file kept with an idea or build (it can be restored). People only.",

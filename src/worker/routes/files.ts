@@ -614,6 +614,21 @@ export const itemFileRoutes = new Hono<AppEnv>()
     return c.json<ItemFileResponse>({ file: toApiFile(row as NonNullable<typeof row>) }, existing ? 200 : 201);
   })
 
+  /**
+   * Whether this id was ever kept with the idea, live or taken off: a device that kept a file waiting (its send may have
+   * landed with the answer lost) asks before sending it again, so a file someone removed since doesn't come back.
+   */
+  .get("/:id/files/:fileId/known", async (c) => {
+    const itemId = c.req.param("id");
+    const fileId = c.req.param("fileId");
+    const row = await c.var.db
+      .select({ id: itemFiles.id })
+      .from(itemFiles)
+      .where(and(eq(itemFiles.id, fileId), eq(itemFiles.itemId, itemId)))
+      .get();
+    return c.json({ known: !!row });
+  })
+
   /** Takes the file off at once; restore is the undo. */
   .delete("/:id/files/:fileId", async (c) => {
     const itemId = c.req.param("id");
