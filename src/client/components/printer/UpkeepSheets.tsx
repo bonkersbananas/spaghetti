@@ -10,6 +10,7 @@ import { CameraIcon, ImageIcon, PlusIcon, TrashIcon } from "@/components/ui/icon
 import { Photo } from "@/components/ui/Photo";
 import { AddPhotoTile, PhotoThumb, useFilePicker } from "@/components/ui/PhotoTiles";
 import { Sheet } from "@/components/ui/Sheet";
+import { useKeptDraft, useSaveOnLeave } from "@/lib/kept-draft";
 import { photoSrc } from "@/lib/previews";
 import { peopleQuery, sessionQuery } from "@/lib/queries";
 import { upkeepQuery } from "@/lib/upkeep";
@@ -24,6 +25,8 @@ export function DoneSheet({ task, onOpenChange }: { task: UpkeepTask; onOpenChan
   const hours = useQuery(upkeepQuery).data?.printHours;
   const isDesktop = useIsDesktop();
   const [note, setNote] = useState("");
+  // A note typed and the sheet closed by accident (or the page killed) is there again at the next Done.
+  const kept = useKeptDraft(`upkeep-done:${task.id}`, { value: note, blank: "", restore: setNote });
   const [photo, setPhoto] = useState<File | null>(null);
   const photoUrl = useObjectUrl(photo);
   const pick = (files: File[]) => {
@@ -34,6 +37,7 @@ export function DoneSheet({ task, onOpenChange }: { task: UpkeepTask; onOpenChan
   const library = useFilePicker({ onFiles: pick, testId: "upkeep-photo-input" });
   const save = () => {
     if (user) void logUpkeep(queryClient, task, user.id, { note, photo });
+    kept.clear();
     onOpenChange(false);
   };
 
@@ -119,6 +123,20 @@ export function TaskSheet({ task, onOpenChange }: { task: UpkeepTask | null; onO
   const [days, setDays] = useState<number | undefined>(task?.intervalDays ?? (task ? undefined : 30));
   const noInterval = !hours && !days;
   const valid = name.trim() !== "" && !noInterval;
+  // A task being written, and not yet added, is there again at the next opening.
+  const kept = useKeptDraft<{ name: string; note: string; hours?: number; days?: number }>(
+    task ? null : "upkeep-task-new",
+    {
+      value: { name, note, hours, days },
+      blank: { name: "", note: "", days: 30 },
+      restore: (back) => {
+        setName(back.name);
+        setNote(back.note);
+        setHours(back.hours);
+        setDays(back.days);
+      },
+    },
+  );
 
   const commit = (changes: {
     name?: string;
@@ -128,6 +146,16 @@ export function TaskSheet({ task, onOpenChange }: { task: UpkeepTask | null; onO
   }) => {
     if (task && valid) void updateUpkeep(queryClient, task.id, changes);
   };
+  // Fields save when left, and a sheet closed or a page killed with the cursor still in one never leaves it.
+  useSaveOnLeave(() => {
+    if (!task || !valid) return;
+    const changes: Parameters<typeof commit>[0] = {};
+    if (name.trim() !== task.name) changes.name = name.trim();
+    if (note !== task.note) changes.note = note;
+    if (hours !== (task.intervalHours ?? undefined)) changes.intervalHours = hours ?? null;
+    if (days !== (task.intervalDays ?? undefined)) changes.intervalDays = days ?? null;
+    if (Object.keys(changes).length) commit(changes);
+  });
 
   return (
     <Sheet
@@ -161,6 +189,7 @@ export function TaskSheet({ task, onOpenChange }: { task: UpkeepTask | null; onO
                 intervalHours: hours ?? null,
                 intervalDays: days ?? null,
               });
+              kept.clear();
               onOpenChange(false);
             }}
           >
