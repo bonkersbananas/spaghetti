@@ -16,7 +16,16 @@ const labels: Record<Exclude<SaveState, "idle">, string> = {
  * The quiet indicator beside an autosaving field. There is no save button:
  * this tells people their words are safe.
  */
-export function SaveStatus({ state, className }: { state: SaveState; className?: string }) {
+export function SaveStatus({
+  state,
+  className,
+  labels: own,
+}: {
+  state: SaveState;
+  className?: string;
+  /** Words for a state where the default would promise something that is not so (a read-only form that saves nothing). */
+  labels?: Partial<Record<Exclude<SaveState, "idle">, string>>;
+}) {
   return (
     <span className={cn("text-caption inline-flex h-5 items-center font-medium", className)} aria-live="polite">
       <AnimatePresence mode="wait" initial={false}>
@@ -36,7 +45,7 @@ export function SaveStatus({ state, className }: { state: SaveState; className?:
           >
             {state === "saved" && <CheckIcon size={12} weight="bold" aria-hidden />}
             {state === "error" && <WarningIcon size={12} weight="bold" aria-hidden />}
-            {labels[state]}
+            {own?.[state] ?? labels[state]}
           </m.span>
         )}
       </AnimatePresence>

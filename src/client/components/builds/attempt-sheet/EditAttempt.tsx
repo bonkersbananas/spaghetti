@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/Button";
 import { CameraIcon, ImageIcon, PlusIcon, TrashIcon } from "@/components/ui/icons";
 import { openLarge } from "@/components/ui/OpenLarge";
 import { AddPhotoTile, PhotoThumb, useFilePicker } from "@/components/ui/PhotoTiles";
-import { SaveStatus } from "@/components/ui/SaveStatus";
+import { type SaveState, SaveStatus } from "@/components/ui/SaveStatus";
 import { deleteAttempt, queueFinish, saveAttemptChanges } from "@/lib/builds";
 import { useHasCamera } from "@/lib/has-camera";
 import { type AttemptView, addPhotosToItem, type ItemView, removePhoto } from "@/lib/items";
@@ -151,27 +151,38 @@ export function EditAttempt({
     }
   });
 
+  // Offline a saved attempt is read-only, and what is said must match: "Saves when online" under dimmed fields promised
+  // an edit that cannot be made. What is still on its way (an answer just picked) says so; otherwise it says why.
+  const status: SaveState = readOnly === "all" && saveState === "idle" ? "waiting" : saveState;
+  const statusLabels =
+    readOnly === "all"
+      ? { waiting: saveState === "idle" ? "Read-only while offline" : "Your last change saves when online" }
+      : undefined;
   const footer = (
     <>
-      {/* On a phone it floats just above Done (the sheet is its positioned parent), so Done keeps the whole width. */}
-      <SaveStatus
-        state={saveState}
-        className="max-md:absolute max-md:right-5 max-md:bottom-[max(5.25rem,calc(var(--sg-safe-bottom)+4.25rem))] md:ml-auto"
-      />
-      <Button
-        variant={printing && !value.outcome ? "secondary" : "primary"}
-        size={isDesktop ? "md" : "lg"}
-        className="max-md:flex-1"
-        onClick={() => {
-          if (readOnly === "finish" && value.outcome) {
-            finishQueued.current = true;
-            queueFinish(item.id, attempt, { ...value, outcome: value.outcome });
-          }
-          onOpenChange(false);
-        }}
-      >
-        {readOnly === "finish" && value.outcome ? "Finish attempt" : "Done"}
-      </Button>
+      {/* On a phone the save status is a line of its own above Done, in the footer's normal flow, so it never covers
+          what the sheet shows; on desktop it sits beside the button. */}
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5 md:flex-row md:items-center md:justify-end md:gap-3">
+        <SaveStatus
+          state={status}
+          labels={statusLabels}
+          className="max-md:justify-center max-md:self-stretch md:ml-auto"
+        />
+        <Button
+          variant={printing && !value.outcome ? "secondary" : "primary"}
+          size={isDesktop ? "md" : "lg"}
+          className="max-md:w-full"
+          onClick={() => {
+            if (readOnly === "finish" && value.outcome) {
+              finishQueued.current = true;
+              queueFinish(item.id, attempt, { ...value, outcome: value.outcome });
+            }
+            onOpenChange(false);
+          }}
+        >
+          {readOnly === "finish" && value.outcome ? "Finish attempt" : "Done"}
+        </Button>
+      </div>
     </>
   );
 
