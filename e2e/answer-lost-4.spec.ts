@@ -93,7 +93,13 @@ test("a comment that landed while its page closed: the same words written later 
   await held.landed;
   await page.goto("about:blank");
   await held.lose();
+  // The thread's own answer is what says it landed: until it comes, the thread shows the unsettled send, and the same
+  // words typed then are that send again (decision 0083), not a later comment.
+  const answered = page.waitForResponse(
+    (response) => response.url().endsWith(`/api/items/${id}/comments`) && response.request().method() === "GET",
+  );
   await page.goto(`/ideas/${id}`);
+  await answered;
   // The thread shows it: it landed.
   await expect(page.getByRole("list", { name: "Comments" }).getByText("Done", { exact: true })).toHaveCount(1);
   // Later the same person writes the same word again: a second comment, not the first one's id.
