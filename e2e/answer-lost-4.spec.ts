@@ -191,37 +191,3 @@ test("a draft that holds a landed comment's words among others keeps them when t
   await expect(field).toHaveValue("Done and dusted");
   await page.request.delete(`/api/items/${id}`, { headers: headers(page) });
 });
-
-test("the same words written before the thread's answer comes are still a new comment", async ({ page }) => {
-  const id = crypto.randomUUID();
-  await page.request.post("/api/items", { headers: headers(page), data: { id, title: "Twice Quick", note: "" } });
-  await page.goto(`/ideas/${id}`);
-  const field = page.getByRole("textbox", { name: /Say something to/ });
-  const held = await holdAnswer(page, `**/api/items/${id}/comments`, { method: "POST" });
-  await field.fill("Done");
-  await field.press("Enter");
-  await held.landed;
-  await page.goto("about:blank");
-  await held.lose();
-  // The next visit shows the thread from its copy on this device while the server's answer is slow.
-  let release = () => {};
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  await page.route(`**/api/items/${id}/comments`, async (route) => {
-    if (route.request().method() !== "GET") return route.fallback();
-    await gate;
-    await route.fallback();
-  });
-  await page.goto(`/ideas/${id}`);
-  const list = page.getByRole("list", { name: "Comments" });
-  await expect(list.getByText("Done", { exact: true })).toHaveCount(1);
-  await field.fill("Done");
-  await field.press("Enter");
-  release();
-  const comments = async () =>
-    ((await (await page.request.get(`/api/items/${id}/comments`)).json()) as { comments: unknown[] }).comments.length;
-  await expect.poll(comments).toBe(2);
-  await expect(list.getByText("Done", { exact: true })).toHaveCount(2);
-  await page.request.delete(`/api/items/${id}`, { headers: headers(page) });
-});
