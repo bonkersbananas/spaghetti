@@ -144,8 +144,8 @@ export function sendComment(queryClient: QueryClient, itemId: string, me: string
       asking.delete(what);
       // Words typed meanwhile stay: only what was sent leaves the box.
       const typed = readDraft(itemId);
-      if (typed === text) setDraft(itemId, "");
-      else if (typed.startsWith(`${text}\n`)) setDraft(itemId, typed.slice(text.length + 1));
+      // Words changed inside the sent ones stay whole: a draft of their own, never lost.
+      if (typed.startsWith(text)) setDraft(itemId, typed.slice(text.length).replace(/^\n/, ""));
       startSend(queryClient, itemId, me, body, what);
     });
   } else {
