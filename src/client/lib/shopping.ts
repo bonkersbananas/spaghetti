@@ -16,7 +16,7 @@ import {
   unsettled,
   updateKept,
 } from "./kept-ids";
-import { linkPreviewQuery } from "./queries";
+import { linkPreviewQuery, sessionQuery } from "./queries";
 import { canEdit } from "./read-only";
 import { keepUnsent, unsent } from "./unsent";
 
@@ -29,7 +29,9 @@ export const shoppingQuery = queryOptions({
     // Adds no page here is making (a page went before their answer came, docs/decisions/0083): the list says whether
     // they landed. One taken off meanwhile goes now if it did; one that didn't land is sent again under its id.
     const gone = new Set<string>();
-    for (const send of unsettled("shopping:")) {
+    // Only the person who wrote them sends them (a shared device: whoever is signed in now may be the other one).
+    const me = client.getQueryData(sessionQuery.queryKey)?.id;
+    for (const send of unsettled("shopping:").filter((kept) => kept.by === me)) {
       if (send.deleted) {
         if (!ids.has(send.id)) sentId(send.id, true);
         else if (claim(send.id)) {
@@ -240,7 +242,8 @@ async function sendAdd(queryClient: QueryClient, send: KeptSend, position: numbe
       sentId(id, true);
       return false;
     }
-    if (kept.deleted) return false;
+    // Taken off here; or another page that sent it too gave up first, and the line is back already.
+    if (kept.deleted || kept.back) return false;
     if (send.box) {
       // Back into the field, or, if it holds other words now, waiting until it is free: never joined to them.
       const free = !field.read(FIELD).trim();

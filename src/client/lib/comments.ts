@@ -17,6 +17,7 @@ import {
   unsettled,
   updateKept,
 } from "./kept-ids";
+import { sessionQuery } from "./queries";
 import { reactTo } from "./reactions";
 import { canEdit } from "./read-only";
 import { unreadQuery } from "./unread-comments";
@@ -36,7 +37,9 @@ export const commentsQuery = (itemId: string) =>
       // Sends no page here is making (a page went before their answer came, docs/decisions/0083): the thread says
       // whether they landed. One deleted meanwhile goes now if it did; one that didn't land is sent again under its id.
       const gone = new Set<string>();
-      for (const send of unsettled(`comment:${itemId}:`)) {
+      // Only the person who wrote them sends them (a shared device: whoever is signed in now may be the other one).
+      const me = client.getQueryData(sessionQuery.queryKey)?.id;
+      for (const send of unsettled(`comment:${itemId}:`).filter((kept) => kept.by === me)) {
         if (send.deleted) {
           if (!ids.has(send.id)) sentId(send.id, true);
           else if (claim(send.id)) {
@@ -204,6 +207,8 @@ function startSend(queryClient: QueryClient, itemId: string, id: string, body: s
           heldBack.add(id);
           return;
         }
+        // Another page that sent it too gave up first: the words are back in the box already.
+        if (kept.back) return;
         // Back in the box, ahead of anything typed since. Sent again from there, the same words are the same comment.
         keepEdit(id, undefined);
         if (!answered) keepBack(id, { what: what(itemId, words), words });
