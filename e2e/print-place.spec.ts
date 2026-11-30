@@ -237,7 +237,13 @@ test("“Another build” opens the sheet, likely builds first, and search finds
   const passed = sheet.getByRole("button", { name: /^Herb planter/ });
   await expect(other).toBeVisible();
   await expect(passed).toHaveCount(1);
-  expect((await other.boundingBox())?.y ?? 0).toBeLessThan((await passed.boundingBox())?.y ?? 0);
+  // Both read in the same frame: the sheet slides in, and two reads a moment apart see it at two heights.
+  const [first, second] = [await other.elementHandle(), await passed.elementHandle()];
+  const otherAbove = await page.evaluate(
+    ([a, b]) => a.getBoundingClientRect().y < b.getBoundingClientRect().y,
+    [first, second] as const,
+  );
+  expect(otherAbove).toBe(true);
   await expect(sheet.getByRole("button", { name: /^Spice shelf/ })).toBeAttached();
 
   const search = sheet.getByRole("searchbox", { name: "Search builds" });
