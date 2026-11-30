@@ -31,10 +31,12 @@ function Tab({ to, label, icon: Icon, dot }: Pick<Section, "to" | "label" | "ico
             <span className="relative">
               <Icon size={24} weight={isActive ? "fill" : "regular"} aria-hidden />
               {/* Quiet, and gone once you are on the screen that shows what waits. */}
-              {dot && !isActive && <UnreadDot label="Something new" className="absolute -top-0.5 -right-1" />}
+              {dot && !isActive && <UnreadDot className="absolute -top-0.5 -right-1" />}
             </span>
           </span>
           <span className="text-caption font-semibold">{label}</span>
+          {/* After the name, so the link is "Journal, something new", not "Something new Journal". */}
+          {dot && !isActive && <span className="sr-only">, something new</span>}
         </>
       )}
     </Link>

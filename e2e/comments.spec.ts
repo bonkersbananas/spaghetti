@@ -172,6 +172,8 @@ test("the other person's comment shows up live, with a new marker on the card an
   // The nav says so too, with one quiet dot: the Journal tab on a phone, Today in the sidebar.
   const nav = page.getByRole("navigation", { name: "Sections" }).locator("visible=true");
   await expect(nav.locator("[data-unread-dot]")).toHaveCount(1);
+  // The link is named by its section first, with what the dot means after it: "Journal, something new".
+  await expect(nav.getByRole("link", { name: /^(Journal|Today)\b.*something new$/ })).toHaveCount(1);
 
   await card.click();
   await expect(thread(page).getByText("Started the hull tonight, first layer looks great.")).toBeVisible();
