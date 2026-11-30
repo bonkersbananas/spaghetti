@@ -130,6 +130,29 @@ describe("kept sends", () => {
   });
 });
 
+describe("waiting words", () => {
+  it("start their day in the box when they go in, so an old send isn't forgotten at once", async () => {
+    const now = Date.now();
+    const kept = await page();
+    const { boxes } = await import("../../src/client/lib/box.ts");
+    const { putBack, takeWaiting } = await import("../../src/client/lib/put-back.ts");
+    const box = boxes({ key: (name) => name, load: () => "", save: () => undefined });
+    const id = kept.keptId("comment:a:Done", { words: "Done", by: "alex", box: true });
+    kept.sentId(id, false);
+    box.focus("a", true);
+    // Sent two days ago; the box was busy then: the words wait.
+    vi.spyOn(Date, "now").mockReturnValue(now + 2 * 24 * 60 * 60 * 1000);
+    expect(putBack(box, "a", id, "Done")).toBe(false);
+    box.focus("a", false);
+    takeWaiting(box, "a", "comment:a:", "alex");
+    expect(box.read("a")).toBe("Done");
+    // Written again on its own (another send), the record stays: the thread can still take the words out.
+    kept.keptId("comment:a:Other", { words: "Other", by: "alex" });
+    expect(kept.keptSend(id)).toMatchObject({ back: true, words: "Done" });
+    vi.restoreAllMocks();
+  });
+});
+
 describe("words back in the box", () => {
   it("go ahead of what was typed since, on a line of their own", () => {
     expect(withWordsBack("", "Done")).toBe("Done");

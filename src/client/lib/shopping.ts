@@ -55,6 +55,8 @@ export const shoppingQuery = queryOptions({
         field.set(FIELD, "");
       }
     }
+    // The field may be free now: a line waiting behind comes in.
+    takeWaitingLine(me);
     // Adds on their way stay on the list until their own answer comes.
     const unsent = [...unsentLines.values()].filter((item) => !ids.has(item.id));
     return [...unsent, ...shoppingItems.filter((item) => !gone.has(item.id))];
@@ -224,7 +226,10 @@ async function sendAdd(queryClient: QueryClient, send: KeptSend, position: numbe
     // Taken off here meanwhile: kept until its delete is answered, so a page that goes first still deletes it.
     const kept = sentId(id, !keptSend(id)?.deleted);
     // It had gone back into the field meanwhile (another page gave up on it): it comes out again.
-    if (kept?.back && kept.box && field.read(FIELD).trim() === words) field.set(FIELD, "");
+    if (kept?.back && kept.box && field.read(FIELD).trim() === words) {
+      field.set(FIELD, "");
+      takeWaitingLine(send.by);
+    }
     // The server's copy, in the place the row has here: it may have been moved while it was being saved. A tick made
     // meanwhile stays too (the server has it bought only once its own tick follows the add): taking the new thing's
     // open state would put a bought row back on the list, and close what was opened from it ("Add to pantry").

@@ -10,7 +10,8 @@ type Box = ReturnType<typeof boxes>;
  */
 export function putBack(box: Box, name: string, id: string, words: string, change: Partial<Kept> = {}): boolean {
   const free = box.free(name);
-  keepBack(id, { ...change, words, waiting: !free });
+  // In the box from now: its day there (kept-ids' KEEP_MS) starts now, not when it was first sent.
+  keepBack(id, { ...change, words, waiting: !free, ...(free ? { at: Date.now() } : {}) });
   if (free) box.set(name, words);
   return free;
 }
@@ -25,6 +26,8 @@ export function takeWaiting(box: Box, name: string, prefix: string, me: string |
     .filter((send) => send.waiting && send.words !== undefined && send.by === me)
     .sort((a, b) => a.at - b.at);
   if (next?.words === undefined) return;
-  updateKept(next.id, { waiting: false });
+  // In the box from now: its day there starts now (an old send would otherwise be forgotten at once, and the thread
+  // could no longer take its words out if it turns out to have landed).
+  updateKept(next.id, { waiting: false, at: Date.now() });
   box.set(name, next.words);
 }

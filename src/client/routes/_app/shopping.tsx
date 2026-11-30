@@ -252,6 +252,8 @@ function AddToList({
     const sent = text;
     setText("");
     void addToShopping(queryClient, sent, userId, true);
+    // Added with the button (the field left): a line waiting for the field comes in.
+    takeWaitingLine(userId);
   }
   return (
     <form onSubmit={submit} className="relative flex items-center gap-2">

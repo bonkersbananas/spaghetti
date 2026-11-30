@@ -28,12 +28,13 @@ export const commentsQuery = (itemId: string) =>
       try {
         answer = await api<CommentsResponse>(`/items/${itemId}/comments`);
       } catch (error) {
-        // The idea or build is gone: nothing waiting for this thread can be sent. A delete has nothing left to do, and
-        // words still to send go back into the box, where the thread shows them again if it is ever brought back.
-        if (error instanceof ApiError && error.status === 404) {
+        // The idea or build is gone: nothing waiting for this thread can be sent. Words still to send go back into the
+        // box, where the thread shows them again if it is brought back.
+        // A delete still to make is kept: the idea or build may be brought back (Undo, Recently deleted), and the
+        // thread's next answer then deletes the comment.
+        if (error instanceof ApiError && error.status === 404 && error.code === "not_found") {
           for (const send of mine()) {
-            if (send.deleted) sentId(send.id, true);
-            else if (!send.back && send.words !== undefined) putBack(drafts, itemId, send.id, send.words);
+            if (!send.deleted && !send.back && send.words !== undefined) putBack(drafts, itemId, send.id, send.words);
           }
         }
         throw error;
@@ -73,6 +74,8 @@ export const commentsQuery = (itemId: string) =>
           void sendEdit(client, landed);
         }
       }
+      // The box may be free now: words waiting behind come in.
+      takeWaitingWords(itemId, me);
       // An answer that was on its way while a comment was sent (or one the server read before the send landed) doesn't
       // have it yet: it stays in the thread until its own answer comes.
       const unsent = [...unsentComments.values()].filter((c) => c.itemId === itemId && !ids.has(c.id));
@@ -143,6 +146,17 @@ const afterSend = (id: string) => sending.get(id) ?? Promise.resolve();
 const what = (itemId: string, body: string) => `comment:${itemId}:${body}`;
 
 /**
+ * The kept send to put words back under: the comment's own while it is still kept, else one made for them now, so
+ * words that find the box busy wait in it rather than go nowhere (an Undo after a fetch settled the send, a refused edit).
+ */
+function keptFor(itemId: string, id: string | undefined, by: string, words: string): string {
+  if (id && keptSend(id)) return id;
+  const made = keptId(what(itemId, words), { words, by, box: true });
+  sentId(made, false);
+  return made;
+}
+
+/**
  * Sends a comment: it is in the thread at once, the draft is cleared, and the request goes in the
  * background (retried twice). If it still can't be sent the text goes back into the draft, so nothing
  * typed is ever lost.
@@ -152,6 +166,8 @@ export function sendComment(queryClient: QueryClient, itemId: string, me: string
   if (!body || !canEdit()) return false;
   post(queryClient, itemId, me, body);
   setDraft(itemId, "");
+  // Sent with the mouse or a tap, the box is left as it empties: words waiting for it come in.
+  takeWaitingWords(itemId, me);
   return true;
 }
 
@@ -213,7 +229,10 @@ function startSend(queryClient: QueryClient, itemId: string, id: string, body: s
         // Deleted here meanwhile: kept until its delete is answered, so a page that goes first still deletes it.
         const kept = sentId(id, !before?.deleted);
         // Its words had gone back into the box meanwhile (another page gave up on it): they come out again, once.
-        if (kept?.back) setDraft(itemId, withoutWords(readDraft(itemId), kept.words ?? body));
+        if (kept?.back) {
+          setDraft(itemId, withoutWords(readDraft(itemId), kept.words ?? body));
+          takeWaitingWords(itemId, kept.by);
+        }
         // The server had it already, with other words. Words edited here before an earlier send of it landed (the server
         // has the first ones, never edited) go as an edit of it; otherwise it was edited since, and the newer words win.
         const asEdit = saved.body !== body && !!before?.edited && saved.editedAt === null;
@@ -426,9 +445,12 @@ async function settleConflict(queryClient: QueryClient, comment: Comment): Promi
   }
   settled(current);
   // Into the message box, or waiting for it to be free: kept as words to send, never joined to what is typed there.
-  const id = keptId(what(comment.itemId, waiting.body), { words: waiting.body, by: comment.authorId, box: true });
-  sentId(id, false);
-  const inBox = putBack(drafts, comment.itemId, id, waiting.body);
+  const inBox = putBack(
+    drafts,
+    comment.itemId,
+    keptFor(comment.itemId, undefined, comment.authorId, waiting.body),
+    waiting.body,
+  );
   toast.error(
     "Your edit wasn't saved",
     inBox
@@ -497,8 +519,12 @@ export function deleteComment(queryClient: QueryClient, comment: Comment) {
       } catch (error) {
         // Its send failed while it was deleted: its words go back into the box now, as they would have then.
         if (error instanceof Skipped && heldBack.delete(comment.id)) {
-          if (keptSend(comment.id)) putBack(drafts, comment.itemId, comment.id, comment.body);
-          else if (drafts.free(comment.itemId)) setDraft(comment.itemId, comment.body);
+          putBack(
+            drafts,
+            comment.itemId,
+            keptFor(comment.itemId, comment.id, comment.authorId, comment.body),
+            comment.body,
+          );
         }
         // Refused, or its send failed: never deleted. With no answer it may have been: bring it back all the same.
         if (error instanceof Skipped || wasAnswered(error)) return;

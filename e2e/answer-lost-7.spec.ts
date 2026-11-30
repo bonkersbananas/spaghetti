@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { holdAnswer, killAndReopen } from "./fixtures/answer-lost";
+import { holdAnswer, killAndReopen, loseAnswer } from "./fixtures/answer-lost";
 import { signIn } from "./helpers";
 
 /**
@@ -33,13 +33,27 @@ const commentsOf = async (page: Page, id: string) =>
 
 /** Fails the matching POSTs (no answer, never landed) while `failing` says so; counts them. */
 async function failPosts(page: Page, url: string) {
-  const state = { failed: 0, failing: true };
+  const state = { failed: 0, failing: true, lastAt: 0 };
   await page.route(url, (route) => {
     if (route.request().method() !== "POST" || !state.failing) return route.fallback();
     state.failed += 1;
+    state.lastAt = Date.now();
     return route.abort("connectionreset");
   });
   return state;
+}
+
+/**
+ * A failed send makes the app read-only until its probe of the connection answers. Returns a wait for the first probe
+ * answered after `since()` (the last failure): never one that came before it, and never a silent timeout.
+ */
+function probes(page: Page) {
+  const answered: number[] = [];
+  page.on("response", (response) => {
+    if (response.url().endsWith("/api/health") && response.ok()) answered.push(Date.now());
+  });
+  return (since: () => number) =>
+    expect.poll(() => answered.some((at) => at > since()), { timeout: 15_000 }).toBe(true);
 }
 
 /** The GETs of `url` wait for the returned release. */
@@ -189,6 +203,7 @@ test("words that couldn't be sent while a new message is being typed wait, and n
   const id = await idea(page, "Never joined");
   await page.goto(`/ideas/${id}`);
   const failing = await failPosts(page, `**/api/items/${id}/comments`);
+  const backOnline = probes(page);
   await messageBox(page).fill("Done");
   await messageBox(page).press("Enter");
   // While it is tried again the person writes the next message.
@@ -199,9 +214,7 @@ test("words that couldn't be sent while a new message is being typed wait, and n
   await expect(messageBox(page)).toHaveValue("with the brim");
   failing.failing = false;
   // The failed tries made the app read-only until its probe finds the connection back.
-  await page
-    .waitForResponse((r) => r.url().endsWith("/api/health") && r.ok(), { timeout: 12_000 })
-    .catch(() => undefined);
+  await backOnline(() => failing.lastAt);
   const sent = page.waitForResponse(
     (r) => r.request().method() === "POST" && r.url().endsWith(`/api/items/${id}/comments`) && r.ok(),
   );
@@ -217,6 +230,8 @@ test("words that couldn't be sent while a new message is being typed wait, and n
     .toEqual(["Done", "with the brim"]);
 });
 
+// Guards this pull request's focus bookkeeping (a field removed while focused must say so), not a bug of main: main put
+// the words back whatever the focus.
 test("on a phone, words that couldn't be sent from the closed sheet are back in the box", { tag: "@phone" }, async ({
   page,
   isMobile,
@@ -234,4 +249,97 @@ test("on a phone, words that couldn't be sent from the closed sheet are back in 
   await expect.poll(() => failing.failed, { timeout: 20_000 }).toBe(6);
   await expect(page.getByText("Your message is back in the box.")).toBeVisible();
   expect(await draftOf(page, id)).toBe("Brim helped");
+});
+
+test("words waiting for the box come in when it is sent with the mouse, without leaving it first", async ({ page }) => {
+  const id = await idea(page, "Mouse send");
+  await page.goto(`/ideas/${id}`);
+  const failing = await failPosts(page, `**/api/items/${id}/comments`);
+  const backOnline = probes(page);
+  await messageBox(page).fill("Done");
+  await messageBox(page).press("Enter");
+  await expect.poll(() => failing.failed).toBe(2);
+  await messageBox(page).fill("with the brim");
+  await expect(page.getByText("It'll be back in the box when you leave it.")).toBeVisible({ timeout: 20_000 });
+  failing.failing = false;
+  await backOnline(() => failing.lastAt);
+  const sent = page.waitForResponse(
+    (r) => r.request().method() === "POST" && r.url().endsWith(`/api/items/${id}/comments`) && r.ok(),
+  );
+  await page.getByRole("button", { name: "Send" }).click();
+  await sent;
+  // The box emptied with nobody in it: the words that waited are there, no focus or blur needed.
+  await expect(messageBox(page)).toHaveValue("Done");
+});
+
+test("Undo of a comment whose send failed while deleted brings its words back, also after a fetch settled it", async ({
+  page,
+}) => {
+  const id = await idea(page, "Undo after a fetch");
+  await page.goto(`/ideas/${id}`);
+  const lost = await loseAnswer(page, `**/api/items/${id}/comments`, { method: "POST" });
+  const backOnline = probes(page);
+  await messageBox(page).fill("Kept words");
+  await messageBox(page).press("Enter");
+  await lost.landed(1);
+  await deleteFromMenu(page, "Kept words");
+  // The pointer rests on the Undo toast, which keeps it up.
+  await page.getByText("Comment deleted").hover();
+  // Every try lands and loses its answer; then the connection is back and the thread is fetched: it deletes the
+  // comment it finds, as asked.
+  // (Its last try is two sends; the probe for its failure answers after the first of them.)
+  await lost.landed(5);
+  const lastTry = Date.now();
+  const deleted = page.waitForResponse((r) => r.request().method() === "DELETE" && r.url().includes("/api/comments/"), {
+    timeout: 20_000,
+  });
+  await lost.landed(6);
+  await lost.stop();
+  await backOnline(() => lastTry);
+  // Something new in the thread (written on another device) makes the page fetch it.
+  await page.request.post(`/api/items/${id}/comments`, {
+    headers: headers(page),
+    data: { id: crypto.randomUUID(), body: "From the laptop" },
+  });
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  expect((await deleted).ok()).toBe(true);
+  // The person has started the next message, then changes their mind about the delete.
+  await messageBox(page).fill("Next");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(messageBox(page)).toHaveValue("Next");
+  // The words wait for the box (never joined to "Next"), and come in once it is left empty.
+  await messageBox(page).fill("");
+  await messageBox(page).blur();
+  await expect(messageBox(page)).toHaveValue("Kept words");
+});
+
+test("a comment deleted before its send was answered stays deleted after its idea is deleted and brought back", async ({
+  page,
+}) => {
+  const id = await idea(page, "Brought back");
+  await page.goto(`/ideas/${id}`);
+  const held = await holdAnswer(page, `**/api/items/${id}/comments`, { method: "POST" });
+  await messageBox(page).fill("Take it back");
+  await messageBox(page).press("Enter");
+  await held.landed;
+  await deleteFromMenu(page, "Take it back");
+  // The page is killed before the send's answer: the delete is kept on the device, to be made later.
+  let open = () => {};
+  const { page: next, context } = await killAndReopen(page, `/ideas/${id}`, async (fresh) => {
+    open = await slowGet(fresh, `**/api/items/${id}/comments`);
+  });
+  await expect(messageBox(next)).toBeVisible();
+  expect((await next.request.delete(`/api/items/${id}`, { headers: headers(next) })).ok()).toBe(true);
+  const gone = next.waitForResponse(
+    (r) => r.request().method() === "GET" && new URL(r.url()).pathname === `/api/items/${id}/comments`,
+  );
+  open();
+  expect((await gone).status()).toBe(404);
+  // The idea comes back (Undo, Recently deleted), and its thread is opened again: the comment is deleted then.
+  const deleted = next.waitForResponse((r) => r.request().method() === "DELETE" && r.url().includes("/api/comments/"));
+  expect((await next.request.post(`/api/items/${id}/restore`, { headers: headers(next) })).ok()).toBe(true);
+  await next.reload();
+  expect((await deleted).ok()).toBe(true);
+  expect(await commentsOf(next, id)).toEqual([]);
+  await context.close();
 });

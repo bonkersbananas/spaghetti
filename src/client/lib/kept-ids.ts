@@ -25,7 +25,7 @@ const KEEP_MS = 24 * 60 * 60 * 1000;
 export interface Kept {
   /** What it is (`comment:<item>:<words>`, `shopping:<name>`): the same `what` made again is the same thing. */
   what: string;
-  /** When it was first sent; never changed. */
+  /** When it was first sent, or when its words went back into their box (their day there starts then). */
   at: number;
   /** What was typed: a send kept with words can be made again from here. */
   words?: string;
