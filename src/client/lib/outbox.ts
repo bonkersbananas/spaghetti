@@ -807,7 +807,13 @@ class Outbox {
       throw new RetryLater(error);
     }
     if (this.cancelledAttempts.has(pending.id)) {
-      await api(`/attempts/${pending.id}`, { method: "DELETE" }).catch(() => undefined);
+      // Removed here while its request was on its way. Still in this build: deleted on the server too. Moved to another
+      // one meanwhile (its first send landed, the other person moved it): it is theirs there now, and what was removed
+      // here was this build's copy of it (the build itself, or the attempt as it showed in it), so it stays. Deleting
+      // it would take it from the other build, and an Undo here could never bring it back (its retry meets "deleted").
+      if (attempt.itemId === entry.itemId) {
+        await api(`/attempts/${pending.id}`, { method: "DELETE" }).catch(() => undefined);
+      } else this.handlers.attemptSaved?.(attempt, { sentTo: entry.itemId });
       this.dropAttempt(entry.itemId, pending.id);
       return;
     }

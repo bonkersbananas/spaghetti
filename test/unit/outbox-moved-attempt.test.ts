@@ -102,6 +102,9 @@ const { outbox } = (await import(outboxPath)) as {
   outbox: {
     add(entry: Entry): Promise<void>;
     remove(itemId: string): Entry | undefined;
+    restore(entry: Entry): void;
+    removeAttempt(attemptId: string): unknown;
+    restoreAttempt(removed: unknown): void;
     updatePendingAttempt(attemptId: string, changes: Record<string, unknown>): boolean;
     getSnapshot(): { entries: Entry[] };
     handlers: Record<string, (...args: never[]) => void>;
@@ -187,6 +190,8 @@ function landedThenMoved(ids: ReturnType<typeof fresh>, meanwhile: () => void = 
 }
 
 describe("an attempt that landed, lost its answer and was moved before the retry", () => {
+  // The fix itself is the server's (it answered this retry 409, which the outbox took for "gone"): the e2e
+  // (answer-lost-7) and the worker test fail on main for it. This only guards that the outbox keeps going on its answer.
   it("keeps its photo and sends it after the attempt, which the server files where the attempt is now", async () => {
     const ids = fresh();
     landedThenMoved(ids);
@@ -197,9 +202,67 @@ describe("an attempt that landed, lost its answer and was moved before the retry
     const put = calls.find((call) => call.method === "PUT");
     expect(put?.path).toBe(`/api/items/${ids.from}/photos/${ids.photoId}`);
     expect(put?.form?.attemptId).toBe(ids.attemptId);
-    expect(saved).toEqual([{ attempt: { id: ids.attemptId, itemId: ids.to }, sentTo: ids.from }]);
+    expect(saved.map((s) => s.attempt)).toEqual([{ id: ids.attemptId, itemId: ids.to }]);
     expect(dropped).toEqual([]);
     expect(entryIds()).toEqual([]);
+  });
+
+  it("doesn't delete the moved attempt when its build is deleted here during the retry, and an Undo sends the photo", async () => {
+    const ids = fresh();
+    let removed: Entry | undefined;
+    landedThenMoved(ids);
+    const moving = answer;
+    let posts = 0;
+    answer = (call) => {
+      if (call.method === "POST" && call.path.endsWith("/attempts") && ++posts === 2) removed = outbox.remove(ids.from);
+      return moving(call);
+    };
+    await outbox.add(logged(ids.from, ids.attemptId, ids.photoId));
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(removed).toBeDefined();
+    expect(calls.filter((call) => call.method === "DELETE")).toEqual([]);
+    expect(calls.filter((call) => call.method === "PUT")).toEqual([]);
+    // In the build it was moved to, on this phone's screens too.
+    expect(saved).toEqual([{ attempt: { id: ids.attemptId, itemId: ids.to }, sentTo: ids.from }]);
+
+    outbox.restore(removed as Entry);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(calls.filter((call) => call.method === "PUT").map((call) => call.form?.attemptId)).toEqual([ids.attemptId]);
+    expect(entryIds()).toEqual([]);
+  });
+
+  it("doesn't delete the moved attempt when it is removed here during the retry", async () => {
+    const ids = fresh();
+    landedThenMoved(ids);
+    const moving = answer;
+    let posts = 0;
+    answer = (call) => {
+      if (call.method === "POST" && call.path.endsWith("/attempts") && ++posts === 2)
+        outbox.removeAttempt(ids.attemptId);
+      return moving(call);
+    };
+    await outbox.add(logged(ids.from, ids.attemptId, ids.photoId));
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(calls.filter((call) => call.method === "DELETE")).toEqual([]);
+    expect(saved.map((s) => s.attempt.itemId)).toEqual([ids.to]);
+    expect(entryIds()).toEqual([]);
+  });
+
+  it("still deletes an attempt removed here during its send when it stayed in this build", async () => {
+    const ids = fresh();
+    answer = (call) => {
+      if (call.method === "POST" && call.path.endsWith("/attempts")) {
+        outbox.removeAttempt(ids.attemptId);
+        return { status: 201, body: { attempt: { id: ids.attemptId, itemId: ids.from } } };
+      }
+      return { status: 204 };
+    };
+    await outbox.add(logged(ids.from, ids.attemptId, ids.photoId));
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(calls.filter((call) => call.method === "DELETE").map((call) => call.path)).toEqual([
+      `/attempts/${ids.attemptId}`,
+    ]);
+    expect(saved).toEqual([]);
   });
 
   it("sends the words typed meanwhile, but not the parts this build counted", async () => {

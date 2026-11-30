@@ -34,17 +34,18 @@ async function build(page: Page, title: string) {
   return id;
 }
 
-test("a photo queued behind an attempt moved while its answer was lost goes to the build it is in now", async ({
-  page,
-}) => {
+/**
+ * Logs an attempt with a photo in the towel hook. Its send lands and its answer is lost, and so is api()'s own resend
+ * under the same key (which the server would answer from memory). Between the two, the other person moves the attempt
+ * to the drawer divider. The outbox's next try is a new request. `before` runs once both builds exist.
+ */
+async function logMovedAttempt(page: Page, before: (from: string) => Promise<unknown> = async () => {}) {
   const from = await build(page, "Towel hook");
   const to = await build(page, "Drawer divider");
   await page.goto(`/builds/${from}`);
   await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("Towel hook");
 
-  // The attempt's send lands and its answer is lost, and so is api()'s own resend under the same key (which the server
-  // would answer from memory). Between the two, the other person moves the attempt to the drawer divider. The
-  // outbox's next try is a new request.
+  await before(from);
   let attemptId = "";
   let lost = 0;
   let moved: Promise<number> | undefined;
@@ -73,6 +74,34 @@ test("a photo queued behind an attempt moved while its answer was lost goes to t
 
   await expect.poll(() => lost, { timeout: 10_000 }).toBe(2);
   expect(await moved).toBe(200);
+  return { from, to, attemptId };
+}
+
+/** What is still waiting in the outbox on this device: attempts and photos. */
+const waiting = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<{ entries: number; attempts: number; photos: number }>((resolve) => {
+        const open = indexedDB.open("spaghetti");
+        open.onsuccess = () => {
+          const all = open.result.transaction("outbox").objectStore("outbox").getAll();
+          all.onsuccess = () => {
+            const entries = all.result as Array<{ attempts?: unknown[]; photos: unknown[] }>;
+            resolve({
+              entries: entries.length,
+              attempts: entries.reduce((sum, entry) => sum + (entry.attempts?.length ?? 0), 0),
+              photos: entries.reduce((sum, entry) => sum + entry.photos.length, 0),
+            });
+          };
+        };
+        open.onerror = () => resolve({ entries: -1, attempts: -1, photos: -1 });
+      }),
+  );
+
+test("a photo queued behind an attempt moved while its answer was lost goes to the build it is in now", async ({
+  page,
+}) => {
+  const { from, to, attemptId } = await logMovedAttempt(page);
   expect((await itemOf(page, to)).attempts.map((attempt) => attempt.id)).toEqual([attemptId]);
 
   // The outbox tries again on its own: the photo reaches the drawer divider, on the moved attempt.
@@ -83,21 +112,28 @@ test("a photo queued behind an attempt moved while its answer was lost goes to t
   expect(now.attempts).toEqual([expect.objectContaining({ id: attemptId, outcome: "failed" })]);
   expect(await itemOf(page, from)).toMatchObject({ attempts: [], photos: [] });
   // Nothing of it is left waiting on this phone.
+  await expect.poll(async () => (await waiting(page)).entries, { timeout: 10_000 }).toBe(0);
+});
+
+test("a photo waiting behind an attempt moved while its answer was lost shows on the build the attempt is in", async ({
+  page,
+}) => {
+  // Its upload fails until the end, so it waits in the outbox after the attempt went through.
+  let failing = true;
+  const { to, attemptId } = await logMovedAttempt(page, (from) =>
+    page.route(`**/api/items/${from}/photos/*`, (route) =>
+      failing ? route.abort("connectionreset") : route.fallback(),
+    ),
+  );
+  await expect.poll(() => waiting(page), { timeout: 30_000 }).toEqual({ entries: 1, attempts: 0, photos: 1 });
+
+  await page.goto(`/builds/${to}`);
+  await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("Drawer divider");
+  await expect(page.getByRole("main").locator('img[src^="blob:"]').first()).toBeVisible();
+
+  failing = false;
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
   await expect
-    .poll(
-      () =>
-        page.evaluate(
-          () =>
-            new Promise<number>((resolve) => {
-              const open = indexedDB.open("spaghetti");
-              open.onsuccess = () => {
-                const all = open.result.transaction("outbox").objectStore("outbox").getAll();
-                all.onsuccess = () => resolve(all.result.length);
-              };
-              open.onerror = () => resolve(-1);
-            }),
-        ),
-      { timeout: 10_000 },
-    )
-    .toBe(0);
+    .poll(async () => (await itemOf(page, to)).photos.map((photo) => photo.attemptId), { timeout: 60_000 })
+    .toEqual([attemptId]);
 });
