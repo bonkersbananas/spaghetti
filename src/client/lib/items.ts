@@ -311,7 +311,16 @@ export function connectOutbox(queryClient: QueryClient) {
       // A capture that is just a model link is drafted by Claude in the background, once it is on the server.
       void import("./drafts").then((drafts) => drafts.draftSavedCapture(queryClient, item, sharedTitle));
     },
-    attemptSaved: (attempt) => {
+    attemptSaved: (attempt, { sentTo }) => {
+      if (sentTo !== attempt.itemId) {
+        // Moved to another build while its answer was lost: it isn't in the one it was logged in any more.
+        patchCachedItem(queryClient, sentTo, (item) => ({
+          ...item,
+          attempts: item.attempts.filter((a) => a.id !== attempt.id),
+        }));
+        void queryClient.invalidateQueries({ queryKey: itemKeys.detail(sentTo) });
+        void queryClient.invalidateQueries({ queryKey: itemKeys.detail(attempt.itemId) });
+      }
       patchCachedItem(queryClient, attempt.itemId, (item) => ({
         ...item,
         // Logging an attempt makes an idea a build, on the server too.
@@ -446,14 +455,35 @@ function withAttempts(itemId: string, saved: Attempt[], entry: OutboxEntry | und
   );
 }
 
+/**
+ * Photos queued in another item's entry for one of this item's attempts: the attempt was moved here (by the other
+ * person, while this device's send of it waited for an answer). They upload to the old build and the server files
+ * them with the attempt; until then they show here, where the attempt is.
+ */
+function followedPhotos(item: Item, state: OutboxState): PhotoView[] {
+  if (!item.attempts.length) return [];
+  const ids = new Set(item.attempts.map((attempt) => attempt.id));
+  return state.entries
+    .filter((entry) => entry.itemId !== item.id && entry.photos.some((p) => p.attemptId && ids.has(p.attemptId)))
+    .flatMap((entry) =>
+      pendingPhotos(
+        { ...entry, photos: entry.photos.filter((photo) => photo.attemptId && ids.has(photo.attemptId)) },
+        state,
+        item.photos,
+      ),
+    )
+    .map((photo) => ({ ...photo, itemId: item.id }));
+}
+
 function withOutbox(item: Item, state: OutboxState): ItemView {
   const entry = state.entries.find((e) => e.itemId === item.id);
-  const photos = [...item.photos, ...pendingPhotos(entry, state, item.photos)];
+  const followed = followedPhotos(item, state);
+  const photos = [...item.photos, ...pendingPhotos(entry, state, item.photos), ...followed];
   return {
     ...item,
     // A pending attempt on an idea makes it a build straight away, as the server will.
     stage: item.stage === "idea" && entry?.attempts?.length ? "building" : item.stage,
-    photos: entry ? sortPhotos(photos) : photos,
+    photos: entry || followed.length ? sortPhotos(photos) : photos,
     parts: item.parts ?? [],
     attempts: withAttempts(item.id, item.attempts, entry),
     pending: false,

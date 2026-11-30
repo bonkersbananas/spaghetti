@@ -635,6 +635,64 @@ describe("smaller things", () => {
   });
 });
 
+describe("a person's attempt sent again after it moved", () => {
+  /** A person logs an attempt in a build: the send lands, and its answer may be lost. */
+  async function logged() {
+    const from = await build("Towel hook");
+    const attemptId = uuid();
+    const sent = { id: attemptId, outcome: null, note: "First layer looked fine" };
+    const first = await request(`/api/items/${from}/attempts`, { method: "POST", cookie, json: sent });
+    expect(first.status).toBe(201);
+    const again = () => request(`/api/items/${from}/attempts`, { method: "POST", cookie, json: sent });
+    return { from, attemptId, again };
+  }
+
+  it("answers the same attempt where it is now, and its photo and finish follow it there", async () => {
+    const { from, attemptId, again } = await logged();
+    const to = await build("Drawer divider");
+    expect((await move(attemptId, { targetId: to })).status).toBe(200);
+    const later = await build("Tugboat");
+    expect((await move(attemptId, { targetId: later })).status).toBe(200);
+
+    const response = await again();
+    expect(response.status).toBe(201);
+    expect((await response.json<AttemptResponse>()).attempt).toMatchObject({ id: attemptId, itemId: later });
+    expect((await itemOf(later)).attempts.map((attempt) => attempt.id)).toEqual([attemptId]);
+    expect((await itemOf(from)).attempts).toEqual([]);
+
+    // What was queued behind it, still sent to the build it was logged in.
+    const photoId = uuid();
+    expect((await uploadPhoto(from, photoId, cookie, { attemptId })).status).toBe(201);
+    const finished = await request(`/api/attempts/${attemptId}/finish`, {
+      method: "POST",
+      cookie,
+      json: { outcome: "partial", finishedAt: Date.now(), note: "", failureTags: [], successNotes: [] },
+    });
+    expect(finished.status).toBe(200);
+    const now = await itemOf(later);
+    expect(now.photos.map((photo) => [photo.id, photo.attemptId])).toEqual([[photoId, attemptId]]);
+    expect(now.attempts[0]?.outcome).toBe("partial");
+  });
+
+  it("is still refused once deleted, and from a build it was never in", async () => {
+    const { attemptId, again } = await logged();
+    const to = await build("Drawer divider");
+    await move(attemptId, { targetId: to });
+    const stranger = await build("Planter");
+    const elsewhere = await request(`/api/items/${stranger}/attempts`, {
+      method: "POST",
+      cookie,
+      json: { id: attemptId },
+    });
+    expect(elsewhere.status).toBe(409);
+
+    expect((await request(`/api/attempts/${attemptId}`, { method: "DELETE", cookie })).status).toBe(204);
+    const response = await again();
+    expect(response.status).toBe(409);
+    expect((await response.json<{ error: { code: string } }>()).error.code).toBe("deleted");
+  });
+});
+
 describe("who may", () => {
   it("lets the bridge's token file its own print and read suggestions, but not move or answer for people", async () => {
     const glass = await glassMarkers();

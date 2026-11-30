@@ -143,7 +143,11 @@ export interface OutboxState {
 export interface OutboxHandlers {
   /** `sharedTitle`: the title the idea still has from a share, which a draft may replace. */
   itemSaved: (item: Item, info: { sharedTitle: string | null }) => void;
-  attemptSaved: (attempt: Attempt) => void;
+  /**
+   * `sentTo`: the item it was logged in. The attempt may be in another now: its first send landed, its answer was
+   * lost, and the other phone moved it before the retry (which the server answers with it where it is).
+   */
+  attemptSaved: (attempt: Attempt, info: { sentTo: string }) => void;
   /** A queued finish landed. `finished` is false when someone else had finished that print first. */
   attemptFinished: (
     attempt: Attempt,
@@ -794,7 +798,8 @@ class Outbox {
       }));
     } catch (error) {
       if (error instanceof ApiError && [400, 404, 409].includes(error.status)) {
-        // Its build was deleted meanwhile, or the attempt can't be read: its photos can't go anywhere.
+        // Its build was deleted meanwhile, the attempt was (409 "deleted"), or it can't be read: its photos can't go
+        // anywhere. One that landed and was moved since isn't refused: the server answers it from where it is now.
         this.dropAttempt(entry.itemId, pending.id);
         if (error.status === 400) this.handlers.photoDropped?.("An attempt couldn't be saved.");
         return;
@@ -802,7 +807,13 @@ class Outbox {
       throw new RetryLater(error);
     }
     if (this.cancelledAttempts.has(pending.id)) {
-      await api(`/attempts/${pending.id}`, { method: "DELETE" }).catch(() => undefined);
+      // Removed here while its request was on its way. Still in this build: deleted on the server too. Moved to another
+      // one meanwhile (its first send landed, the other person moved it): it is theirs there now, and what was removed
+      // here was this build's copy of it (the build itself, or the attempt as it showed in it), so it stays. Deleting
+      // it would take it from the other build, and an Undo here could never bring it back (its retry meets "deleted").
+      if (attempt.itemId === entry.itemId) {
+        await api(`/attempts/${pending.id}`, { method: "DELETE" }).catch(() => undefined);
+      } else this.handlers.attemptSaved?.(attempt, { sentTo: entry.itemId });
       this.dropAttempt(entry.itemId, pending.id);
       return;
     }
@@ -823,6 +834,8 @@ class Outbox {
           .map((field) => [field, current[field]]),
       );
       sent = current;
+      // Moved to another build meanwhile (a retry found it there): the parts counted here are this build's, not that one's.
+      if (attempt.itemId !== entry.itemId) delete edits.parts;
       if (!Object.keys(edits).length) continue;
       try {
         ({ attempt } = await api<AttemptResponse>(`/attempts/${pending.id}`, { method: "PATCH", json: edits }));
@@ -831,7 +844,7 @@ class Outbox {
         if (!(error instanceof ApiError && error.status < 500)) throw new RetryLater(error);
       }
     }
-    this.handlers.attemptSaved?.(attempt);
+    this.handlers.attemptSaved?.(attempt, { sentTo: entry.itemId });
     const latest = this.entry(entry.itemId);
     if (latest) await this.save({ ...latest, attempts: latest.attempts?.filter((a) => a.id !== pending.id) });
   }

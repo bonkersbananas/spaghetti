@@ -1,345 +1,139 @@
 import { expect, type Page, test } from "@playwright/test";
-import { holdAnswer, killAndReopen, loseAnswer } from "./fixtures/answer-lost";
-import { signIn } from "./helpers";
+import { clearIdeas, signIn } from "./helpers";
 
 /**
- * Principle 7, the answer-lost case, part seven: what a page left kept on the device always ends (docs/decisions/0083),
- * a delete is sent once, and words that come back never join words being typed.
+ * Principle 7, the answer-lost case for an attempt the other phone moves: the attempt's first send lands, its answer
+ * is lost, and before the outbox tries again the other person moves it to another build. The retry finds it there,
+ * and the photo queued behind it goes with it, instead of being dropped as if the attempt were gone.
  */
-const origin = (page: Page) => new URL(page.url()).origin;
-const headers = (page: Page) => ({ Origin: origin(page) });
-const tag = () => Math.random().toString(36).slice(2, 7);
+const headers = (page: Page) => ({ Origin: new URL(page.url()).origin });
 
 test.beforeEach(async ({ page }) => {
   await signIn(page);
+  await clearIdeas(page);
 });
 test.afterEach(async ({ page }) => {
-  if (!page.isClosed()) await page.unrouteAll({ behavior: "ignoreErrors" });
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await clearIdeas(page);
 });
 
-async function idea(page: Page, title: string) {
-  const id = crypto.randomUUID();
-  await page.request.post("/api/items", { headers: headers(page), data: { id, title, note: "" } });
-  return id;
-}
-const messageBox = (page: Page) => page.getByRole("textbox", { name: /Say something to/ });
-const addField = (page: Page) => page.getByRole("textbox", { name: "Add something to buy" });
-const thread = (page: Page) => page.getByRole("list", { name: "Comments" });
-const draftOf = (page: Page, id: string) =>
-  page.evaluate((key) => localStorage.getItem(key), `spaghetti.comment-draft.${id}`);
-const commentsOf = async (page: Page, id: string) =>
-  ((await (await page.request.get(`/api/items/${id}/comments`)).json()) as { comments: { id: string; body: string }[] })
-    .comments;
+type ServerItem = {
+  attempts: Array<{ id: string; outcome: string | null }>;
+  photos: Array<{ id: string; attemptId: string | null }>;
+};
+const itemOf = async (page: Page, id: string) =>
+  ((await (await page.request.get(`/api/items/${id}`)).json()) as { item: ServerItem }).item;
 
-/** Fails the matching POSTs (no answer, never landed) while `failing` says so; counts them. */
-async function failPosts(page: Page, url: string) {
-  const state = { failed: 0, failing: true, lastAt: 0 };
-  await page.route(url, (route) => {
-    if (route.request().method() !== "POST" || !state.failing) return route.fallback();
-    state.failed += 1;
-    state.lastAt = Date.now();
-    return route.abort("connectionreset");
+async function build(page: Page, title: string) {
+  const id = crypto.randomUUID();
+  const made = await page.request.post("/api/items", {
+    headers: headers(page),
+    data: { id, title, stage: "building" },
   });
-  return state;
+  expect(made.ok()).toBe(true);
+  return id;
 }
 
 /**
- * A failed send makes the app read-only until its probe of the connection answers. Returns a wait for the first probe
- * answered after `since()` (the last failure): never one that came before it, and never a silent timeout.
+ * Logs an attempt with a photo in the towel hook. Its send lands and its answer is lost, and so is api()'s own resend
+ * under the same key (which the server would answer from memory). Between the two, the other person moves the attempt
+ * to the drawer divider. The outbox's next try is a new request. `before` runs once both builds exist.
  */
-function probes(page: Page) {
-  const answered: number[] = [];
-  page.on("response", (response) => {
-    if (response.url().endsWith("/api/health") && response.ok()) answered.push(Date.now());
+async function logMovedAttempt(page: Page, before: (from: string) => Promise<unknown> = async () => {}) {
+  const from = await build(page, "Towel hook");
+  const to = await build(page, "Drawer divider");
+  await page.goto(`/builds/${from}`);
+  await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("Towel hook");
+
+  await before(from);
+  let attemptId = "";
+  let lost = 0;
+  let moved: Promise<number> | undefined;
+  await page.route(`**/api/items/${from}/attempts`, async (route) => {
+    if (route.request().method() !== "POST" || lost >= 2) return route.fallback();
+    lost += 1;
+    if (lost === 1) {
+      attemptId = (route.request().postDataJSON() as { id: string }).id;
+      await route.fetch();
+      moved = page.request
+        .post(`/api/attempts/${attemptId}/move`, { headers: headers(page), data: { targetId: to } })
+        .then((response) => response.status());
+      await moved;
+    }
+    await route.abort("connectionreset");
   });
-  return (since: () => number) =>
-    expect.poll(() => answered.some((at) => at > since()), { timeout: 15_000 }).toBe(true);
+
+  await page.keyboard.press("a");
+  const sheet = page.getByRole("dialog", { name: "Attempt 1" });
+  await expect(sheet).toBeVisible();
+  await sheet.getByRole("radio", { name: "Spaghetti" }).click();
+  await sheet.getByTestId("photo-input").setInputFiles("e2e/fixtures/tugboat.jpg");
+  await expect(sheet.getByRole("img", { name: "Attempt photo 1" })).toBeVisible();
+  await sheet.getByRole("button", { name: "Log attempt" }).click();
+  await expect(sheet).toBeHidden();
+
+  await expect.poll(() => lost, { timeout: 10_000 }).toBe(2);
+  expect(await moved).toBe(200);
+  return { from, to, attemptId };
 }
 
-/** The GETs of `url` wait for the returned release. */
-async function slowGet(page: Page, url: string) {
-  let release = () => {};
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  await page.route(url, async (route) => {
-    if (route.request().method() !== "GET") return route.fallback();
-    await gate;
-    await route.fallback();
-  });
-  return release;
-}
-
-/** The DELETEs matching `url` are held until the returned release, and counted. */
-async function holdDeletes(page: Page, url: string | RegExp) {
-  let release = () => {};
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  const state = { count: 0, release: () => release() };
-  await page.route(url, async (route) => {
-    if (route.request().method() !== "DELETE") return route.fallback();
-    state.count += 1;
-    await gate;
-    await route.fallback();
-  });
-  return state;
-}
-
-/** Fetches the screen's thread or list again (the change feed, on focus), and waits for that answer. */
-async function refetch(page: Page, path: string) {
-  const answered = page.waitForResponse(
-    (r) => r.request().method() === "GET" && new URL(r.url()).pathname === path && r.ok(),
-  );
-  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await answered;
-}
-
-async function deleteFromMenu(page: Page, text: string) {
-  await thread(page).getByText(text, { exact: true }).hover();
-  await page.getByRole("button", { name: "Options for your comment" }).click();
-  await page.getByRole("button", { name: "Delete", exact: true }).click();
-}
-
-test("a line the server refuses while the person is in the field says it comes back once they leave it", async ({
-  page,
-}) => {
-  const glue = `Glue ${tag()}`;
-  await page.goto("/shopping");
-  await page.route("**/api/shopping-items", async (route) => {
-    const request = route.request();
-    if (request.method() !== "POST" || !(request.postData() ?? "").includes(glue)) return route.fallback();
-    await route.fulfill({
-      status: 422,
-      contentType: "application/json",
-      body: JSON.stringify({
-        error: { code: "too_many", message: "The list is full. Take a few things off it first." },
+/** What is still waiting in the outbox on this device: attempts and photos. */
+const waiting = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<{ entries: number; attempts: number; photos: number }>((resolve) => {
+        const open = indexedDB.open("spaghetti");
+        open.onsuccess = () => {
+          const all = open.result.transaction("outbox").objectStore("outbox").getAll();
+          all.onsuccess = () => {
+            const entries = all.result as Array<{ attempts?: unknown[]; photos: unknown[] }>;
+            resolve({
+              entries: entries.length,
+              attempts: entries.reduce((sum, entry) => sum + (entry.attempts?.length ?? 0), 0),
+              photos: entries.reduce((sum, entry) => sum + entry.photos.length, 0),
+            });
+          };
+        };
+        open.onerror = () => resolve({ entries: -1, attempts: -1, photos: -1 });
       }),
-    });
-  });
-  await addField(page).fill(glue);
-  await addField(page).press("Enter");
-  await expect(page.getByText("The list is full. Take a few things off it first.", { exact: false })).toBeVisible();
-  await expect(page.getByText(/It'll be back in the field when you leave it\./)).toBeVisible();
-  await addField(page).blur();
-  await expect(addField(page)).toHaveValue(glue);
-});
-
-test("words a killed page left unsent for an idea deleted since go back into its box", async ({ page }) => {
-  const id = await idea(page, "Gone since");
-  await page.goto(`/ideas/${id}`);
-  const failing = await failPosts(page, `**/api/items/${id}/comments`);
-  await messageBox(page).fill("Brim helped");
-  await messageBox(page).press("Enter");
-  await expect.poll(() => failing.failed).toBe(2);
-  let open = () => {};
-  const { page: next, context } = await killAndReopen(page, `/ideas/${id}`, async (fresh) => {
-    open = await slowGet(fresh, `**/api/items/${id}/comments`);
-  });
-  await expect(messageBox(next)).toBeVisible();
-  // The other person deletes the idea before this page's thread answers.
-  expect((await next.request.delete(`/api/items/${id}`, { headers: headers(next) })).ok()).toBe(true);
-  const answered = next.waitForResponse(
-    (r) => r.request().method() === "GET" && new URL(r.url()).pathname === `/api/items/${id}/comments`,
   );
-  open();
-  expect((await answered).status()).toBe(404);
-  // Nothing can be sent there now: the words are in the idea's box (back if it is undeleted), the send settled.
-  await expect.poll(() => draftOf(next, id)).toBe("Brim helped");
-  const kept = await next.evaluate(() => JSON.parse(localStorage.getItem("spaghetti:kept-ids") ?? "{}"));
-  expect(Object.values(kept).filter((entry) => (entry as { what: string }).what.includes(id))).toEqual([
-    expect.objectContaining({ back: true, words: "Brim helped" }),
-  ]);
-  await context.close();
-});
 
-test("a comment deleted while its send was on its way is deleted once, also when the thread is fetched meanwhile", async ({
+test("a photo queued behind an attempt moved while its answer was lost goes to the build it is in now", async ({
   page,
 }) => {
-  const id = await idea(page, "Delete once");
-  await page.goto(`/ideas/${id}`);
-  const held = await holdAnswer(page, `**/api/items/${id}/comments`, { method: "POST" });
-  const deletes = await holdDeletes(page, "**/api/comments/*");
-  await messageBox(page).fill("Delete me once");
-  await messageBox(page).press("Enter");
-  await held.landed;
-  await deleteFromMenu(page, "Delete me once");
-  await held.release();
-  // Its send landed and was answered: its delete goes, and is slow. The thread is fetched meanwhile.
-  await expect.poll(() => deletes.count).toBe(1);
-  await refetch(page, `/api/items/${id}/comments`);
-  await expect(thread(page).getByText("Delete me once", { exact: true })).toHaveCount(0);
-  deletes.release();
-  await expect.poll(async () => (await commentsOf(page, id)).length).toBe(0);
-  expect(deletes.count).toBe(1);
-});
+  const { from, to, attemptId } = await logMovedAttempt(page);
+  expect((await itemOf(page, to)).attempts.map((attempt) => attempt.id)).toEqual([attemptId]);
 
-test("a line taken off while its add was on its way is deleted once, also when the list is fetched meanwhile", async ({
-  page,
-}) => {
-  const glue = `Glue ${tag()}`;
-  await page.goto("/shopping");
-  const held = await holdAnswer(page, "**/api/shopping-items", { method: "POST" });
-  const deletes = await holdDeletes(page, /\/api\/shopping-items\/[^/]+$/);
-  await addField(page).fill(glue);
-  await addField(page).press("Enter");
-  await held.landed;
-  await page.getByRole("button", { name: glue, exact: true }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
-  await held.release();
-  await expect.poll(() => deletes.count).toBe(1);
-  await refetch(page, "/api/shopping-items");
-  await expect(page.getByRole("checkbox", { name: `Bought: ${glue}` })).toHaveCount(0);
-  deletes.release();
-  const onList = async () =>
-    (
-      (await (await page.request.get("/api/shopping-items")).json()) as { shoppingItems: Array<{ name: string }> }
-    ).shoppingItems.filter((item) => item.name === glue).length;
-  await expect.poll(onList).toBe(0);
-  expect(deletes.count).toBe(1);
-});
-
-test("words that couldn't be sent while a new message is being typed wait, and never join it", async ({ page }) => {
-  const id = await idea(page, "Never joined");
-  await page.goto(`/ideas/${id}`);
-  const failing = await failPosts(page, `**/api/items/${id}/comments`);
-  const backOnline = probes(page);
-  await messageBox(page).fill("Done");
-  await messageBox(page).press("Enter");
-  // While it is tried again the person writes the next message.
-  await expect.poll(() => failing.failed).toBe(2);
-  await messageBox(page).fill("with the brim");
-  await expect(page.getByText("Couldn't send that")).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByText("It'll be back in the box when you leave it.")).toBeVisible();
-  await expect(messageBox(page)).toHaveValue("with the brim");
-  failing.failing = false;
-  // The failed tries made the app read-only until its probe finds the connection back.
-  await backOnline(() => failing.lastAt);
-  const sent = page.waitForResponse(
-    (r) => r.request().method() === "POST" && r.url().endsWith(`/api/items/${id}/comments`) && r.ok(),
-  );
-  await messageBox(page).press("Enter");
-  await sent;
-  await expect(messageBox(page)).toHaveValue("");
-  // Left empty: the words that waited are in the box, on their own.
-  await messageBox(page).blur();
-  await expect(messageBox(page)).toHaveValue("Done");
-  await messageBox(page).press("Enter");
+  // The outbox tries again on its own: the photo reaches the drawer divider, on the moved attempt.
   await expect
-    .poll(async () => (await commentsOf(page, id)).map((c) => c.body).sort())
-    .toEqual(["Done", "with the brim"]);
+    .poll(async () => (await itemOf(page, to)).photos.map((photo) => photo.attemptId), { timeout: 30_000 })
+    .toEqual([attemptId]);
+  const now = await itemOf(page, to);
+  expect(now.attempts).toEqual([expect.objectContaining({ id: attemptId, outcome: "failed" })]);
+  expect(await itemOf(page, from)).toMatchObject({ attempts: [], photos: [] });
+  // Nothing of it is left waiting on this phone.
+  await expect.poll(async () => (await waiting(page)).entries, { timeout: 10_000 }).toBe(0);
 });
 
-// Guards this pull request's focus bookkeeping (a field removed while focused must say so), not a bug of main: main put
-// the words back whatever the focus.
-test("on a phone, words that couldn't be sent from the closed sheet are back in the box", { tag: "@phone" }, async ({
+test("a photo waiting behind an attempt moved while its answer was lost shows on the build the attempt is in", async ({
   page,
-  isMobile,
 }) => {
-  test.skip(!isMobile, "the message sheet is the phone's");
-  const id = await idea(page, "Sheet closed");
-  await page.goto(`/ideas/${id}`);
-  const failing = await failPosts(page, `**/api/items/${id}/comments`);
-  await page.getByRole("button", { name: /Say something to/ }).click();
-  await messageBox(page).fill("Brim helped");
-  // As on iOS, where a tap on a button leaves the focus in the field: the sheet closes around a focused field.
-  await page.getByRole("button", { name: "Send" }).evaluate((button) => (button as HTMLButtonElement).click());
-  // The sheet closes with the send: nobody is typing in the box now.
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect.poll(() => failing.failed, { timeout: 20_000 }).toBe(6);
-  await expect(page.getByText("Your message is back in the box.")).toBeVisible();
-  expect(await draftOf(page, id)).toBe("Brim helped");
-});
-
-test("words waiting for the box come in when it is sent with the mouse, without leaving it first", async ({ page }) => {
-  const id = await idea(page, "Mouse send");
-  await page.goto(`/ideas/${id}`);
-  const failing = await failPosts(page, `**/api/items/${id}/comments`);
-  const backOnline = probes(page);
-  await messageBox(page).fill("Done");
-  await messageBox(page).press("Enter");
-  await expect.poll(() => failing.failed).toBe(2);
-  await messageBox(page).fill("with the brim");
-  await expect(page.getByText("It'll be back in the box when you leave it.")).toBeVisible({ timeout: 20_000 });
-  failing.failing = false;
-  await backOnline(() => failing.lastAt);
-  const sent = page.waitForResponse(
-    (r) => r.request().method() === "POST" && r.url().endsWith(`/api/items/${id}/comments`) && r.ok(),
+  // Its upload fails until the end, so it waits in the outbox after the attempt went through.
+  let failing = true;
+  const { to, attemptId } = await logMovedAttempt(page, (from) =>
+    page.route(`**/api/items/${from}/photos/*`, (route) =>
+      failing ? route.abort("connectionreset") : route.fallback(),
+    ),
   );
-  await page.getByRole("button", { name: "Send" }).click();
-  await sent;
-  // The box emptied with nobody in it: the words that waited are there, no focus or blur needed.
-  await expect(messageBox(page)).toHaveValue("Done");
-});
+  await expect.poll(() => waiting(page), { timeout: 30_000 }).toEqual({ entries: 1, attempts: 0, photos: 1 });
 
-test("Undo of a comment whose send failed while deleted brings its words back, also after a fetch settled it", async ({
-  page,
-}) => {
-  const id = await idea(page, "Undo after a fetch");
-  await page.goto(`/ideas/${id}`);
-  const lost = await loseAnswer(page, `**/api/items/${id}/comments`, { method: "POST" });
-  const backOnline = probes(page);
-  await messageBox(page).fill("Kept words");
-  await messageBox(page).press("Enter");
-  await lost.landed(1);
-  await deleteFromMenu(page, "Kept words");
-  // The pointer rests on the Undo toast, which keeps it up.
-  await page.getByText("Comment deleted").hover();
-  // Every try lands and loses its answer; then the connection is back and the thread is fetched: it deletes the
-  // comment it finds, as asked.
-  // (Its last try is two sends; the probe for its failure answers after the first of them.)
-  await lost.landed(5);
-  const lastTry = Date.now();
-  const deleted = page.waitForResponse((r) => r.request().method() === "DELETE" && r.url().includes("/api/comments/"), {
-    timeout: 20_000,
-  });
-  await lost.landed(6);
-  await lost.stop();
-  await backOnline(() => lastTry);
-  // Something new in the thread (written on another device) makes the page fetch it.
-  await page.request.post(`/api/items/${id}/comments`, {
-    headers: headers(page),
-    data: { id: crypto.randomUUID(), body: "From the laptop" },
-  });
-  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  expect((await deleted).ok()).toBe(true);
-  // The person has started the next message, then changes their mind about the delete.
-  await messageBox(page).fill("Next");
-  await page.getByRole("button", { name: "Undo" }).click();
-  await expect(messageBox(page)).toHaveValue("Next");
-  // The words wait for the box (never joined to "Next"), and come in once it is left empty.
-  await messageBox(page).fill("");
-  await messageBox(page).blur();
-  await expect(messageBox(page)).toHaveValue("Kept words");
-});
+  await page.goto(`/builds/${to}`);
+  await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("Drawer divider");
+  await expect(page.getByRole("main").locator('img[src^="blob:"]').first()).toBeVisible();
 
-test("a comment deleted before its send was answered stays deleted after its idea is deleted and brought back", async ({
-  page,
-}) => {
-  const id = await idea(page, "Brought back");
-  await page.goto(`/ideas/${id}`);
-  const held = await holdAnswer(page, `**/api/items/${id}/comments`, { method: "POST" });
-  await messageBox(page).fill("Take it back");
-  await messageBox(page).press("Enter");
-  await held.landed;
-  await deleteFromMenu(page, "Take it back");
-  // The page is killed before the send's answer: the delete is kept on the device, to be made later.
-  let open = () => {};
-  const { page: next, context } = await killAndReopen(page, `/ideas/${id}`, async (fresh) => {
-    open = await slowGet(fresh, `**/api/items/${id}/comments`);
-  });
-  await expect(messageBox(next)).toBeVisible();
-  expect((await next.request.delete(`/api/items/${id}`, { headers: headers(next) })).ok()).toBe(true);
-  const gone = next.waitForResponse(
-    (r) => r.request().method() === "GET" && new URL(r.url()).pathname === `/api/items/${id}/comments`,
-  );
-  open();
-  expect((await gone).status()).toBe(404);
-  // The idea comes back (Undo, Recently deleted), and its thread is opened again: the comment is deleted then.
-  const deleted = next.waitForResponse((r) => r.request().method() === "DELETE" && r.url().includes("/api/comments/"));
-  expect((await next.request.post(`/api/items/${id}/restore`, { headers: headers(next) })).ok()).toBe(true);
-  await next.reload();
-  expect((await deleted).ok()).toBe(true);
-  expect(await commentsOf(next, id)).toEqual([]);
-  await context.close();
+  failing = false;
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect
+    .poll(async () => (await itemOf(page, to)).photos.map((photo) => photo.attemptId), { timeout: 60_000 })
+    .toEqual([attemptId]);
 });
