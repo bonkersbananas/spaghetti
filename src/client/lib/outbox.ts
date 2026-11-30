@@ -746,7 +746,17 @@ class Outbox {
     // Edits made here meanwhile went into the entry; send them now. Only those: the server's copy may hold the other
     // device's edits, made while this create's answer was lost (it was sent again and found the item there).
     const current = this.entry(entry.itemId)?.create;
-    if (current) {
+    // Moved into a build meanwhile (the answer is that build): its photos follow it there, and the words it had when the
+    // other person moved it are in the build's note. Words changed here since go after them, as a move adds them.
+    const moved = item.id !== entry.itemId;
+    if (moved) {
+      try {
+        item = await (await import("./idea-moved")).followIdea(item, current, first);
+      } catch (error) {
+        throw new RetryLater(error);
+      }
+    }
+    if (current && !moved) {
       const edits: { title?: string | null; note?: string; stage?: "idea" | "building" } = {};
       if (current.title !== first.title) edits.title = current.title;
       if (current.note !== first.note) edits.note = current.note;
@@ -757,7 +767,9 @@ class Outbox {
           ({ item } = await api<ItemResponse>(`/items/${entry.itemId}`, { method: "PATCH", json: edits }));
         } catch (error) {
           // Refused (the words can't be saved): nothing to retry. Otherwise the create is tried again, and with it this.
-          if (!(error instanceof ApiError && error.status < 500)) throw new RetryLater(error);
+          // Gone (404): the other person may have moved the idea since the create answered. Its create is sent again to find
+          // out where it is: the build (the words go to its note), or "deleted" (nothing left to send).
+          if (!(error instanceof ApiError && error.status < 500 && error.status !== 404)) throw new RetryLater(error);
         }
       }
     }

@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { env } from "cloudflare:workers";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Item, ItemResponse } from "../../src/shared/api.ts";
 import { addUser, request, resetDb, signIn, uploadPhoto } from "./helpers.ts";
 
@@ -146,5 +147,147 @@ describe("the limits of a move", () => {
     expect((await unmove({ targetId: build.id, photos: [], note: "Warping" })).status).toBe(200);
     expect((await unmove({ targetId: build.id, photos: [], note: "again" })).status).toBe(404);
     expect((await get(idea.id)).item.note).toBe("Warping");
+  });
+});
+
+describe("an idea's retries, photos, files and prints after it moved into a build", () => {
+  const post = (json: Record<string, unknown>) => request("/api/items", { method: "POST", cookie: alex, json });
+  const ids = async (id: string) => (await get(id)).item.photos.map((p) => p.id);
+  const unmove = (idea: string, json: unknown) =>
+    request(`/api/items/${idea}/unmove`, { method: "POST", cookie: alex, json });
+  const file = () => {
+    const body = new FormData();
+    body.set("name", "Bin.gcode.3mf");
+    body.set("size", "4");
+    body.set("plate", "1");
+    body.set("plateCount", "1");
+    body.set("file", new File([new Uint8Array([0x50, 0x4b, 3, 4])], "Bin.gcode.3mf"));
+    body.set(
+      "thumb",
+      new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])], "plate_1.png", {
+        type: "image/png",
+      }),
+    );
+    body.set("slicer", "BambuStudio 02.01.00.00");
+    body.set("prefill", JSON.stringify({ estimatedMinutes: 75 }));
+    return body;
+  };
+
+  it("answers a create retry with the build it went into, not 'deleted'", async () => {
+    const idea = await make({ title: "Loose", note: "Warping" });
+    const build = await make({ title: "Hook", stage: "building" });
+    expect((await move(idea.id, { targetId: build.id })).status).toBe(200);
+    const retry = await post({ id: idea.id, title: "Loose", note: "Warping" });
+    expect(retry.status).toBe(200);
+    expect((await retry.json<ItemResponse>()).item.id).toBe(build.id);
+  });
+
+  it("files a late photo after the build's own, also one that landed before the move", async () => {
+    const idea = await make({ note: "Warping" });
+    const early = uuid();
+    await uploadPhoto(idea.id, early, alex);
+    const build = await make({ title: "Hook", stage: "building" });
+    const own = uuid();
+    await uploadPhoto(build.id, own, alex);
+    await move(idea.id, { targetId: build.id });
+    const late = uuid();
+    expect((await uploadPhoto(idea.id, late, alex, { position: "0" })).status).toBe(201);
+    expect((await uploadPhoto(idea.id, early, alex)).status).toBe(200);
+    expect(await ids(build.id)).toEqual([own, early, late]);
+  });
+
+  it("keeps a moved idea in Recently deleted and its address 404, as before the move kept a target", async () => {
+    const idea = await make({ title: "Loose", note: "Warping" });
+    const build = await make({ title: "Hook", stage: "building" });
+    await move(idea.id, { targetId: build.id });
+    expect((await request(`/api/items/${idea.id}`, { cookie: alex })).status).toBe(404);
+    const listed = await (await request("/api/deleted", { cookie: alex })).json<{ items: Array<{ id: string }> }>();
+    expect(listed.items.map((row) => row.id)).toContain(idea.id);
+  });
+
+  it("still answers 404 and 409 for an idea that was deleted, not moved", async () => {
+    const idea = await make({ note: "Warping" });
+    await request(`/api/items/${idea.id}`, { method: "DELETE", cookie: alex });
+    expect((await uploadPhoto(idea.id, uuid(), alex)).status).toBe(404);
+    expect((await post({ id: idea.id })).status).toBe(409);
+  });
+
+  it("takes the late photos and files back with the idea on undo; later ones land on the idea", async () => {
+    const idea = await make({ title: "Loose", note: "Warping" });
+    const p1 = uuid();
+    await uploadPhoto(idea.id, p1, alex);
+    const build = await make({ title: "Hook", stage: "building" });
+    const places = (await get(idea.id)).item.photos.map((p) => ({ id: p.id, position: p.position }));
+    await move(idea.id, { targetId: build.id });
+    const p2 = uuid();
+    await uploadPhoto(idea.id, p2, alex);
+    const fileId = uuid();
+    expect(
+      (await request(`/api/items/${idea.id}/files/${fileId}`, { method: "PUT", body: file(), cookie: alex })).status,
+    ).toBe(201);
+    expect((await get(build.id)).item.files?.map((f) => f.id)).toEqual([fileId]);
+    expect((await unmove(idea.id, { targetId: build.id, photos: places, note: "Warping" })).status).toBe(200);
+    const p3 = uuid();
+    await uploadPhoto(idea.id, p3, alex);
+    expect(await ids(idea.id)).toEqual([p1, p2, p3]);
+    expect(await ids(build.id)).toEqual([]);
+    expect((await get(idea.id)).item.files?.map((f) => f.id)).toEqual([fileId]);
+    expect((await post({ id: idea.id })).status).toBe(201);
+  });
+
+  it("stops following once the idea is restored from Recently deleted", async () => {
+    const idea = await make({ title: "Loose", note: "Warping" });
+    const build = await make({ title: "Hook", stage: "building" });
+    await move(idea.id, { targetId: build.id });
+    await request(`/api/items/${idea.id}/restore`, { method: "POST", cookie: alex });
+    await uploadPhoto(idea.id, uuid(), alex);
+    expect(await ids(idea.id)).toHaveLength(1);
+    expect(await ids(build.id)).toEqual([]);
+  });
+
+  it("logs a print sent to the moved idea in the build, with its photo", async () => {
+    const idea = await make({ note: "Warping" });
+    const build = await make({ title: "Hook", stage: "building" });
+    await move(idea.id, { targetId: build.id });
+    const attemptId = uuid();
+    const made = await request(`/api/items/${idea.id}/attempts`, {
+      method: "POST",
+      cookie: alex,
+      json: { id: attemptId, outcome: "failed", note: "" },
+    });
+    expect(made.status).toBe(201);
+    expect((await made.json<{ attempt: { itemId: string } }>()).attempt.itemId).toBe(build.id);
+    const again = await request(`/api/items/${idea.id}/attempts`, {
+      method: "POST",
+      cookie: alex,
+      json: { id: attemptId, outcome: "failed", note: "" },
+    });
+    expect(again.status).toBe(201);
+    const photo = uuid();
+    expect((await uploadPhoto(idea.id, photo, alex, { attemptId })).status).toBe(201);
+    expect((await get(build.id)).item.photos.map((p) => [p.id, p.attemptId])).toEqual([[photo, attemptId]]);
+    expect((await get(build.id)).item.attempts).toHaveLength(1);
+  });
+
+  it("carries a photo whose upload was racing the move: it isn't left on the deleted idea", async () => {
+    const idea = await make({ note: "Warping" });
+    const build = await make({ title: "Hook", stage: "building" });
+    const put = env.PHOTOS.put.bind(env.PHOTOS);
+    let raced = false;
+    const spy = vi.spyOn(env.PHOTOS, "put").mockImplementation(async (...args: Parameters<typeof put>) => {
+      // The idea was live when the upload checked; the move commits while the bytes are stored.
+      if (!raced) {
+        raced = true;
+        expect((await move(idea.id, { targetId: build.id })).status).toBe(200);
+      }
+      return put(...args);
+    });
+    const photo = uuid();
+    const response = await uploadPhoto(idea.id, photo, alex);
+    spy.mockRestore();
+    expect(response.status).toBe(201);
+    expect(await ids(build.id)).toEqual([photo]);
+    expect((await unmove(idea.id, { targetId: build.id, photos: [], note: "Warping" })).status).toBe(200);
+    expect(await ids(idea.id)).toEqual([photo]);
   });
 });

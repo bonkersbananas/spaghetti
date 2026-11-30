@@ -1585,3 +1585,25 @@ export const idempotentRequests = sqliteTable(
   },
   (table) => [index("idempotent_requests_at_idx").on(table.at)],
 );
+
+/**
+ * An idea that "Tidy up later" moved into a build (decision 0084): where it went, so a create retry, photos, files and
+ * prints still on their way from the phone that made it follow it there, and `followed` (what came after the move,
+ * `{ kind: "photo" | "file", id }`) so the undo takes those back with the idea. The undo, or restoring the idea, ends it.
+ */
+export const ideaMoves = sqliteTable(
+  "idea_moves",
+  {
+    id: text("id").primaryKey(),
+    ideaId: text("idea_id")
+      .notNull()
+      .references(() => items.id, { onDelete: "cascade" }),
+    targetId: text("target_id").notNull(),
+    movedAt: integer("moved_at", { mode: "timestamp_ms" }).notNull(),
+    followed: text("followed", { mode: "json" })
+      .$type<Array<{ kind: "photo" | "file"; id: string }>>()
+      .notNull()
+      .default([]),
+  },
+  (table) => [index("idea_moves_idea_idx").on(table.ideaId)],
+);

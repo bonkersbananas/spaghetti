@@ -21,6 +21,7 @@ import type { Db } from "../db/index.ts";
 import { type Attempt, attemptFiles, attempts, coachRuns, items, printJobs } from "../db/schema.ts";
 import type { AppEnv } from "../env.ts";
 import { apiError, toApiAttempts } from "../http.ts";
+import { ideaHome } from "../idea-moves.ts";
 import { readsByAttempt, toApiPhotoRead } from "../photo-read/run.ts";
 import { fillPrinterAttempt, traysFor } from "../print-fill.ts";
 import { matchAfterFiling } from "../print-match/run.ts";
@@ -214,6 +215,7 @@ export const itemAttemptRoutes = new Hono<AppEnv>().post("/:id/attempts", async 
       existing.itemId !== itemId &&
       home?.attemptId !== existing.id &&
       (await mergedTarget(db, itemId)) !== existing.itemId &&
+      (await ideaHome(db, itemId)) !== existing.itemId &&
       !(await movedFrom(db, existing.id, itemId))
     ) {
       return apiError(c, 409, "conflict", "That attempt belongs to something else.");
@@ -222,11 +224,15 @@ export const itemAttemptRoutes = new Hono<AppEnv>().post("/:id/attempts", async 
     return c.json<AttemptResponse>({ attempt: await loadAttempt(db, existing) }, 201);
   }
 
-  const item = await db
-    .select()
-    .from(items)
-    .where(and(eq(items.id, itemId), isNull(items.deletedAt)))
-    .get();
+  const liveItem = (id: string) =>
+    db
+      .select()
+      .from(items)
+      .where(and(eq(items.id, id), isNull(items.deletedAt)))
+      .get();
+  // An idea moved into a build (Tidy up later) while its print waited to be sent: the print is logged in that build.
+  const home = (await liveItem(itemId)) ? null : await ideaHome(db, itemId);
+  const item = await liveItem(home ?? itemId);
   if (!item) return apiError(c, 404, "not_found", "That isn't here any more.");
 
   const now = new Date();

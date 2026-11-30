@@ -421,6 +421,13 @@
       "when": 1795960113067,
       "tag": "0059_idempotent-requests",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "6",
+      "when": 1796030468035,
+      "tag": "0060_idea-moves",
+      "breakpoints": true
     }
   ]
 }
