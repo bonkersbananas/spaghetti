@@ -760,7 +760,7 @@ test.describe("the notice's compact form", () => {
 
   test.describe("on a laptop", () => {
     test.use({ viewport: { width: 1440, height: 560 } });
-    test("the page's bar is not sticky, so the compact form floats at the corner while the strip is out of sight", async ({
+    test("the page's bar is not sticky, so the compact form is in the sidebar while the strip is out of sight", async ({
       page,
       context,
     }) => {
@@ -770,6 +770,8 @@ test.describe("the notice's compact form", () => {
       expect(await page.evaluate(() => scrollY), "the page is long enough to scroll").toBeGreaterThan(150);
       await expect.poll(async () => (await handOff(page)).compact).toBe(true);
       expect((await handOff(page)).stripSeen).toBe(false);
+      // It sits in the sidebar, which is always in view and covers no content.
+      await expect(page.locator("aside").getByText("Offline", { exact: true })).toBeVisible();
       await page.evaluate(() => scrollTo(0, 0));
       await expect.poll(async () => (await handOff(page)).compact).toBe(false);
     });

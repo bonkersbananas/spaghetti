@@ -51,16 +51,15 @@ export function OfflineBanner({
 }
 
 /**
- * The strip's compact form, for when the strip is out of sight: the icon and one word. In a sticky bar (`floating`
- * off) it is a label beside the actions, set apart from them by a hairline; elsewhere it floats at the top corner of
- * the page. Never a control: taps pass through it.
+ * The strip's compact form, for when the strip is out of sight: the icon and one word, a label in semolina. It sits
+ * where it covers nothing: a sticky detail bar on phones (OfflineNoticeCompact, set apart from the actions by a
+ * hairline) and the sidebar's top on desktop (OfflineNoticeInSidebar). Never a control: taps pass through it.
  */
-export function OfflineCompact({ floating, className }: { floating?: boolean; className?: string }) {
+export function OfflineCompact({ className }: { className?: string }) {
   return (
     <span
       className={cn(
         "text-semolina-ink text-caption pointer-events-none inline-flex items-center gap-1.5 font-medium",
-        floating ? "bg-semolina-soft rounded-pill shadow-float h-8 px-3" : "border-ink/10 mr-1 h-5 border-r pr-3",
         className,
       )}
     >
