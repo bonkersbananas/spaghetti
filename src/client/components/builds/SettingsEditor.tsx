@@ -309,7 +309,7 @@ export function SettingsEditor({ value, onChange, outcome, fromFile, className }
                       <TextField
                         size="sm"
                         aria-label={`Filament ${index + 1} type`}
-                        placeholder="Type: PLA"
+                        placeholder="Type"
                         list={`${listId}-types`}
                         maxLength={40}
                         value={filament.type ?? ""}
@@ -338,7 +338,7 @@ export function SettingsEditor({ value, onChange, outcome, fromFile, className }
                       <TextField
                         size="sm"
                         aria-label={`Filament ${index + 1} AMS slot`}
-                        placeholder="AMS slot: A1"
+                        placeholder="Slot"
                         maxLength={16}
                         value={filament.amsSlot ?? ""}
                         onChange={(event) => setFilament(index, { amsSlot: text(event.target.value.toUpperCase()) })}
