@@ -62,7 +62,7 @@ test("a capture moved into a build while its create's answer was lost brings its
   await expect(sheet).toBeHidden();
   await lost.landed(2);
 
-  const id = (lost.sent[0]?.postDataJSON() as { id: string }).id;
+  const id = (lost.sent[0] as NonNullable<(typeof lost.sent)[0]>).postDataJSON().id as string;
   // The other person tidies it into the towel hook while this phone hears nothing back.
   const moved = await page.request.post(`/api/items/${id}/move`, {
     headers: headers(page),
