@@ -39,6 +39,7 @@ import {
 import {
   correctTerms,
   type Intent,
+  isFiller,
   markTerms,
   parseQuery,
   splitNames,
@@ -779,7 +780,12 @@ export const searchRoutes = new Hono<AppEnv>()
     const db = c.var.db;
     const people = await db.select({ id: users.id, name: users.name }).from(users);
     const forWhom = await db.selectDistinct({ name: items.forWhom }).from(items).where(isNull(items.deletedAt));
-    const read = parseQuery(q, Date.now(), words([...people, ...forWhom].map((row) => row.name ?? "").join(" ")));
+    // A "for" line is free text ("the kitchen"): only its words that aren't filler count as names, or "the" would stay in every question.
+    const known = [
+      ...words(people.map((row) => row.name ?? "").join(" ")),
+      ...words(forWhom.map((row) => row.name ?? "").join(" ")).filter((word) => !isFiller(word)),
+    ];
+    const read = parseQuery(q, Date.now(), known);
     // Every word of a name counts ("Carl Oscar's idea": carl and oscar are both Carl Oscar).
     const nameWords = people.map((person) => ({ id: person.id, words: words(person.name) }));
     const named = splitNames(

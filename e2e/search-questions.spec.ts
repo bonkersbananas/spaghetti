@@ -133,3 +133,29 @@ test.describe("on a laptop", () => {
     await expect(worked.getByRole("option", { name: /Tugboat hull.*Attempt 2/ })).toContainText("bed 80 °C");
   });
 });
+
+test("'what went wrong with the hook' finds the hook's failures even when an idea is for 'the kitchen'", async ({
+  page,
+}) => {
+  const hook = crypto.randomUUID();
+  await post(page, "/api/items", { id: hook, title: "Towel hook", stage: "building" });
+  await post(page, `/api/items/${hook}/attempts`, {
+    id: crypto.randomUUID(),
+    outcome: "failed",
+    failureTags: ["warping"],
+    note: "Snapped at the base",
+    settings: petg(70),
+    printedAt: recently(MINUTE),
+  });
+  const idea = crypto.randomUUID();
+  await post(page, "/api/items", { id: idea, title: "Spice rack" });
+  const patched = await page.request.patch(`/api/items/${idea}`, {
+    headers: { Origin: origin(page) },
+    data: { forWhom: "the kitchen" },
+  });
+  expect(patched.ok()).toBe(true);
+  await page.goto("/search");
+  await page.getByRole("searchbox", { name: "Search" }).pressSequentially("what went wrong with the hook");
+  await expect(page.getByRole("link", { name: /Towel hook/ }).first()).toBeVisible();
+  await expect(page.getByText("Not a single strand")).toHaveCount(0);
+});
