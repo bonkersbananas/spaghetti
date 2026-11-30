@@ -55,20 +55,29 @@ let stopSettling = () => {};
 /**
  * Brings a page stepped back to where it was scrolled. The router restores the position as soon as the move resolves,
  * but a step back slides the page away in a view transition, so the page it lands on is drawn a moment later: the
- * position was set on the page being left and cut short at its height (a long Journal came back near its top). For
- * up to a second, until the person scrolls or taps, the position is set again once the page is tall enough for it.
+ * position was set on the page being left and cut short at its height (a long Journal came back near its top), and
+ * a long page grows again as its parts are laid out. Until the person scrolls or taps, the position is set again
+ * whenever the page is tall enough for it. It lets go once the page has been where it was left and has stopped growing
+ * for half a second (at least a second after the move, at most six: a slow phone draws late, and a page that never
+ * gets as tall as it was must not hold the scroll for ever).
  */
 function settleScroll(top: number) {
   stopSettling();
-  const until = performance.now() + 1000;
+  const start = performance.now();
   let frame = 0;
+  let height = 0;
+  let steadySince = start;
   const stop = () => {
     cancelAnimationFrame(frame);
     for (const type of TAKING_OVER) removeEventListener(type, stop, true);
   };
   const step = () => {
-    if (performance.now() > until) return stop();
-    const reachable = document.documentElement.scrollHeight - window.innerHeight >= top - 1;
+    const now = performance.now();
+    const grown = document.documentElement.scrollHeight;
+    if (grown !== height || Math.abs(window.scrollY - top) > 1) steadySince = now;
+    height = grown;
+    if (now - start > 6000 || (now - start > 1000 && now - steadySince > 500)) return stop();
+    const reachable = grown - window.innerHeight >= top - 1;
     if (reachable && Math.abs(window.scrollY - top) > 1) window.scrollTo(0, top);
     frame = requestAnimationFrame(step);
   };
