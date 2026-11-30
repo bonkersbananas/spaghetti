@@ -672,3 +672,43 @@ test.describe("a deploy while the app is open", () => {
     await expect(page.getByText("Something went wrong")).toHaveCount(0);
   });
 });
+
+test("a scrolled phone page says it is offline from its sticky bar, and not twice at the top", async ({
+  page,
+  context,
+}) => {
+  await signIn(page);
+  await waitForServiceWorker(page);
+  const headers = { Origin: new URL(page.url()).origin };
+  const buildId = crypto.randomUUID();
+  await page.request.post("/api/items", { headers, data: { id: buildId, title: "Long build", stage: "building" } });
+  for (const note of ["One", "Two", "Three", "Four", "Five"]) {
+    await page.request.post(`/api/items/${buildId}/attempts`, {
+      headers,
+      data: {
+        id: crypto.randomUUID(),
+        outcome: "failed",
+        note: `${note}, a long enough note to take room`,
+        settings: {},
+      },
+    });
+  }
+  await page.goto(`/builds/${buildId}`);
+  await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("Long build");
+  const chip = page.locator("div.sticky").getByText("Offline", { exact: true });
+  await expect(chip).toHaveCount(0);
+
+  await context.setOffline(true);
+  await page.evaluate(() => dispatchEvent(new Event("offline")));
+  await expect(page.getByRole("status").filter({ hasText: "Saved things are read-only" })).toBeVisible();
+  // At the top the page's own strip says it; the bar stays quiet.
+  await page.evaluate(() => scrollTo(0, 0));
+  await expect(chip).toHaveCount(0);
+  // Scrolled past the strip, the bar says it.
+  await page.evaluate(() => scrollTo(0, 600));
+  await expect(chip).toBeVisible();
+  await page.evaluate(() => scrollTo(0, 0));
+  await expect(chip).toHaveCount(0);
+  await context.setOffline(false);
+  await page.evaluate(() => dispatchEvent(new Event("online")));
+});

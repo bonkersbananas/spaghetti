@@ -1,5 +1,6 @@
 import { OfflineBanner } from "@/components/shell/OfflineBanner";
 import { ThemeSwitch } from "@/components/shell/ThemeSwitch";
+import { OfflineChip } from "@/components/ui/OfflineChip";
 import { Label, Panel, Section } from "./shared";
 
 export function AppearanceSection() {
@@ -22,10 +23,12 @@ export function AppearanceSection() {
           <OfflineBanner waiting={0} />
           <OfflineBanner waiting={2} />
           <OfflineBanner waiting={0} seenAt={Date.now() - 2 * 60 * 60 * 1000} />
+          <OfflineChip show className="self-start" />
           <p className="text-small text-ink-faint">
-            The one quiet place that says there is no connection. Captures wait in the outbox on this device. Over data
-            kept from an earlier visit it also says how old that is (the last row); saved things are read-only until the
-            connection is back.
+            On phones a detail screen's sticky bar carries the small chip (above) once the page is scrolled past the
+            strip, so dimmed, read-only things are never unexplained. The strip is the one quiet place that says there
+            is no connection. Captures wait in the outbox on this device. Over data kept from an earlier visit it also
+            says how old that is (the last row); saved things are read-only until the connection is back.
           </p>
         </Panel>
       </div>

@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import type { MouseEvent, ReactNode } from "react";
 import { BackIcon } from "@/components/ui/icons";
 import { Kbd } from "@/components/ui/Kbd";
+import { OfflineChip } from "@/components/ui/OfflineChip";
 import { useBackTo } from "@/lib/origin";
 
 interface DetailBarProps {
@@ -50,7 +51,10 @@ export function DetailBar({ back, title, children, hideBackOnPhone }: DetailBarP
           {content}
         </Link>
       )}
-      <div className="ml-auto flex shrink-0 items-center gap-1">{children}</div>
+      <div className="ml-auto flex shrink-0 items-center gap-1">
+        <OfflineChip className="mr-1 md:hidden" />
+        {children}
+      </div>
     </div>
   );
 }
