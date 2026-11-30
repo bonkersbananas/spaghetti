@@ -4,7 +4,7 @@ import { type QueryClient, queryOptions, useQuery } from "@tanstack/react-query"
 import { toast } from "@/components/ui/Toast";
 import { ApiError, api, wasAnswered } from "./api";
 import { featuresQuery } from "./drafts";
-import { forgetLanded, keptId, sentId } from "./kept-ids";
+import { forgetLanded, keepBack, keptId, sentId } from "./kept-ids";
 import { linkPreviewQuery } from "./queries";
 import { canEdit } from "./read-only";
 import { keepUnsent, unsent } from "./unsent";
@@ -79,7 +79,7 @@ export async function addToShopping(queryClient: QueryClient, text: string, user
   if (!entry.name && !entry.link && !entry.priceLink) return false;
   // The same line added again after no answer came goes under the same id: the server may have it already.
   const what = `shopping:${shoppingName(entry) ?? text.trim()}`.toLowerCase();
-  const id = keptId(what);
+  const id = keptId(what, true);
   const now = Date.now();
   const before = queryClient.getQueryData<ShoppingItem[]>(shoppingQuery.queryKey) ?? [];
   const optimistic: ShoppingItem = {
@@ -135,6 +135,8 @@ export async function addToShopping(queryClient: QueryClient, text: string, user
     return true;
   } catch (error) {
     patchList(queryClient, (items) => items.filter((item) => item.id !== id));
+    // The line goes back into the field: adding it again from there is the same add.
+    keepBack(what);
     toast.error("Couldn't add that", error instanceof ApiError ? error.message : "Try again in a moment.");
     return false;
   }

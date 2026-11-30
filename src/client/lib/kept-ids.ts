@@ -9,7 +9,7 @@
 const STORE = "spaghetti:kept-ids";
 const KEEP_MS = 24 * 60 * 60 * 1000;
 
-type Kept = Record<string, { id: string; at: number }>;
+type Kept = Record<string, { id: string; at: number; back?: boolean }>;
 
 function read(): Kept {
   try {
@@ -33,20 +33,15 @@ function write(kept: Kept) {
 /** Ids being sent from this tab right now: a second, separate send of the same words is something new. */
 const sending = new Set<string>();
 
-/** Ids made in this visit (this page load): the others in the store were kept by an earlier one. */
-const madeHere = new Set<string>();
-
-/** Whether `what` has an id kept from an earlier visit, which the server may have answered since. */
-export function keptInEarlierVisit(what: string): boolean {
-  const before = read()[what];
-  return !!before && Date.now() - before.at <= KEEP_MS && !madeHere.has(before.id) && !sending.has(before.id);
-}
-
-/** The id to make `what` under: the one its unanswered send went with, or a new one. Call `sentId` when it settles. */
-export function keptId(what: string): string {
+/**
+ * The id to make `what` under: the one its unanswered send went with, or a new one. Call `sentId` when it settles.
+ * With `fromBox`, the kept id is only for a send of words the failure put back (see `keepBack`): the same words typed
+ * fresh in a later visit, before the server's list has answered, are a new thing and get a new id.
+ */
+export function keptId(what: string, fromBox = false): string {
   const kept = read();
   const before = kept[what];
-  if (before && Date.now() - before.at <= KEEP_MS && !sending.has(before.id)) {
+  if (before && Date.now() - before.at <= KEEP_MS && !sending.has(before.id) && (!fromBox || before.back)) {
     sending.add(before.id);
     return before.id;
   }
@@ -54,8 +49,16 @@ export function keptId(what: string): string {
   kept[what] = { id, at: Date.now() };
   write(kept);
   sending.add(id);
-  madeHere.add(id);
   return id;
+}
+
+/** The words of `what` went back where they were typed (its send failed): sent again from there, they are the same. */
+export function keepBack(what: string) {
+  const kept = read();
+  const entry = kept[what];
+  if (!entry || entry.back) return;
+  entry.back = true;
+  write(kept);
 }
 
 /**
@@ -74,16 +77,16 @@ export function sentId(what: string, id: string, answered: boolean) {
 /**
  * The server's list or thread holds these ids: whatever was kept under them landed, and the next one of the same
  * words is something new (the same "Done" in a thread, "PLA black" added again after it was bought). Returns what
- * each forgotten one was kept for.
+ * each forgotten one was kept for, and whether its words had gone back where they were typed.
  */
-export function forgetLanded(ids: Iterable<string>): string[] {
+export function forgetLanded(ids: Iterable<string>): { what: string; back: boolean }[] {
   const kept = read();
   const landed = new Set(ids);
   const forgotten = Object.entries(kept)
     .filter(([, entry]) => landed.has(entry.id) && !sending.has(entry.id))
-    .map(([what]) => what);
+    .map(([what, entry]) => ({ what, back: !!entry.back }));
   if (!forgotten.length) return [];
-  for (const what of forgotten) delete kept[what];
+  for (const { what } of forgotten) delete kept[what];
   write(kept);
   return forgotten;
 }
