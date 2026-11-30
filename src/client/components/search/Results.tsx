@@ -1,5 +1,5 @@
 import type { AttemptFile, AttemptHit, FixHit, ItemHit, Photo as PhotoData } from "@shared/api";
-import { outcomeLabel, type TagKind, tagLabel } from "@shared/attempts";
+import { type AttemptFilament, outcomeLabel, type TagKind, tagLabel } from "@shared/attempts";
 import { itemName, noteAfterName } from "@shared/item-name";
 import { displayName } from "@shared/people";
 import { isOffTheBed } from "@shared/print-progress";
@@ -72,6 +72,11 @@ interface RowProps {
 }
 
 // The viewer (ui/LargePhotos.tsx), loaded when a photo is first pointed at.
+/** How a filament is named in a result: "Jade white Bambu PLA". */
+const filamentName = (filament: AttemptFilament) =>
+  [filament.colorName, filament.brand, filament.type].filter(Boolean).join(" ") || "Filament";
+/** About what one line of a result's settings holds, in characters, at the laptop's width. */
+const LINE_ROOM = 70;
 const loadLarge = () => import("@/components/ui/large-photos-load");
 
 /** A result: its photo first, the words that matched beside it. */
@@ -171,6 +176,7 @@ export const AttemptResult = forwardRef<HTMLAnchorElement, AttemptResultProps>(f
   const failureOptions = useTagOptions("failure");
   const successOptions = useTagOptions("success");
   const { attempt, item } = hit;
+  const wide = useIsDesktop();
   const title = item.title?.trim() || "Untitled build";
   const filaments = attempt.settings.filaments ?? [];
   // The settings the words matched come first ("bed 70 °C" for "bed temp"), then the usual ones.
@@ -179,6 +185,14 @@ export const AttemptResult = forwardRef<HTMLAnchorElement, AttemptResultProps>(f
     .sort((x, y) => Number(matches(y)) - Number(matches(x)))
     // Beside a button the line is shorter: three, so it stays one line next to it.
     .slice(0, action ? 3 : 4);
+  // Whole pieces only, and as many as one line holds beside the filaments' names: a last piece wrapping onto a line
+  // of its own ("brim") reads as an afterthought, so the line stops before it. The matched ones came first.
+  let room = LINE_ROOM - filaments.reduce((sum, f) => sum + filamentName(f).length, 0);
+  // On a phone the line wraps over several lines anyway, and shows them all.
+  const shownSettings = settings.filter((part, index) => {
+    room -= part.length;
+    return !wide || index < 2 || room >= 0;
+  });
   const shownName = printNameMatch(
     hit.printName ? [hit.printName] : [],
     [
@@ -250,13 +264,11 @@ export const AttemptResult = forwardRef<HTMLAnchorElement, AttemptResultProps>(f
         </TagRow>
       )}
       <PrintNameLine name={shownName} terms={terms} />
-      {(filaments.length > 0 || settings.length > 0) && (
+      {(filaments.length > 0 || shownSettings.length > 0) && (
         <SettingsLine
           filaments={filaments}
-          parts={settings}
-          name={(filament) =>
-            [filament.colorName, filament.brand, filament.type].filter(Boolean).join(" ") || "Filament"
-          }
+          parts={shownSettings}
+          name={filamentName}
           renderText={(text) => <Highlight text={text} terms={terms} />}
           className="text-small text-ink-faint"
           filamentClassName="text-ink-soft"

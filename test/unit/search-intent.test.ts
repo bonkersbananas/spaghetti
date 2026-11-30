@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ftsQuery, highlight } from "../../src/shared/search.ts";
+import { ftsQuery, highlight, shortenLinks, snippetSegments } from "../../src/shared/search.ts";
 import {
   correctWord,
   distance,
@@ -39,6 +39,21 @@ describe("parseQuery", () => {
     const read = parseQuery("what went wrong with the hook", NOW);
     expect(read.terms.map((term) => term.text)).toEqual(["hook"]);
     expect(read.intent).toBe("failed");
+  });
+
+  it("reads the definite and plural forms of a Swedish word on the list", () => {
+    const stands = (word: string, twin: string) => {
+      const term = parseQuery(word, NOW).terms[0];
+      return [...(term?.also ?? []), ...(term?.whole ?? [])].includes(twin);
+    };
+    for (const word of ["kroken", "krokar", "krokarna"]) expect(stands(word, "hook")).toBe(true);
+    for (const word of ["skruv", "skruvar", "skruven", "skruvarna"]) expect(stands(word, "screw")).toBe(true);
+    expect(stands("spolen", "spool")).toBe(true);
+    expect(stands("spolar", "spool")).toBe(true);
+    expect(stands("locket", "lid")).toBe(true);
+    // Not a stemmer: only words on the list, and never the short ones ("gran" is not grey).
+    expect(stands("gran", "grey")).toBe(false);
+    expect(stands("kroppen", "hook")).toBe(false);
   });
 
   it("keeps what was typed when only filler is left", () => {
@@ -164,5 +179,21 @@ describe("splitWord", () => {
     expect(splitWord("plantpot", ["plant", "planter"], ["pot"])).toEqual(["plant", "pot"]);
     expect(splitWord("tugboat", vocabulary)).toBeNull(); // known already
     expect(splitWord("qzxvbnm", vocabulary)).toBeNull();
+  });
+});
+
+describe("links in results", () => {
+  it("shortens an address to its site and words, keeping a match inside it marked", () => {
+    const text = "…hull in two halves so it floats upright? https://www.printables.com/model/512340-bath-tugboat";
+    const out = shortenLinks(highlight(text, [{ text: "tugboat", prefix: true }]));
+    expect(out.map((piece) => piece.text).join("")).toBe(
+      "…hull in two halves so it floats upright? printables.com · Bath tugboat",
+    );
+    expect(out.at(-1)).toEqual({ text: "printables.com · Bath tugboat", match: true });
+  });
+
+  it("finds an address a snippet's marks cut in two", () => {
+    const out = shortenLinks(snippetSegments("see https://makerworld.com/en/models/1-\u{E000}drawer\u{E001}-bins now"));
+    expect(out.map((piece) => piece.text).join("")).toBe("see makerworld.com · Drawer bins now");
   });
 });

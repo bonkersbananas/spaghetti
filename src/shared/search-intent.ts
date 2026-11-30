@@ -36,8 +36,8 @@ const FILLER = new Set(
     "in on to at from when where show find tell last time times again idea ideas build builds print prints printed " +
     "attempt attempts try tries thing things some any said say says wrote write told think thought " +
     "settings setting profile profiles parameters parameter params config configuration " +
-    "should could would please went " +
-    "vad hur som med av en ett det den de vi jag mitt vart min mina om till fran och eller senast sist gang gangen " +
+    "should could would please went use used uses using " +
+    "anvande anvander vad hur som med av en ett det den de vi jag mitt vart min mina om till fran och eller senast sist gang gangen " +
     "ide ideer bygge bygget utskrift forsok installning installningar installningarna profil profiler"
   ).split(" "),
 );
@@ -146,7 +146,31 @@ const SYNONYMS: string[][] = [
   ["stand", "stativ"],
   ["glasses", "glasogon"],
   ["earring", "orhang"],
+  ["hook", "krok"],
+  ["screw", "skruv"],
 ];
+
+/**
+ * The Swedish members of SYNONYMS: only these are also read in their definite and plural forms ("kroken", "krokar",
+ * "spolarna"), never a general stemmer, and never an English member ("star" is not "start").
+ */
+const SWEDISH = new Set(
+  (
+    "skev skevhet skevt vrid vridning trad tradar spindelvav haftning fastnar lossnar lossnade munstycke bedd " +
+    "byggplatta platta temp temperatur stod brimkant torkad torkat torkning torr fuktig fuktigt blot igensatt propp " +
+    "skrivare spole rulle skikt fyllning hastighet fart farg bla rod gron svart vit gul gra rosa lila brun guld " +
+    "siden matt genomskinlig stark tat yta spagetti lock lada hallare stativ stjarna vas julgran jul nyckelring " +
+    "kabel glasogon orhang krok skruv"
+  ).split(" "),
+);
+const SWEDISH_ENDINGS = ["", "n", "t", "en", "et", "ar", "er", "or", "na", "arna", "erna", "orna"];
+
+/** Whether a typed word is a Swedish member's own form or its definite or plural ("kroken", "krokar", "spolarna"). */
+export function swedishForm(word: string, member: string): boolean {
+  if (member.length < 4 || !SWEDISH.has(member)) return false;
+  const stems = /[ea]$/.test(member) ? [member, member.slice(0, -1)] : [member];
+  return stems.some((stem) => word.startsWith(stem) && SWEDISH_ENDINGS.includes(word.slice(stem.length)));
+}
 
 /**
  * The singular of a plural typed in English ("lids" is "lid", "boxes" is "box", "batteries" is "battery"): a word
@@ -173,8 +197,10 @@ function alsoFor(term: SearchTerm): Pick<SearchTerm, "also" | "whole"> {
   for (const group of SYNONYMS) {
     const hit = group.some((member) =>
       term.text.length >= 4 && term.prefix
-        ? member.startsWith(term.text) || (member.length >= 4 && term.text.startsWith(member))
-        : member === term.text,
+        ? member.startsWith(term.text) ||
+          (member.length >= 4 && term.text.startsWith(member)) ||
+          swedishForm(term.text, member)
+        : member === term.text || swedishForm(term.text, member),
     );
     if (!hit) continue;
     for (const member of group) if (member !== term.text) (member.length <= 3 ? whole : also).add(member);

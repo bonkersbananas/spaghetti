@@ -47,6 +47,8 @@ interface PaletteProps {
   pending?: boolean;
   /** The rows shown answer an earlier query; they dim until the new ones arrive. */
   stale?: boolean;
+  /** One quiet line above the rows, when the answer needs a word of its own. */
+  note?: string;
   /** What to say when nothing matches. */
   empty: { title: string; text: string };
   hints?: PaletteHint[];
@@ -72,6 +74,7 @@ export function PaletteSurface({
   onRun,
   pending,
   stale,
+  note,
   empty,
   hints,
   placeholder = "Jump to an idea or build, or run an action…",
@@ -117,6 +120,7 @@ export function PaletteSurface({
       </div>
       <div className="bg-hairline h-px shrink-0" aria-hidden />
 
+      {note && <p className="text-small text-ink-soft shrink-0 px-5 pt-3">{note}</p>}
       <div
         id={listId}
         // A listbox only while it has options (an empty one is invalid); the empty state is plain text.

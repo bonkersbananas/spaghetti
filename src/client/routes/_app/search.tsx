@@ -131,7 +131,11 @@ function Search() {
       .map((hit) => ({ kind: "attempt" as const, hit, link: attemptLink(hit) }));
     // Under what fixed it, the failures the words found are the times it happened.
     const failures = fixes.length ? attempts.filter((r) => isFailure(r.hit.attempt.outcome)) : [];
-    return [
+    // A question that asked what went wrong leads with the attempts that did.
+    const wrong = shown.intent === "failed" ? attempts.filter((r) => isFailure(r.hit.attempt.outcome)) : [];
+    const rest = (r: (typeof attempts)[number]) => !wrong.includes(r);
+    const groups: Group[] = [
+      { label: "What went wrong", rows: wrong },
       {
         label: "What fixed it",
         tone: "basil",
@@ -153,10 +157,10 @@ function Search() {
       },
       {
         label: "Times it happened",
-        rows: allFailures ? failures : failures.slice(0, FAILURES_FOLDED),
-        total: failures.length,
+        rows: allFailures ? failures.filter(rest) : failures.filter(rest).slice(0, FAILURES_FOLDED),
+        total: failures.filter(rest).length,
       },
-      { label: "Attempts", rows: attempts.filter((r) => !didWork(r) && !failures.includes(r)) },
+      { label: "Attempts", rows: attempts.filter((r) => !didWork(r) && !failures.includes(r) && rest(r)) },
       { label: "Ideas", rows: shown.ideas.map((hit) => ({ kind: "item" as const, hit, link: itemLink(hit) })) },
       {
         label: "Spools",
@@ -167,6 +171,7 @@ function Search() {
         })),
       },
     ];
+    return groups;
   }, [shown, allFailures]);
   const list = useMemo(() => groups.flatMap((group) => group.rows), [groups]);
 
@@ -363,7 +368,7 @@ function Search() {
               <p className="sr-only" aria-live="polite">
                 {shown ? `${total} ${total === 1 ? "result" : "results"}` : ""}
               </p>
-              {shown && (shown.corrected || shown.when || shown.intent === "worked") && (
+              {shown && (shown.corrected || shown.when || shown.intent === "worked" || shown.intent === "failed") && (
                 <Suspense fallback={null}>
                   <Extra part="understood" shown={shown} />
                 </Suspense>

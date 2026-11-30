@@ -132,6 +132,64 @@ test.describe("on a laptop", () => {
     const worked = dialog.getByRole("group", { name: "What worked" });
     await expect(worked.getByRole("option", { name: /Tugboat hull.*Attempt 2/ })).toContainText("bed 80 °C");
   });
+
+  test("a question with a word nothing has still shows the closest, and says so; opening a row goes at once", async ({
+    page,
+  }) => {
+    const { build } = await seed(page);
+    await page.goto("/ideas");
+    await expect(page.getByRole("heading", { level: 1, name: "Ideas" })).toBeVisible();
+    await page.getByRole("button", { name: /Jump to/ }).click();
+    const dialog = page.getByRole("dialog", { name: "Command palette" });
+    await expect(dialog).toBeVisible();
+    await dialog
+      .getByRole("combobox", { name: "Jump to or run" })
+      .pressSequentially("what settings did the last PETG part use?");
+    await expect(dialog.getByText("Closest first.")).toBeVisible();
+    await expect(dialog.getByRole("option", { name: /Tugboat hull/ }).first()).toBeVisible();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(new RegExp(`/builds/${build}`));
+  });
+
+  test("a question about what went wrong says so when nothing did, in the palette too", async ({ page }) => {
+    const hinge = crypto.randomUUID();
+    await post(page, "/api/items", { id: hinge, title: "Gate hinge", stage: "building" });
+    await post(page, `/api/items/${hinge}/attempts`, {
+      id: crypto.randomUUID(),
+      outcome: "success",
+      note: "Clean",
+      settings: petg(70),
+      printedAt: recently(MINUTE),
+    });
+    await page.goto("/search");
+    await page.getByRole("searchbox", { name: "Search" }).pressSequentially("what went wrong with the hinge");
+    await expect(page.getByText("Nothing has gone wrong with this yet.")).toBeVisible();
+    await expect(page.getByRole("link", { name: /Gate hinge/ }).first()).toBeVisible();
+    await page.getByRole("button", { name: /Jump to/ }).click();
+    const dialog = page.getByRole("dialog", { name: "Command palette" });
+    await dialog.getByRole("combobox", { name: "Jump to or run" }).pressSequentially("what went wrong with the hinge");
+    await expect(dialog.getByText("Nothing has gone wrong with this yet.")).toBeVisible();
+  });
+});
+
+test("a mark inside one word sits flush, and a long address in a note is shortened", async ({ page }) => {
+  const build = crypto.randomUUID();
+  await post(page, "/api/items", {
+    id: build,
+    title: "cable-comb-v2",
+    note: "Hull in halves: https://www.printables.com/model/512340-bath-tugboat",
+    stage: "building",
+  });
+  await page.goto("/search");
+  await page.getByRole("searchbox", { name: "Search" }).pressSequentially("cable comb");
+  const marks = page.locator("main mark");
+  await expect(marks).toHaveCount(2);
+  const [first, second] = await Promise.all([marks.nth(0).boundingBox(), marks.nth(1).boundingBox()]);
+  // "cable" and "comb" are 1 hyphen apart: no padding opens a gap beside it.
+  expect(second!.x - (first!.x + first!.width)).toBeLessThan(10);
+  await page.getByRole("searchbox", { name: "Search" }).fill("tugboat");
+  await expect(page.getByText("printables.com · Bath tugboat")).toBeVisible();
+  await expect(page.getByText("https://www.printables.com")).toHaveCount(0);
 });
 
 test("'what went wrong with the hook' finds the hook's failures even when an idea is for 'the kitchen'", async ({

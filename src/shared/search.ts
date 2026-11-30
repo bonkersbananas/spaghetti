@@ -3,7 +3,9 @@
  * (in the Worker) and which words get highlighted (in the app). Both sides
  * read the query the same way, so what is marked is what matched.
  */
+
 import { BUILT_IN_TAGS, type TagDefinition, type TagKind } from "./attempts.ts";
+import { findLinks, linkWords, shortUrl } from "./links.ts";
 
 export interface SearchTerm {
   /** Lowercase, without accents: "petg", "warp". */
@@ -179,4 +181,40 @@ export function snippetSegments(snippet: string): Segment[] {
     if (rest) segments.push({ text: rest, match: false });
   }
   return segments;
+}
+
+/** A link as a result shows it: the site and the words of its address ("printables.com · Bath tugboat"), never the whole URL. */
+export function shortLink(url: string): string {
+  const found = linkWords(url);
+  if (found) return `${found.site} · ${found.words}`;
+  const short = shortUrl(url);
+  return short.length > 28 ? `${short.slice(0, 27)}…` : short;
+}
+
+/**
+ * Segments with every link in them shortened (shortLink), a matched word inside an address still marking the short
+ * form. An address cut in two by a match (the marks of a snippet) is still found whole.
+ */
+export function shortenLinks(segments: readonly Segment[]): Segment[] {
+  const plain = segments.map((piece) => piece.text).join("");
+  const links = findLinks(plain);
+  if (!links.length) return [...segments];
+  const marked: boolean[] = segments.flatMap((piece) => Array.from({ length: piece.text.length }, () => piece.match));
+  const result: Segment[] = [];
+  const push = (text: string, match: boolean) => {
+    const last = result[result.length - 1];
+    if (last && last.match === match) last.text += text;
+    else if (text) result.push({ text, match });
+  };
+  let at = 0;
+  const flush = (end: number) => {
+    for (let i = at; i < end; i++) push(plain[i] ?? "", marked[i] ?? false);
+  };
+  for (const link of links) {
+    flush(link.start);
+    push(shortLink(link.url), marked.slice(link.start, link.end).some(Boolean));
+    at = link.end;
+  }
+  flush(plain.length);
+  return result;
 }

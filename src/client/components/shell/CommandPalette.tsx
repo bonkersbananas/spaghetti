@@ -1,4 +1,5 @@
-import type { AttemptHit, FixHit, ItemHit, Spool } from "@shared/api";
+import type { AttemptHit, FixHit, ItemHit, SearchResponse, Spool } from "@shared/api";
+import { NOTHING_WENT_WRONG, nothingWentWrong } from "@shared/outcomes";
 import { isOffTheBed } from "@shared/print-progress";
 import { excerpt, highlight, printNameMatch, searchTerms, words } from "@shared/search";
 import { isShortcut, keycaps, type ShortcutId, shortcutKeys } from "@shared/shortcuts";
@@ -58,6 +59,8 @@ interface Entry {
   group: string;
   row: PaletteRow;
   run: () => void;
+  /** Opens a page: it starts at once, with the palette closing over it, instead of after the palette has gone. */
+  page?: true;
 }
 
 const caps = (id: ShortcutId | undefined) => {
@@ -89,8 +92,11 @@ export function CommandPalette() {
     >
       <PaletteBody
         close={() => setPaletteOpen(false)}
-        choose={(run) => {
-          pending.current = run;
+        choose={(run, page) => {
+          // A page opens at once (the exit animation would add a fifth of a second before it starts); focus then
+          // stays where the page puts it. An action that opens a sheet waits until the palette has gone.
+          pending.current = page ? () => {} : run;
+          if (page) run();
           setPaletteOpen(false);
         }}
       />
@@ -98,7 +104,7 @@ export function CommandPalette() {
   );
 }
 
-function PaletteBody({ close, choose }: { close: () => void; choose: (run: () => void) => void }) {
+function PaletteBody({ close, choose }: { close: () => void; choose: (run: () => void, page?: true) => void }) {
   const navigate = useNavigate();
   // Whatever was typed while the frame was waiting for this code carries over.
   const [query, setQuery] = useState(takeEarlyQuery);
@@ -112,7 +118,7 @@ function PaletteBody({ close, choose }: { close: () => void; choose: (run: () =>
     return () => clearTimeout(timer);
   }, [query]);
   const searching = searchTerms(asked).length > 0;
-  const results = useQuery({ ...searchQuery(asked, new URLSearchParams()), enabled: searching });
+  const results = useQuery({ ...searchQuery(asked, new URLSearchParams(), true), enabled: searching });
   const answered = terms.length > 0 && results.data?.q === query.trim();
   const waiting = terms.length > 0 && !answered && !results.isError;
   const found = terms.length > 0 ? results.data : undefined;
@@ -266,40 +272,52 @@ function PaletteBody({ close, choose }: { close: () => void; choose: (run: () =>
     const matching = <T extends { words: string[] }>(list: T[]) =>
       list.filter((entry) => terms.every((term) => entry.words.some((word) => word.startsWith(term.text))));
 
-    const unreadEntries = unreadRows.map(({ item, count }) => unreadEntry(item, count, navigate));
+    const unreadEntries = unreadRows.map(({ item, count }) => ({
+      ...unreadEntry(item, count, navigate),
+      page: true as const,
+    }));
     if (!terms.length) {
       const items = recent
         .slice(context.length ? 1 : 0)
-        .map((item) => recentEntry(item, navigate, cached.get(item.id)));
+        .map((item) => ({ ...recentEntry(item, navigate, cached.get(item.id)), page: true as const }));
       return [...here, ...unreadEntries, ...items, ...general, ...goTo];
     }
 
     // What fixed a problem is said once, under its own caption.
     const fixed = new Set((found?.fixes ?? []).map((fix) => fix.attempt.id));
     const hits = found
-      ? [
-          // A problem's words ("warping"): what fixed it comes first.
-          ...(found.fixes ?? []).slice(0, PER_KIND).map((fix) => fixEntry(fix, foundTerms, navigate)),
-          // Then what worked: a settings question is asked to copy the answer.
-          ...found.attempts
+      ? (() => {
+          const fixes = (found.fixes ?? []).slice(0, PER_KIND).map((fix) => fixEntry(fix, foundTerms, navigate));
+          const worked = found.attempts
             .filter((hit) => hit.attempt.outcome === "success" && !fixed.has(hit.attempt.id))
             .slice(0, PER_KIND)
-            .map((hit) => attemptEntry(hit, foundTerms, navigate, "What worked")),
-          ...found.builds
-            .slice(0, PER_KIND)
-            .map((hit) => itemEntry(hit, "Builds", foundTerms, navigate, cached.get(hit.item.id))),
-          ...found.ideas
-            .slice(0, PER_KIND)
-            .map((hit) => itemEntry(hit, "Ideas", foundTerms, navigate, cached.get(hit.item.id))),
-          ...found.attempts
+            .map((hit) => attemptEntry(hit, foundTerms, navigate, "What worked"));
+          const things = [
+            ...found.builds
+              .slice(0, PER_KIND)
+              .map((hit) => itemEntry(hit, "Builds", foundTerms, navigate, cached.get(hit.item.id))),
+            ...found.ideas
+              .slice(0, PER_KIND)
+              .map((hit) => itemEntry(hit, "Ideas", foundTerms, navigate, cached.get(hit.item.id))),
+          ];
+          const failures = found.attempts
             .filter((hit) => hit.attempt.outcome !== "success" && !fixed.has(hit.attempt.id))
             .slice(0, PER_KIND)
             .map((hit) =>
               // Under what fixed it, the failures are the times it happened (as on the search page).
               attemptEntry(hit, foundTerms, navigate, fixed.size ? "Times it happened" : "Attempts"),
-            ),
-          ...(found.spools ?? []).slice(0, PER_KIND).map((spool) => spoolEntry(spool, foundTerms, navigate)),
-        ]
+            );
+          const spools = (found.spools ?? [])
+            .slice(0, PER_KIND)
+            .map((spool) => spoolEntry(spool, foundTerms, navigate));
+          // A problem's words: what fixed it comes first. Then what worked (a settings question is asked to copy the
+          // answer), unless the question asked what went wrong: then the failures lead.
+          return (
+            found.intent === "failed"
+              ? [...failures, ...fixes, ...worked, ...things, ...spools]
+              : [...fixes, ...worked, ...things, ...failures, ...spools]
+          ).map((entry) => ({ ...entry, page: true as const }));
+        })()
       : [];
     const unreadMatches = unreadEntries.filter((entry) =>
       terms.every((term) => `${entry.row.label} new comment unread`.toLowerCase().includes(term.text)),
@@ -339,7 +357,7 @@ function PaletteBody({ close, choose }: { close: () => void; choose: (run: () =>
     const index = active ? entries.indexOf(active) : 0;
     setActiveId(entries[(index + by + entries.length) % entries.length]?.id ?? null);
   };
-  const run = (entry: Entry | undefined) => entry && choose(entry.run);
+  const run = (entry: Entry | undefined) => entry && choose(entry.run, entry.page);
 
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (event.nativeEvent.isComposing) return;
@@ -369,6 +387,7 @@ function PaletteBody({ close, choose }: { close: () => void; choose: (run: () =>
       onRun={(id) => run(entries.find((entry) => entry.id === id))}
       pending={waiting}
       stale={waiting && !!found}
+      note={found && answered ? paletteNote(found) : undefined}
       empty={
         failed
           ? { title: "Can't reach the pot", text: "Actions still work. Results come back with the connection." }
@@ -547,4 +566,11 @@ function fixEntry(fix: FixHit, terms: ReturnType<typeof searchTerms>, navigate: 
       trailing: <OutcomeChip outcome={fix.attempt.outcome} offTheBed={isOffTheBed(fix.attempt)} />,
     },
   };
+}
+
+/** The one quiet line above the rows when the answer is not quite what was asked. */
+function paletteNote(found: SearchResponse): string | undefined {
+  if (found.closest)
+    return `${found.closest.length === 2 ? "Nothing has both." : "Nothing has all of them."} Closest first.`;
+  return nothingWentWrong(found.intent, found.attempts) ? NOTHING_WENT_WRONG : undefined;
 }

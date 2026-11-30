@@ -17,3 +17,13 @@ export const isOutcome = (value: unknown): value is Outcome =>
  */
 export const OUTCOME_FILTERS = ["failures", ...OUTCOMES] as const;
 export type OutcomeFilter = (typeof OUTCOME_FILTERS)[number];
+
+/** A question that asked for failures ("what went wrong with the hook") when no attempt it found went wrong. */
+export const nothingWentWrong = (
+  intent: string | null | undefined,
+  attempts: ReadonlyArray<{ attempt: { outcome: string | null } }>,
+) =>
+  intent === "failed" && !attempts.some((hit) => hit.attempt.outcome === "failed" || hit.attempt.outcome === "partial");
+
+/** What the search and the palette say then, before they show what they have. */
+export const NOTHING_WENT_WRONG = "Nothing has gone wrong with this yet. Here is what the notebook has.";

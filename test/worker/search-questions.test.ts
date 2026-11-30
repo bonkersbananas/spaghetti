@@ -355,7 +355,21 @@ describe("a for line is not a name", () => {
     await logAttempt(hook.id, { outcome: "failed", note: "Snapped at the base" });
     await createItem({ title: "Spice rack", forWhom: "the kitchen" });
     const found = await search("what went wrong with the hook");
-    expect((found.terms ?? []).map((term) => term.text)).toEqual(["hook"]);
+    const words = (found.terms ?? []).map((term) => term.text);
+    expect(words).toContain("hook");
+    expect(words).not.toContain("the");
     expect(found.builds.map((hit) => hit.item.id)).toContain(hook.id);
+  });
+});
+
+describe("Swedish forms", () => {
+  it("finds the hook by 'kroken' and 'krokar', and the screws by 'skruvar'", async () => {
+    const hook = await createItem({ title: "Towel hook", stage: "building" });
+    const screws = await createItem({ title: "Screw box", stage: "building" });
+    for (const word of ["kroken", "krokar", "krokarna"]) {
+      expect((await search(word)).builds.map((hit) => hit.item.id)).toContain(hook.id);
+    }
+    expect((await search("skruvar")).builds.map((hit) => hit.item.id)).toContain(screws.id);
+    expect((await search("kroppen")).builds).toHaveLength(0);
   });
 });
