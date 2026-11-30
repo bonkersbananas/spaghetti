@@ -37,6 +37,21 @@ const waiting = (page: Page) =>
       }),
   );
 
+/** Whether the outbox holds `words` in the capture it still has to send. */
+const keeps = (page: Page, words: string) =>
+  page.evaluate(
+    (text) =>
+      new Promise<boolean>((resolve) => {
+        const open = indexedDB.open("spaghetti");
+        open.onerror = () => resolve(false);
+        open.onsuccess = () => {
+          const all = open.result.transaction("outbox").objectStore("outbox").getAll();
+          all.onsuccess = () => resolve(JSON.stringify(all.result).includes(text));
+        };
+      }),
+    words,
+  );
+
 test("a capture moved into a build while its create's answer was lost brings its photo to the build", async ({
   page,
 }) => {
@@ -102,7 +117,7 @@ test("a title typed on the capture while its answer was lost goes to the build's
   const title = page.getByRole("textbox", { name: "Title" });
   await expect(title).toBeVisible();
   await title.fill("Wide lip hook");
-  await page.waitForTimeout(1000);
+  await expect.poll(() => keeps(page, "Wide lip hook"), { timeout: 10_000 }).toBe(true);
   const moved = await page.request.post(`/api/items/${id}/move`, {
     headers: headers(page),
     data: { targetId: buildId },
@@ -141,7 +156,7 @@ test("the words typed on the capture are added to the build's note once, also wh
   const title = page.getByRole("textbox", { name: "Title" });
   await expect(title).toBeVisible();
   await title.fill("Wide lip hook");
-  await page.waitForTimeout(1000);
+  await expect.poll(() => keeps(page, "Wide lip hook"), { timeout: 10_000 }).toBe(true);
   const moved = await page.request.post(`/api/items/${id}/move`, {
     headers: headers(page),
     data: { targetId: buildId },

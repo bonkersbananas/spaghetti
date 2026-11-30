@@ -775,7 +775,9 @@ class Outbox {
           ({ item } = await api<ItemResponse>(`/items/${entry.itemId}`, { method: "PATCH", json: edits }));
         } catch (error) {
           // Refused (the words can't be saved): nothing to retry. Otherwise the create is tried again, and with it this.
-          if (!(error instanceof ApiError && error.status < 500)) throw new RetryLater(error);
+          // Gone (404): the other person may have moved the idea since the create answered. Its create is sent again to find
+          // out where it is: the build (the words go to its note), or "deleted" (nothing left to send).
+          if (!(error instanceof ApiError && error.status < 500 && error.status !== 404)) throw new RetryLater(error);
         }
       }
     }
