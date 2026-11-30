@@ -25,6 +25,7 @@ import {
   attemptFiles,
   attempts,
   comments,
+  ideaMoves,
   ITEM_STAGES,
   type Item,
   type ItemFileRow,
@@ -42,6 +43,7 @@ import {
 } from "../db/schema.ts";
 import type { AppEnv } from "../env.ts";
 import { apiError, toApiFile, toApiItem, toApiPhoto } from "../http.ts";
+import { ideaHome, noteFollowed } from "../idea-moves.ts";
 import { linkTitles } from "../link-titles.ts";
 import { photoReadsEnabled, readsByAttempt, runRead, startRead, toApiPhotoRead } from "../photo-read/run.ts";
 import { photoKey, photoOwner } from "../photos.ts";
@@ -369,12 +371,13 @@ async function attemptHome(db: Db, attemptId: string, sentTo: string, via: strin
     .where(and(eq(attempts.id, attemptId), isNull(attempts.deletedAt), isNull(items.deletedAt)))
     .get();
   if (!row || row.itemId === sentTo) return null;
-  const [left, merged, own] = await Promise.all([
+  const [left, merged, own, idea] = await Promise.all([
     movedFrom(db, attemptId, sentTo),
     mergedTarget(db, sentTo),
     printNowIn(db, sentTo, via),
+    ideaHome(db, sentTo),
   ]);
-  return left || merged || own?.attemptId === attemptId ? row.itemId : null;
+  return left || merged || idea === row.itemId || own?.attemptId === attemptId ? row.itemId : null;
 }
 
 /** The queue column for a requested change: the end of the queue is worked out by the database. */
@@ -463,6 +466,10 @@ export const itemRoutes = new Hono<AppEnv>()
       const merged = await mergedTarget(c.var.db, itemId);
       const into = merged ? await loadItem(c.var.db, merged) : null;
       if (into) return c.json<ItemResponse>({ item: into }, 200);
+      // An idea the other person moved into a build (Tidy up later) while this answer was lost: it is there now.
+      const home = await ideaHome(c.var.db, itemId);
+      const moved = home ? await loadItem(c.var.db, home) : null;
+      if (moved) return c.json<ItemResponse>({ item: moved }, 200);
       return apiError(c, 409, "deleted", "That was deleted.");
     }
     return c.json<ItemResponse>({ item }, 201);
@@ -516,9 +523,7 @@ export const itemRoutes = new Hono<AppEnv>()
     if (!item) {
       // A printer's build that went into another with its print (decision 0076): its address leads there, so the
       // bridge that made it (and a notification about it) still finds the print.
-      // A moved idea (Tidy up later) isn't led anywhere: its address is gone, as it was before the move kept a target.
-      const gone = await c.var.db.select({ stage: items.stage }).from(items).where(eq(items.id, id)).get();
-      const merged = gone && gone.stage !== "idea" ? await mergedTarget(c.var.db, id) : null;
+      const merged = await mergedTarget(c.var.db, c.req.param("id"));
       if (merged) return c.redirect(`/api/items/${encodeURIComponent(merged)}`, 308);
       return apiError(c, 404, "not_found", notFound);
     }
@@ -851,13 +856,30 @@ export const itemRoutes = new Hono<AppEnv>()
       return apiError(c, 409, "too_long", "That would make the note too long. Shorten one of them first.");
     }
     const actor = c.var.actor;
+    const movedId = crypto.randomUUID();
     await db.batch([
+      db.insert(ideaMoves).values({ id: movedId, ideaId: itemId, targetId, movedAt: now }),
       ...movingPhotos.map((photo, index) =>
         db
           .update(photos)
           .set({ itemId: targetId, attemptId, position: base + index })
           .where(and(eq(photos.id, photo.id), eq(photos.itemId, itemId))),
       ),
+      // A photo that reached the idea after the list above was read goes along, as one that came after the move.
+      db
+        .update(ideaMoves)
+        .set({
+          followed: sql`(SELECT coalesce(json_group_array(json_object('kind', 'photo', 'id', id)), '[]') FROM photos WHERE item_id = ${itemId} AND deleted_at IS NULL)`,
+        })
+        .where(eq(ideaMoves.id, movedId)),
+      db
+        .update(photos)
+        .set({
+          itemId: targetId,
+          attemptId,
+          position: sql`(SELECT coalesce(max(position), -1) + 1 FROM photos WHERE item_id = ${targetId})`,
+        })
+        .where(and(eq(photos.itemId, itemId), isNull(photos.deletedAt))),
       ...(attempt
         ? [db.update(attempts).set({ note: nextNote, updatedAt: now }).where(eq(attempts.id, attempt.id))]
         : [db.update(items).set({ note: nextNote }).where(eq(items.id, targetId))]),
@@ -865,8 +887,7 @@ export const itemRoutes = new Hono<AppEnv>()
       recordChange(db, { entity: "item", id: targetId, itemId: targetId, action: "updated", actor }),
       db
         .update(items)
-        // Where it went is kept (merged_into): a create retry and photos still on their way follow it there.
-        .set({ deletedAt: now, note: "", mergedInto: targetId })
+        .set({ deletedAt: now, note: "" })
         .where(and(eq(items.id, itemId), isNull(items.deletedAt))),
       recordChange(db, { entity: "item", id: itemId, itemId, action: "deleted", actor }),
     ] as unknown as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
@@ -898,6 +919,10 @@ export const itemRoutes = new Hono<AppEnv>()
     // What the move added is taken off the end of the note again, unless it has been edited since.
     const withoutIt = withoutMoved((attempt ?? target)?.note ?? "", movedText({ title: source.title, note: taken }));
     const now = new Date();
+    // What came to the build after the move (photos and files sent from the phone that made the idea) goes back too.
+    const move = await db.select().from(ideaMoves).where(eq(ideaMoves.ideaId, itemId)).get();
+    const came = move?.targetId === targetId ? move.followed : [];
+    const placed = new Set(places.map((place) => place.id));
     await db.batch([
       ...places.map((place) =>
         db
@@ -905,15 +930,33 @@ export const itemRoutes = new Hono<AppEnv>()
           .set({ itemId, attemptId: null, position: place.position })
           .where(and(eq(photos.id, place.id), eq(photos.itemId, targetId))),
       ),
+      ...came
+        .filter((one) => one.kind === "photo" && !placed.has(one.id))
+        .map((one) =>
+          db
+            .update(photos)
+            .set({
+              itemId,
+              attemptId: null,
+              position: sql`(SELECT coalesce(max(position), -1) + 1 FROM photos WHERE item_id = ${itemId})`,
+            })
+            .where(and(eq(photos.id, one.id), eq(photos.itemId, targetId))),
+        ),
+      ...came
+        .filter((one) => one.kind === "file")
+        .map((one) =>
+          db
+            .update(itemFiles)
+            .set({ itemId })
+            .where(and(eq(itemFiles.id, one.id), eq(itemFiles.itemId, targetId))),
+        ),
+      db.delete(ideaMoves).where(eq(ideaMoves.ideaId, itemId)),
       ...(attempt
         ? [db.update(attempts).set({ note: withoutIt, updatedAt: now }).where(eq(attempts.id, attempt.id))]
         : target
           ? [db.update(items).set({ note: withoutIt, updatedAt: now }).where(eq(items.id, targetId))]
           : []),
-      db
-        .update(items)
-        .set({ deletedAt: null, mergedInto: null, note: taken, updatedAt: now })
-        .where(eq(items.id, itemId)),
+      db.update(items).set({ deletedAt: null, note: taken, updatedAt: now }).where(eq(items.id, itemId)),
       recordChange(db, { entity: "item", id: itemId, itemId, action: "restored", actor: c.var.actor }),
     ] as unknown as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
     const item = await loadItem(db, itemId);
@@ -927,10 +970,12 @@ export const itemRoutes = new Hono<AppEnv>()
     const [restored] = await c.var.db.batch([
       c.var.db
         .update(items)
-        .set({ deletedAt: null, mergedInto: null })
+        .set({ deletedAt: null })
         .where(and(eq(items.id, itemId), isNotNull(items.deletedAt)))
         .returning({ id: items.id }),
       recordChange(c.var.db, { entity: "item", id: itemId, itemId, action: "restored", actor: c.var.actor }),
+      // A moved idea brought back from Recently deleted is its own again: nothing follows it into the build.
+      c.var.db.delete(ideaMoves).where(eq(ideaMoves.ideaId, itemId)),
     ]);
     // Restoring something that isn't deleted is harmless and records nothing.
     const item = await loadItem(c.var.db, itemId);
@@ -988,21 +1033,23 @@ export const itemRoutes = new Hono<AppEnv>()
         : null;
     if (movedTo) itemId = movedTo;
 
+    const sentTo = itemId;
     const liveItem = (id: string) =>
       c.var.db
         .select({ id: items.id })
         .from(items)
         .where(and(eq(items.id, id), isNull(items.deletedAt)))
         .get();
-    let followed = false;
     let item = await liveItem(itemId);
+    // An idea moved into a build (Tidy up later) while its photos waited to upload: they go on there, after the build's
+    // own, and are noted as having come after the move so that its undo takes them back with the idea.
+    let came = false;
     if (!item) {
-      // An idea that was moved into a build (Tidy up later) while its photos waited to upload: they go on there.
-      const merged = await mergedTarget(c.var.db, itemId);
-      item = merged ? await liveItem(merged) : undefined;
-      if (merged && item) {
-        itemId = merged;
-        followed = true;
+      const home = await ideaHome(c.var.db, itemId);
+      item = home ? await liveItem(home) : undefined;
+      if (item) {
+        itemId = item.id;
+        came = true;
       }
     }
     if (!item) return apiError(c, 404, "not_found", notFound);
@@ -1100,8 +1147,7 @@ export const itemRoutes = new Hono<AppEnv>()
     }
 
     const { width, height, color, takenAt } = fields.data;
-    // A photo that followed its idea into a build goes after the build's own: its position was the idea's.
-    let position = followed ? undefined : fields.data.position;
+    let position = came ? undefined : fields.data.position;
     if (position === undefined) {
       const last = await c.var.db
         .select({ value: max(photos.position) })
@@ -1136,7 +1182,25 @@ export const itemRoutes = new Hono<AppEnv>()
         .set({ updatedAt: now })
         .where(and(eq(items.id, itemId), afterChange)),
     ]);
-    const photo = row ?? (await c.var.db.select().from(photos).where(eq(photos.id, photoId)).get());
+    if (row && came) await noteFollowed(c.var.db, sentTo, "photo", photoId);
+    // The idea may have been moved between the check above and the insert: the photo is on a deleted idea then, and
+    // goes where the idea went.
+    if (row && !came && !attemptId && !(await liveItem(itemId))) {
+      const home = await ideaHome(c.var.db, itemId);
+      if (home && (await liveItem(home))) {
+        await c.var.db.batch([
+          c.var.db
+            .update(photos)
+            .set({
+              itemId: home,
+              position: sql`(SELECT coalesce(max(position), -1) + 1 FROM photos WHERE item_id = ${home})`,
+            })
+            .where(and(eq(photos.id, photoId), eq(photos.itemId, itemId))),
+          noteFollowed(c.var.db, itemId, "photo", photoId),
+        ]);
+      }
+    }
+    const photo = (await c.var.db.select().from(photos).where(eq(photos.id, photoId)).get()) ?? row;
     if (!photo) return apiError(c, 500, "server_error", "The photo wasn't saved.");
     // A new photo of an attempt that still has no outcome: Claude takes a look, after the response (decision 0023).
     // People's photos and the printer bridge's frame (a token with the attempts and printer scopes) start it; any other

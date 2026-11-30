@@ -32,6 +32,7 @@ import {
   twists,
 } from "../db/schema.ts";
 import type { AppEnv } from "../env.ts";
+import { ideaHome, noteFollowed } from "../idea-moves.ts";
 import { apiError, toApiFile } from "../http.ts";
 import { canSignLinks, signOpenLink } from "../open-link.ts";
 import { type FilePart, fileKey, fileKeys } from "../photos.ts";
@@ -541,12 +542,20 @@ export const MAX_ITEM_FILES = 20;
  */
 export const itemFileRoutes = new Hono<AppEnv>()
   .put("/:id/files/:fileId", async (c) => {
-    const itemId = c.req.param("id");
+    const sentTo = c.req.param("id");
+    let itemId = sentTo;
     const fileId = c.req.param("fileId");
     if (!z.uuid().safeParse(fileId).success) return apiError(c, 400, "invalid", "That file's id isn't valid.");
     const length = Number(c.req.header("content-length") ?? 0);
     if (length > MAX_UPLOAD) return apiError(c, 413, "too_large", "That file is too large to keep.");
-    if (!(await liveItem(c, itemId))) return apiError(c, 404, "not_found", "That idea isn't here any more.");
+    let came = false;
+    if (!(await liveItem(c, itemId))) {
+      // An idea moved into a build (Tidy up later) while its file waited to be sent: the file goes on there.
+      const home = await ideaHome(c.var.db, itemId);
+      if (!home || !(await liveItem(c, home))) return apiError(c, 404, "not_found", "That idea isn't here any more.");
+      itemId = home;
+      came = true;
+    }
     const form = await c.req.formData().catch(() => null);
     const parsed = fileFields.safeParse(
       form
@@ -610,6 +619,7 @@ export const itemFileRoutes = new Hono<AppEnv>()
         .set({ updatedAt: new Date() })
         .where(and(eq(items.id, itemId), afterChange)),
     ]);
+    if (came && !existing) await noteFollowed(db, sentTo, "file", fileId);
     const row = await db.select().from(itemFiles).where(eq(itemFiles.id, fileId)).get();
     return c.json<ItemFileResponse>({ file: toApiFile(row as NonNullable<typeof row>) }, existing ? 200 : 201);
   })

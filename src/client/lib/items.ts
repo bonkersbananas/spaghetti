@@ -369,6 +369,16 @@ export function connectOutbox(queryClient: QueryClient) {
         attempts: item.attempts.map((a) => (a.id === attempt.id ? { ...a, file: attempt.file } : a)),
       })),
     photoDropped: (message) => toast.error("Photo not saved", message),
+    ideaMoved: (title, added) =>
+      added
+        ? toast.message(
+            "Your idea was tidied into a build",
+            `Your latest words are in the note of ${title || "the build"}.`,
+          )
+        : toast.error(
+            "Your latest words weren't saved",
+            "The idea was moved into a build whose note is too long for them.",
+          ),
   };
   void outbox.resume();
 }

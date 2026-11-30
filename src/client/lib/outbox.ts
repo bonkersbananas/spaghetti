@@ -15,6 +15,7 @@ import type { AttemptPart } from "@shared/parts";
 import type { FileKind } from "@shared/slicing/types.ts";
 import { useSyncExternalStore } from "react";
 import { ApiError, api, notifyReplay } from "./api";
+import { movedText, withMoved } from "@shared/move";
 import { discardUpload, dropUpload, isRefusal, setUpload, uploadInParts } from "./big-upload";
 import { isFlapping, isOnline, reportReachable, reportUnreachable, subscribeConnection } from "./connection";
 import { openStore } from "./idb";
@@ -158,6 +159,8 @@ export interface OutboxHandlers {
   fileSaved: (attempt: Attempt) => void;
   /** A photo that can never be uploaded (unreadable, refused). */
   photoDropped: (message: string) => void;
+  /** The idea this device was still sending was moved into a build by the other person; its newer words went to the note. */
+  ideaMoved: (buildTitle: string | null, added: boolean) => void;
 }
 
 const RETRY_SECONDS = [2, 4, 8, 15, 30, 60];
@@ -746,9 +749,30 @@ class Outbox {
     // Edits made here meanwhile went into the entry; send them now. Only those: the server's copy may hold the other
     // device's edits, made while this create's answer was lost (it was sent again and found the item there).
     const current = this.entry(entry.itemId)?.create;
-    // Moved into a build meanwhile (the answer is that build): its photos follow it there; the idea's words are in it.
+    // Moved into a build meanwhile (the answer is that build): its photos follow it there, and the words it had when the
+    // other person moved it are in the build's note. Words changed here since go after them, as a move adds them.
     const moved = item.id !== entry.itemId;
-    if (moved) notifyReplay();
+    if (moved) {
+      notifyReplay();
+      const words = {
+        title: current && current.title !== first.title ? current.title : null,
+        note: current && current.note !== first.note ? current.note : "",
+      };
+      const added = movedText(words);
+      if (added) {
+        try {
+          ({ item } = await api<ItemResponse>(`/items/${item.id}`, {
+            method: "PATCH",
+            json: { note: withMoved(item.note, added) },
+          }));
+          this.handlers.ideaMoved?.(item.title, true);
+        } catch (error) {
+          // Refused (the note would be too long): the words can't go there, and the device doesn't keep them.
+          if (!(error instanceof ApiError && error.status < 500)) throw new RetryLater(error);
+          this.handlers.ideaMoved?.(item.title, false);
+        }
+      }
+    }
     if (current && !moved) {
       const edits: { title?: string | null; note?: string; stage?: "idea" | "building" } = {};
       if (current.title !== first.title) edits.title = current.title;
