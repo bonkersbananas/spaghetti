@@ -72,6 +72,7 @@ import { useVia } from "@/lib/agents";
 import { deleteAttempt, finishBuild, heroPhoto, reopenBuild, setCover, shelveBuild, useTagOptions } from "@/lib/builds";
 import { useCaptureHere } from "@/lib/capture";
 import { ariaShortcuts, shortcutCaps, useHotkeys } from "@/lib/hotkeys";
+import { useItemFields } from "@/lib/item-fields";
 import { useReplayItemFiles } from "@/lib/item-file-store";
 import {
   type AttemptView,
@@ -82,7 +83,6 @@ import {
   itemQuery,
   scrapBuild,
   useItem,
-  useItemFields,
 } from "@/lib/items";
 import { scrollBehavior } from "@/lib/motion";
 import { useBackTo } from "@/lib/origin";

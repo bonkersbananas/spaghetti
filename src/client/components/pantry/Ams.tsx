@@ -10,8 +10,8 @@ import { MetaList } from "@/components/ui/MetaList";
 import { RemainingMeter } from "@/components/ui/RemainingMeter";
 import { SpoolDisc } from "@/components/ui/SpoolDisc";
 import { cn } from "@/lib/cn";
-import { loadSlot } from "@/lib/pantry";
 import { printerQuery, spoolsQuery } from "@/lib/pantry-queries";
+import { loadSlot } from "@/lib/pantry-slots";
 import { preloaded } from "@/lib/preloaded";
 import { useWarmSoon } from "@/lib/warm-soon";
 
