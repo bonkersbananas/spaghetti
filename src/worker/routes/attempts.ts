@@ -205,7 +205,13 @@ export const itemAttemptRoutes = new Hono<AppEnv>().post("/:id/attempts", async 
   const itemId = c.req.param("id");
   const db = c.var.db;
 
-  const existing = await db.select().from(attempts).where(eq(attempts.id, body.id)).get();
+  const existing = await db
+    .select({ attempt: attempts, buildDeletedAt: items.deletedAt })
+    .from(attempts)
+    .innerJoin(items, eq(items.id, attempts.itemId))
+    .where(eq(attempts.id, body.id))
+    .get()
+    .then((row) => (row ? { ...row.attempt, buildDeleted: row.buildDeletedAt !== null } : undefined));
   if (existing) {
     // A retry after the print went into the build it matched, or someone moved it since (its first send landed, its
     // answer was lost, and the other phone moved it meanwhile): the same attempt, where it is now (decision 0076). Its
@@ -220,7 +226,8 @@ export const itemAttemptRoutes = new Hono<AppEnv>().post("/:id/attempts", async 
     ) {
       return apiError(c, 409, "conflict", "That attempt belongs to something else.");
     }
-    if (existing.deletedAt) return apiError(c, 409, "deleted", "That attempt was deleted.");
+    // Deleting a build soft-deletes only its row: an attempt of a deleted build is gone with it (as findLive says).
+    if (existing.deletedAt || existing.buildDeleted) return apiError(c, 409, "deleted", "That attempt was deleted.");
     return c.json<AttemptResponse>({ attempt: await loadAttempt(db, existing) }, 201);
   }
 
