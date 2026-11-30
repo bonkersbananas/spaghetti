@@ -344,6 +344,16 @@ test("a line back in the field leaves it when the list shows it landed, so Add c
     method: "POST",
     when: (request) => (request.postData() ?? "").includes(glue),
   });
+  // The app asks for the list itself once its own send has landed (the change feed): that answer shows the line landed
+  // and takes it out of the field. Held back, the list is first fetched when the test says the connection is back.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/shopping-items", async (route) => {
+    if (route.request().method() === "GET") await held;
+    await route.fallback();
+  });
   await addField(page).fill(glue);
   await addField(page).press("Enter");
   await addField(page).blur();
@@ -354,6 +364,7 @@ test("a line back in the field leaves it when the list shows it landed, so Add c
   // The connection comes back and the list is fetched again: it has the line.
   await backOnline(page);
   const list = fetched(page, "/api/shopping-items");
+  release();
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await list;
   await expect(page.getByRole("checkbox", { name: `Bought: ${glue}` })).toBeVisible();
