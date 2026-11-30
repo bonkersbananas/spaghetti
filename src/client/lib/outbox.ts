@@ -11,11 +11,11 @@ import type {
 import { ONE_REQUEST_FILE_BYTES } from "@shared/api";
 import { type AttemptSettings, isOutcome, type Outcome } from "@shared/attempts";
 import { IDEMPOTENCY_KEY_HEADER, REPLAYED_HEADER } from "@shared/idempotency";
+import { movedText, withMoved } from "@shared/move";
 import type { AttemptPart } from "@shared/parts";
 import type { FileKind } from "@shared/slicing/types.ts";
 import { useSyncExternalStore } from "react";
 import { ApiError, api, notifyReplay } from "./api";
-import { movedText, withMoved } from "@shared/move";
 import { discardUpload, dropUpload, isRefusal, setUpload, uploadInParts } from "./big-upload";
 import { isFlapping, isOnline, reportReachable, reportUnreachable, subscribeConnection } from "./connection";
 import { openStore } from "./idb";

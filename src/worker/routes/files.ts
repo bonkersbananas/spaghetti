@@ -32,8 +32,8 @@ import {
   twists,
 } from "../db/schema.ts";
 import type { AppEnv } from "../env.ts";
-import { ideaHome, noteFollowed } from "../idea-moves.ts";
 import { apiError, toApiFile } from "../http.ts";
+import { ideaHome, noteFollowed } from "../idea-moves.ts";
 import { canSignLinks, signOpenLink } from "../open-link.ts";
 import { type FilePart, fileKey, fileKeys } from "../photos.ts";
 import { slicingSettings } from "../slicing-schema.ts";
