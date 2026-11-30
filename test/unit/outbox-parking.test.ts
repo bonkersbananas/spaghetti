@@ -71,7 +71,7 @@ vi.mock("../../src/client/lib/api.ts", async () => {
       }
       if (result >= 400) throw new ApiError(result, "boom", "boom");
       if (path.endsWith("/attempts")) return { attempt: { id: "a" } };
-      return { item: { id: path.split("/")[2] ?? "x", title: null } };
+      return { item: { id: path.split("/")[2] ?? call.id ?? "x", title: null } };
     },
   };
 });
