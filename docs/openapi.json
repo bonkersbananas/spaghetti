@@ -5718,6 +5718,26 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "from": {
+                    "type": "object",
+                    "properties": {
+                      "title": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "maxLength": 200
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "note": {
+                        "type": "string",
+                        "maxLength": 20000
+                      }
+                    }
                   }
                 }
               }

@@ -619,12 +619,13 @@ export const itemFileRoutes = new Hono<AppEnv>()
         .update(items)
         .set({ updatedAt: new Date() })
         .where(and(eq(items.id, itemId), afterChange)),
-    ]);
+      // Noted in the same batch as the file: the undo of the move takes the record's list in its own batch.
+      ...(came && !existing ? [noteFollowed(db, sentTo, "file", fileId)] : []),
+    ] as unknown as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
     if (came && !existing) {
       // The undo of the move may have come in between: no record is left, and the idea is live again. The file is its.
       const still = await db.select({ id: ideaMoves.id }).from(ideaMoves).where(eq(ideaMoves.ideaId, sentTo)).get();
-      if (still) await noteFollowed(db, sentTo, "file", fileId);
-      else if (await liveItem(c, sentTo)) {
+      if (!still && (await liveItem(c, sentTo))) {
         await db
           .update(itemFiles)
           .set({ itemId: sentTo })
@@ -647,9 +648,9 @@ export const itemFileRoutes = new Hono<AppEnv>()
       .from(itemFiles)
       .where(and(eq(itemFiles.id, fileId), eq(itemFiles.itemId, itemId)))
       .get();
-    if (row) return c.json({ known: true });
-    // An idea moved into a build (decision 0084): a file sent for it may have landed there.
-    const home = await ideaHome(c.var.db, itemId);
+    // An idea moved into a build (decision 0084): a file sent for it may have landed there, and a device that kept a
+    // file for an idea that is gone may send it on to the idea's address only if the idea was moved (not deleted).
+    const home = row ? null : await ideaHome(c.var.db, itemId);
     const there = home
       ? await c.var.db
           .select({ id: itemFiles.id })
@@ -657,7 +658,7 @@ export const itemFileRoutes = new Hono<AppEnv>()
           .where(and(eq(itemFiles.id, fileId), eq(itemFiles.itemId, home)))
           .get()
       : null;
-    return c.json({ known: !!there });
+    return c.json({ known: !!row || !!there, moved: !!home });
   })
 
   /** Takes the file off at once; restore is the undo. */

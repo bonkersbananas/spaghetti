@@ -122,3 +122,60 @@ test("a slicer file kept for an idea that was moved is sent on when the page fin
     .poll(async () => ((await itemOf(page, buildId)).files ?? []).map((f) => f.name), { timeout: 30_000 })
     .toEqual([SLICER_FILE_NAME]);
 });
+
+test("a slicer file kept for an idea that was deleted outright stays kept, and no visit uses up its tries", async ({
+  page,
+}) => {
+  const ideaId = crypto.randomUUID();
+  const made = await page.request.post("/api/items", {
+    headers: headers(page),
+    data: { id: ideaId, title: "Clips", note: "" },
+  });
+  expect(made.ok()).toBe(true);
+  await page.goto(`/ideas/${ideaId}`);
+  await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("Clips");
+  let tries = 0;
+  await page.route(`**/api/items/${ideaId}/files/*`, (route) => {
+    if (route.request().method() !== "PUT") return route.fallback();
+    tries += 1;
+    return route.abort("connectionreset");
+  });
+  await page.getByTestId("idea-file-input").setInputFiles({
+    name: SLICER_FILE_NAME,
+    mimeType: "application/octet-stream",
+    buffer: Buffer.from(slicerFile()),
+  });
+  await expect.poll(() => tries, { timeout: 15_000 }).toBeGreaterThanOrEqual(1);
+  const deleted = await page.request.delete(`/api/items/${ideaId}`, { headers: headers(page) });
+  expect(deleted.ok()).toBe(true);
+  await page.unroute(`**/api/items/${ideaId}/files/*`);
+
+  const kept = () =>
+    page.evaluate(
+      () =>
+        new Promise<number>((resolve) => {
+          const open = indexedDB.open("spaghetti-item-files");
+          open.onerror = () => resolve(-1);
+          open.onsuccess = () => {
+            const db = open.result;
+            if (!db.objectStoreNames.contains("files")) return resolve(0);
+            const all = db.transaction("files").objectStore("files").getAll();
+            all.onsuccess = () => resolve(all.result.length);
+          };
+        }),
+    );
+  // Visits to the gone idea (three, more than the tries a file has) send nothing and keep the file.
+  for (let visit = 0; visit < 3; visit++) {
+    await page.reload();
+    await expect(page.getByText("This one boiled over")).toBeVisible();
+    await page.waitForTimeout(1200);
+  }
+  expect(await kept()).toBe(1);
+  // Brought back (Recently deleted): the file is still there to go with it.
+  const restored = await page.request.post(`/api/items/${ideaId}/restore`, { headers: headers(page) });
+  expect(restored.ok()).toBe(true);
+  await page.reload();
+  await expect
+    .poll(async () => ((await itemOf(page, ideaId)).files ?? []).map((f) => f.name), { timeout: 30_000 })
+    .toEqual([SLICER_FILE_NAME]);
+});
