@@ -382,6 +382,20 @@ describe("what a move carried, typed words, races with the undo, and chains", ()
     expect((await get(idea.id)).item).toMatchObject({ title: "Wide lip", note: "Warping" });
   });
 
+  it("takes typed words off the build's note on the undo of a move into an attempt too", async () => {
+    const idea = await make({ title: "Loose", note: "Warping" });
+    const build = await make({ title: "Hook", note: "Printed in PETG", stage: "building" });
+    const attemptId = await attempt(build.id, "Tried");
+    await move(idea.id, { targetId: build.id, attemptId });
+    expect((await movedWords(idea.id, { title: "Wide lip", note: null })).status).toBe(200);
+    expect((await get(build.id)).item.note).toBe("Printed in PETG\n\nWide lip");
+    expect((await unmove(idea.id, { targetId: build.id, attemptId, photos: [], note: "Warping" })).status).toBe(200);
+    const after = (await get(build.id)).item;
+    expect(after.note).toBe("Printed in PETG");
+    expect(after.attempts[0]?.note).toBe("Tried");
+    expect((await get(idea.id)).item.title).toBe("Wide lip");
+  });
+
   it("refuses typed words that would make the build's note too long, and answers 404 for an idea never moved", async () => {
     const idea = await make({ title: "Loose", note: "Warping" });
     const build = await make({ note: "y".repeat(19_970), stage: "building" });

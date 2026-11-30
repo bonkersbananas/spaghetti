@@ -986,11 +986,11 @@ export const itemRoutes = new Hono<AppEnv>()
     const move = await db.select().from(ideaMoves).where(eq(ideaMoves.ideaId, itemId)).get();
     const mine = move?.targetId === targetId ? move : undefined;
     const came = [...(mine?.carried ?? []).map((id) => ({ kind: "photo" as const, id })), ...(mine?.followed ?? [])];
-    const noteNow = (attempt ?? target)?.note ?? "";
-    const withoutIt = withoutMoved(
-      mine?.added ? withoutMoved(noteNow, mine.added) : noteNow,
-      movedText({ title: source.title, note: taken }),
-    );
+    // The typed words always went to the build's note (also for a move into an attempt, whose note got the idea's words).
+    const buildNote = target?.note ?? "";
+    const buildWithout = mine?.added ? withoutMoved(buildNote, mine.added) : buildNote;
+    const added = movedText({ title: source.title, note: taken });
+    const withoutIt = attempt ? withoutMoved(attempt.note, added) : withoutMoved(buildWithout, added);
     const placed = new Set(places.map((place) => place.id));
     await db.batch([
       ...places.map((place) =>
@@ -1022,9 +1022,15 @@ export const itemRoutes = new Hono<AppEnv>()
       db.delete(ideaMoves).where(eq(ideaMoves.ideaId, itemId)),
       ...(attempt
         ? [db.update(attempts).set({ note: withoutIt, updatedAt: now }).where(eq(attempts.id, attempt.id))]
-        : target
-          ? [db.update(items).set({ note: withoutIt, updatedAt: now }).where(eq(items.id, targetId))]
-          : []),
+        : []),
+      ...(target && (!attempt || buildWithout !== buildNote)
+        ? [
+            db
+              .update(items)
+              .set({ note: attempt ? buildWithout : withoutIt, updatedAt: now })
+              .where(eq(items.id, targetId)),
+          ]
+        : []),
       db
         .update(items)
         .set({
