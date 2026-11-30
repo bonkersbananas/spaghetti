@@ -228,5 +228,8 @@ test("a comment whose send failed is back in the box after a reload", async ({ p
   await field.press("Enter");
   await expect.poll(() => refused).toBeGreaterThan(0);
   await page.reload();
-  await expect(page.getByRole("textbox", { name: /Say something to/ })).toHaveValue("Don't lose me");
+  // The reloaded thread sends it again (docs/decisions/0083); once those tries fail too, the words are in the box.
+  await expect(page.getByRole("textbox", { name: /Say something to/ })).toHaveValue("Don't lose me", {
+    timeout: 20_000,
+  });
 });
