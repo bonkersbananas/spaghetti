@@ -10,7 +10,7 @@ import { SectionHeading } from "@/components/ui/SectionHeading";
 import { Sheet } from "@/components/ui/Sheet";
 import { useVia } from "@/lib/agents";
 import { cn } from "@/lib/cn";
-import { sendComment, useDraft, useThread } from "@/lib/comments";
+import { boxFocus, sendComment, takeWaitingWords, useDraft, useThread } from "@/lib/comments";
 import { scrollBehavior } from "@/lib/motion";
 import { peopleQuery, sessionQuery } from "@/lib/queries";
 import { useIsDesktop } from "@/lib/use-media-query";
@@ -118,6 +118,8 @@ export default function Thread({ itemId, writeAsk, readOnly, className }: Thread
   useEffect(() => {
     keepFocus.current = false;
   });
+  // Words that couldn't be sent while the box was busy wait for it to be left: now, or when it is (`typing` below).
+  useEffect(() => takeWaitingWords(itemId, me?.id), [itemId, me?.id]);
 
   function send() {
     if (!me) return;
@@ -138,6 +140,8 @@ export default function Thread({ itemId, writeAsk, readOnly, className }: Thread
   }
 
   const headingId = `thread-${itemId}`;
+  // Someone typing in the box: words that couldn't be sent don't go in then (they wait for it to be left).
+  const typing = (focused: boolean) => boxFocus(itemId, focused, me?.id);
   const writing = isDesktop ? (
     <Composer
       inputRef={field}
@@ -148,6 +152,7 @@ export default function Thread({ itemId, writeAsk, readOnly, className }: Thread
       label={placeholder}
       disabled={readOnly || !me}
       maxLength={COMMENT_MAX}
+      onFocusChange={typing}
     />
   ) : (
     <>
@@ -177,6 +182,7 @@ export default function Thread({ itemId, writeAsk, readOnly, className }: Thread
           placeholder="Write here…"
           label={placeholder}
           maxLength={COMMENT_MAX}
+          onFocusChange={typing}
         />
       </Sheet>
     </>

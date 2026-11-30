@@ -237,16 +237,23 @@ function AddToList({
   const [text, setText] = useAddField();
   const [focused, setFocused] = useState(false);
   // A line that couldn't be added while the field was busy waits for it to be empty and left: now, or when it is.
-  useEffect(() => {
-    takeWaitingLine(userId);
-    return () => addFieldFocus(false, undefined);
-  }, [userId]);
+  useEffect(() => takeWaitingLine(userId), [userId]);
+  // A field removed while focused (leaving the screen) gets no blur: it says so as it goes.
+  const inField = useRef(false);
+  useEffect(
+    () => () => {
+      if (inField.current) addFieldFocus(false, undefined);
+    },
+    [],
+  );
   function submit(event: FormEvent) {
     event.preventDefault();
     if (!userId || !text.trim()) return;
     const sent = text;
     setText("");
     void addToShopping(queryClient, sent, userId, true);
+    // Added with the button (the field left): a line waiting for the field comes in.
+    takeWaitingLine(userId);
   }
   return (
     <form onSubmit={submit} className="relative flex items-center gap-2">
@@ -262,10 +269,12 @@ function AddToList({
         className="min-w-0 flex-1"
         onFocus={() => {
           setFocused(true);
+          inField.current = true;
           addFieldFocus(true, userId);
         }}
         onBlur={() => {
           setFocused(false);
+          inField.current = false;
           addFieldFocus(false, userId);
         }}
         onChange={(event) => setText(event.target.value)}

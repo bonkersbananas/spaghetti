@@ -78,7 +78,9 @@ export const itemCommentRoutes = new Hono<AppEnv>()
         return apiError(c, 409, "exists", "That id is taken.");
       }
       if (existing.deletedAt) return apiError(c, 409, "deleted", "That comment was deleted.");
-      return c.json<{ comment: Comment }>({ comment: toApiComment(existing) }, 201);
+      // A send made again: the comment as it is, its reactions too (the thread takes this answer in their place).
+      const reactions = await commentReactions(db, itemId);
+      return c.json<{ comment: Comment }>({ comment: toApiComment(existing, reactions.get(existing.id)) }, 201);
     }
     const item = await db
       .select({ id: items.id })

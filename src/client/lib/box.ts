@@ -11,6 +11,8 @@ export function boxes(store: {
   save: (name: string, text: string) => void;
 }) {
   const memory = new Map<string, string>();
+  /** How many of each box's fields have the focus (one, in practice; a field made anew and the one it replaces may overlap). */
+  const focused = new Map<string, number>();
   const listeners = new Set<() => void>();
   const notify = () => {
     for (const listener of listeners) listener();
@@ -61,7 +63,15 @@ export function boxes(store: {
     );
     return [text, (next) => set(name, next)];
   };
-  return { read, set, use };
+  /** Its field took or lost the focus. */
+  const focus = (name: string, on: boolean) => {
+    const count = Math.max(0, (focused.get(name) ?? 0) + (on ? 1 : -1));
+    if (count) focused.set(name, count);
+    else focused.delete(name);
+  };
+  /** Empty and nobody typing in it: words can go in without joining any. */
+  const free = (name: string) => !focused.has(name) && !read(name).trim();
+  return { read, set, use, focus, free };
 }
 
 /**
