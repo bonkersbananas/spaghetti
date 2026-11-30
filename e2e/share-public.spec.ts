@@ -1,7 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { readThreeMf, settingsFromFile } from "../src/shared/threemf/index.ts";
 import { TUGBOAT_FILE_NAME, tugboatFile } from "./fixtures/gcode-tugboat";
-import { clearIdeas, signIn } from "./helpers";
+import { clearIdeas, clearShares, signIn } from "./helpers";
 
 /**
  * Public links (decision 0075): one of the two people makes a public link to an idea, someone who isn't signed in
@@ -12,9 +12,7 @@ import { clearIdeas, signIn } from "./helpers";
 const TITLE = "Paddle steamer for the bath";
 
 test.afterEach(async ({ page }) => {
-  const origin = new URL(page.url()).origin;
-  const { shares } = await (await page.request.get("/api/shares")).json();
-  for (const share of shares) await page.request.delete(`/api/shares/${share.id}`, { headers: { Origin: origin } });
+  await clearShares(page);
   await clearIdeas(page);
 });
 

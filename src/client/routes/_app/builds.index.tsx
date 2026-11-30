@@ -70,11 +70,12 @@ function Builds() {
   const [picking, setPicking] = useState(false);
   const [allDone, setAllDone] = useState(false);
   const newBuild = () => setPicking(true);
-  useHotkeys({ buildStart: isPending ? undefined : newBuild });
-  useScreenActions(
-    "Builds",
-    isPending ? [] : [{ id: "build-new", label: "New build", icon: PlusIcon, shortcut: "buildStart", run: newBuild }],
-  );
+  // The picker lists ideas, not builds, and the header's button shows while the list loads: the key works then too,
+  // not a press dropped in the moment before the list answers.
+  useHotkeys({ buildStart: newBuild });
+  useScreenActions("Builds", [
+    { id: "build-new", label: "New build", icon: PlusIcon, shortcut: "buildStart", run: newBuild },
+  ]);
   // A blank build left by closing the tab on it is cleared at the next visit.
   useEffect(() => {
     if (!isPending) sweepUntouched(queryClient, items);

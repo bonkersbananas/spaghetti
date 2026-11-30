@@ -55,6 +55,15 @@ export async function clearIdeas(page: Page) {
   for (const item of items) await page.request.delete(`/api/items/${item.id}`, { headers: { Origin: origin } });
 }
 
+/** Stops every public link: a test that makes one cleans up, since the next test in the worker shares its database and /api/shares lists them all. */
+export async function clearShares(page: Page) {
+  const origin = new URL(page.url()).origin;
+  const response = await page.request.get("/api/shares");
+  if (!response.ok()) return;
+  const { shares } = await response.json();
+  for (const share of shares) await page.request.delete(`/api/shares/${share.id}`, { headers: { Origin: origin } });
+}
+
 /** Removes every twist through the API: a test that makes one cleans up, since the next test in the worker shares its database and the Twists list. */
 export async function clearTwists(page: Page) {
   const origin = new URL(page.url()).origin;

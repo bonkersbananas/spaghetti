@@ -343,6 +343,8 @@ test("Add to a build: ArrowDown from the search field walks the builds, ArrowUp 
   const field = sheet.getByRole("textbox", { name: "Search builds" });
   await expect(field).toBeFocused();
   const rows = sheet.locator("[data-pick]");
+  // The builds come from the server: an arrow pressed before they are drawn has no row to walk to.
+  await expect(rows).toHaveCount(2);
   await page.keyboard.press("ArrowDown");
   await expect(rows.first()).toBeFocused();
   await page.keyboard.press("ArrowUp");

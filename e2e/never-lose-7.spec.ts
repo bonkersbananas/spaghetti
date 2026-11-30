@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
-import { clearIdeas, signIn } from "./helpers";
+import { clearIdeas, clearShares, signIn } from "./helpers";
 
 const origin = (page: Page) => new URL(page.url()).origin;
 const headers = (page: Page) => ({ Origin: origin(page) });
@@ -10,6 +10,7 @@ test.beforeEach(async ({ page }) => {
   await clearIdeas(page);
 });
 test.afterEach(async ({ page }) => {
+  await clearShares(page);
   await clearIdeas(page);
 });
 
