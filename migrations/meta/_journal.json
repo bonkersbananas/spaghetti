@@ -428,6 +428,13 @@
       "when": 1796030468035,
       "tag": "0060_idea-moves",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "6",
+      "when": 1796038918900,
+      "tag": "0061_idea-moves-more",
+      "breakpoints": true
     }
   ]
 }

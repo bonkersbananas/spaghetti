@@ -1604,6 +1604,11 @@ export const ideaMoves = sqliteTable(
       .$type<Array<{ kind: "photo" | "file"; id: string }>>()
       .notNull()
       .default([]),
+    /** The photos the move itself carried (a phone that hadn't heard of one still gets it back with the undo). */
+    carried: text("carried", { mode: "json" }).$type<string[]>().notNull().default([]),
+    /** The words typed on the idea after the move that went into the build's note (once), and the text added. */
+    typed: text("typed", { mode: "json" }).$type<{ title: string | null; note: string | null } | null>(),
+    added: text("added"),
   },
   (table) => [index("idea_moves_idea_idx").on(table.ideaId)],
 );

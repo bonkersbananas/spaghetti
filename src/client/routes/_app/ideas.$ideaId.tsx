@@ -83,6 +83,8 @@ function IdeaDetail() {
   const { item, isPending, error } = useItem(ideaId);
   const navigate = useNavigate();
   const isBuild = !!item && item.stage !== "idea";
+  // Gone, maybe moved into a build by the other person: files this device kept for it are sent on and the server forwards them.
+  useReplayItemFiles(ideaId, true, !item && !isPending && !error);
   // The idea that was on screen until the moment it became a build: it stays there (untouched) while the build's page
   // gets ready, instead of giving way to a skeleton for a frame.
   const shown = useRef<ItemView | undefined>(undefined);

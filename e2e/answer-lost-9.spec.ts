@@ -162,7 +162,7 @@ test("the words typed on the capture are added to the build's note once, also wh
     data: { targetId: buildId },
   });
   expect(moved.status()).toBe(200);
-  const addLost = await loseAnswer(page, `**/api/items/${buildId}`, { method: "PATCH" });
+  const addLost = await loseAnswer(page, `**/api/items/${id}/moved-words`, { method: "POST" });
   await lost.stop();
   await addLost.landed(2);
   await addLost.stop();
