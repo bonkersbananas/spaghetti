@@ -239,10 +239,10 @@ test("“Another build” opens the sheet, likely builds first, and search finds
   await expect(passed).toHaveCount(1);
   // Both read in the same frame: the sheet slides in, and two reads a moment apart see it at two heights.
   const [first, second] = [await other.elementHandle(), await passed.elementHandle()];
-  const otherAbove = await page.evaluate(
-    ([a, b]) => a.getBoundingClientRect().y < b.getBoundingClientRect().y,
-    [first, second] as const,
-  );
+  const otherAbove = await page.evaluate(([a, b]) => a.getBoundingClientRect().y < b.getBoundingClientRect().y, [
+    first,
+    second,
+  ] as const);
   expect(otherAbove).toBe(true);
   await expect(sheet.getByRole("button", { name: /^Spice shelf/ })).toBeAttached();
 
