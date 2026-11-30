@@ -236,14 +236,14 @@ function AddToList({
   const [text, setText] = useAddField();
   const [focused, setFocused] = useState(false);
   // A line that couldn't be added while other words were in the field waits for it to be free: now, or after an add.
-  useEffect(() => takeWaitingLine(), []);
+  useEffect(() => takeWaitingLine(userId), [userId]);
   function submit(event: FormEvent) {
     event.preventDefault();
     if (!userId || !text.trim()) return;
     const sent = text;
     setText("");
     void addToShopping(queryClient, sent, userId, true);
-    takeWaitingLine();
+    takeWaitingLine(userId);
   }
   return (
     <form onSubmit={submit} className="relative flex items-center gap-2">

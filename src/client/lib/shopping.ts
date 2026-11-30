@@ -119,12 +119,13 @@ export const useAddField = () => field.use(FIELD);
 
 /**
  * A line that couldn't be added and waits for the field (it held other words then) goes into it, if it is empty: called
- * when the field opens and after an add empties it, never while the person types in it.
+ * when the field opens and after an add empties it, never while the person types in it. Only the signed-in person's.
  */
-export function takeWaitingLine() {
-  if (field.read(FIELD).trim()) return;
+export function takeWaitingLine(me: string | undefined) {
+  if (!me || field.read(FIELD).trim()) return;
+  // Only the signed-in person's own lines (a shared device: the other person's wait for them).
   const [next] = unsettled("shopping:")
-    .filter((send) => send.waiting && send.words !== undefined)
+    .filter((send) => send.waiting && send.words !== undefined && send.by === me)
     .sort((a, b) => a.at - b.at);
   if (!next?.words) return;
   updateKept(next.id, { waiting: false });
