@@ -29,37 +29,23 @@ export function OfflineNotice() {
   const open = !online && !!loaded;
   const [strip, setStrip] = useState<HTMLElement | null>(null);
   useStripWatch(strip, open);
-  const outOfSight = useStripOutOfSight();
-  const bars = useStickyBars();
   return (
-    <>
-      <div
-        ref={setStrip}
-        role="status"
-        className={cn(
-          "duration-base grid transition-[grid-template-rows,opacity] ease-out",
-          // Open only once the words are here, so opening offline eases the page down a beat after its first draw
-          // instead of snapping it 88 px in one frame.
-          open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
-        )}
-      >
-        <div className="overflow-hidden">
-          {open && (
-            <loaded.OfflineBanner waiting={waiting} finishes={finishes} seenAt={seenAt} className="mt-3 md:mt-6" />
-          )}
-        </div>
-      </div>
-      {/* Scrolled past the strip: its compact form floats at the corner (on phones only where no sticky bar carries it). */}
-      {open && outOfSight && (
-        <loaded.OfflineCompact
-          floating
-          className={cn(
-            "fixed top-[calc(var(--sg-safe-top)+0.75rem)] right-5 z-30 md:right-8",
-            bars > 0 && "max-md:hidden",
-          )}
-        />
+    <div
+      ref={setStrip}
+      role="status"
+      className={cn(
+        "duration-base grid transition-[grid-template-rows,opacity] ease-out",
+        // Open only once the words are here, so opening offline eases the page down a beat after its first draw
+        // instead of snapping it 88 px in one frame.
+        open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
       )}
-    </>
+    >
+      <div className="overflow-hidden">
+        {open && (
+          <loaded.OfflineBanner waiting={waiting} finishes={finishes} seenAt={seenAt} className="mt-3 md:mt-6" />
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -92,7 +78,7 @@ function useStripWatch(strip: HTMLElement | null, open: boolean) {
 
 /**
  * The compact form in a sticky detail bar (DetailBar), shown exactly while the strip is out of sight. Phones only:
- * a desktop bar is not sticky, so there the floating form carries it.
+ * a desktop bar is not sticky, so there the sidebar carries it (OfflineNoticeInSidebar).
  */
 export function OfflineNoticeCompact() {
   const loaded = banner.use();
@@ -100,7 +86,19 @@ export function OfflineNoticeCompact() {
   const outOfSight = useStripOutOfSight();
   useEffect(registerStickyBar, []);
   if (online || !loaded || !outOfSight) return null;
-  return <loaded.OfflineCompact className="md:hidden" />;
+  return <loaded.OfflineCompact className="border-ink/10 mr-1 h-5 border-r pr-3 md:hidden" />;
+}
+
+/**
+ * The compact form at the sidebar's top, beside the wordmark: on desktop the sidebar is always in view and covers
+ * nothing, so this is where the page says it is offline once the strip has scrolled away.
+ */
+export function OfflineNoticeInSidebar() {
+  const loaded = banner.use();
+  const online = useOnline();
+  const outOfSight = useStripOutOfSight();
+  if (online || !loaded || !outOfSight) return null;
+  return <loaded.OfflineCompact className="shrink-0" />;
 }
 
 /** What the outbox holds: captures (anything but a finish and the photos that go with it) and finished prints. */

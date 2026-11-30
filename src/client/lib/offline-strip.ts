@@ -22,7 +22,7 @@ export function setStripOutOfSight(next: boolean) {
   notify();
 }
 
-/** A sticky detail bar is on screen: it shows the compact form (phones), so the floating one steps aside. */
+/** A sticky detail bar is on screen: it carries the compact form (phones), and the strip's watcher leaves what it covers out of sight. */
 export function registerStickyBar() {
   bars += 1;
   notify();

@@ -3,6 +3,7 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type ComponentProps, type ComponentType, lazy, Suspense, useRef, useState } from "react";
 import { Mark } from "@/components/illustrations";
+import { OfflineNoticeInSidebar } from "@/components/shell/OfflineNotice";
 import { Button } from "@/components/ui/Button";
 import { PlusIcon, SearchIcon } from "@/components/ui/icons";
 import { Kbd } from "@/components/ui/Kbd";
@@ -78,13 +79,16 @@ export function Sidebar() {
 
   return (
     <aside className="paper-grain w-sidebar bg-paper-deep fixed inset-y-0 left-0 hidden flex-col px-3 pt-5 pb-3 md:flex">
-      <Link
-        to="/today"
-        className="focus-ring hover:bg-ink/5 duration-fast mb-6 flex items-center gap-2.5 rounded-sm px-2 py-1 transition-colors"
-      >
-        <Mark className="size-7" />
-        <span className="font-display text-title text-ink font-semibold tracking-tight">Spaghetti</span>
-      </Link>
+      <div className="mb-6 flex items-center justify-between gap-2">
+        <Link
+          to="/today"
+          className="focus-ring hover:bg-ink/5 duration-fast flex min-w-0 items-center gap-2.5 rounded-sm px-2 py-1 transition-colors"
+        >
+          <Mark className="size-7" />
+          <span className="font-display text-title text-ink font-semibold tracking-tight">Spaghetti</span>
+        </Link>
+        <OfflineNoticeInSidebar />
+      </div>
 
       <Button
         variant="primary"
