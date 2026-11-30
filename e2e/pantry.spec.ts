@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { hangPosts, killAndReopen } from "./fixtures/answer-lost.ts";
 import { SLICER_FILE_NAME, slicerFile } from "./fixtures/slicer-file.ts";
 import { signIn } from "./helpers.ts";
 
@@ -514,4 +515,28 @@ test("a thing ticked while it is still being added stays bought, and its Add to 
   await page.keyboard.press("Escape");
   await expect(sheet).toBeHidden();
   await expect(page.getByRole("list", { name: "Bought" }).getByRole("checkbox")).toBeChecked();
+});
+
+test("a running-low spool whose add hung when the app was killed is on the shopping list once, after the next visit", async ({
+  page,
+}) => {
+  await addSpoolByApi(page, { material: "PLA", colorName: "Sunflower yellow", colorHex: "#f0b323", remaining: "low" });
+  await page.goto("/pantry");
+  const hung = await hangPosts(page, "**/api/shopping-items");
+  await page.getByRole("region", { name: "Running low" }).getByRole("button", { name: "Add to shopping list" }).click();
+  await expect.poll(hung.reached).toBe(true);
+  hung.drop();
+  let sent: Promise<unknown> = Promise.resolve();
+  const { page: next, context } = await killAndReopen(page, "/pantry", async (fresh) => {
+    sent = fresh.waitForResponse(
+      (r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/api/shopping-items" && r.ok(),
+    );
+  });
+  await sent;
+  const { shoppingItems } = await (await next.request.get("/api/shopping-items")).json();
+  expect(shoppingItems.map((item: { name: string }) => item.name)).toEqual(["Sunflower yellow, PLA"]);
+  await expect(
+    next.getByRole("region", { name: "Running low" }).getByRole("button", { name: "On the shopping list" }),
+  ).toBeVisible();
+  await context.close();
 });

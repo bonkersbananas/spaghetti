@@ -435,9 +435,11 @@ test("a comment deleted while its send is failing stays gone, and no delete is s
   const held = new Promise<void>((resolve) => {
     release = resolve;
   });
+  let failed = 0;
   await page.route(`**/api/items/${id}/comments`, async (route) => {
     if (route.request().method() !== "POST") return route.fallback();
     await held;
+    failed += 1;
     await route.abort("failed");
   });
   const deletes: string[] = [];
@@ -454,9 +456,12 @@ test("a comment deleted while its send is failing stays gone, and no delete is s
   await page.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(thread(page)).toHaveCount(0);
   release();
-  await expect(page.getByText("Couldn't send that")).toBeVisible({ timeout: 20_000 });
+  // Three tries, each sent twice: then it gives up. It was deleted, so its words don't come back into the box.
+  await expect.poll(() => failed, { timeout: 20_000 }).toBe(6);
   await page.waitForTimeout(500);
+  await expect(page.getByText("Couldn't send that")).toHaveCount(0);
   await expect(page.getByText("Couldn't delete that comment")).toHaveCount(0);
   await expect(thread(page)).toHaveCount(0);
+  expect(await page.evaluate((key) => localStorage.getItem(key), `spaghetti.comment-draft.${id}`)).toBeNull();
   expect(deletes).toEqual([]);
 });

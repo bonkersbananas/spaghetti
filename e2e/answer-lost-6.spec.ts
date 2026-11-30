@@ -1,5 +1,5 @@
-import { type BrowserContext, expect, type Page, type Route, test } from "@playwright/test";
-import { loseAnswer } from "./fixtures/answer-lost";
+import { expect, type Page, type Route, test } from "@playwright/test";
+import { hangPosts, holdAnswer, killAndReopen, loseAnswer } from "./fixtures/answer-lost";
 import { signIn } from "./helpers";
 
 /**
@@ -26,23 +26,6 @@ test.afterEach(async ({ page }) => {
 const backOnline = (page: Page) =>
   page.waitForResponse((r) => r.url().endsWith("/api/health") && r.ok(), { timeout: 12_000 }).catch(() => undefined);
 
-async function killAndReopen(
-  page: Page,
-  url: string,
-  before: (next: Page) => Promise<unknown> = async () => {},
-): Promise<{ page: Page; context: BrowserContext }> {
-  const browser = page.context().browser();
-  if (!browser) throw new Error("no browser");
-  const storageState = await page.context().storageState();
-  await page.close({ runBeforeUnload: false });
-  const { baseURL, viewport, locale, timezoneId, serviceWorkers } = test.info().project.use;
-  const context = await browser.newContext({ storageState, baseURL, viewport, locale, timezoneId, serviceWorkers });
-  const fresh = await context.newPage();
-  await before(fresh);
-  await fresh.goto(url);
-  return { page: fresh, context };
-}
-
 async function idea(page: Page, title: string) {
   const id = crypto.randomUUID();
   await page.request.post("/api/items", { headers: headers(page), data: { id, title, note: "" } });
@@ -67,25 +50,6 @@ async function failPosts(page: Page, url: string, when: (route: Route) => boolea
     return route.abort("connectionreset");
   });
   return state;
-}
-
-/**
- * The matching POSTs hang (bad Wi-Fi: no answer, nothing reaches the server) until `drop()`, which fails them: the
- * page is killed right after, before it could try again.
- */
-async function hangPosts(page: Page, url: string) {
-  let drop = () => {};
-  const gate = new Promise<void>((resolve) => {
-    drop = resolve;
-  });
-  let reached = false;
-  await page.route(url, async (route) => {
-    if (route.request().method() !== "POST") return route.fallback();
-    reached = true;
-    await gate;
-    await route.abort("connectionreset").catch(() => undefined);
-  });
-  return { reached: () => reached, drop };
 }
 
 /** The GET of `url` waits for the returned release: the server's answer is slow. */
@@ -402,5 +366,66 @@ test("a line whose add hung when the app was killed is added on the next visit, 
   await expect(next.getByRole("checkbox", { name: `Bought: ${glue}` })).toBeVisible();
   await expect(addField(next)).toHaveValue("");
   await clearList(next, glue);
+  await context.close();
+});
+
+test("a line the server refused while something else was typed waits for the field too", async ({ page }) => {
+  const glue = `Glue ${tag()}`;
+  const nozzle = `Nozzle ${tag()}`;
+  await page.goto("/shopping");
+  let refuse = () => {};
+  const gate = new Promise<void>((resolve) => {
+    refuse = resolve;
+  });
+  let refusing = true;
+  await page.route("**/api/shopping-items", async (route) => {
+    const request = route.request();
+    if (request.method() !== "POST" || !refusing || !(request.postData() ?? "").includes(glue)) return route.fallback();
+    await gate;
+    await route.fulfill({
+      status: 422,
+      contentType: "application/json",
+      body: JSON.stringify({
+        error: { code: "too_many", message: "The list is full. Take a few things off it first." },
+      }),
+    });
+  });
+  await addField(page).fill(glue);
+  await addField(page).press("Enter");
+  await addField(page).fill(nozzle);
+  refuse();
+  await expect(page.getByText("The list is full.")).toBeVisible();
+  await expect(addField(page)).toHaveValue(nozzle);
+  refusing = false;
+  await addField(page).press("Enter");
+  await expect(addField(page)).toHaveValue(glue);
+  await addField(page).press("Enter");
+  await expect.poll(() => onList(page, glue)).toBe(1);
+  await clearList(page, glue, nozzle);
+});
+
+test("a line taken off while its add went unanswered, its page killed, is taken off once the list shows it", async ({
+  page,
+}) => {
+  const glue = `Glue ${tag()}`;
+  await page.goto("/shopping");
+  // The add lands and its answer is held: the delete waits for it, and the page is killed first.
+  const held = await holdAnswer(page, "**/api/shopping-items", { method: "POST" });
+  await addField(page).fill(glue);
+  await addField(page).press("Enter");
+  await held.landed;
+  await page.getByRole("button", { name: glue, exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByRole("checkbox", { name: `Bought: ${glue}` })).toHaveCount(0);
+  let deleted: Promise<unknown> = Promise.resolve();
+  const { page: next, context } = await killAndReopen(page, "/shopping", async (fresh) => {
+    deleted = fresh.waitForResponse(
+      (r) => r.request().method() === "DELETE" && r.url().includes("/api/shopping-items/"),
+    );
+  });
+  await deleted;
+  expect(await onList(next, glue)).toBe(0);
+  await expect(next.getByRole("checkbox", { name: `Bought: ${glue}` })).toHaveCount(0);
+  await expect(addField(next)).toHaveValue("");
   await context.close();
 });
