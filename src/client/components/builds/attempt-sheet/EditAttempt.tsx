@@ -20,6 +20,7 @@ import { photoSrc } from "@/lib/previews";
 import { useReadOnly } from "@/lib/read-only";
 import { canBeRecipe } from "@/lib/recipes";
 import { queueSlicerFile, removeSlicerFile } from "@/lib/slicer-files";
+import { keepUnsent } from "@/lib/unsent";
 import { useLiveFields } from "@/lib/use-autosave";
 import { useIsDesktop } from "@/lib/use-media-query";
 import { EstimateLine, elapsedIfPlausible } from "../Estimate";
@@ -84,7 +85,11 @@ export function EditAttempt({
       const { changes: send, settingsMerge } = toChanges(changes, latestSettings.current);
       return saveAttemptChanges(queryClient, item.id, attempt.id, send, settingsMerge, key);
     },
-    { delay: 500, hold: readOnly === "finish" || finishQueued.current, keepAs: `attempt:${attempt.id}` },
+    {
+      delay: 500,
+      hold: readOnly === "finish" || finishQueued.current,
+      keepAs: finishQueued.current ? undefined : `attempt:${attempt.id}`,
+    },
   );
   const value = useMemo(() => toValue(fields), [fields]);
   const change = (next: Partial<SheetValue>) => changeFields((current) => fieldsFor(current, next));
@@ -176,6 +181,8 @@ export function EditAttempt({
             if (readOnly === "finish" && value.outcome) {
               finishQueued.current = true;
               queueFinish(item.id, attempt, { ...value, outcome: value.outcome });
+              // The finish carries what was typed: kept as well, it would come back later as an old edit.
+              keepUnsent(`attempt:${attempt.id}`, undefined);
             }
             onOpenChange(false);
           }}

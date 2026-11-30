@@ -97,6 +97,25 @@ test("b: a note typed offline is kept, and goes once the connection is back and 
     .toBe("Typed with no signal");
 });
 
+test("b2: a note typed offline survives the tab being killed while still offline", async ({ page, context }) => {
+  const { id, attemptId } = await printing(page);
+  const note = await openSheet(page, id);
+  await context.setOffline(true);
+  await note.fill("Typed, then killed offline");
+  // Killed before the connection returns, and before the page has been told it is back: nothing could be sent.
+  await page.goto("about:blank");
+  await context.setOffline(false);
+  await page.goto(`/builds/${id}`);
+  await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("Printer made");
+  await page.getByRole("button", { name: "How did it go?" }).first().click();
+  await expect(page.getByRole("dialog").getByRole("textbox", { name: "Note" })).toHaveValue(
+    "Typed, then killed offline",
+  );
+  await expect
+    .poll(async () => (await attemptOf(page, id, attemptId)).note, { timeout: 20_000 })
+    .toBe("Typed, then killed offline");
+});
+
 test("c: a swipe-less close (tab bar / back) right after typing saves the note and the picked tags", async ({
   page,
 }) => {
