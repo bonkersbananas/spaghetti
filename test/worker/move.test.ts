@@ -148,3 +148,58 @@ describe("the limits of a move", () => {
     expect((await get(idea.id)).item.note).toBe("Warping");
   });
 });
+
+describe("an idea's retries and photos after it moved into a build", () => {
+  const post = (json: Record<string, unknown>) => request("/api/items", { method: "POST", cookie: alex, json });
+
+  it("answers a create retry with the build it went into, not 'deleted'", async () => {
+    const idea = await make({ title: "Loose", note: "Warping" });
+    const build = await make({ title: "Hook", stage: "building" });
+    expect((await move(idea.id, { targetId: build.id })).status).toBe(200);
+    const retry = await post({ id: idea.id, title: "Loose", note: "Warping" });
+    expect(retry.status).toBe(200);
+    expect((await retry.json<ItemResponse>()).item.id).toBe(build.id);
+  });
+
+  it("files a photo for the moved idea in the build, and a retry of one that landed before the move", async () => {
+    const idea = await make({ note: "Warping" });
+    const early = uuid();
+    await uploadPhoto(idea.id, early, alex);
+    const build = await make({ title: "Hook", stage: "building" });
+    await move(idea.id, { targetId: build.id });
+    const late = uuid();
+    expect((await uploadPhoto(idea.id, late, alex)).status).toBe(201);
+    expect((await uploadPhoto(idea.id, early, alex)).status).toBe(200);
+    expect((await get(build.id)).item.photos.map((p) => p.id)).toEqual([early, late]);
+  });
+
+  it("still answers 404 for an idea that was deleted, not moved", async () => {
+    const idea = await make({ note: "Warping" });
+    await request(`/api/items/${idea.id}`, { method: "DELETE", cookie: alex });
+    expect((await uploadPhoto(idea.id, uuid(), alex)).status).toBe(404);
+    expect((await post({ id: idea.id })).status).toBe(409);
+  });
+
+  it("forgets where it went on undo: the late photo stays in the build, new ones land on the idea", async () => {
+    const idea = await make({ title: "Loose", note: "Warping" });
+    const first = uuid();
+    await uploadPhoto(idea.id, first, alex);
+    const build = await make({ title: "Hook", stage: "building" });
+    const places = (await get(idea.id)).item.photos.map((p) => ({ id: p.id, position: p.position }));
+    await move(idea.id, { targetId: build.id });
+    const late = uuid();
+    await uploadPhoto(idea.id, late, alex);
+    const undone = await request(`/api/items/${idea.id}/unmove`, {
+      method: "POST",
+      cookie: alex,
+      json: { targetId: build.id, photos: places, note: "Warping" },
+    });
+    expect(undone.status).toBe(200);
+    expect((await get(idea.id)).item.photos.map((p) => p.id)).toEqual([first]);
+    expect((await get(build.id)).item.photos.map((p) => p.id)).toEqual([late]);
+    const next = uuid();
+    await uploadPhoto(idea.id, next, alex);
+    expect((await get(idea.id)).item.photos.map((p) => p.id)).toEqual([first, next]);
+    expect((await post({ id: idea.id })).status).toBe(201);
+  });
+});

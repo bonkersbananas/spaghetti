@@ -516,7 +516,9 @@ export const itemRoutes = new Hono<AppEnv>()
     if (!item) {
       // A printer's build that went into another with its print (decision 0076): its address leads there, so the
       // bridge that made it (and a notification about it) still finds the print.
-      const merged = await mergedTarget(c.var.db, c.req.param("id"));
+      // A moved idea (Tidy up later) isn't led anywhere: its address is gone, as it was before the move kept a target.
+      const gone = await c.var.db.select({ stage: items.stage }).from(items).where(eq(items.id, id)).get();
+      const merged = gone && gone.stage !== "idea" ? await mergedTarget(c.var.db, id) : null;
       if (merged) return c.redirect(`/api/items/${encodeURIComponent(merged)}`, 308);
       return apiError(c, 404, "not_found", notFound);
     }
@@ -863,7 +865,8 @@ export const itemRoutes = new Hono<AppEnv>()
       recordChange(db, { entity: "item", id: targetId, itemId: targetId, action: "updated", actor }),
       db
         .update(items)
-        .set({ deletedAt: now, note: "" })
+        // Where it went is kept (merged_into): a create retry and photos still on their way follow it there.
+        .set({ deletedAt: now, note: "", mergedInto: targetId })
         .where(and(eq(items.id, itemId), isNull(items.deletedAt))),
       recordChange(db, { entity: "item", id: itemId, itemId, action: "deleted", actor }),
     ] as unknown as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
@@ -907,7 +910,10 @@ export const itemRoutes = new Hono<AppEnv>()
         : target
           ? [db.update(items).set({ note: withoutIt, updatedAt: now }).where(eq(items.id, targetId))]
           : []),
-      db.update(items).set({ deletedAt: null, note: taken, updatedAt: now }).where(eq(items.id, itemId)),
+      db
+        .update(items)
+        .set({ deletedAt: null, mergedInto: null, note: taken, updatedAt: now })
+        .where(eq(items.id, itemId)),
       recordChange(db, { entity: "item", id: itemId, itemId, action: "restored", actor: c.var.actor }),
     ] as unknown as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
     const item = await loadItem(db, itemId);
@@ -921,7 +927,7 @@ export const itemRoutes = new Hono<AppEnv>()
     const [restored] = await c.var.db.batch([
       c.var.db
         .update(items)
-        .set({ deletedAt: null })
+        .set({ deletedAt: null, mergedInto: null })
         .where(and(eq(items.id, itemId), isNotNull(items.deletedAt)))
         .returning({ id: items.id }),
       recordChange(c.var.db, { entity: "item", id: itemId, itemId, action: "restored", actor: c.var.actor }),
@@ -982,11 +988,19 @@ export const itemRoutes = new Hono<AppEnv>()
         : null;
     if (movedTo) itemId = movedTo;
 
-    const item = await c.var.db
-      .select({ id: items.id })
-      .from(items)
-      .where(and(eq(items.id, itemId), isNull(items.deletedAt)))
-      .get();
+    const liveItem = (id: string) =>
+      c.var.db
+        .select({ id: items.id })
+        .from(items)
+        .where(and(eq(items.id, id), isNull(items.deletedAt)))
+        .get();
+    let item = await liveItem(itemId);
+    if (!item) {
+      // An idea that was moved into a build (Tidy up later) while its photos waited to upload: they go on there.
+      const merged = await mergedTarget(c.var.db, itemId);
+      item = merged ? await liveItem(merged) : undefined;
+      if (merged && item) itemId = merged;
+    }
     if (!item) return apiError(c, 404, "not_found", notFound);
 
     const large = form?.get("large");
