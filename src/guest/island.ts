@@ -76,8 +76,10 @@ function pullDown(sheet: HTMLElement, grip: HTMLElement, dismiss: () => void) {
   grip.addEventListener("pointerup", (event) => {
     if (!start || event.pointerId !== start.id) return;
     const down = Math.max(0, event.clientY - start.y);
+    // A flick is a quick move ending in the lift: a finger that paused before letting go has no speed left.
+    const flick = speed > 0.5 && event.timeStamp - last.t < 80;
     reset();
-    if (down > sheet.offsetHeight / 4 || (speed > 0.5 && down > 16)) dismiss();
+    if (down > sheet.offsetHeight / 4 || (flick && down > 16)) dismiss();
     else sheet.style.transform = "";
   });
   grip.addEventListener("pointercancel", (event) => {
