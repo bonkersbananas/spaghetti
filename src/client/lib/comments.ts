@@ -132,16 +132,31 @@ export function sendComment(queryClient: QueryClient, itemId: string, me: string
   if (!body || !canEdit()) return false;
   // The same words sent again after no answer came go under the same id: the server may have them already.
   const what = `comment:${itemId}:${body}`;
-  setDraft(itemId, "");
   // An id kept by an earlier visit may already be in the server's thread, which this page shows from the copy it
   // restored before the server has answered: these words are then a new comment. Ask the server first (briefly).
+  // The words stay in the box meanwhile (a page that goes away then loses nothing); a second Enter waits too.
   if (keptInEarlierVisit(what)) {
+    if (asking.has(what)) return true;
+    asking.add(what);
     const asked = queryClient.fetchQuery({ ...commentsQuery(itemId), staleTime: 0 }).catch(() => undefined);
     const patience = new Promise((resolve) => setTimeout(resolve, 1500));
-    void Promise.race([asked, patience]).then(() => startSend(queryClient, itemId, me, body, what));
-  } else startSend(queryClient, itemId, me, body, what);
+    void Promise.race([asked, patience]).then(() => {
+      asking.delete(what);
+      // Words typed meanwhile stay: only what was sent leaves the box.
+      const typed = readDraft(itemId);
+      if (typed === text) setDraft(itemId, "");
+      else if (typed.startsWith(`${text}\n`)) setDraft(itemId, typed.slice(text.length + 1));
+      startSend(queryClient, itemId, me, body, what);
+    });
+  } else {
+    setDraft(itemId, "");
+    startSend(queryClient, itemId, me, body, what);
+  }
   return true;
 }
+
+/** Comments waiting for the server's thread before they are sent (by what they are), so Enter twice sends once. */
+const asking = new Set<string>();
 
 function startSend(queryClient: QueryClient, itemId: string, me: string, body: string, what: string) {
   const id = keptId(what);
