@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { expect, type Page, request, test } from "@playwright/test";
+import { type BrowserContext, expect, type Page, request, test } from "@playwright/test";
 import { SEED_PASSWORD, SEED_USERS } from "../scripts/lib/local-app.ts";
 import { clearIdeas, signIn } from "./helpers";
 
@@ -673,16 +673,27 @@ test.describe("a deploy while the app is open", () => {
   });
 });
 
-test("a scrolled phone page says it is offline from its sticky bar, and not twice at the top", async ({
-  page,
-  context,
-}) => {
+/** A build long enough to scroll, offline, with the page's own strip showing. */
+async function longBuildOffline(page: Page, context: BrowserContext) {
   await signIn(page);
   await waitForServiceWorker(page);
   const headers = { Origin: new URL(page.url()).origin };
   const buildId = crypto.randomUUID();
   await page.request.post("/api/items", { headers, data: { id: buildId, title: "Long build", stage: "building" } });
-  for (const note of ["One", "Two", "Three", "Four", "Five"]) {
+  for (const note of [
+    "One",
+    "Two",
+    "Three",
+    "Four",
+    "Five",
+    "Six",
+    "Seven",
+    "Eight",
+    "Nine",
+    "Ten",
+    "Eleven",
+    "Twelve",
+  ]) {
     await page.request.post(`/api/items/${buildId}/attempts`, {
       headers,
       data: {
@@ -695,20 +706,72 @@ test("a scrolled phone page says it is offline from its sticky bar, and not twic
   }
   await page.goto(`/builds/${buildId}`);
   await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("Long build");
-  const chip = page.locator("div.sticky").getByText("Offline", { exact: true });
-  await expect(chip).toHaveCount(0);
-
   await context.setOffline(true);
   await page.evaluate(() => dispatchEvent(new Event("offline")));
-  await expect(page.getByRole("status").filter({ hasText: "Saved things are read-only" })).toBeVisible();
-  // At the top the page's own strip says it; the bar stays quiet.
-  await page.evaluate(() => scrollTo(0, 0));
-  await expect(chip).toHaveCount(0);
-  // Scrolled past the strip, the bar says it.
-  await page.evaluate(() => scrollTo(0, 600));
-  await expect(chip).toBeVisible();
-  await page.evaluate(() => scrollTo(0, 0));
-  await expect(chip).toHaveCount(0);
-  await context.setOffline(false);
-  await page.evaluate(() => dispatchEvent(new Event("online")));
+  const strip = page.getByRole("status").filter({ hasText: "Saved things are read-only" });
+  await expect(strip).toBeVisible();
+  return strip;
+}
+
+/** Where the compact "Offline" label is (null when it is not drawn) and whether any of the strip is in view. */
+const handOff = (page: Page) =>
+  page.evaluate(() => {
+    const strip = Array.from(document.querySelectorAll("[role=status]")).find((e) =>
+      e.textContent?.includes("read-only"),
+    );
+    const bar = document.querySelector("[data-sticky-bar]");
+    // What the bar covers once it is stuck at the top (it sits further down while the page is at its top).
+    const covered =
+      bar && getComputedStyle(bar).position === "sticky"
+        ? (Number.parseFloat(getComputedStyle(bar).top) || 0) + (bar as HTMLElement).offsetHeight
+        : 0;
+    const rect = strip?.getBoundingClientRect();
+    const compact = Array.from(document.querySelectorAll("span")).find(
+      (e) => e.textContent === "Offline" && e.getBoundingClientRect().width > 0,
+    );
+    return { stripSeen: !!rect && rect.bottom > covered, compact: !!compact };
+  });
+
+test.describe("the notice's compact form", () => {
+  test("a scrolled phone page says it is offline from its sticky bar, exactly while the strip is out of sight", async ({
+    page,
+    context,
+  }) => {
+    await longBuildOffline(page, context);
+    // The hand-off follows the strip itself: at every scroll position, one of the two shows, never both, never neither.
+    for (const y of [0, 20, 60, 100, 150, 250, 600, 150, 60, 0]) {
+      await page.evaluate((top) => scrollTo(0, top), y);
+      await expect
+        .poll(
+          async () => {
+            const { stripSeen, compact } = await handOff(page);
+            return stripSeen !== compact;
+          },
+          { message: `scrolled to ${y}` },
+        )
+        .toBe(true);
+    }
+    await page.evaluate(() => scrollTo(0, 600));
+    await expect(page.locator("[data-sticky-bar]").getByText("Offline", { exact: true })).toBeVisible();
+    await context.setOffline(false);
+    await page.evaluate(() => dispatchEvent(new Event("online")));
+    await expect(page.getByText("Offline", { exact: true })).toHaveCount(0);
+  });
+
+  test.describe("on a laptop", () => {
+    test.use({ viewport: { width: 1440, height: 560 } });
+    test("the page's bar is not sticky, so the compact form floats at the corner while the strip is out of sight", async ({
+      page,
+      context,
+    }) => {
+      await longBuildOffline(page, context);
+      await expect.poll(async () => (await handOff(page)).compact).toBe(false);
+      await page.evaluate(() => scrollTo(0, 900));
+      expect(await page.evaluate(() => scrollY), "the page is long enough to scroll").toBeGreaterThan(150);
+      await expect.poll(async () => (await handOff(page)).compact).toBe(true);
+      expect((await handOff(page)).stripSeen).toBe(false);
+      await page.evaluate(() => scrollTo(0, 0));
+      await expect.poll(async () => (await handOff(page)).compact).toBe(false);
+    });
+  });
 });

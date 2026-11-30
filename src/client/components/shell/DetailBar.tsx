@@ -1,8 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import type { MouseEvent, ReactNode } from "react";
+import { OfflineNoticeCompact } from "@/components/shell/OfflineNotice";
 import { BackIcon } from "@/components/ui/icons";
 import { Kbd } from "@/components/ui/Kbd";
-import { OfflineChip } from "@/components/ui/OfflineChip";
 import { useBackTo } from "@/lib/origin";
 
 interface DetailBarProps {
@@ -40,7 +40,10 @@ export function DetailBar({ back, title, children, hideBackOnPhone }: DetailBarP
     </>
   );
   return (
-    <div className="bg-paper/90 sticky top-[var(--sg-safe-top)] z-20 -mx-5 mb-0 flex h-14 items-center justify-between gap-2 px-2 backdrop-blur-xl md:static md:mx-0 md:mb-6 md:h-auto md:bg-transparent md:px-0 md:pt-8 md:backdrop-blur-none">
+    <div
+      data-sticky-bar
+      className="bg-paper/90 sticky top-[var(--sg-safe-top)] z-20 -mx-5 mb-0 flex h-14 items-center justify-between gap-2 px-2 backdrop-blur-xl md:static md:mx-0 md:mb-6 md:h-auto md:bg-transparent md:px-0 md:pt-8 md:backdrop-blur-none"
+    >
       {to.fromOrigin ? (
         // An item's name may be cut short: hovering shows all of it.
         <a href={to.href} onClick={onClick} title={to.label} className={backClass + hidden}>
@@ -52,7 +55,7 @@ export function DetailBar({ back, title, children, hideBackOnPhone }: DetailBarP
         </Link>
       )}
       <div className="ml-auto flex shrink-0 items-center gap-1">
-        <OfflineChip className="mr-1 md:hidden" />
+        <OfflineNoticeCompact />
         {children}
       </div>
     </div>
