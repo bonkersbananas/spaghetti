@@ -249,6 +249,10 @@ test("Enter opens the entry J picked, not a filter chip a click left focused wit
   await expect(chip).toBeVisible();
   await chip.click();
   await expect(page).toHaveURL(/outcome=failures/);
+  // J walks the entries the filter leaves: pressed while they are still loading it picks nothing, and Enter then
+  // presses the chip.
+  await expect(page.getByRole("link", { name: /Journal pick attempt 1/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Started a build/ })).toHaveCount(0);
   await page.keyboard.press("j");
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/builds\//);
