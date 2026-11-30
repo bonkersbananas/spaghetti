@@ -5,7 +5,7 @@ import { useEffect, useRef, useSyncExternalStore } from "react";
 import { toast } from "@/components/ui/Toast";
 import { ApiError, api, wasAnswered } from "./api";
 import { isOnline, subscribeConnection } from "./connection";
-import { forgetLanded, keptId, sentId } from "./kept-ids";
+import { forgetLanded, keptId, keptInEarlierVisit, sentId } from "./kept-ids";
 import { reactTo } from "./reactions";
 import { canEdit } from "./read-only";
 import { unreadQuery } from "./unread-comments";
@@ -132,6 +132,18 @@ export function sendComment(queryClient: QueryClient, itemId: string, me: string
   if (!body || !canEdit()) return false;
   // The same words sent again after no answer came go under the same id: the server may have them already.
   const what = `comment:${itemId}:${body}`;
+  setDraft(itemId, "");
+  // An id kept by an earlier visit may already be in the server's thread, which this page shows from the copy it
+  // restored before the server has answered: these words are then a new comment. Ask the server first (briefly).
+  if (keptInEarlierVisit(what)) {
+    const asked = queryClient.fetchQuery({ ...commentsQuery(itemId), staleTime: 0 }).catch(() => undefined);
+    const patience = new Promise((resolve) => setTimeout(resolve, 1500));
+    void Promise.race([asked, patience]).then(() => startSend(queryClient, itemId, me, body, what));
+  } else startSend(queryClient, itemId, me, body, what);
+  return true;
+}
+
+function startSend(queryClient: QueryClient, itemId: string, me: string, body: string, what: string) {
   const id = keptId(what);
   // Sent again under the id of a send that failed: it is a live send now, to be edited and deleted like any other.
   failedSends.delete(id);
@@ -141,7 +153,6 @@ export function sendComment(queryClient: QueryClient, itemId: string, me: string
   if (!queryClient.getQueryData(commentsQuery(itemId).queryKey)) {
     queryClient.setQueryData<CommentsResponse>(commentsQuery(itemId).queryKey, { comments: [comment], readAt: null });
   } else withComments(queryClient, itemId, (list) => (list.some((c) => c.id === id) ? list : [...list, comment]));
-  setDraft(itemId, "");
   const done = (async () => {
     for (let attempt = 0; ; attempt++) {
       try {
@@ -191,7 +202,6 @@ export function sendComment(queryClient: QueryClient, itemId: string, me: string
     sending.delete(id);
     unsentComments.delete(id);
   });
-  return true;
 }
 
 const EDITS = "comment-edits";

@@ -33,6 +33,15 @@ function write(kept: Kept) {
 /** Ids being sent from this tab right now: a second, separate send of the same words is something new. */
 const sending = new Set<string>();
 
+/** Ids made in this visit (this page load): the others in the store were kept by an earlier one. */
+const madeHere = new Set<string>();
+
+/** Whether `what` has an id kept from an earlier visit, which the server may have answered since. */
+export function keptInEarlierVisit(what: string): boolean {
+  const before = read()[what];
+  return !!before && Date.now() - before.at <= KEEP_MS && !madeHere.has(before.id) && !sending.has(before.id);
+}
+
 /** The id to make `what` under: the one its unanswered send went with, or a new one. Call `sentId` when it settles. */
 export function keptId(what: string): string {
   const kept = read();
@@ -45,6 +54,7 @@ export function keptId(what: string): string {
   kept[what] = { id, at: Date.now() };
   write(kept);
   sending.add(id);
+  madeHere.add(id);
   return id;
 }
 
