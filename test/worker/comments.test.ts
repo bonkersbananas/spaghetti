@@ -66,6 +66,20 @@ describe("writing in a thread", () => {
     ]);
   });
 
+  it("answers a send made again with the comment as it is, its reactions too", async () => {
+    const itemId = await item();
+    const first = await say(itemId, "Brim helped", sam);
+    const put = await request(`/api/comments/${first.id}/reactions/${encodeURIComponent("👏")}`, {
+      method: "PUT",
+      cookie: alex,
+    });
+    expect(put.ok).toBe(true);
+    const again = await say(itemId, "Brim helped", sam, first.id);
+    expect(again.response.status).toBe(201);
+    const { comment } = await again.response.json<{ comment: Comment }>();
+    expect(comment.reactions?.map((reaction) => [reaction.kind, reaction.userId])).toEqual([["👏", alexId]]);
+  });
+
   it("refuses empty, too long, and missing items", async () => {
     const itemId = await item();
     expect((await say(itemId, "   ")).response.status).toBe(400);

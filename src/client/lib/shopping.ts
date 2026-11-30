@@ -17,6 +17,7 @@ import {
   unsettled,
   updateKept,
 } from "./kept-ids";
+import { putBack, takeWaiting } from "./put-back";
 import { linkPreviewQuery, sessionQuery } from "./queries";
 import { canEdit } from "./read-only";
 import { keepUnsent, unsent } from "./unsent";
@@ -34,8 +35,10 @@ export const shoppingQuery = queryOptions({
     const me = client.getQueryData(sessionQuery.queryKey)?.id;
     for (const send of unsettled("shopping:").filter((kept) => kept.by === me)) {
       if (send.deleted) {
+        // Taken off on this page, its delete on its way: hidden, and never deleted a second time.
+        if (deletingHere.has(send.id)) gone.add(send.id);
         // Not there: never landed, unless a page's add of it is still on its way. A day on, it surely isn't.
-        if (!ids.has(send.id)) {
+        else if (!ids.has(send.id)) {
           if (isOld(send)) sentId(send.id, true);
         } else if (claim(send.id)) {
           gone.add(send.id);
@@ -120,29 +123,20 @@ const field = boxes({
 /** The list's add field: its words and their setter, shared by every screen showing it. */
 export const useAddField = () => field.use(FIELD);
 
-/** Whether the add field has the focus: someone may be typing in it, so no line that couldn't be added goes in. */
-let fieldFocused = false;
-
 /**
- * The add field took or lost the focus. Left empty, it takes a line that couldn't be added and waited for it (it held
+ * The add field took or lost the focus. Left, it takes a line that couldn't be added and waited for it (the field held
  * other words, or someone was typing in it then): never while it has the focus. Only the signed-in person's lines.
  */
 export function addFieldFocus(focused: boolean, me: string | undefined) {
-  fieldFocused = focused;
+  field.focus(FIELD, focused);
   if (!focused) takeWaitingLine(me);
 }
 
 /** A line that waits for the field goes into it, if it is empty and not focused: when it opens, or is left. */
-export function takeWaitingLine(me: string | undefined) {
-  if (!me || fieldFocused || field.read(FIELD).trim()) return;
-  // Only the signed-in person's own lines (a shared device: the other person's wait for them).
-  const [next] = unsettled("shopping:")
-    .filter((send) => send.waiting && send.words !== undefined && send.by === me)
-    .sort((a, b) => a.at - b.at);
-  if (!next?.words) return;
-  updateKept(next.id, { waiting: false });
-  field.set(FIELD, next.words);
-}
+export const takeWaitingLine = (me: string | undefined) => takeWaiting(field, FIELD, "shopping:", me);
+
+/** Lines taken off on this page whose delete hasn't been answered: a fetch of the list never deletes them again. */
+const deletingHere = new Set<string>();
 
 /** Adds on their way to the server, as they are on the list here: see shoppingQuery. */
 const unsentLines = new Map<string, ShoppingItem>();
@@ -263,20 +257,12 @@ async function sendAdd(queryClient: QueryClient, send: KeptSend, position: numbe
     // Taken off here; or another page that sent it too gave up first, and the line is back already.
     if (kept.deleted || kept.back) return false;
     // Back into the field if it is empty and nobody is typing in it; otherwise the line waits until the field is left
-    // empty (takeWaitingLine): it never joins words being typed.
-    const free = !field.read(FIELD).trim() && !fieldFocused;
-    if (send.box) {
-      keepBack(id, { waiting: !free });
-      if (free) field.set(FIELD, words);
-    } else if (!answered) keepBack(id);
-    toast.error(
-      "Couldn't add that",
-      error instanceof ApiError
-        ? error.message
-        : send.box && !free
-          ? "It goes back in the field once you leave it."
-          : "Try again in a moment.",
-    );
+    // (takeWaitingLine): it never joins words being typed.
+    const back = send.box ? putBack(field, FIELD, id, words) : undefined;
+    if (!send.box && !answered) keepBack(id);
+    const refused = error instanceof ApiError ? error.message : null;
+    const waits = back === false ? "It'll be back in the field when you leave it." : null;
+    toast.error("Couldn't add that", [refused, waits].filter(Boolean).join(" ") || "Try again in a moment.");
     return false;
   }
 }
@@ -489,7 +475,10 @@ export function removeShopping(queryClient: QueryClient, gone: ShoppingItem[], p
   patchList(queryClient, (items) => items.filter((item) => !ids.has(item.id)));
   // A thing still being added is deleted after the add lands, or the add would bring it back on the server; kept as
   // taken off meanwhile, so that a page that goes before the add's answer takes it off rather than add it again.
-  for (const item of gone) updateKept(item.id, { deleted: true });
+  for (const item of gone) {
+    updateKept(item.id, { deleted: true });
+    deletingHere.add(item.id);
+  }
   const deleted = Promise.all(
     gone.map((item) =>
       afterAdd(item.id)
@@ -504,7 +493,8 @@ export function removeShopping(queryClient: QueryClient, gone: ShoppingItem[], p
           updateKept(item.id, { deleted: false });
           patchList(queryClient, (items) => [...items.filter((i) => i.id !== item.id), item]);
           toast.error("Couldn't take that off the list", "It's back where it was.");
-        }),
+        })
+        .finally(() => deletingHere.delete(item.id)),
     ),
   );
   const [only] = gone;

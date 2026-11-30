@@ -4,20 +4,10 @@ import { type QueryClient, queryOptions, useQuery, useQueryClient } from "@tanst
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { toast } from "@/components/ui/Toast";
 import { ApiError, api, wasAnswered } from "./api";
-import { boxes, withoutWords, withWordsBack } from "./box";
+import { boxes, withoutWords } from "./box";
 import { isOnline, subscribeConnection } from "./connection";
-import {
-  claim,
-  forgetLanded,
-  isOld,
-  type KeptSend,
-  keepBack,
-  keptId,
-  keptSend,
-  sentId,
-  unsettled,
-  updateKept,
-} from "./kept-ids";
+import { claim, forgetLanded, isOld, type KeptSend, keptId, keptSend, sentId, unsettled, updateKept } from "./kept-ids";
+import { putBack, takeWaiting } from "./put-back";
 import { sessionQuery } from "./queries";
 import { reactTo } from "./reactions";
 import { canEdit } from "./read-only";
@@ -31,19 +21,35 @@ export const commentsQuery = (itemId: string) =>
   queryOptions({
     queryKey: ["comments", itemId] as const,
     queryFn: async ({ client }) => {
-      const answer = await api<CommentsResponse>(`/items/${itemId}/comments`);
+      // Only the person who wrote them sends them (a shared device: whoever is signed in now may be the other one).
+      const me = client.getQueryData(sessionQuery.queryKey)?.id;
+      const mine = () => unsettled(`comment:${itemId}:`).filter((kept) => kept.by === me);
+      let answer: CommentsResponse;
+      try {
+        answer = await api<CommentsResponse>(`/items/${itemId}/comments`);
+      } catch (error) {
+        // The idea or build is gone: nothing waiting for this thread can be sent. A delete has nothing left to do, and
+        // words still to send go back into the box, where the thread shows them again if it is ever brought back.
+        if (error instanceof ApiError && error.status === 404) {
+          for (const send of mine()) {
+            if (send.deleted) sentId(send.id, true);
+            else if (!send.back && send.words !== undefined) putBack(drafts, itemId, send.id, send.words);
+          }
+        }
+        throw error;
+      }
       const ids = new Set(answer.comments.map((c) => c.id));
       // A send that looked failed but is in the thread landed: it is edited and deleted like any other.
       for (const id of ids) failedSends.delete(id);
       // Sends no page here is making (a page went before their answer came, docs/decisions/0083): the thread says
       // whether they landed. One deleted meanwhile goes now if it did; one that didn't land is sent again under its id.
       const gone = new Set<string>();
-      // Only the person who wrote them sends them (a shared device: whoever is signed in now may be the other one).
-      const me = client.getQueryData(sessionQuery.queryKey)?.id;
-      for (const send of unsettled(`comment:${itemId}:`).filter((kept) => kept.by === me)) {
+      for (const send of mine()) {
         if (send.deleted) {
+          // Deleted on this page, its delete on its way: hidden, and never deleted a second time.
+          if (deletingHere.has(send.id)) gone.add(send.id);
           // Not there: never landed, unless a page's send of it is still on its way. A day on, it surely isn't.
-          if (!ids.has(send.id)) {
+          else if (!ids.has(send.id)) {
             if (isOld(send)) sentId(send.id, true);
           } else if (claim(send.id)) {
             gone.add(send.id);
@@ -52,12 +58,13 @@ export const commentsQuery = (itemId: string) =>
         } else if (!send.back && !ids.has(send.id) && send.words !== undefined) resumeSend(client, itemId, send);
       }
       // Landed ones are settled; words that had gone back into the box come out again, since the thread has them now.
+      // Words waiting for the box (it was busy) are kept nowhere else: they go as an edit if they are one.
       for (const send of forgetLanded(ids)) {
         if (!send.back || send.words === undefined) continue;
         const typed = readDraft(itemId);
         const rest = withoutWords(typed, send.words);
-        if (rest === typed) continue;
-        setDraft(itemId, rest);
+        if (rest === typed && !send.waiting) continue;
+        if (rest !== typed) setDraft(itemId, rest);
         // Words edited here before it landed, the server still with the first ones (never edited since): they go as an
         // edit of it. Edited on another device since: the newer words win.
         const landed = answer.comments.find((c) => c.id === send.id);
@@ -89,6 +96,19 @@ const drafts = boxes({
 });
 const readDraft = drafts.read;
 
+/**
+ * The thread's message box took or lost the focus. Left, it takes words that couldn't be sent and waited for it (it
+ * held other words, or someone was typing in it then): never while it has the focus. Only the signed-in person's.
+ */
+export function boxFocus(itemId: string, focused: boolean, me: string | undefined) {
+  drafts.focus(itemId, focused);
+  if (!focused) takeWaitingWords(itemId, me);
+}
+
+/** Words that wait for the box go into it, if it is empty and not focused: when the thread opens, or the box is left. */
+export const takeWaitingWords = (itemId: string, me: string | undefined) =>
+  takeWaiting(drafts, itemId, `comment:${itemId}:`, me);
+
 /** Sets (or, with an empty text, clears) the draft of a thread, on this device. */
 export const setDraft = drafts.set;
 
@@ -114,6 +134,8 @@ const failedSends = new Set<string>();
 class Skipped extends Error {}
 /** Sends that failed while their comment was deleted here: its words go back into the box only if it is undone. */
 const heldBack = new Set<string>();
+/** Comments deleted on this page whose delete hasn't been answered: a fetch of the thread never deletes them again. */
+const deletingHere = new Set<string>();
 const afterSend = (id: string) => sending.get(id) ?? Promise.resolve();
 
 const what = (itemId: string, body: string) => `comment:${itemId}:${body}`;
@@ -222,7 +244,8 @@ function startSend(queryClient: QueryClient, itemId: string, id: string, body: s
         // The words as they are now: an edit made while it was on its way is part of them.
         const words = keptEdit(id)?.body ?? unsentComments.get(id)?.body ?? body;
         withComments(queryClient, itemId, (list) => list.filter((c) => c.id !== id));
-        const kept = sentId(id, answered);
+        // Kept, whatever the answer: the words may have to wait for the box, and a refused id was never used.
+        const kept = sentId(id, false);
         // Another page had the answer first (it sent it too): the thread says how it ended, and the words are its.
         if (!kept) {
           void queryClient.invalidateQueries({ queryKey: commentsQuery(itemId).queryKey });
@@ -231,6 +254,7 @@ function startSend(queryClient: QueryClient, itemId: string, id: string, body: s
         // It landed and its author deleted it since (on another device). Sent again by the person, the words are asked
         // for again: a new comment. Sent again for a page that went, it is settled: deleted.
         if (answered && (error as ApiError).code === "deleted") {
+          sentId(id, true);
           if (byPerson && kept.by && !kept.deleted) post(queryClient, itemId, kept.by, words);
           return;
         }
@@ -241,11 +265,17 @@ function startSend(queryClient: QueryClient, itemId: string, id: string, body: s
         }
         // Another page that sent it too gave up first: the words are back in the box already.
         if (kept.back) return;
-        // Back in the box, ahead of anything typed since. Sent again from there, the same words are the same comment.
+        // Back in the box if it is empty and nobody is typing in it; otherwise they wait until it is left (never joined
+        // to other words: one send would make one comment of two). Sent again from there, they are the same comment.
         keepEdit(id, undefined);
-        if (!answered) keepBack(id, { what: what(itemId, words), words, edited: kept.edited || words !== body });
-        setDraft(itemId, withWordsBack(readDraft(itemId), words));
-        toast.error("Couldn't send that", "Your message is back in the box.");
+        const inBox = putBack(drafts, itemId, id, words, {
+          what: what(itemId, words),
+          edited: kept.edited || words !== body,
+        });
+        toast.error(
+          "Couldn't send that",
+          inBox ? "Your message is back in the box." : "It'll be back in the box when you leave it.",
+        );
         return;
       }
     }
@@ -393,11 +423,15 @@ async function settleConflict(queryClient: QueryClient, comment: Comment): Promi
     return true;
   }
   settled(current);
-  const typed = readDraft(comment.itemId);
-  setDraft(comment.itemId, typed ? `${waiting.body}\n${typed}` : waiting.body);
+  // Into the message box, or waiting for it to be free: kept as words to send, never joined to what is typed there.
+  const id = keptId(what(comment.itemId, waiting.body), { words: waiting.body, by: comment.authorId, box: true });
+  sentId(id, false);
+  const inBox = putBack(drafts, comment.itemId, id, waiting.body);
   toast.error(
     "Your edit wasn't saved",
-    "The comment was changed on another device. Your words are in the message box.",
+    inBox
+      ? "The comment was changed on another device. Your words are in the message box."
+      : "The comment was changed on another device. Your words will be in the message box when you leave it.",
   );
   return false;
 }
@@ -433,6 +467,7 @@ export function deleteComment(queryClient: QueryClient, comment: Comment) {
     );
   // Still on its way: kept as deleted, so that a page that goes before its answer deletes it rather than send it again.
   updateKept(comment.id, { deleted: true });
+  deletingHere.add(comment.id);
   const deleted = afterSend(comment.id)
     .then(() => {
       // The send it waited for failed: the comment is already out of the thread.
@@ -450,7 +485,7 @@ export function deleteComment(queryClient: QueryClient, comment: Comment) {
       toast.error("Couldn't delete that comment", "It's back where it was.");
       throw error;
     });
-  deleted.catch(() => undefined);
+  deleted.catch(() => undefined).finally(() => deletingHere.delete(comment.id));
   toast.undo("Comment deleted", {
     description: comment.body.length > 60 ? `${comment.body.slice(0, 59)}…` : comment.body,
     onUndo: async () => {
@@ -460,8 +495,8 @@ export function deleteComment(queryClient: QueryClient, comment: Comment) {
       } catch (error) {
         // Its send failed while it was deleted: its words go back into the box now, as they would have then.
         if (error instanceof Skipped && heldBack.delete(comment.id)) {
-          if (keptSend(comment.id)) keepBack(comment.id);
-          setDraft(comment.itemId, withWordsBack(readDraft(comment.itemId), comment.body));
+          if (keptSend(comment.id)) putBack(drafts, comment.itemId, comment.id, comment.body);
+          else if (drafts.free(comment.itemId)) setDraft(comment.itemId, comment.body);
         }
         // Refused, or its send failed: never deleted. With no answer it may have been: bring it back all the same.
         if (error instanceof Skipped || wasAnswered(error)) return;

@@ -21,6 +21,8 @@ interface ComposerProps {
   onEscape?: () => void;
   maxLength?: number;
   className?: string;
+  /** The field took or lost the focus: someone is (or stopped) typing in it. */
+  onFocusChange?: (focused: boolean) => void;
 }
 
 /**
@@ -41,6 +43,7 @@ export function Composer({
   onEscape,
   maxLength,
   className,
+  onFocusChange,
 }: ComposerProps) {
   const isDesktop = useIsDesktop();
   const hasText = value.trim().length > 0;
@@ -76,6 +79,8 @@ export function Composer({
           value={value}
           onChange={(event) => onChange(event.target.value)}
           onKeyDown={onKeyDown}
+          onFocus={() => onFocusChange?.(true)}
+          onBlur={() => onFocusChange?.(false)}
           className="min-w-0 flex-1 py-2.5"
         />
         <IconButton
