@@ -13,7 +13,7 @@ import type {
 } from "@shared/api";
 import { byPrintTime, changesSince, isOutcome, mergeNote, unionTags } from "@shared/attempts";
 import { type InfiniteData, type QueryClient, queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useRef } from "react";
+import { useMemo } from "react";
 import { toast } from "@/components/ui/Toast";
 import { ApiError, api, wasAnswered } from "./api";
 import { type ItemList, itemKeys } from "./item-keys";
@@ -30,7 +30,6 @@ import {
 import { peopleQuery } from "./queries";
 import { canEdit } from "./read-only";
 import { forgetItem } from "./recent";
-import { unsent } from "./unsent";
 
 /** Ideas live in one list, builds (building, done, shelved) in the other. */
 export const listOf = (stage: ItemStage): ItemList => (stage === "idea" ? "ideas" : "builds");

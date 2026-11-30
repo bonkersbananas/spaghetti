@@ -1,4 +1,4 @@
-import type { PrinterResponse, Spool, SpoolResponse, UpdatePrinterRequest, UpdateSpoolRequest } from "@shared/api";
+import type { Spool, SpoolResponse, UpdateSpoolRequest } from "@shared/api";
 import { gramsFromScale, levelOf } from "@shared/ledger";
 import type { QueryClient } from "@tanstack/react-query";
 import { toast } from "@/components/ui/Toast";
