@@ -28,7 +28,7 @@ export function focusAfterMove(event: RouterEvents["onResolved"]) {
       card.focus();
       keepFocusInPage(card);
     } else if (++frames < 6) afterPaint(settle);
-    else focusContent();
+    else focusContentUntilTaken();
   };
   afterPaint(settle);
 }
@@ -43,8 +43,21 @@ function keepFocusInPage(element: HTMLElement) {
     if (element.isConnected) return;
     observer.disconnect();
     const active = document.activeElement;
-    if (!active || active === document.body) focusContent();
+    if (!active || active === document.body) focusContentUntilTaken();
   });
   observer.observe(document.body, { childList: true, subtree: true });
   setTimeout(() => observer.disconnect(), 10_000);
+}
+
+/**
+ * Focuses the page, and again on the next frames while nothing has the focus: a dialog that is closing (its focus trap
+ * and its return of focus to a control that is gone) can take the first one back, leaving a keyboard on `<body>`.
+ */
+function focusContentUntilTaken(tries = 0) {
+  focusContent();
+  if (tries >= 8) return;
+  afterPaint(() => {
+    const active = document.activeElement;
+    if (!active || active === document.body) focusContentUntilTaken(tries + 1);
+  });
 }
