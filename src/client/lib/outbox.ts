@@ -11,7 +11,7 @@ import type {
 import { ONE_REQUEST_FILE_BYTES } from "@shared/api";
 import { type AttemptSettings, isOutcome, type Outcome } from "@shared/attempts";
 import { IDEMPOTENCY_KEY_HEADER, REPLAYED_HEADER } from "@shared/idempotency";
-import { movedText, withMoved } from "@shared/move";
+import { movedText, withMoved, withoutMoved } from "@shared/move";
 import type { AttemptPart } from "@shared/parts";
 import type { FileKind } from "@shared/slicing/types.ts";
 import { useSyncExternalStore } from "react";
@@ -759,7 +759,9 @@ class Outbox {
         note: current && current.note !== first.note ? current.note : "",
       };
       const added = movedText(words);
-      if (added) {
+      // A try whose PATCH landed with its answer lost finds the words at the end of the note already: not added twice.
+      if (added && withoutMoved(item.note, added) !== item.note) this.handlers.ideaMoved?.(item.title, true);
+      else if (added) {
         try {
           ({ item } = await api<ItemResponse>(`/items/${item.id}`, {
             method: "PATCH",

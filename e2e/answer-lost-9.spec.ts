@@ -114,3 +114,48 @@ test("a title typed on the capture while its answer was lost goes to the build's
   expect((await itemOf(page, buildId)).note).toContain("Hook with a wider lip");
   await expect.poll(() => waiting(page), { timeout: 10_000 }).toBe(0);
 });
+
+test("the words typed on the capture are added to the build's note once, also when the answer to adding them is lost", async ({
+  page,
+}) => {
+  const buildId = crypto.randomUUID();
+  await page.request.post("/api/items", {
+    headers: headers(page),
+    data: { id: buildId, title: "Towel hook", stage: "building" },
+  });
+  await page.goto("/ideas");
+  await expect(page.getByRole("main")).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  const lost = await loseAnswer(page, "**/api/items", { method: "POST" });
+  await page.keyboard.press("c");
+  const sheet = page.getByRole("dialog", { name: "New idea" });
+  await expect(sheet).toBeVisible();
+  await sheet.getByRole("textbox", { name: "Note" }).fill("Hook with a wider lip");
+  await sheet.getByRole("button", { name: "Save idea" }).click();
+  await expect(sheet).toBeHidden();
+  await lost.landed(2);
+  const id = (lost.sent[0] as NonNullable<(typeof lost.sent)[0]>).postDataJSON().id as string;
+
+  // Still waiting in the outbox here: the title goes into it, not to the server.
+  await page.goto(`/ideas/${id}`);
+  const title = page.getByRole("textbox", { name: "Title" });
+  await expect(title).toBeVisible();
+  await title.fill("Wide lip hook");
+  await page.waitForTimeout(1000);
+  const moved = await page.request.post(`/api/items/${id}/move`, {
+    headers: headers(page),
+    data: { targetId: buildId },
+  });
+  expect(moved.status()).toBe(200);
+  const addLost = await loseAnswer(page, `**/api/items/${buildId}`, { method: "PATCH" });
+  await lost.stop();
+  await addLost.landed(2);
+  await addLost.stop();
+
+  await expect.poll(async () => (await itemOf(page, buildId)).note, { timeout: 30_000 }).toContain("Wide lip hook");
+  expect((await itemOf(page, buildId)).note).toContain("Hook with a wider lip");
+  // The outbox tries the create again after its backoff (2 s, then 4 s).
+  await page.waitForTimeout(7000);
+  expect(((await itemOf(page, buildId)).note.match(/Wide lip hook/g) ?? []).length).toBe(1);
+  await expect.poll(() => waiting(page), { timeout: 10_000 }).toBe(0);
+});
