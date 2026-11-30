@@ -1,0 +1,1 @@
+ALTER TABLE `idea_moves` ADD `took_note` text DEFAULT '' NOT NULL;

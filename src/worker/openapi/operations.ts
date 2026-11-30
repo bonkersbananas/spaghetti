@@ -517,10 +517,14 @@ export const operations: Record<string, Operation> = {
     errors: { 404: notFound("idea") },
   },
   "POST /items/:id/moved-words": {
-    summary: "Adds the words typed on an idea after it was moved into a build to the build's note, once. People only.",
+    summary:
+      "Adds the words typed on an idea after it was moved into a build to the build's note, once; later words replace the earlier ones, the same words again change nothing. People only.",
     body: movedWords,
     response: one("item", Item),
-    errors: { 404: notFound("moved idea"), 409: "too_long: the joined note passes the limit." },
+    errors: {
+      404: notFound("moved idea"),
+      409: "too_long (the joined note passes the limit) or conflict (another try or an edit changed the note meanwhile: ask again).",
+    },
   },
   "POST /items/:id/restore": {
     summary: "Restores a deleted item.",
@@ -764,8 +768,9 @@ export const operations: Record<string, Operation> = {
     },
   },
   "GET /items/:id/files/:fileId/known": {
-    summary: "Whether the id was ever kept with the idea, live or removed: `{ known }`.",
-    response: z.object({ known: z.boolean() }),
+    summary:
+      "Whether the id was ever kept with the idea, live or removed, or landed in the build the idea was moved into: `{ known, moved }`. `moved` says the idea (gone from its own address) was moved into a build, so a file kept for it may be sent on.",
+    response: z.object({ known: z.boolean(), moved: z.boolean() }),
   },
   "DELETE /items/:id/files/:fileId": {
     summary: "Removes a file kept with an idea or build (it can be restored). People only.",

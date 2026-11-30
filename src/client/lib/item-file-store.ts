@@ -86,14 +86,23 @@ export function useReplayItemFiles(itemId: string, gone = false, enabled = true)
         for (const entry of mine) {
           if (cancelled || (await beingSent(entry.id))) continue;
           // The server knows the id (live, or taken off since): nothing to send.
+          let moved = false;
           const known = entry.own
-            ? await api<{ known: boolean }>(`/items/${itemId}/files/${entry.id}/known`).then(
-                (answer) => answer.known,
+            ? await api<{ known: boolean; moved?: boolean }>(`/items/${itemId}/files/${entry.id}/known`).then(
+                (answer) => {
+                  moved = !!answer.moved;
+                  return answer.known;
+                },
                 () => null,
               )
             : // The first version of this store kept an id of its own: the cleaned name and size are all there is to go by.
-              files.some((f) => f.name === withCleanName(entry.file).name && f.size === entry.file.size);
+              gone
+              ? null
+              : files.some((f) => f.name === withCleanName(entry.file).name && f.size === entry.file.size);
           if (known === null) continue;
+          // A page that is gone: only an idea that was moved into a build is sent to (the server forwards it). One
+          // that was deleted keeps its file waiting, and no try is used, for the day its Undo or restore may come.
+          if (gone && !known && !moved) continue;
           if (known || entry.tries >= 2) {
             void store.delete(entry.id).catch(() => undefined);
             continue;

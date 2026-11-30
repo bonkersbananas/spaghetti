@@ -5672,7 +5672,7 @@
     "/api/items/{id}/moved-words": {
       "post": {
         "operationId": "postItemsByIdMovedWords",
-        "summary": "Adds the words typed on an idea after it was moved into a build to the build's note, once. People only.",
+        "summary": "Adds the words typed on an idea after it was moved into a build to the build's note, once; later words replace the earlier ones, the same words again change nothing. People only.",
         "description": "Only a signed-in person, never an agent token.",
         "tags": [
           "items"
@@ -5718,6 +5718,26 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "from": {
+                    "type": "object",
+                    "properties": {
+                      "title": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "maxLength": 200
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "note": {
+                        "type": "string",
+                        "maxLength": 20000
+                      }
+                    }
                   }
                 }
               }
@@ -5775,7 +5795,7 @@
             }
           },
           "409": {
-            "description": "too_long: the joined note passes the limit.",
+            "description": "too_long (the joined note passes the limit) or conflict (another try or an edit changed the note meanwhile: ask again).",
             "content": {
               "application/json": {
                 "schema": {
@@ -10513,7 +10533,7 @@
     "/api/items/{id}/files/{fileId}/known": {
       "get": {
         "operationId": "getItemsByIdFilesByFileIdKnown",
-        "summary": "Whether the id was ever kept with the idea, live or removed: `{ known }`.",
+        "summary": "Whether the id was ever kept with the idea, live or removed, or landed in the build the idea was moved into: `{ known, moved }`. `moved` says the idea (gone from its own address) was moved into a build, so a file kept for it may be sent on.",
         "description": "Needs the \"read\" scope. A route may narrow this by what the body asks for; see docs/api.md.",
         "tags": [
           "items"
@@ -10546,10 +10566,14 @@
                   "properties": {
                     "known": {
                       "type": "boolean"
+                    },
+                    "moved": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
-                    "known"
+                    "known",
+                    "moved"
                   ],
                   "additionalProperties": false
                 }

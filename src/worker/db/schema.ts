@@ -1609,6 +1609,8 @@ export const ideaMoves = sqliteTable(
     /** The words typed on the idea after the move that went into the build's note (once), and the text added. */
     typed: text("typed", { mode: "json" }).$type<{ title: string | null; note: string | null } | null>(),
     added: text("added"),
+    /** The idea's note as the move took it (the row's own note is cleared): what its undo gives back. */
+    tookNote: text("took_note").notNull().default(""),
   },
   (table) => [index("idea_moves_idea_idx").on(table.ideaId)],
 );

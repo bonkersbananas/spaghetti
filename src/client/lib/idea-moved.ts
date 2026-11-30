@@ -5,20 +5,23 @@ import { ApiError, api, notifyReplay } from "./api";
 
 /**
  * The idea this device was still sending was moved into a build by the other person (decision 0084): the words typed on
- * it since go after the build's note, once (the server marks the move, so a try whose answer was lost, or the other
- * person's own words added since, don't make it twice). Returns the build as it is now. Only a note too long for them
- * is a refusal, and says so; anything else throws, and the create is tried again.
+ * it since go after the build's note, once (the server marks the move: a try whose answer was lost makes no second copy,
+ * and later words replace the earlier ones). Returns the build as it is now. A note too long for them, or a refusal
+ * that no try will change (400, 403), says so and shows the words, so that they can be put where they belong; anything
+ * else throws, and the create is tried again.
  */
 export async function addTypedWords(
   ideaId: string,
   build: Item,
   words: { title: string | null; note: string },
+  from: { title: string | null; note: string },
 ): Promise<Item> {
-  if (!movedText(words)) return build;
+  const typed = movedText(words);
+  if (!typed) return build;
   try {
     const { item } = await api<ItemResponse>(`/items/${ideaId}/moved-words`, {
       method: "POST",
-      json: words,
+      json: { ...words, from },
     });
     toast.message(
       "Your idea was tidied into a build",
@@ -26,8 +29,14 @@ export async function addTypedWords(
     );
     return item;
   } catch (error) {
-    if (!(error instanceof ApiError && error.status === 409 && error.code === "too_long")) throw error;
-    toast.error("Your latest words weren't saved", "The idea was moved into a build whose note is too long for them.");
+    const tooLong = error instanceof ApiError && error.status === 409 && error.code === "too_long";
+    if (!(tooLong || (error instanceof ApiError && (error.status === 400 || error.status === 403)))) throw error;
+    toast.error(
+      "Your latest words weren't saved",
+      tooLong
+        ? `The idea was moved into a build whose note is too long for them: ${typed.slice(0, 300)}`
+        : `They couldn't be added to the build's note: ${typed.slice(0, 300)}`,
+    );
     return build;
   }
 }
@@ -40,8 +49,13 @@ export function followIdea(
   first: { title: string | null; note: string },
 ): Promise<Item> {
   notifyReplay();
-  return addTypedWords(ideaId, build, {
-    title: current && current.title !== first.title ? current.title : null,
-    note: current && current.note !== first.note ? current.note : "",
-  });
+  return addTypedWords(
+    ideaId,
+    build,
+    {
+      title: current && current.title !== first.title ? current.title : null,
+      note: current && current.note !== first.note ? current.note : "",
+    },
+    first,
+  );
 }
