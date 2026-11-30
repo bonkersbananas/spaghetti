@@ -57,10 +57,12 @@ function NavItems({ items }: { items: Section[] }) {
               aria-hidden
             />
             {to === "/today" && unread && !isActive && (
-              <UnreadDot label="Something new" ring="ring-paper-deep" className="absolute -top-0.5 -right-1" />
+              <UnreadDot ring="ring-paper-deep" className="absolute -top-0.5 -right-1" />
             )}
           </span>
           <span className="flex-1">{label}</span>
+          {/* After the name, so the link is "Today, something new". */}
+          {to === "/today" && unread && !isActive && <span className="sr-only">, something new</span>}
           <Kbd
             keys={shortcutCaps(shortcut)}
             className="duration-fast opacity-60 transition-opacity group-hover:opacity-100"

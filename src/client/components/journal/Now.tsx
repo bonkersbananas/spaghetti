@@ -14,6 +14,7 @@ import { duration, ease } from "@/lib/motion";
 import { printerQuery } from "@/lib/pantry-queries";
 import { peopleQuery } from "@/lib/queries";
 import { useScout, waitingPicks } from "@/lib/scout";
+import { useStripStart } from "@/lib/strip-start";
 import { useDueUpkeep } from "@/lib/upkeep";
 import { useNow } from "@/lib/use-now";
 
@@ -43,6 +44,7 @@ export default function Now() {
   // One or two prints stack, each worth its height; from three they sit in a sideways row so the journal still starts
   // about one card down.
   const row = onBed.length > 2;
+  const strip = useStripStart<HTMLElement>(onBed.map(({ attempt }) => attempt.id).join());
 
   return (
     <>
@@ -66,6 +68,8 @@ export default function Now() {
               >
                 {/* All alike: a wide picture with the Printing badge, then the name and the time left; the journal starts below them. */}
                 <section
+                  ref={strip.ref}
+                  onScroll={strip.onScroll}
                   aria-label="On the bed"
                   className={cn(
                     "flex gap-3",

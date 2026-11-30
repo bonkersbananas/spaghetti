@@ -41,11 +41,14 @@ const pressesControl = (target: EventTarget | null) =>
 let lostTypingAt = -Infinity;
 /** The last printable key pressed inside a text field: a field that vanishes while someone is typing in it. */
 let typedAt = -Infinity;
+/** When Escape was last pressed: a sheet it closes takes its note with it, on purpose. */
+let escapedAt = -Infinity;
 const JUST_LOST_MS = 1000;
 if (typeof window !== "undefined") {
   window.addEventListener(
     "keydown",
     (event) => {
+      if (event.key === "Escape") escapedAt = performance.now();
       if (isTyping(event.target) && event.key.length === 1 && !event.metaKey && !event.ctrlKey)
         typedAt = performance.now();
     },
@@ -55,8 +58,10 @@ if (typeof window !== "undefined") {
     const field = event.target;
     if (!isTyping(field) || (event as FocusEvent).relatedTarget) return;
     // Only a field that was taken away (removed, or made read-only) counts: leaving one on purpose (Enter, Escape,
-    // a click on empty space) must not swallow the shortcut pressed next.
+    // a click on empty space) must not swallow the shortcut pressed next. Escape that closes a sheet removes the field
+    // with it, so a press of Escape just before is the person leaving, not the field vanishing.
     setTimeout(() => {
+      if (performance.now() - escapedAt < 1000) return;
       const el = field as HTMLInputElement;
       // Only while words were arriving: a sheet closed with its field focused, long after the last key, is not it.
       const typing = performance.now() - typedAt < 1500;

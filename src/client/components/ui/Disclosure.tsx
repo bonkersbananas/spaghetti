@@ -81,7 +81,8 @@ export function Disclosure({
           aria-hidden
         />
       </button>
-      {peek && !open && <div className={cn("pb-4", plain ? "pl-8" : "px-4")}>{peek}</div>}
+      {/* A peek that draws nothing (no change to show) leaves no room behind. */}
+      {peek && !open && <div className={cn("pb-4 empty:hidden", plain ? "pl-8" : "px-4")}>{peek}</div>}
       <AnimatePresence initial={false}>
         {open && (
           <m.div
