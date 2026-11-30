@@ -20,8 +20,8 @@ import { MetaList } from "@/components/ui/MetaList";
 import { SaveStatus } from "@/components/ui/SaveStatus";
 import { Section } from "@/components/ui/Section";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { savePrinterSetup } from "@/lib/pantry";
 import { printerQuery } from "@/lib/pantry-queries";
+import { savePrinterSetup } from "@/lib/pantry-slots";
 import { useReadOnly } from "@/lib/read-only";
 import { useLiveFields } from "@/lib/use-autosave";
 
