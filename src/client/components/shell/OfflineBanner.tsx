@@ -49,3 +49,22 @@ export function OfflineBanner({
     </div>
   );
 }
+
+/**
+ * The strip's compact form, for when the strip is out of sight: the icon and one word, a label in semolina. It sits
+ * where it covers nothing: a sticky detail bar on phones (OfflineNoticeCompact, set apart from the actions by a
+ * hairline) and the sidebar's top on desktop (OfflineNoticeInSidebar). Never a control: taps pass through it.
+ */
+export function OfflineCompact({ className }: { className?: string }) {
+  return (
+    <span
+      className={cn(
+        "text-semolina-ink text-caption pointer-events-none inline-flex items-center gap-1.5 font-medium",
+        className,
+      )}
+    >
+      <OfflineIcon size={14} weight="bold" aria-hidden />
+      Offline
+    </span>
+  );
+}
