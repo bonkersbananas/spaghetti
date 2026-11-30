@@ -22,8 +22,12 @@ export type OutcomeFilter = (typeof OUTCOME_FILTERS)[number];
 export const nothingWentWrong = (
   intent: string | null | undefined,
   attempts: ReadonlyArray<{ attempt: { outcome: string | null } }>,
+  /** Whether anything at all was found: with nothing, the empty state speaks and this stays quiet. */
+  foundAnything = true,
 ) =>
-  intent === "failed" && !attempts.some((hit) => hit.attempt.outcome === "failed" || hit.attempt.outcome === "partial");
+  intent === "failed" &&
+  foundAnything &&
+  !attempts.some((hit) => hit.attempt.outcome === "failed" || hit.attempt.outcome === "partial");
 
 /** What the search and the palette say then, before they show what they have. */
 export const NOTHING_WENT_WRONG = "Nothing has gone wrong with this yet. Here is what the notebook has.";
