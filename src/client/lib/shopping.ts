@@ -3,20 +3,58 @@ import { parseEntry, shoppingName, splitShopping, tidyPageTitle } from "@shared/
 import { type QueryClient, queryOptions, useQuery } from "@tanstack/react-query";
 import { toast } from "@/components/ui/Toast";
 import { ApiError, api, wasAnswered } from "./api";
+import { boxes } from "./box";
 import { featuresQuery } from "./drafts";
-import { forgetLanded, keepBack, keptId, sentId } from "./kept-ids";
-import { linkPreviewQuery } from "./queries";
+import {
+  claim,
+  forgetLanded,
+  isOld,
+  type KeptSend,
+  keepBack,
+  keptId,
+  keptSend,
+  sentId,
+  unsettled,
+  updateKept,
+} from "./kept-ids";
+import { linkPreviewQuery, sessionQuery } from "./queries";
 import { canEdit } from "./read-only";
 import { keepUnsent, unsent } from "./unsent";
 
 /** The shopping list: what's still to buy in its order, then what was bought, the latest first. */
 export const shoppingQuery = queryOptions({
   queryKey: ["shopping"] as const,
-  queryFn: async () => {
+  queryFn: async ({ client }) => {
     const { shoppingItems } = await api<ShoppingItemsResponse>("/shopping-items");
-    // An add whose answer was lost but which landed: its id is spent, and the same line added later is a new thing.
-    forgetLanded(shoppingItems.map((item) => item.id));
-    return shoppingItems;
+    const ids = new Set(shoppingItems.map((item) => item.id));
+    // Adds no page here is making (a page went before their answer came, docs/decisions/0083): the list says whether
+    // they landed. One taken off meanwhile goes now if it did; one that didn't land is sent again under its id.
+    const gone = new Set<string>();
+    // Only the person who wrote them sends them (a shared device: whoever is signed in now may be the other one).
+    const me = client.getQueryData(sessionQuery.queryKey)?.id;
+    for (const send of unsettled("shopping:").filter((kept) => kept.by === me)) {
+      if (send.deleted) {
+        // Not there: never landed, unless a page's add of it is still on its way. A day on, it surely isn't.
+        if (!ids.has(send.id)) {
+          if (isOld(send)) sentId(send.id, true);
+        } else if (claim(send.id)) {
+          gone.add(send.id);
+          void deleteKept(send.id);
+        }
+      } else if (!send.back && !ids.has(send.id) && send.words !== undefined && claim(send.id)) {
+        void sendAdd(client, send, topPosition(shoppingItems));
+      }
+    }
+    // Landed ones are settled, and the same line added later is a new thing. A line that went back into the field
+    // comes out again, since the list has it now (as it went back: a line changed since is the person's).
+    for (const send of forgetLanded(ids)) {
+      if (send.back && send.box && send.words !== undefined && field.read(FIELD).trim() === send.words.trim()) {
+        field.set(FIELD, "");
+      }
+    }
+    // Adds on their way stay on the list until their own answer comes.
+    const unsent = [...unsentLines.values()].filter((item) => !ids.has(item.id));
+    return [...unsent, ...shoppingItems.filter((item) => !gone.has(item.id))];
   },
   staleTime: 30_000,
 });
@@ -70,18 +108,87 @@ let latestOrder = 0;
 const topPosition = (items: ShoppingItem[]) =>
   Math.min(1, ...items.filter((item) => item.boughtAt === null).map((item) => item.position)) - 1;
 
+// --- the add field: what is typed into it is kept on the device (a reload, a killed page) ---------
+
+const FIELD = "shopping-add";
+const field = boxes({
+  key: (name) => `spaghetti:unsent:${name}`,
+  load: (name) => unsent<string>(name) ?? "",
+  save: (name, text) => keepUnsent(name, text || undefined),
+});
+
+/** The list's add field: its words and their setter, shared by every screen showing it. */
+export const useAddField = () => field.use(FIELD);
+
+/** Whether the add field has the focus: someone may be typing in it, so no line that couldn't be added goes in. */
+let fieldFocused = false;
+
+/**
+ * The add field took or lost the focus. Left empty, it takes a line that couldn't be added and waited for it (it held
+ * other words, or someone was typing in it then): never while it has the focus. Only the signed-in person's lines.
+ */
+export function addFieldFocus(focused: boolean, me: string | undefined) {
+  fieldFocused = focused;
+  if (!focused) takeWaitingLine(me);
+}
+
+/** A line that waits for the field goes into it, if it is empty and not focused: when it opens, or is left. */
+export function takeWaitingLine(me: string | undefined) {
+  if (!me || fieldFocused || field.read(FIELD).trim()) return;
+  // Only the signed-in person's own lines (a shared device: the other person's wait for them).
+  const [next] = unsettled("shopping:")
+    .filter((send) => send.waiting && send.words !== undefined && send.by === me)
+    .sort((a, b) => a.at - b.at);
+  if (!next?.words) return;
+  updateKept(next.id, { waiting: false });
+  field.set(FIELD, next.words);
+}
+
+/** Adds on their way to the server, as they are on the list here: see shoppingQuery. */
+const unsentLines = new Map<string, ShoppingItem>();
+
 /**
  * Adds a line typed or pasted into the list (words, a shop link, a Prisjakt link): it shows at the top at once and
  * the server's copy replaces it. A thing added with only a link names itself from its page's title once it's read.
+ * From the add field (`fromField`), a line that can't be added goes back into it; from elsewhere (the Pantry's button)
+ * it is simply not on the list, and the same tap again is the same add.
  */
-export async function addToShopping(queryClient: QueryClient, text: string, userId: string): Promise<boolean> {
-  const entry = parseEntry(text);
+export async function addToShopping(
+  queryClient: QueryClient,
+  text: string,
+  userId: string,
+  fromField = false,
+): Promise<boolean> {
+  const words = text.trim();
+  const entry = parseEntry(words);
   if (!entry.name && !entry.link && !entry.priceLink) return false;
-  // The same line added again after no answer came goes under the same id: the server may have it already.
-  const what = `shopping:${shoppingName(entry) ?? text.trim()}`.toLowerCase();
-  const id = keptId(what, true);
-  const now = Date.now();
+  // Kept on the device until an answer comes. The same line added again while an earlier add of it is unsettled (it
+  // came back, or its page went and it looked lost) goes under its id: the server may have it already.
+  const what = `shopping:${shoppingName(entry) ?? words}`.toLowerCase();
+  const id = keptId(what, { words, by: userId, box: fromField });
   const before = queryClient.getQueryData<ShoppingItem[]>(shoppingQuery.queryKey) ?? [];
+  const send = { id, what, words, by: userId, box: fromField, at: Date.now() };
+  return sendAdd(queryClient, send, topPosition(before), true);
+}
+
+/** Takes a line taken off the list here, whose page went before its add was answered, off the server's list too. */
+async function deleteKept(id: string) {
+  try {
+    await api(`/shopping-items/${id}`, { method: "DELETE" });
+    sentId(id, true);
+  } catch (error) {
+    sentId(id, wasAnswered(error));
+  }
+}
+
+/**
+ * Sends an add under its id. `byPerson`: the person added it just now (not an add made again for a page that went), so
+ * a refusal saying that id's line was taken off the list is a new line asked for.
+ */
+async function sendAdd(queryClient: QueryClient, send: KeptSend, position: number, byPerson = false): Promise<boolean> {
+  const { id } = send;
+  const words = send.words ?? "";
+  const entry = parseEntry(words);
   const optimistic: ShoppingItem = {
     id,
     ...entry,
@@ -90,15 +197,16 @@ export async function addToShopping(queryClient: QueryClient, text: string, user
     suggestion: null,
     suggestState: null,
     pricesTriedAt: null,
-    position: topPosition(before),
+    position,
     boughtAt: null,
     boughtBy: null,
     spoolId: null,
-    createdBy: userId,
+    createdBy: send.by ?? "",
     createdVia: null,
-    createdAt: now,
-    updatedAt: now,
+    createdAt: send.at,
+    updatedAt: send.at,
   };
+  unsentLines.set(id, optimistic);
   queryClient.setQueryData<ShoppingItem[]>(shoppingQuery.queryKey, (items) =>
     items?.some((item) => item.id === id) ? items : [optimistic, ...(items ?? [])],
   );
@@ -113,13 +221,16 @@ export async function addToShopping(queryClient: QueryClient, text: string, user
   });
   const settled = sending.catch(() => undefined);
   adding.set(id, settled);
-  void settled.finally(() => adding.delete(id));
-  void sending.then(
-    () => sentId(what, id, true),
-    (error) => sentId(what, id, wasAnswered(error)),
-  );
+  void settled.finally(() => {
+    adding.delete(id);
+    unsentLines.delete(id);
+  });
   try {
     const { shoppingItem } = await sending;
+    // Taken off here meanwhile: kept until its delete is answered, so a page that goes first still deletes it.
+    const kept = sentId(id, !keptSend(id)?.deleted);
+    // It had gone back into the field meanwhile (another page gave up on it): it comes out again.
+    if (kept?.back && kept.box && field.read(FIELD).trim() === words) field.set(FIELD, "");
     // The server's copy, in the place the row has here: it may have been moved while it was being saved. A tick made
     // meanwhile stays too (the server has it bought only once its own tick follows the add): taking the new thing's
     // open state would put a bought row back on the list, and close what was opened from it ("Add to pantry").
@@ -135,9 +246,37 @@ export async function addToShopping(queryClient: QueryClient, text: string, user
     return true;
   } catch (error) {
     patchList(queryClient, (items) => items.filter((item) => item.id !== id));
-    // The line goes back into the field: adding it again from there is the same add.
-    keepBack(what);
-    toast.error("Couldn't add that", error instanceof ApiError ? error.message : "Try again in a moment.");
+    const answered = wasAnswered(error);
+    // A line from the field stays kept until the person adds it again: it may wait for the field to be free.
+    const kept = sentId(id, answered && !send.box);
+    // Another page had the answer first (it sent it too): the list says how it ended.
+    if (!kept) {
+      void queryClient.invalidateQueries({ queryKey: shoppingQuery.queryKey });
+      return false;
+    }
+    // It landed and was taken off the list since (on another page or device). Added again by the person, the line is
+    // asked for again: a new one. Added again for a page that went, it is settled: taken off.
+    if (answered && (error as ApiError).code === "deleted") {
+      sentId(id, true);
+      return byPerson && !kept.deleted && send.by ? addToShopping(queryClient, words, send.by, !!send.box) : false;
+    }
+    // Taken off here; or another page that sent it too gave up first, and the line is back already.
+    if (kept.deleted || kept.back) return false;
+    // Back into the field if it is empty and nobody is typing in it; otherwise the line waits until the field is left
+    // empty (takeWaitingLine): it never joins words being typed.
+    const free = !field.read(FIELD).trim() && !fieldFocused;
+    if (send.box) {
+      keepBack(id, { waiting: !free });
+      if (free) field.set(FIELD, words);
+    } else if (!answered) keepBack(id);
+    toast.error(
+      "Couldn't add that",
+      error instanceof ApiError
+        ? error.message
+        : send.box && !free
+          ? "It goes back in the field once you leave it."
+          : "Try again in a moment.",
+    );
     return false;
   }
 }
@@ -348,13 +487,21 @@ export function removeShopping(queryClient: QueryClient, gone: ShoppingItem[], p
   if (!gone.length || !canEdit()) return;
   const ids = new Set(gone.map((item) => item.id));
   patchList(queryClient, (items) => items.filter((item) => !ids.has(item.id)));
-  // A thing still being added is deleted after the add lands, or the add would bring it back on the server.
+  // A thing still being added is deleted after the add lands, or the add would bring it back on the server; kept as
+  // taken off meanwhile, so that a page that goes before the add's answer takes it off rather than add it again.
+  for (const item of gone) updateKept(item.id, { deleted: true });
   const deleted = Promise.all(
     gone.map((item) =>
       afterAdd(item.id)
         .then(() => api(`/shopping-items/${item.id}`, { method: "DELETE" }))
+        .then(() => void sentId(item.id, true))
         .catch((error) => {
-          if (error instanceof ApiError && error.status === 404) return;
+          if (error instanceof ApiError && error.status === 404) {
+            sentId(item.id, true);
+            return;
+          }
+          // Back on the list: an add still unsettled is an add again.
+          updateKept(item.id, { deleted: false });
           patchList(queryClient, (items) => [...items.filter((i) => i.id !== item.id), item]);
           toast.error("Couldn't take that off the list", "It's back where it was.");
         }),
@@ -364,6 +511,7 @@ export function removeShopping(queryClient: QueryClient, gone: ShoppingItem[], p
   toast.undo(gone.length === 1 && only ? "Off the list" : `${gone.length} things cleared`, {
     description: gone.length === 1 && only ? shoppingName(only, pageTitle) : "Everything you'd bought.",
     onUndo: async () => {
+      for (const item of gone) updateKept(item.id, { deleted: false });
       await deleted;
       patchList(queryClient, (items) => [...items.filter((item) => !ids.has(item.id)), ...gone]);
       try {

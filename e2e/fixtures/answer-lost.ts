@@ -1,4 +1,4 @@
-import type { Page, Request, Route } from "@playwright/test";
+import { type BrowserContext, type Page, type Request, type Route, test } from "@playwright/test";
 
 /**
  * Sends that land on the server while their answer never comes back (a page closed on a keepalive request, Wi-Fi
@@ -96,4 +96,58 @@ export async function holdAnswer(
     await page.unroute(url, handler);
   };
   return { landed: landedPromise, release: () => settle(true), lose: () => settle(false) };
+}
+
+/**
+ * A killed page (a crash, Android killing the app, iOS evicting it): no pagehide, nothing after. The storage the page
+ * has at this moment (cookies, localStorage, IndexedDB) goes to a new browser context, and the old page is closed only after the copy is taken, so nothing
+ * it does on its way out reaches the new one. `before` runs on the new page before it opens `url` (routes, waits).
+ */
+export async function killAndReopen(
+  page: Page,
+  url: string,
+  before: (next: Page) => Promise<unknown> = async () => {},
+): Promise<{ page: Page; context: BrowserContext }> {
+  const browser = page.context().browser();
+  if (!browser) throw new Error("no browser");
+  // IndexedDB too: the offline copy of what the page showed (lib/persist.ts) comes back with it.
+  const storageState = await page.context().storageState({ indexedDB: true });
+  await page.close({ runBeforeUnload: false });
+  const { baseURL, viewport, locale, timezoneId, serviceWorkers, isMobile, hasTouch, deviceScaleFactor, userAgent } =
+    test.info().project.use;
+  const context = await browser.newContext({
+    storageState,
+    baseURL,
+    viewport,
+    locale,
+    timezoneId,
+    serviceWorkers,
+    isMobile,
+    hasTouch,
+    deviceScaleFactor,
+    userAgent,
+  });
+  const fresh = await context.newPage();
+  await before(fresh);
+  await fresh.goto(url);
+  return { page: fresh, context };
+}
+
+/**
+ * The matching POSTs hang (bad Wi-Fi: no answer, nothing reaches the server) until `drop()`, which fails them: the
+ * page is killed right after, before it could try again.
+ */
+export async function hangPosts(page: Page, url: string) {
+  let drop = () => {};
+  const gate = new Promise<void>((resolve) => {
+    drop = resolve;
+  });
+  let reached = false;
+  await page.route(url, async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    reached = true;
+    await gate;
+    await route.abort("connectionreset").catch(() => undefined);
+  });
+  return { reached: () => reached, drop };
 }

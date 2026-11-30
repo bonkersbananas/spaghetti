@@ -260,7 +260,9 @@ test("words typed fresh stay in the box when the thread's answer shows an earlie
   await page.request.delete(`/api/items/${id}`, { headers: headers(page) });
 });
 
-test("a line typed again in a later visit, before the list answers, is a new thing to buy", async ({ page }) => {
+test("a line typed again in a later visit, before the list answers, is the same line (it looked lost)", async ({
+  page,
+}) => {
   const name = `PLA black ${tag()}`;
   const onList = async () =>
     (
@@ -278,9 +280,17 @@ test("a line typed again in a later visit, before the list answers, is a new thi
   await page.goto("/shopping");
   await expect(field).toBeVisible();
   await field.fill(name);
+  const sent = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/api/shopping-items"));
+  const answered = page.waitForResponse(
+    (r) => r.request().method() === "GET" && r.url().endsWith("/api/shopping-items"),
+  );
   await field.press("Enter");
+  await sent;
   release();
-  await expect.poll(onList).toBe(2);
+  await answered;
+  // The earlier add landed: the list has it once, and the page doesn't send it a second time.
+  expect(await onList()).toBe(1);
+  await expect(page.getByRole("checkbox", { name: `Bought: ${name}` })).toHaveCount(1);
   for (const { id } of (
     (await (await page.request.get("/api/shopping-items")).json()) as {
       shoppingItems: Array<{ id: string; name: string }>;

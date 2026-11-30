@@ -21,18 +21,20 @@ import { toast } from "@/components/ui/Toast";
 import { cn } from "@/lib/cn";
 import { tap } from "@/lib/haptics";
 import { shortcutCaps, useHotkeys } from "@/lib/hotkeys";
-import { useKeptDraft } from "@/lib/kept-draft";
 import { useScreenActions } from "@/lib/palette";
 import { peopleQuery, sessionQuery } from "@/lib/queries";
 import { canEdit, useReadOnly } from "@/lib/read-only";
 import {
+  addFieldFocus,
   addToShopping,
   moveShopping,
   removeShopping,
   reorderShopping,
   replayTicks,
   setBought,
+  takeWaitingLine,
   untick,
+  useAddField,
   useShopping,
   useToMatch,
 } from "@/lib/shopping";
@@ -231,20 +233,20 @@ function AddToList({
   userId?: string;
 }) {
   const queryClient = useQueryClient();
-  const [text, setText] = useState("");
+  // A line typed and not yet added is still there after a reload or a killed tab; one that couldn't be added comes back.
+  const [text, setText] = useAddField();
   const [focused, setFocused] = useState(false);
-  // A line typed and not yet added is still there after a reload or a killed tab.
-  const kept = useKeptDraft("shopping-add", { value: text, blank: "", restore: setText });
+  // A line that couldn't be added while the field was busy waits for it to be empty and left: now, or when it is.
+  useEffect(() => {
+    takeWaitingLine(userId);
+    return () => addFieldFocus(false, undefined);
+  }, [userId]);
   function submit(event: FormEvent) {
     event.preventDefault();
     if (!userId || !text.trim()) return;
     const sent = text;
     setText("");
-    kept.clear();
-    void addToShopping(queryClient, sent, userId).then((added) => {
-      // Nothing typed is lost: a line that couldn't be added comes back.
-      if (!added) setText((current) => current || sent);
-    });
+    void addToShopping(queryClient, sent, userId, true);
   }
   return (
     <form onSubmit={submit} className="relative flex items-center gap-2">
@@ -258,8 +260,14 @@ function AddToList({
         enterKeyHint="done"
         autoComplete="off"
         className="min-w-0 flex-1"
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
+        onFocus={() => {
+          setFocused(true);
+          addFieldFocus(true, userId);
+        }}
+        onBlur={() => {
+          setFocused(false);
+          addFieldFocus(false, userId);
+        }}
         onChange={(event) => setText(event.target.value)}
       />
       {/* On desktop, inside the field: the shortcut while it waits; once typing, Enter adds. */}

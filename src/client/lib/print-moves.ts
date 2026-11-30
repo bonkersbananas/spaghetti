@@ -186,12 +186,12 @@ export function moveAttempt(queryClient: QueryClient, { attempt, from, to, go, o
     json: "item" in to ? { targetId } : { newBuild: { id: targetId, title: newTitle } },
   }).then(
     (answer) => {
-      if (made) sentId(newWhat, targetId, true);
+      if (made) sentId(targetId, true);
       settle(answer, from.id, fromGoes);
       return true;
     },
     (error) => {
-      if (made) sentId(newWhat, targetId, wasAnswered(error));
+      if (made) sentId(targetId, wasAnswered(error));
       putBack();
       toast.error("Couldn't move that", "It's back where it was.");
       return false;

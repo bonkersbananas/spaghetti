@@ -262,11 +262,11 @@ export async function weighSpool(
       json: { id, ...weighing },
       keepalive: true,
     });
-    sentId(what, id, true);
+    sentId(id, true);
     replaceSpool(queryClient, stored);
     void queryClient.invalidateQueries({ queryKey: ["spools", spool.id, "usage"] });
   } catch (error) {
-    sentId(what, id, wasAnswered(error));
+    sentId(id, wasAnswered(error));
     restoreWeight(queryClient, spool);
     toast.error("Couldn't save the weighing", "It's back the way it was.");
     return;
