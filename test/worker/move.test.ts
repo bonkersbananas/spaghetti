@@ -166,11 +166,13 @@ describe("an idea's retries and photos after it moved into a build", () => {
     const early = uuid();
     await uploadPhoto(idea.id, early, alex);
     const build = await make({ title: "Hook", stage: "building" });
+    const own = uuid();
+    await uploadPhoto(build.id, own, alex);
     await move(idea.id, { targetId: build.id });
     const late = uuid();
-    expect((await uploadPhoto(idea.id, late, alex)).status).toBe(201);
+    expect((await uploadPhoto(idea.id, late, alex, { position: "0" })).status).toBe(201);
     expect((await uploadPhoto(idea.id, early, alex)).status).toBe(200);
-    expect((await get(build.id)).item.photos.map((p) => p.id)).toEqual([early, late]);
+    expect((await get(build.id)).item.photos.map((p) => p.id)).toEqual([own, early, late]);
   });
 
   it("still answers 404 for an idea that was deleted, not moved", async () => {

@@ -994,12 +994,16 @@ export const itemRoutes = new Hono<AppEnv>()
         .from(items)
         .where(and(eq(items.id, id), isNull(items.deletedAt)))
         .get();
+    let followed = false;
     let item = await liveItem(itemId);
     if (!item) {
       // An idea that was moved into a build (Tidy up later) while its photos waited to upload: they go on there.
       const merged = await mergedTarget(c.var.db, itemId);
       item = merged ? await liveItem(merged) : undefined;
-      if (merged && item) itemId = merged;
+      if (merged && item) {
+        itemId = merged;
+        followed = true;
+      }
     }
     if (!item) return apiError(c, 404, "not_found", notFound);
 
@@ -1096,7 +1100,8 @@ export const itemRoutes = new Hono<AppEnv>()
     }
 
     const { width, height, color, takenAt } = fields.data;
-    let position = fields.data.position;
+    // A photo that followed its idea into a build goes after the build's own: its position was the idea's.
+    let position = followed ? undefined : fields.data.position;
     if (position === undefined) {
       const last = await c.var.db
         .select({ value: max(photos.position) })
