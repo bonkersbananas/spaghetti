@@ -118,11 +118,8 @@ export default function Thread({ itemId, writeAsk, readOnly, className }: Thread
   useEffect(() => {
     keepFocus.current = false;
   });
-  // Words that couldn't be sent while the box was busy wait for it to be left: now, or when it is (boxFocus below).
-  useEffect(() => {
-    takeWaitingWords(itemId, me?.id);
-    return () => boxFocus(itemId, false, undefined);
-  }, [itemId, me?.id]);
+  // Words that couldn't be sent while the box was busy wait for it to be left: now, or when it is (`typing` below).
+  useEffect(() => takeWaitingWords(itemId, me?.id), [itemId, me?.id]);
 
   function send() {
     if (!me) return;

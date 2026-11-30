@@ -216,3 +216,22 @@ test("words that couldn't be sent while a new message is being typed wait, and n
     .poll(async () => (await commentsOf(page, id)).map((c) => c.body).sort())
     .toEqual(["Done", "with the brim"]);
 });
+
+test("on a phone, words that couldn't be sent from the closed sheet are back in the box", { tag: "@phone" }, async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "the message sheet is the phone's");
+  const id = await idea(page, "Sheet closed");
+  await page.goto(`/ideas/${id}`);
+  const failing = await failPosts(page, `**/api/items/${id}/comments`);
+  await page.getByRole("button", { name: /Say something to/ }).click();
+  await messageBox(page).fill("Brim helped");
+  // As on iOS, where a tap on a button leaves the focus in the field: the sheet closes around a focused field.
+  await page.getByRole("button", { name: "Send" }).evaluate((button) => (button as HTMLButtonElement).click());
+  // The sheet closes with the send: nobody is typing in the box now.
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect.poll(() => failing.failed, { timeout: 20_000 }).toBe(6);
+  await expect(page.getByText("Your message is back in the box.")).toBeVisible();
+  expect(await draftOf(page, id)).toBe("Brim helped");
+});

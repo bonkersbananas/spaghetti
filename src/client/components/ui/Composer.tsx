@@ -1,4 +1,4 @@
-import type { KeyboardEvent, Ref } from "react";
+import { type KeyboardEvent, type Ref, useEffect, useRef } from "react";
 import { cn } from "@/lib/cn";
 import { useIsDesktop } from "@/lib/use-media-query";
 import { IconButton } from "./Button";
@@ -47,6 +47,20 @@ export function Composer({
 }: ComposerProps) {
   const isDesktop = useIsDesktop();
   const hasText = value.trim().length > 0;
+  // A field removed while focused (a phone sheet closing after a send) gets no blur: it says so as it goes.
+  const focused = useRef(false);
+  const focusChange = useRef(onFocusChange);
+  focusChange.current = onFocusChange;
+  const setFocused = (on: boolean) => {
+    focused.current = on;
+    focusChange.current?.(on);
+  };
+  useEffect(
+    () => () => {
+      if (focused.current) focusChange.current?.(false);
+    },
+    [],
+  );
 
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key === "Escape") {
@@ -79,8 +93,8 @@ export function Composer({
           value={value}
           onChange={(event) => onChange(event.target.value)}
           onKeyDown={onKeyDown}
-          onFocus={() => onFocusChange?.(true)}
-          onBlur={() => onFocusChange?.(false)}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
           className="min-w-0 flex-1 py-2.5"
         />
         <IconButton

@@ -102,7 +102,9 @@ const readDraft = drafts.read;
  */
 export function boxFocus(itemId: string, focused: boolean, me: string | undefined) {
   drafts.focus(itemId, focused);
-  if (!focused) takeWaitingWords(itemId, me);
+  // After the next frame: a field made anew (the thread's first message changes its layout) takes the focus back then,
+  // and the person goes on typing in it.
+  if (!focused) requestAnimationFrame(() => setTimeout(() => takeWaitingWords(itemId, me)));
 }
 
 /** Words that wait for the box go into it, if it is empty and not focused: when the thread opens, or the box is left. */
