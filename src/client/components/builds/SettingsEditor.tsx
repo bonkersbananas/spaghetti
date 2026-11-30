@@ -227,13 +227,27 @@ export function SettingsEditor({ value, onChange, outcome, fromFile, className }
     keys.some((key) => sameAsFile(key, value, fromFile)) ? <FromFileMark /> : undefined;
   const set = <K extends keyof AttemptSettings>(key: K, next: AttemptSettings[K]) =>
     onChange(clean({ ...value, [key]: next }));
-  // With no filament yet, one empty row is ready to type into.
-  const filaments: AttemptFilament[] = value.filaments?.length ? value.filaments : [{}];
-  const setFilament = (index: number, change: Partial<AttemptFilament>) =>
-    set(
-      "filaments",
-      filaments.map((filament, i) => (i === index ? { ...filament, ...change } : filament)),
-    );
+  // With no filament yet, one empty row is ready to type into. "Add filament" opens one more empty
+  // row as a draft that lives only in this editor (clean() drops empty filaments): it becomes part
+  // of the settings with its first value, and an empty one is gone when the sheet closes.
+  const [draft, setDraft] = useState(false);
+  const saved = value.filaments ?? [];
+  const filaments: AttemptFilament[] = saved.length ? (draft ? [...saved, {}] : saved) : [{}];
+  const setFilament = (index: number, change: Partial<AttemptFilament>) => {
+    const next = filaments.map((filament, i) => (i === index ? { ...filament, ...change } : filament));
+    if (index >= saved.length && draft && clean({ filaments: [next[index] as AttemptFilament] }).filaments) {
+      setDraft(false);
+    }
+    set("filaments", next);
+  };
+  const removeFilament = (index: number) => {
+    if (index >= saved.length) setDraft(false);
+    else
+      set(
+        "filaments",
+        saved.filter((_, i) => i !== index),
+      );
+  };
   const supports = value.supportEnabled ? (value.supportType ?? "normal") : "none";
   const didntWork = outcome === "failed" || outcome === "partial";
 
@@ -270,12 +284,7 @@ export function SettingsEditor({ value, onChange, outcome, fromFile, className }
                       icon={CloseIcon}
                       label={`Remove filament ${index + 1}`}
                       size="sm"
-                      onClick={() =>
-                        set(
-                          "filaments",
-                          filaments.filter((_, i) => i !== index),
-                        )
-                      }
+                      onClick={() => removeFilament(index)}
                     />
                   )}
                 </div>
@@ -341,12 +350,7 @@ export function SettingsEditor({ value, onChange, outcome, fromFile, className }
                         label={`Remove filament ${index + 1}`}
                         size="sm"
                         className="mt-1.5"
-                        onClick={() =>
-                          set(
-                            "filaments",
-                            filaments.filter((_, i) => i !== index),
-                          )
-                        }
+                        onClick={() => removeFilament(index)}
                       />
                     )}
                   </div>
@@ -381,7 +385,7 @@ export function SettingsEditor({ value, onChange, outcome, fromFile, className }
             variant="quiet"
             size="sm"
             icon={PlusIcon}
-            onClick={() => set("filaments", [...filaments, {}])}
+            onClick={() => saved.length > 0 && setDraft(true)}
             className="-ml-2"
           >
             Add filament

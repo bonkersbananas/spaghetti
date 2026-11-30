@@ -269,6 +269,41 @@ test("picks a spool from the pantry for an attempt's filament", { tag: "@phone" 
   await expect(printed).toContainText("1 worked");
 });
 
+test("Add filament opens a second row even with one filament set, and an empty one is not kept", {
+  tag: "@phone",
+}, async ({ page, isMobile }) => {
+  const id = crypto.randomUUID();
+  await page.request.post("/api/items", {
+    headers: { Origin: origin(page) },
+    data: { id, title: "Two colours", stage: "building" },
+  });
+  await page.goto(`/builds/${id}`);
+  await expect(page.getByRole("heading", { name: "The water's still heating" })).toBeVisible();
+  if (isMobile) await page.getByRole("button", { name: "Log attempt" }).click();
+  else await page.keyboard.press("a");
+  const sheet = page.getByRole("dialog", { name: "Attempt 1" });
+  await sheet.getByRole("radio", { name: "Worked" }).click();
+  await sheet.getByRole("button", { name: /^Settings(?! worth)/ }).click();
+  await sheet.getByLabel("Filament 1 brand").fill("Eryone");
+  const add = sheet.getByRole("button", { name: "Add filament" });
+  await add.click();
+  await expect(sheet.getByLabel("Filament 2 brand")).toBeVisible();
+  await expect(sheet.getByRole("button", { name: "Remove filament 2" })).toBeVisible();
+  // Left empty, it goes away with Remove, and comes back with Add.
+  await sheet.getByRole("button", { name: "Remove filament 2" }).click();
+  await expect(sheet.getByLabel("Filament 2 brand")).toHaveCount(0);
+  await add.click();
+  await sheet.getByLabel("Filament 2 brand").fill("Bambu");
+  await expect(sheet.getByLabel("Filament 2 brand")).toHaveValue("Bambu");
+  await sheet.getByRole("button", { name: "Log attempt" }).click();
+  await expect(sheet).toBeHidden();
+  await expect
+    .poll(async () =>
+      (await getItem(page, id)).attempts[0]?.settings.filaments?.map((f: { brand?: string }) => f.brand),
+    )
+    .toEqual(["Eryone", "Bambu"]);
+});
+
 test("AMS bays say what is left, and the desktop list view is remembered", async ({ page, isMobile }) => {
   const headers = { Origin: origin(page) };
   const empty = await addSpoolByApi(page, {
