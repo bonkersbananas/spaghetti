@@ -751,7 +751,7 @@ class Outbox {
     const moved = item.id !== entry.itemId;
     if (moved) {
       try {
-        item = await (await import("./idea-moved")).followIdea(item, current, first);
+        item = await (await import("./idea-moved")).followIdea(entry.itemId, item, current, first);
       } catch (error) {
         throw new RetryLater(error);
       }

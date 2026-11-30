@@ -291,3 +291,184 @@ describe("an idea's retries, photos, files and prints after it moved into a buil
     expect(await ids(idea.id)).toEqual([photo]);
   });
 });
+
+describe("what a move carried, typed words, races with the undo, and chains", () => {
+  const ids = async (id: string) => (await get(id)).item.photos.map((p) => p.id);
+  const unmove = (idea: string, json: unknown) =>
+    request(`/api/items/${idea}/unmove`, { method: "POST", cookie: alex, json });
+  const movedWords = (idea: string, json: unknown) =>
+    request(`/api/items/${idea}/moved-words`, { method: "POST", cookie: alex, json });
+  const patch = (id: string, json: unknown) => request(`/api/items/${id}`, { method: "PATCH", cookie: alex, json });
+
+  it("takes back every photo the move carried, also ones the undoing phone hadn't heard of", async () => {
+    const idea = await make({ title: "Loose", note: "Warping" });
+    const [p1, p2, p3] = [uuid(), uuid(), uuid()];
+    await uploadPhoto(idea.id, p1, alex);
+    await uploadPhoto(idea.id, p2, alex);
+    const build = await make({ title: "Hook", stage: "building" });
+    // The other phone's copy only has the first photo when it moves the idea.
+    const places = (await get(idea.id)).item.photos.slice(0, 1).map((p) => ({ id: p.id, position: p.position }));
+    await move(idea.id, { targetId: build.id });
+    await uploadPhoto(idea.id, p3, alex);
+    expect((await unmove(idea.id, { targetId: build.id, photos: places, note: "Warping" })).status).toBe(200);
+    expect((await ids(idea.id)).sort()).toEqual([p1, p2, p3].sort());
+    expect(await ids(build.id)).toEqual([]);
+  });
+
+  it("takes a photo that reached the idea while the move was committing along, and back with the undo", async () => {
+    const idea = await make({ note: "Warping" });
+    const first = uuid();
+    await uploadPhoto(idea.id, first, alex);
+    const build = await make({ title: "Hook", stage: "building" });
+    const leftover = uuid();
+    const prepare = env.DB.prepare.bind(env.DB);
+    let late = false;
+    const spy = vi.spyOn(env.DB, "prepare").mockImplementation((sql: string) => {
+      const statement = prepare(sql);
+      // After the move has read the idea's photos, one more lands (its row is written before the move's batch).
+      if (late || !/from "photos" where \("photos"\."item_id" = \?.*order by/s.test(sql)) return statement;
+      late = true;
+      return new Proxy(statement, {
+        get: (target, key) => {
+          const value = Reflect.get(target, key);
+          if (key !== "bind") return typeof value === "function" ? value.bind(target) : value;
+          return (...args: unknown[]) => {
+            const bound = target.bind(...args);
+            return new Proxy(bound, {
+              get: (inner, innerKey) => {
+                const fn = Reflect.get(inner, innerKey);
+                if (typeof fn !== "function") return fn;
+                if (innerKey !== "all" && innerKey !== "raw") return fn.bind(inner);
+                return async (...rest: unknown[]) => {
+                  const result = await fn.apply(inner, rest);
+                  await prepare(
+                    "INSERT INTO photos (id, item_id, position, width, height, color, content_type, created_by, created_at, needs_resize) SELECT ?, ?, 9, 1, 1, '#000000', 'image/webp', created_by, 1, 0 FROM items WHERE id = ?",
+                  )
+                    .bind(leftover, idea.id, idea.id)
+                    .run();
+                  return result;
+                };
+              },
+            });
+          };
+        },
+      });
+    });
+    expect((await move(idea.id, { targetId: build.id })).status).toBe(200);
+    spy.mockRestore();
+    expect(late).toBe(true);
+    expect((await ids(build.id)).sort()).toEqual([first, leftover].sort());
+    expect((await unmove(idea.id, { targetId: build.id, photos: [], note: "Warping" })).status).toBe(200);
+    expect((await ids(idea.id)).sort()).toEqual([first, leftover].sort());
+  });
+
+  it("adds typed words to the build's note once, and the undo takes them off and gives them to the idea", async () => {
+    const idea = await make({ title: "Loose", note: "Warping" });
+    const build = await make({ title: "Hook", note: "Printed in PETG", stage: "building" });
+    await move(idea.id, { targetId: build.id });
+    const after = (await get(build.id)).item.note;
+    const first = await movedWords(idea.id, { title: "Wide lip", note: null });
+    expect(first.status).toBe(200);
+    const withWords = `${after}\n\nWide lip`;
+    expect((await get(build.id)).item.note).toBe(withWords);
+    // The same words sent again (an answer was lost) change nothing, also after the build's note grew since.
+    await patch(build.id, { note: `${withWords}\n\nMore from the other phone` });
+    expect((await movedWords(idea.id, { title: "Wide lip", note: null })).status).toBe(200);
+    const note = (await get(build.id)).item.note;
+    expect(note.match(/Wide lip/g)).toHaveLength(1);
+    await patch(build.id, { note: withWords });
+    expect((await unmove(idea.id, { targetId: build.id, photos: [], note: "Warping" })).status).toBe(200);
+    expect((await get(build.id)).item.note).toBe("Printed in PETG");
+    expect((await get(idea.id)).item).toMatchObject({ title: "Wide lip", note: "Warping" });
+  });
+
+  it("takes typed words off the build's note on the undo of a move into an attempt too", async () => {
+    const idea = await make({ title: "Loose", note: "Warping" });
+    const build = await make({ title: "Hook", note: "Printed in PETG", stage: "building" });
+    const attemptId = await attempt(build.id, "Tried");
+    await move(idea.id, { targetId: build.id, attemptId });
+    expect((await movedWords(idea.id, { title: "Wide lip", note: null })).status).toBe(200);
+    expect((await get(build.id)).item.note).toBe("Printed in PETG\n\nWide lip");
+    expect((await unmove(idea.id, { targetId: build.id, attemptId, photos: [], note: "Warping" })).status).toBe(200);
+    const after = (await get(build.id)).item;
+    expect(after.note).toBe("Printed in PETG");
+    expect(after.attempts[0]?.note).toBe("Tried");
+    expect((await get(idea.id)).item.title).toBe("Wide lip");
+  });
+
+  it("refuses typed words that would make the build's note too long, and answers 404 for an idea never moved", async () => {
+    const idea = await make({ title: "Loose", note: "Warping" });
+    const build = await make({ note: "y".repeat(19_970), stage: "building" });
+    await move(idea.id, { targetId: build.id });
+    const refused = await movedWords(idea.id, { title: null, note: "z".repeat(100) });
+    expect(refused.status).toBe(409);
+    expect((await refused.json<{ error: { code: string } }>()).error.code).toBe("too_long");
+    const other = await make({ note: "Never moved" });
+    expect((await movedWords(other.id, { title: "x", note: null })).status).toBe(404);
+  });
+
+  it("brings a photo whose upload raced the undo back to the idea, not the build", async () => {
+    const idea = await make({ title: "Loose", note: "Warping" });
+    const build = await make({ title: "Hook", stage: "building" });
+    await move(idea.id, { targetId: build.id });
+    const put = env.PHOTOS.put.bind(env.PHOTOS);
+    let raced = false;
+    const spy = vi.spyOn(env.PHOTOS, "put").mockImplementation(async (...args: Parameters<typeof put>) => {
+      if (!raced) {
+        raced = true;
+        expect((await unmove(idea.id, { targetId: build.id, photos: [], note: "Warping" })).status).toBe(200);
+      }
+      return put(...args);
+    });
+    const photo = uuid();
+    expect((await uploadPhoto(idea.id, photo, alex)).status).toBe(201);
+    spy.mockRestore();
+    expect(await ids(idea.id)).toEqual([photo]);
+    expect(await ids(build.id)).toEqual([]);
+  });
+
+  it("follows a chain: the build was turned back into an idea and moved into another", async () => {
+    const idea = await make({ title: "Loose", note: "Warping" });
+    const middle = await make({ title: "Middle", stage: "building" });
+    const last = await make({ title: "Last", stage: "building" });
+    await move(idea.id, { targetId: middle.id });
+    expect((await patch(middle.id, { stage: "idea" })).status).toBe(200);
+    expect((await move(middle.id, { targetId: last.id })).status).toBe(200);
+    const photo = uuid();
+    expect((await uploadPhoto(idea.id, photo, alex)).status).toBe(201);
+    expect(await ids(last.id)).toContain(photo);
+    const retry = await request("/api/items", { method: "POST", cookie: alex, json: { id: idea.id } });
+    expect(retry.status).toBe(200);
+    expect((await retry.json<ItemResponse>()).item.id).toBe(last.id);
+  });
+
+  it("says a file is known when it landed in the build the idea was moved into", async () => {
+    const idea = await make({ note: "Warping" });
+    const build = await make({ title: "Hook", stage: "building" });
+    await move(idea.id, { targetId: build.id });
+    const fileId = uuid();
+    const body = new FormData();
+    body.set("name", "Bin.gcode.3mf");
+    body.set("size", "4");
+    body.set("plate", "1");
+    body.set("plateCount", "1");
+    body.set("file", new File([new Uint8Array([0x50, 0x4b, 3, 4])], "Bin.gcode.3mf"));
+    body.set(
+      "thumb",
+      new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])], "plate_1.png", {
+        type: "image/png",
+      }),
+    );
+    body.set("slicer", "BambuStudio 02.01.00.00");
+    body.set("prefill", JSON.stringify({ estimatedMinutes: 75 }));
+    const known = () =>
+      request(`/api/items/${idea.id}/files/${fileId}/known`, { cookie: alex }).then((r) =>
+        r.json<{ known: boolean }>(),
+      );
+    expect((await known()).known).toBe(false);
+    expect((await request(`/api/items/${idea.id}/files/${fileId}`, { method: "PUT", body, cookie: alex })).status).toBe(
+      201,
+    );
+    expect((await known()).known).toBe(true);
+  });
+});

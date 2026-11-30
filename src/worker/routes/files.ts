@@ -25,6 +25,7 @@ import {
   attempts,
   fileDownloads,
   type ItemFileRow,
+  ideaMoves,
   itemFiles,
   items,
   type TwistFileRow,
@@ -619,7 +620,17 @@ export const itemFileRoutes = new Hono<AppEnv>()
         .set({ updatedAt: new Date() })
         .where(and(eq(items.id, itemId), afterChange)),
     ]);
-    if (came && !existing) await noteFollowed(db, sentTo, "file", fileId);
+    if (came && !existing) {
+      // The undo of the move may have come in between: no record is left, and the idea is live again. The file is its.
+      const still = await db.select({ id: ideaMoves.id }).from(ideaMoves).where(eq(ideaMoves.ideaId, sentTo)).get();
+      if (still) await noteFollowed(db, sentTo, "file", fileId);
+      else if (await liveItem(c, sentTo)) {
+        await db
+          .update(itemFiles)
+          .set({ itemId: sentTo })
+          .where(and(eq(itemFiles.id, fileId), eq(itemFiles.itemId, itemId)));
+      }
+    }
     const row = await db.select().from(itemFiles).where(eq(itemFiles.id, fileId)).get();
     return c.json<ItemFileResponse>({ file: toApiFile(row as NonNullable<typeof row>) }, existing ? 200 : 201);
   })
@@ -636,7 +647,17 @@ export const itemFileRoutes = new Hono<AppEnv>()
       .from(itemFiles)
       .where(and(eq(itemFiles.id, fileId), eq(itemFiles.itemId, itemId)))
       .get();
-    return c.json({ known: !!row });
+    if (row) return c.json({ known: true });
+    // An idea moved into a build (decision 0084): a file sent for it may have landed there.
+    const home = await ideaHome(c.var.db, itemId);
+    const there = home
+      ? await c.var.db
+          .select({ id: itemFiles.id })
+          .from(itemFiles)
+          .where(and(eq(itemFiles.id, fileId), eq(itemFiles.itemId, home)))
+          .get()
+      : null;
+    return c.json({ known: !!there });
   })
 
   /** Takes the file off at once; restore is the undo. */

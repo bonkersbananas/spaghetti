@@ -14,6 +14,7 @@ import {
   createItem,
   itemPhotoFields,
   listQuery,
+  movedWords,
   moveInto,
   putParts,
   reorder,
@@ -514,6 +515,12 @@ export const operations: Record<string, Operation> = {
     body: unmoveInto,
     response: one("item", Item),
     errors: { 404: notFound("idea") },
+  },
+  "POST /items/:id/moved-words": {
+    summary: "Adds the words typed on an idea after it was moved into a build to the build's note, once. People only.",
+    body: movedWords,
+    response: one("item", Item),
+    errors: { 404: notFound("moved idea"), 409: "too_long: the joined note passes the limit." },
   },
   "POST /items/:id/restore": {
     summary: "Restores a deleted item.",

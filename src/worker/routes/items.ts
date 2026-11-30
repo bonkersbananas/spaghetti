@@ -12,7 +12,7 @@ import {
 } from "../../shared/api.ts";
 import { beganAsIdea } from "../../shared/deleted.ts";
 import { tidyModelLinks } from "../../shared/model-mark.ts";
-import { movedText, withMoved, withoutMoved } from "../../shared/move.ts";
+import { movedText, NOTE_JOIN, withMoved, withoutMoved } from "../../shared/move.ts";
 import { NAMING_TIMEOUT_MS } from "../../shared/naming.ts";
 import { cleanPartName, MAX_PART_QUANTITY, MAX_PARTS } from "../../shared/parts.ts";
 import type { PhotoRead } from "../../shared/photo-read.ts";
@@ -109,6 +109,11 @@ const unscrap = z.object({
   attemptIds: z.array(id).max(500),
 });
 /** Moves an idea's photos and note into a build, or into one of its attempts. */
+/** The words typed on an idea after it was moved: each is null (or empty) when it didn't change. */
+export const movedWords = z.object({
+  title: z.string().max(200).nullable().optional(),
+  note: z.string().max(MAX_NOTE).nullable().optional(),
+});
 const moveInto = z.object({ targetId: id, attemptId: id.nullable().optional() });
 /** The undo of a move: the photos' old places, and the note that was taken out of the idea. */
 const unmoveInto = z.object({
@@ -858,18 +863,24 @@ export const itemRoutes = new Hono<AppEnv>()
     const actor = c.var.actor;
     const movedId = crypto.randomUUID();
     await db.batch([
-      db.insert(ideaMoves).values({ id: movedId, ideaId: itemId, targetId, movedAt: now }),
+      db.insert(ideaMoves).values({
+        id: movedId,
+        ideaId: itemId,
+        targetId,
+        movedAt: now,
+        carried: movingPhotos.map((photo) => photo.id),
+      }),
       ...movingPhotos.map((photo, index) =>
         db
           .update(photos)
           .set({ itemId: targetId, attemptId, position: base + index })
           .where(and(eq(photos.id, photo.id), eq(photos.itemId, itemId))),
       ),
-      // A photo that reached the idea after the list above was read goes along, as one that came after the move.
+      // A photo that reached the idea after the list above was read goes along too, and the undo takes it back.
       db
         .update(ideaMoves)
         .set({
-          followed: sql`(SELECT coalesce(json_group_array(json_object('kind', 'photo', 'id', id)), '[]') FROM photos WHERE item_id = ${itemId} AND deleted_at IS NULL)`,
+          carried: sql`(SELECT json_group_array(value) FROM (SELECT value FROM json_each(${ideaMoves.carried}) UNION ALL SELECT id FROM photos WHERE item_id = ${itemId} AND deleted_at IS NULL))`,
         })
         .where(eq(ideaMoves.id, movedId)),
       db
@@ -896,6 +907,58 @@ export const itemRoutes = new Hono<AppEnv>()
     return c.json<ItemResponse>({ item: moved });
   })
 
+  /**
+   * The words typed on an idea while the other person moved it into a build (the phone that made it still had them in
+   * its outbox): they go after the build's note, once. A second try (an answer was lost) finds them added and changes
+   * nothing, whatever was written in the note since. The undo of the move takes them off again.
+   */
+  .post("/:id/moved-words", async (c) => {
+    const parsed = movedWords.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return apiError(c, 400, "invalid", "That couldn't be read.");
+    const itemId = c.req.param("id");
+    const db = c.var.db;
+    const move = await db
+      .select()
+      .from(ideaMoves)
+      .where(eq(ideaMoves.ideaId, itemId))
+      .orderBy(desc(ideaMoves.movedAt))
+      .get();
+    const home = await ideaHome(db, itemId);
+    if (!move || !home) return apiError(c, 404, "not_found", notFound);
+    const title = parsed.data.title?.trim() ? parsed.data.title : null;
+    const note = parsed.data.note?.trim() ? parsed.data.note : null;
+    const added = movedText({ title, note: note ?? "" });
+    if (move.added !== null || !added) {
+      const item = await loadItem(db, home);
+      if (!item) return apiError(c, 404, "not_found", notFound);
+      return c.json<ItemResponse>({ item });
+    }
+    const build = await db.select({ note: items.note }).from(items).where(eq(items.id, home)).get();
+    if (!build) return apiError(c, 404, "not_found", notFound);
+    if (withMoved(build.note, added).length > MAX_NOTE) {
+      return apiError(c, 409, "too_long", "That would make the note too long. Shorten one of them first.");
+    }
+    const now = new Date();
+    const unmarked = and(eq(ideaMoves.ideaId, itemId), isNull(ideaMoves.added));
+    await db.batch([
+      // Only while no try has marked the move: the note and the mark change together or not at all.
+      db
+        .update(items)
+        .set({
+          note: sql`CASE WHEN trim(${items.note}) = '' THEN ${added} ELSE ${items.note} || ${NOTE_JOIN} || ${added} END`,
+          updatedAt: now,
+        })
+        .where(
+          and(eq(items.id, home), sql`EXISTS (SELECT 1 FROM idea_moves WHERE idea_id = ${itemId} AND added IS NULL)`),
+        ),
+      db.update(ideaMoves).set({ added, typed: { title, note } }).where(unmarked),
+      recordChange(db, { entity: "item", id: home, itemId: home, action: "updated", actor: c.var.actor }),
+    ] as unknown as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
+    const item = await loadItem(db, home);
+    if (!item) return apiError(c, 404, "not_found", notFound);
+    return c.json<ItemResponse>({ item });
+  })
+
   /** Undo for a move: the idea comes back with its note and photos, and the target loses the note that was added. */
   .post("/:id/unmove", async (c) => {
     const parsed = unmoveInto.safeParse(await c.req.json().catch(() => null));
@@ -917,11 +980,17 @@ export const itemRoutes = new Hono<AppEnv>()
       : null;
     if (attemptId && !attempt) return apiError(c, 404, "not_found", goneForGood);
     // What the move added is taken off the end of the note again, unless it has been edited since.
-    const withoutIt = withoutMoved((attempt ?? target)?.note ?? "", movedText({ title: source.title, note: taken }));
     const now = new Date();
-    // What came to the build after the move (photos and files sent from the phone that made the idea) goes back too.
+    // What the move carried that this phone hadn't heard of, and what came to the build after it (photos and files sent
+    // from the phone that made the idea), go back too; so do the words typed on the idea meanwhile, taken off the note.
     const move = await db.select().from(ideaMoves).where(eq(ideaMoves.ideaId, itemId)).get();
-    const came = move?.targetId === targetId ? move.followed : [];
+    const mine = move?.targetId === targetId ? move : undefined;
+    const came = [...(mine?.carried ?? []).map((id) => ({ kind: "photo" as const, id })), ...(mine?.followed ?? [])];
+    // The typed words always went to the build's note (also for a move into an attempt, whose note got the idea's words).
+    const buildNote = target?.note ?? "";
+    const buildWithout = mine?.added ? withoutMoved(buildNote, mine.added) : buildNote;
+    const added = movedText({ title: source.title, note: taken });
+    const withoutIt = attempt ? withoutMoved(attempt.note, added) : withoutMoved(buildWithout, added);
     const placed = new Set(places.map((place) => place.id));
     await db.batch([
       ...places.map((place) =>
@@ -953,10 +1022,25 @@ export const itemRoutes = new Hono<AppEnv>()
       db.delete(ideaMoves).where(eq(ideaMoves.ideaId, itemId)),
       ...(attempt
         ? [db.update(attempts).set({ note: withoutIt, updatedAt: now }).where(eq(attempts.id, attempt.id))]
-        : target
-          ? [db.update(items).set({ note: withoutIt, updatedAt: now }).where(eq(items.id, targetId))]
-          : []),
-      db.update(items).set({ deletedAt: null, note: taken, updatedAt: now }).where(eq(items.id, itemId)),
+        : []),
+      ...(target && (!attempt || buildWithout !== buildNote)
+        ? [
+            db
+              .update(items)
+              .set({ note: attempt ? buildWithout : withoutIt, updatedAt: now })
+              .where(eq(items.id, targetId)),
+          ]
+        : []),
+      db
+        .update(items)
+        .set({
+          deletedAt: null,
+          // The words typed on it after the move (it came back with them, not with the ones it had then).
+          ...(mine?.typed?.title != null ? { title: mine.typed.title } : {}),
+          note: mine?.typed?.note ?? taken,
+          updatedAt: now,
+        })
+        .where(eq(items.id, itemId)),
       recordChange(db, { entity: "item", id: itemId, itemId, action: "restored", actor: c.var.actor }),
     ] as unknown as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
     const item = await loadItem(db, itemId);
@@ -1182,7 +1266,24 @@ export const itemRoutes = new Hono<AppEnv>()
         .set({ updatedAt: now })
         .where(and(eq(items.id, itemId), afterChange)),
     ]);
-    if (row && came) await noteFollowed(c.var.db, sentTo, "photo", photoId);
+    if (row && came) {
+      // The undo of the move may have come in between: no record is left, and the idea is live again. The photo is its.
+      const still = await c.var.db
+        .select({ id: ideaMoves.id })
+        .from(ideaMoves)
+        .where(eq(ideaMoves.ideaId, sentTo))
+        .get();
+      if (still) await noteFollowed(c.var.db, sentTo, "photo", photoId);
+      else if (await liveItem(sentTo)) {
+        await c.var.db
+          .update(photos)
+          .set({
+            itemId: sentTo,
+            position: sql`(SELECT coalesce(max(position), -1) + 1 FROM photos WHERE item_id = ${sentTo})`,
+          })
+          .where(and(eq(photos.id, photoId), eq(photos.itemId, itemId)));
+      }
+    }
     // The idea may have been moved between the check above and the insert: the photo is on a deleted idea then, and
     // goes where the idea went.
     if (row && !came && !attemptId && !(await liveItem(itemId))) {

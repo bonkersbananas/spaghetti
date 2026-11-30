@@ -58,9 +58,10 @@ async function beingSent(id: string) {
 }
 
 /** Sends the files this item's page finds waiting for it, once it has the server's copy of the item. */
-export function useReplayItemFiles(itemId: string) {
+export function useReplayItemFiles(itemId: string, gone = false, enabled = true) {
   const queryClient = useQueryClient();
   useEffect(() => {
+    if (!enabled) return;
     let cancelled = false;
     void store
       .all()
@@ -74,9 +75,11 @@ export function useReplayItemFiles(itemId: string) {
         const mine = live.filter((entry) => entry.itemId === itemId && !here.has(entry.id));
         if (!mine.length || cancelled) return;
         // What the server has, not what this page remembers: a send that landed with its answer lost is not sent twice.
-        const { item } = await queryClient
-          .fetchQuery({ ...itemQuery(itemId), staleTime: 0 })
-          .then((item) => ({ item }));
+        // An idea whose page answers "gone" (the other person moved it into a build): the server forwards its files, and
+        // says whether one landed there.
+        const { item } = gone
+          ? { item: undefined }
+          : await queryClient.fetchQuery({ ...itemQuery(itemId), staleTime: 0 }).then((item) => ({ item }));
         const files = item?.files ?? [];
         const { addItemFile } = await import("./item-files");
         const { withCleanName } = await import("./slicer-files");
@@ -104,5 +107,5 @@ export function useReplayItemFiles(itemId: string) {
     return () => {
       cancelled = true;
     };
-  }, [itemId, queryClient]);
+  }, [itemId, gone, enabled, queryClient]);
 }
