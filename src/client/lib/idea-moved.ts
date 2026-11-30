@@ -1,7 +1,7 @@
 import type { Item, ItemResponse } from "@shared/api";
 import { movedText, withMoved, withoutMoved } from "@shared/move";
 import { toast } from "@/components/ui/Toast";
-import { ApiError, api } from "./api";
+import { ApiError, api, notifyReplay } from "./api";
 
 /**
  * The idea this device was still sending was moved into a build by the other person (decision 0084): the words typed on
@@ -28,4 +28,17 @@ export async function addTypedWords(build: Item, words: { title: string | null; 
     toast.error("Your latest words weren't saved", "The idea was moved into a build whose note is too long for them.");
     return build;
   }
+}
+
+/** What the outbox does when its create is answered with the build the idea was moved into. */
+export function followIdea(
+  build: Item,
+  current: { title: string | null; note: string } | undefined,
+  first: { title: string | null; note: string },
+): Promise<Item> {
+  notifyReplay();
+  return addTypedWords(build, {
+    title: current && current.title !== first.title ? current.title : null,
+    note: current && current.note !== first.note ? current.note : "",
+  });
 }

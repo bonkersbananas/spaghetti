@@ -750,18 +750,10 @@ class Outbox {
     // other person moved it are in the build's note. Words changed here since go after them, as a move adds them.
     const moved = item.id !== entry.itemId;
     if (moved) {
-      notifyReplay();
-      const words = {
-        title: current && current.title !== first.title ? current.title : null,
-        note: current && current.note !== first.note ? current.note : "",
-      };
-      if (words.title || words.note.trim()) {
-        // Rare, so its code is loaded when needed rather than with every screen.
-        try {
-          item = await (await import("./idea-moved")).addTypedWords(item, words);
-        } catch (error) {
-          throw new RetryLater(error);
-        }
+      try {
+        item = await (await import("./idea-moved")).followIdea(item, current, first);
+      } catch (error) {
+        throw new RetryLater(error);
       }
     }
     if (current && !moved) {
