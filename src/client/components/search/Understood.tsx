@@ -6,7 +6,11 @@ import { RecentIcon, SearchIcon } from "@/components/ui/icons";
 /** What the search made of the question, when it did more than read the words: a mended typo, a time. */
 export function Understood({ shown }: { shown: SearchResponse }) {
   const nothingWorked = shown.intent === "worked" && !shown.attempts.some((hit) => hit.attempt.outcome === "success");
-  const nothingFailed = nothingWentWrong(shown.intent, shown.attempts);
+  const nothingFailed = nothingWentWrong(
+    shown.intent,
+    shown.attempts,
+    shown.attempts.length + shown.builds.length + shown.ideas.length > 0,
+  );
   if (!shown.corrected && !shown.when && !nothingWorked && !nothingFailed) return null;
   return (
     <div className="text-small text-ink-soft flex flex-wrap items-center gap-x-4 gap-y-1">

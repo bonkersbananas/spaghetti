@@ -572,5 +572,11 @@ function fixEntry(fix: FixHit, terms: ReturnType<typeof searchTerms>, navigate: 
 function paletteNote(found: SearchResponse): string | undefined {
   if (found.closest)
     return `${found.closest.length === 2 ? "Nothing has both." : "Nothing has all of them."} Closest first.`;
-  return nothingWentWrong(found.intent, found.attempts) ? NOTHING_WENT_WRONG : undefined;
+  return nothingWentWrong(
+    found.intent,
+    found.attempts,
+    found.attempts.length + found.builds.length + found.ideas.length > 0,
+  )
+    ? NOTHING_WENT_WRONG
+    : undefined;
 }
