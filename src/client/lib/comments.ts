@@ -30,8 +30,8 @@ export const commentsQuery = (itemId: string) =>
         const body = what.slice(prefix.length);
         // Only as the failure put them back (alone, or ahead of what was typed then): words edited since stay.
         const draft = readDraft(itemId);
-        if (draft === body) setDraft(itemId, "");
-        else if (draft.startsWith(`${body}\n`)) setDraft(itemId, draft.slice(body.length + 1));
+        const rest = withoutOnce(draft, body);
+        if (rest !== draft) setDraft(itemId, rest);
       }
       // An answer that was on its way while a comment was sent (or one the server read before the send landed) doesn't
       // have it yet: it stays in the thread until its own answer comes.
@@ -59,8 +59,49 @@ function readDraft(itemId: string): string {
   } catch {
     // Storage blocked: the draft lives as long as the page.
   }
+  // Sends this device never heard an answer to (the page was killed on them): their words are back in the box, as a
+  // failure would have put them, so sending them again is the same send.
+  const back = Object.entries(storedSends()).filter(([id, send]) => send.itemId === itemId && !sending.has(id));
+  for (const [id, send] of back) {
+    text = text ? `${send.body}\n${text}` : send.body;
+    keepBack(send.what);
+    dropSend(id);
+  }
   drafts.set(itemId, text);
+  if (back.length) {
+    try {
+      localStorage.setItem(DRAFT_PREFIX + itemId, text);
+    } catch {
+      // See above.
+    }
+  }
   return text;
+}
+
+/** Sends not yet answered, on this device: the words of one leave the box when it is sent, and must not die with the page. */
+const SENDS = "comment-sends";
+interface StoredSend {
+  itemId: string;
+  body: string;
+  what: string;
+}
+const storedSends = () => unsent<Record<string, StoredSend>>(SENDS) ?? {};
+function keepSend(id: string, send: StoredSend) {
+  keepUnsent(SENDS, { ...storedSends(), [id]: send });
+}
+function dropSend(id: string) {
+  const { [id]: _gone, ...rest } = storedSends();
+  keepUnsent(SENDS, Object.keys(rest).length ? rest : undefined);
+}
+
+/** Takes the words of a send out of a draft once: the first place they stand alone, or else the first place they appear. */
+function withoutOnce(draft: string, body: string): string {
+  if (draft === body) return "";
+  if (draft.startsWith(`${body}\n`)) return draft.slice(body.length + 1);
+  const at = draft.indexOf(`\n${body}`);
+  if (at >= 0 && (draft.length === at + 1 + body.length || draft[at + 1 + body.length] === "\n"))
+    return draft.slice(0, at) + draft.slice(at + 1 + body.length);
+  return draft;
 }
 
 /** Sets (or, with an empty text, clears) the draft of a thread, on this device. */
@@ -113,12 +154,13 @@ const retrying = new Map<string, { itemId: string; body: string; what: string; r
 if (typeof window !== "undefined") {
   // A page that goes away between retries (a reload, a phone app switch) would lose them: back into the draft they go.
   window.addEventListener("pagehide", () => {
-    for (const entry of retrying.values()) {
+    for (const [id, entry] of retrying) {
       const { itemId, body } = entry;
       const typed = readDraft(itemId);
       if (entry.restored) continue;
       setDraft(itemId, typed ? `${body}\n${typed}` : body);
       keepBack(entry.what);
+      dropSend(id);
       entry.restored = true;
     }
   });
@@ -144,6 +186,7 @@ export function sendComment(queryClient: QueryClient, itemId: string, me: string
     queryClient.setQueryData<CommentsResponse>(commentsQuery(itemId).queryKey, { comments: [comment], readAt: null });
   } else withComments(queryClient, itemId, (list) => (list.some((c) => c.id === id) ? list : [...list, comment]));
   setDraft(itemId, "");
+  keepSend(id, { itemId, body, what });
   const done = (async () => {
     for (let attempt = 0; ; attempt++) {
       try {
@@ -155,7 +198,8 @@ export function sendComment(queryClient: QueryClient, itemId: string, me: string
         const sent = retrying.get(id);
         retrying.delete(id);
         // The page came back (back/forward cache) and the retry landed: it is not unsent any more.
-        if (sent?.restored) setDraft(itemId, readDraft(itemId).replace(`${body}\n`, "").replace(body, ""));
+        dropSend(id);
+        if (sent?.restored) setDraft(itemId, withoutOnce(readDraft(itemId), body));
         // Edited meanwhile: the new words stay (the answer still has the first ones).
         withComments(queryClient, itemId, (list) =>
           list.map((c) =>
@@ -173,6 +217,7 @@ export function sendComment(queryClient: QueryClient, itemId: string, me: string
         const final = (error as { status?: number }).status !== undefined && (error as { status: number }).status < 500;
         if (wait === undefined || final) {
           sentId(what, id, wasAnswered(error));
+          dropSend(id);
           const restored = retrying.get(id)?.restored;
           retrying.delete(id);
           failedSends.add(id);

@@ -32,10 +32,14 @@ import {
   reorderShopping,
   replayTicks,
   setBought,
+  shoppingWhat,
+  subscribeLines,
+  takeLine,
   untick,
   useShopping,
   useToMatch,
 } from "@/lib/shopping";
+import { unsent } from "@/lib/unsent";
 import { useMediaQuery } from "@/lib/use-media-query";
 
 // Opened with a tap: their own chunks.
@@ -235,16 +239,33 @@ function AddToList({
   const [focused, setFocused] = useState(false);
   // A line typed and not yet added is still there after a reload or a killed tab.
   const kept = useKeptDraft("shopping-add", { value: text, blank: "", restore: setText });
+  const textRef = useRef(text);
+  textRef.current = text;
+  // A line whose add failed, or whose page was killed, comes back into the empty field (see takeLine).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: text is the trigger: it runs when the field empties.
+  useEffect(() => {
+    const refill = () => {
+      // Not while the field is about to take back what was typed in it (useKeptDraft restores after this render).
+      if (textRef.current || unsent("shopping-add")) return;
+      const line = takeLine();
+      if (line) setText(line);
+    };
+    refill();
+    return subscribeLines((landed) => {
+      // The list shows a line the field holds as it came back: it is on the list, and adding it again would double it.
+      if (textRef.current && landed.includes(shoppingWhat(textRef.current))) {
+        setText("");
+        kept.clear();
+      } else refill();
+    });
+  }, [text === ""]);
   function submit(event: FormEvent) {
     event.preventDefault();
     if (!userId || !text.trim()) return;
     const sent = text;
     setText("");
     kept.clear();
-    void addToShopping(queryClient, sent, userId).then((added) => {
-      // Nothing typed is lost: a line that couldn't be added comes back.
-      if (!added) setText((current) => current || sent);
-    });
+    void addToShopping(queryClient, sent, userId);
   }
   return (
     <form onSubmit={submit} className="relative flex items-center gap-2">

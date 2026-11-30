@@ -169,26 +169,51 @@ test("a title typed back to the old one after a lost answer is saved, and a late
   await page.request.delete(`/api/items/${id}`, { headers: headers(page) });
 });
 
-test("a draft that holds a landed comment's words among others keeps them when the thread shows it", async ({
-  page,
-}) => {
+/** A comment's page was killed on its send, which landed: the next visit has its words back in the box, the thread slow. */
+async function killedOnLandedSend(page: Page, title: string, words: string) {
   const id = crypto.randomUUID();
-  await page.request.post("/api/items", { headers: headers(page), data: { id, title: "Kept draft", note: "" } });
+  await page.request.post("/api/items", { headers: headers(page), data: { id, title, note: "" } });
   await page.goto(`/ideas/${id}`);
   const field = page.getByRole("textbox", { name: /Say something to/ });
   const held = await holdAnswer(page, `**/api/items/${id}/comments`, { method: "POST" });
-  await field.fill("Done");
+  await field.fill(words);
   await field.press("Enter");
   await held.landed;
   await page.goto("about:blank");
   await held.lose();
-  // The words went back into the box as the page closed; the person makes them a longer message elsewhere (a tab).
+  const release = await slowGet(page, `**/api/items/${id}/comments`);
   await page.goto(`/ideas/${id}`);
-  await page.evaluate((key) => localStorage.setItem(key, "Done and dusted"), `spaghetti.comment-draft.${id}`);
-  await page.reload();
-  await expect(page.getByRole("list", { name: "Comments" }).getByText("Done", { exact: true })).toHaveCount(1);
+  return { id, field, release };
+}
+
+test("a killed page's words are back in the box, and the thread showing them takes only them out", async ({ page }) => {
+  const { id, field, release } = await killedOnLandedSend(page, "Kept draft", "Done");
+  await expect(field).toHaveValue("Done");
+  // Typed on after them while the thread is slow: they leave when it shows them, the rest stays.
+  await field.fill("Done\nthanks");
+  release();
+  await expect(field).toHaveValue("thanks");
+  await page.request.delete(`/api/items/${id}`, { headers: headers(page) });
+});
+
+test("a killed page's words made into a longer message stay when the thread shows them", async ({ page }) => {
+  const { id, field, release } = await killedOnLandedSend(page, "Kept longer", "Done");
+  await expect(field).toHaveValue("Done");
+  await field.fill("Done and dusted");
+  release();
   await page.waitForTimeout(800);
   await expect(field).toHaveValue("Done and dusted");
+  await page.request.delete(`/api/items/${id}`, { headers: headers(page) });
+});
+
+test("a killed page's words sent again from the box before the thread answers are one comment", async ({ page }) => {
+  const { id, field, release } = await killedOnLandedSend(page, "Killed resend", "Done");
+  await expect(field).toHaveValue("Done");
+  await field.press("Enter");
+  release();
+  await expect(field).toHaveValue("");
+  await page.waitForTimeout(1500);
+  expect(await commentCount(page, id)).toBe(1);
   await page.request.delete(`/api/items/${id}`, { headers: headers(page) });
 });
 
@@ -233,39 +258,16 @@ test("words that came back after a lost answer, sent again after a reload while 
   await page.request.delete(`/api/items/${id}`, { headers: headers(page) });
 });
 
-test("words typed fresh stay in the box when the thread's answer shows an earlier send of them", async ({ page }) => {
-  const id = crypto.randomUUID();
-  await page.request.post("/api/items", { headers: headers(page), data: { id, title: "Fresh words", note: "" } });
-  await page.goto(`/ideas/${id}`);
-  const field = page.getByRole("textbox", { name: /Say something to/ });
-  const held = await holdAnswer(page, `**/api/items/${id}/comments`, { method: "POST" });
-  await field.fill("Done");
-  await field.press("Enter");
-  await held.landed;
-  await page.goto("about:blank");
-  await held.lose();
-  const release = await slowGet(page, `**/api/items/${id}/comments`);
-  await page.goto(`/ideas/${id}`);
-  await expect(field).toBeVisible();
-  await field.fill("Done");
-  const answered = page.waitForResponse(
-    (r) => r.url().endsWith(`/api/items/${id}/comments`) && r.request().method() === "GET",
-  );
-  release();
-  await answered;
-  await page.waitForTimeout(500);
-  await expect(field).toHaveValue("Done");
-  await field.press("Enter");
-  await expect.poll(() => commentCount(page, id)).toBe(2);
-  await page.request.delete(`/api/items/${id}`, { headers: headers(page) });
-});
-
-test("a line typed again in a later visit, before the list answers, is a new thing to buy", async ({ page }) => {
-  const name = `PLA black ${tag()}`;
+test("a line whose add was killed with the page is back in the field, and sent again it is one line", async ({
+  page,
+}) => {
+  const name = `PLA white ${tag()}`;
   const onList = async () =>
     (
-      (await (await page.request.get("/api/shopping-items")).json()) as { shoppingItems: Array<{ name: string }> }
-    ).shoppingItems.filter((item) => item.name === name).length;
+      (await (await page.request.get("/api/shopping-items")).json()) as {
+        shoppingItems: Array<{ id: string; name: string }>;
+      }
+    ).shoppingItems.filter((item) => item.name === name);
   await page.goto("/shopping");
   const field = page.getByRole("textbox", { name: "Add something to buy" });
   const held = await holdAnswer(page, "**/api/shopping-items", { method: "POST" });
@@ -276,15 +278,78 @@ test("a line typed again in a later visit, before the list answers, is a new thi
   await held.lose();
   const release = await slowGet(page, "**/api/shopping-items");
   await page.goto("/shopping");
-  await expect(field).toBeVisible();
-  await field.fill(name);
+  await expect(field).toHaveValue(name);
   await field.press("Enter");
   release();
-  await expect.poll(onList).toBe(2);
-  for (const { id } of (
-    (await (await page.request.get("/api/shopping-items")).json()) as {
-      shoppingItems: Array<{ id: string; name: string }>;
+  await expect(field).toHaveValue("");
+  await page.waitForTimeout(1500);
+  expect(await onList()).toHaveLength(1);
+  for (const { id } of await onList())
+    await page.request.delete(`/api/shopping-items/${id}`, { headers: headers(page) });
+});
+
+test("a failed add comes back into the field, and once the list shows it landed the field is empty", async ({
+  page,
+}) => {
+  const name = `PLA grey ${tag()}`;
+  await page.goto("/shopping");
+  const field = page.getByRole("textbox", { name: "Add something to buy" });
+  const lost = await loseAnswer(page, "**/api/shopping-items", { method: "POST" });
+  await field.fill(name);
+  await field.press("Enter");
+  await expect(page.getByText("Couldn't add that").first()).toBeVisible({ timeout: 20_000 });
+  await expect(field).toHaveValue(name);
+  await lost.stop();
+  await page
+    .waitForResponse((r) => r.url().endsWith("/api/health") && r.ok(), { timeout: 12_000 })
+    .catch(() => undefined);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await page.reload();
+  await expect(page.getByText(name)).toHaveCount(1);
+  await expect(field).toHaveValue("");
+  const { shoppingItems } = (await (await page.request.get("/api/shopping-items")).json()) as {
+    shoppingItems: Array<{ id: string; name: string }>;
+  };
+  for (const item of shoppingItems.filter((i) => i.name === name))
+    await page.request.delete(`/api/shopping-items/${item.id}`, { headers: headers(page) });
+});
+
+test("a failed add is kept when the field was typed in meanwhile, and comes back once it is free", async ({ page }) => {
+  const first = `Glue ${tag()}`;
+  const second = `Tape ${tag()}`;
+  await page.goto("/shopping");
+  const field = page.getByRole("textbox", { name: "Add something to buy" });
+  let refused = 0;
+  await page.route("**/api/shopping-items", async (route) => {
+    const request = route.request();
+    if (request.method() === "POST" && request.postData()?.includes(first) && refused < 2) {
+      refused++;
+      return route.abort("connectionreset");
     }
-  ).shoppingItems.filter((item) => item.name === name))
+    await route.fallback();
+  });
+  await field.fill(first);
+  await field.press("Enter");
+  await field.fill(second);
+  await expect(page.getByText("Couldn't add that").first()).toBeVisible({ timeout: 20_000 });
+  await expect(field).toHaveValue(second);
+  // A failed answer makes the app offline for a moment: wait for the probe that finds it back.
+  await page.unroute("**/api/shopping-items");
+  await page
+    .waitForResponse((r) => r.url().endsWith("/api/health") && r.ok(), { timeout: 12_000 })
+    .catch(() => undefined);
+  await expect(page.getByText(/^Offline\./)).toHaveCount(0);
+  await field.press("Enter");
+  await expect(field).toHaveValue(first);
+  await field.press("Enter");
+  await expect(field).toHaveValue("");
+  const names = async () =>
+    (
+      (await (await page.request.get("/api/shopping-items")).json()) as {
+        shoppingItems: Array<{ id: string; name: string }>;
+      }
+    ).shoppingItems.filter((i) => i.name === first || i.name === second);
+  await expect.poll(async () => (await names()).length).toBe(2);
+  for (const { id } of await names())
     await page.request.delete(`/api/shopping-items/${id}`, { headers: headers(page) });
 });

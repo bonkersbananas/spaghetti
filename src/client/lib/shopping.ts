@@ -15,11 +15,62 @@ export const shoppingQuery = queryOptions({
   queryFn: async () => {
     const { shoppingItems } = await api<ShoppingItemsResponse>("/shopping-items");
     // An add whose answer was lost but which landed: its id is spent, and the same line added later is a new thing.
-    forgetLanded(shoppingItems.map((item) => item.id));
+    noteLanded(forgetLanded(shoppingItems.map((item) => item.id)));
     return shoppingItems;
   },
   staleTime: 30_000,
 });
+
+// --- lines typed into the add field and not yet on the list ------------------------------------------------------
+
+/** What a typed line is kept as: the same words are the same thing, whatever the case. */
+export function shoppingWhat(text: string): string {
+  const entry = parseEntry(text);
+  return `shopping:${shoppingName(entry) ?? text.trim()}`.toLowerCase();
+}
+
+const LINES = "shopping-lines";
+interface Line {
+  id: string;
+  text: string;
+  what: string;
+}
+const lines = () => unsent<Line[]>(LINES) ?? [];
+const keepLines = (next: Line[]) => keepUnsent(LINES, next.length ? next : undefined);
+/** Adds in flight in this page: their lines are not given back. */
+const live = new Set<string>();
+const lineListeners = new Set<(landed: string[]) => void>();
+
+/**
+ * Lines whose add did not come back with an answer (it failed, or the page was killed on it) wait here, on this
+ * device, until the add field is free to take them back: the field may have been typed in meanwhile, or not be on
+ * screen at all (an add from the Pantry). Whether the line is already on the list isn't known until the list answers.
+ */
+export function subscribeLines(listener: (landed: string[]) => void) {
+  lineListeners.add(listener);
+  return () => void lineListeners.delete(listener);
+}
+
+/** The next line to put back into the empty add field; its words are marked as gone back, so adding it again is a resend. */
+export function takeLine(): string | undefined {
+  const all = lines();
+  const line = all.find((l) => !live.has(l.id));
+  if (!line) return undefined;
+  keepLines(all.filter((l) => l !== line));
+  keepBack(line.what);
+  return line.text;
+}
+
+/** The list showed these (what each landed add was kept for): their lines are done, and a field still holding one is emptied. */
+function noteLanded(forgotten: { what: string; back: boolean }[]) {
+  if (!forgotten.length) return;
+  const whats = new Set(forgotten.map((f) => f.what));
+  const all = lines();
+  const rest = all.filter((l) => live.has(l.id) || !whats.has(l.what));
+  if (rest.length !== all.length) keepLines(rest);
+  const gone = forgotten.filter((f) => f.back).map((f) => f.what);
+  if (gone.length) for (const listener of lineListeners) listener(gone);
+}
 
 export function useShopping() {
   const query = useQuery(shoppingQuery);
@@ -78,8 +129,10 @@ export async function addToShopping(queryClient: QueryClient, text: string, user
   const entry = parseEntry(text);
   if (!entry.name && !entry.link && !entry.priceLink) return false;
   // The same line added again after no answer came goes under the same id: the server may have it already.
-  const what = `shopping:${shoppingName(entry) ?? text.trim()}`.toLowerCase();
+  const what = shoppingWhat(text);
   const id = keptId(what, true);
+  live.add(id);
+  keepLines([...lines().filter((l) => l.id !== id), { id, text, what }]);
   const now = Date.now();
   const before = queryClient.getQueryData<ShoppingItem[]>(shoppingQuery.queryKey) ?? [];
   const optimistic: ShoppingItem = {
@@ -131,12 +184,16 @@ export async function addToShopping(queryClient: QueryClient, text: string, user
         return { ...shoppingItem, position: item.position, boughtAt: item.boughtAt, boughtBy: item.boughtBy };
       }),
     );
+    live.delete(id);
+    keepLines(lines().filter((l) => l.id !== id));
     if (!entry.name) void nameFromPage(queryClient, shoppingItem);
     return true;
   } catch (error) {
     patchList(queryClient, (items) => items.filter((item) => item.id !== id));
-    // The line goes back into the field: adding it again from there is the same add.
-    keepBack(what);
+    live.delete(id);
+    // The line goes back into the field when that is free; sent again from there it is the same add (a refusal
+    // left no kept id, so then it is a new one).
+    for (const listener of lineListeners) listener([]);
     toast.error("Couldn't add that", error instanceof ApiError ? error.message : "Try again in a moment.");
     return false;
   }
