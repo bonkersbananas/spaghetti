@@ -110,7 +110,7 @@ const unscrap = z.object({
 });
 /** Moves an idea's photos and note into a build, or into one of its attempts. */
 /** The words typed on an idea after it was moved: each is null (or empty) when it didn't change. */
-const movedWords = z.object({
+export const movedWords = z.object({
   title: z.string().max(200).nullable().optional(),
   note: z.string().max(MAX_NOTE).nullable().optional(),
 });
