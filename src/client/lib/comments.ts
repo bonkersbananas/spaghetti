@@ -5,7 +5,7 @@ import { useEffect, useRef, useSyncExternalStore } from "react";
 import { toast } from "@/components/ui/Toast";
 import { ApiError, api, wasAnswered } from "./api";
 import { isOnline, subscribeConnection } from "./connection";
-import { forgetLanded, keptId, sentId } from "./kept-ids";
+import { forgetLanded, keepBack, keptId, sentId } from "./kept-ids";
 import { reactTo } from "./reactions";
 import { canEdit } from "./read-only";
 import { unreadQuery } from "./unread-comments";
@@ -24,8 +24,9 @@ export const commentsQuery = (itemId: string) =>
       // A send that looked failed but is in the thread landed: it is edited and deleted like any other.
       for (const c of answer.comments) failedSends.delete(c.id);
       const prefix = `comment:${itemId}:`;
-      for (const what of forgetLanded(answer.comments.map((c) => c.id))) {
-        if (!what.startsWith(prefix)) continue;
+      for (const { what, back } of forgetLanded(answer.comments.map((c) => c.id))) {
+        // Only words a failure put back: the same words typed fresh are for the next comment.
+        if (!back || !what.startsWith(prefix)) continue;
         const body = what.slice(prefix.length);
         // Only as the failure put them back (alone, or ahead of what was typed then): words edited since stay.
         const draft = readDraft(itemId);
@@ -107,7 +108,7 @@ class Skipped extends Error {}
 const afterSend = (id: string) => sending.get(id) ?? Promise.resolve();
 
 /** Comments whose first send failed and wait to be retried: their text is only in memory until they land. */
-const retrying = new Map<string, { itemId: string; body: string; restored?: boolean }>();
+const retrying = new Map<string, { itemId: string; body: string; what: string; restored?: boolean }>();
 
 if (typeof window !== "undefined") {
   // A page that goes away between retries (a reload, a phone app switch) would lose them: back into the draft they go.
@@ -117,6 +118,7 @@ if (typeof window !== "undefined") {
       const typed = readDraft(itemId);
       if (entry.restored) continue;
       setDraft(itemId, typed ? `${body}\n${typed}` : body);
+      keepBack(entry.what);
       entry.restored = true;
     }
   });
@@ -132,7 +134,7 @@ export function sendComment(queryClient: QueryClient, itemId: string, me: string
   if (!body || !canEdit()) return false;
   // The same words sent again after no answer came go under the same id: the server may have them already.
   const what = `comment:${itemId}:${body}`;
-  const id = keptId(what);
+  const id = keptId(what, true);
   // Sent again under the id of a send that failed: it is a live send now, to be edited and deleted like any other.
   failedSends.delete(id);
   const comment: Comment = { id, itemId, authorId: me, via: null, body, createdAt: Date.now(), editedAt: null };
@@ -178,10 +180,11 @@ export function sendComment(queryClient: QueryClient, itemId: string, me: string
           // Back in the box, ahead of anything typed since.
           const typed = readDraft(itemId);
           if (!restored) setDraft(itemId, typed ? `${body}\n${typed}` : body);
+          keepBack(what);
           toast.error("Couldn't send that", "Your message is back in the box.");
           return;
         }
-        if (!retrying.has(id)) retrying.set(id, { itemId, body });
+        if (!retrying.has(id)) retrying.set(id, { itemId, body, what });
         await new Promise((resolve) => setTimeout(resolve, wait));
       }
     }
