@@ -351,6 +351,16 @@ export function withPrintViews<T extends { id: string }>(
   }));
 }
 
+/** Whether the attempt was ever moved out of `itemId` (by a person or the app): it is the same attempt, elsewhere. */
+export async function movedFrom(db: Db, attemptId: string, itemId: string): Promise<boolean> {
+  const row = await db
+    .select({ id: attemptMoves.id })
+    .from(attemptMoves)
+    .where(and(eq(attemptMoves.attemptId, attemptId), eq(attemptMoves.fromItemId, itemId)))
+    .get();
+  return !!row;
+}
+
 /** The latest of an attempt's moves that left it where it is (the one its undo takes back). */
 export function latestMove(db: Db, attemptId: string) {
   return db

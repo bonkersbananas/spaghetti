@@ -311,7 +311,16 @@ export function connectOutbox(queryClient: QueryClient) {
       // A capture that is just a model link is drafted by Claude in the background, once it is on the server.
       void import("./drafts").then((drafts) => drafts.draftSavedCapture(queryClient, item, sharedTitle));
     },
-    attemptSaved: (attempt) => {
+    attemptSaved: (attempt, { sentTo }) => {
+      if (sentTo !== attempt.itemId) {
+        // Moved to another build while its answer was lost: it isn't in the one it was logged in any more.
+        patchCachedItem(queryClient, sentTo, (item) => ({
+          ...item,
+          attempts: item.attempts.filter((a) => a.id !== attempt.id),
+        }));
+        void queryClient.invalidateQueries({ queryKey: itemKeys.detail(sentTo) });
+        void queryClient.invalidateQueries({ queryKey: itemKeys.detail(attempt.itemId) });
+      }
       patchCachedItem(queryClient, attempt.itemId, (item) => ({
         ...item,
         // Logging an attempt makes an idea a build, on the server too.
