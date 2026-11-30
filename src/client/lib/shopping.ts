@@ -8,6 +8,7 @@ import { featuresQuery } from "./drafts";
 import {
   claim,
   forgetLanded,
+  isOld,
   type KeptSend,
   keepBack,
   keptId,
@@ -33,8 +34,10 @@ export const shoppingQuery = queryOptions({
     const me = client.getQueryData(sessionQuery.queryKey)?.id;
     for (const send of unsettled("shopping:").filter((kept) => kept.by === me)) {
       if (send.deleted) {
-        if (!ids.has(send.id)) sentId(send.id, true);
-        else if (claim(send.id)) {
+        // Not there: never landed, unless a page's add of it is still on its way. A day on, it surely isn't.
+        if (!ids.has(send.id)) {
+          if (isOld(send)) sentId(send.id, true);
+        } else if (claim(send.id)) {
           gone.add(send.id);
           void deleteKept(send.id);
         }
@@ -117,12 +120,21 @@ const field = boxes({
 /** The list's add field: its words and their setter, shared by every screen showing it. */
 export const useAddField = () => field.use(FIELD);
 
+/** Whether the add field has the focus: someone may be typing in it, so no line that couldn't be added goes in. */
+let fieldFocused = false;
+
 /**
- * A line that couldn't be added and waits for the field (it held other words then) goes into it, if it is empty: called
- * when the field opens and after an add empties it, never while the person types in it. Only the signed-in person's.
+ * The add field took or lost the focus. Left empty, it takes a line that couldn't be added and waited for it (it held
+ * other words, or someone was typing in it then): never while it has the focus. Only the signed-in person's lines.
  */
+export function addFieldFocus(focused: boolean, me: string | undefined) {
+  fieldFocused = focused;
+  if (!focused) takeWaitingLine(me);
+}
+
+/** A line that waits for the field goes into it, if it is empty and not focused: when it opens, or is left. */
 export function takeWaitingLine(me: string | undefined) {
-  if (!me || field.read(FIELD).trim()) return;
+  if (!me || fieldFocused || field.read(FIELD).trim()) return;
   // Only the signed-in person's own lines (a shared device: the other person's wait for them).
   const [next] = unsettled("shopping:")
     .filter((send) => send.waiting && send.words !== undefined && send.by === me)
@@ -155,7 +167,8 @@ export async function addToShopping(
   const what = `shopping:${shoppingName(entry) ?? words}`.toLowerCase();
   const id = keptId(what, { words, by: userId, box: fromField });
   const before = queryClient.getQueryData<ShoppingItem[]>(shoppingQuery.queryKey) ?? [];
-  return sendAdd(queryClient, { id, what, words, by: userId, box: fromField, at: Date.now() }, topPosition(before));
+  const send = { id, what, words, by: userId, box: fromField, at: Date.now() };
+  return sendAdd(queryClient, send, topPosition(before), true);
 }
 
 /** Takes a line taken off the list here, whose page went before its add was answered, off the server's list too. */
@@ -168,7 +181,11 @@ async function deleteKept(id: string) {
   }
 }
 
-async function sendAdd(queryClient: QueryClient, send: KeptSend, position: number): Promise<boolean> {
+/**
+ * Sends an add under its id. `byPerson`: the person added it just now (not an add made again for a page that went), so
+ * a refusal saying that id's line was taken off the list is a new line asked for.
+ */
+async function sendAdd(queryClient: QueryClient, send: KeptSend, position: number, byPerson = false): Promise<boolean> {
   const { id } = send;
   const words = send.words ?? "";
   const entry = parseEntry(words);
@@ -237,21 +254,29 @@ async function sendAdd(queryClient: QueryClient, send: KeptSend, position: numbe
       void queryClient.invalidateQueries({ queryKey: shoppingQuery.queryKey });
       return false;
     }
-    // It landed and was taken off since (on another page), or it was taken off here: nothing comes back. Kept, if no
-    // answer came, so that it is taken off once the list shows it landed.
+    // It landed and was taken off the list since (on another page or device). Added again by the person, the line is
+    // asked for again: a new one. Added again for a page that went, it is settled: taken off.
     if (answered && (error as ApiError).code === "deleted") {
       sentId(id, true);
-      return false;
+      return byPerson && !kept.deleted && send.by ? addToShopping(queryClient, words, send.by, !!send.box) : false;
     }
     // Taken off here; or another page that sent it too gave up first, and the line is back already.
     if (kept.deleted || kept.back) return false;
+    // Back into the field if it is empty and nobody is typing in it; otherwise the line waits until the field is left
+    // empty (takeWaitingLine): it never joins words being typed.
+    const free = !field.read(FIELD).trim() && !fieldFocused;
     if (send.box) {
-      // Back into the field, or, if it holds other words now, waiting until it is free: never joined to them.
-      const free = !field.read(FIELD).trim();
       keepBack(id, { waiting: !free });
       if (free) field.set(FIELD, words);
     } else if (!answered) keepBack(id);
-    toast.error("Couldn't add that", error instanceof ApiError ? error.message : "Try again in a moment.");
+    toast.error(
+      "Couldn't add that",
+      error instanceof ApiError
+        ? error.message
+        : send.box && !free
+          ? "It goes back in the field once you leave it."
+          : "Try again in a moment.",
+    );
     return false;
   }
 }

@@ -458,7 +458,10 @@ test("a comment deleted while its send is failing stays gone, and no delete is s
   release();
   // Three tries, each sent twice: then it gives up. It was deleted, so its words don't come back into the box.
   await expect.poll(() => failed, { timeout: 20_000 }).toBe(6);
-  await page.waitForTimeout(500);
+  // The give-up has run once the connection probe the last failure started has answered.
+  await page
+    .waitForResponse((response) => response.url().endsWith("/api/health") && response.ok(), { timeout: 12_000 })
+    .catch(() => undefined);
   await expect(page.getByText("Couldn't send that")).toHaveCount(0);
   await expect(page.getByText("Couldn't delete that comment")).toHaveCount(0);
   await expect(thread(page)).toHaveCount(0);

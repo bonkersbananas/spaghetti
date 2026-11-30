@@ -14,7 +14,12 @@
  *   goes under its id: the same words sent from the box they came back to, or typed again because they looked lost.
  */
 const STORE = "spaghetti:kept-ids";
-/** A send settled only by the person (back in its box, or never sent again) is forgotten after a day. */
+/**
+ * A send whose words are in its box (back) or that has no words (a weighing) is forgotten a day after it was sent: its
+ * words, if any, stay in the box, and the same words sent after that are something new. A send that holds the only
+ * copy of its words (still to be sent, or waiting for its box) or a delete still to be made is never forgotten for its
+ * age: the next answer of its thread or list settles it.
+ */
 const KEEP_MS = 24 * 60 * 60 * 1000;
 
 export interface Kept {
@@ -33,6 +38,8 @@ export interface Kept {
   waiting?: boolean;
   /** Taken away here while no answer had come: if it landed, it is deleted, never sent again. */
   deleted?: boolean;
+  /** Its words were edited here before any answer came: the server may have the first ones (see comments.ts). */
+  edited?: boolean;
 }
 export type KeptSend = Kept & { id: string };
 type Store = Record<string, Kept>;
@@ -58,12 +65,16 @@ function read(): Store {
   }
 }
 
-/** Still to be sent from here: never forgotten for its age, or its words would be lost. */
-const inFlight = (entry: Kept) => entry.words !== undefined && !entry.back && !entry.deleted;
+/** Holds the only copy of its words (still to be sent, or waiting for its box) or a delete still to make. */
+const lasting = (entry: Kept) =>
+  entry.deleted || (entry.words !== undefined && (!entry.back || entry.waiting === true));
+
+/** Sent more than a day ago. */
+export const isOld = (send: Pick<Kept, "at">) => Date.now() - send.at > KEEP_MS;
 
 function write(kept: Store) {
   const now = Date.now();
-  for (const [id, entry] of Object.entries(kept)) if (!inFlight(entry) && now - entry.at > KEEP_MS) delete kept[id];
+  for (const [id, entry] of Object.entries(kept)) if (!lasting(entry) && now - entry.at > KEEP_MS) delete kept[id];
   memory = kept;
   if (!stored) return;
   try {
@@ -79,15 +90,20 @@ function write(kept: Store) {
 const sending = new Set<string>();
 
 /**
- * The id to make `what` under: a kept one of the same `what` that no send here holds (the words came back, or looked
- * lost), or a new one. It is kept, with `words` to make it again, until `sentId`.
+ * The id to make `what` under: a kept one of the same `what` by the same person that no send here holds (the words
+ * came back, or looked lost), or a new one. It is kept, with `words` to make it again, until `sentId`.
  */
 export function keptId(what: string, send: Pick<Kept, "words" | "by" | "box"> = {}): string {
   const kept = read();
   const now = Date.now();
   const before = Object.entries(kept).find(
     ([id, entry]) =>
-      entry.what === what && !entry.deleted && !sending.has(id) && (inFlight(entry) || now - entry.at <= KEEP_MS),
+      entry.what === what &&
+      // (The first version kept no author.)
+      (entry.by === undefined || entry.by === send.by) &&
+      !entry.deleted &&
+      !sending.has(id) &&
+      (lasting(entry) || now - entry.at <= KEEP_MS),
   );
   const id = before?.[0] ?? crypto.randomUUID();
   const { back: _back, waiting: _waiting, ...rest } = before?.[1] ?? { what, at: now };

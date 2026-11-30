@@ -100,7 +100,7 @@ export async function holdAnswer(
 
 /**
  * A killed page (a crash, Android killing the app, iOS evicting it): no pagehide, nothing after. The storage the page
- * has at this moment goes to a new browser context, and the old page is closed only after the copy is taken, so nothing
+ * has at this moment (cookies, localStorage, IndexedDB) goes to a new browser context, and the old page is closed only after the copy is taken, so nothing
  * it does on its way out reaches the new one. `before` runs on the new page before it opens `url` (routes, waits).
  */
 export async function killAndReopen(
@@ -110,7 +110,8 @@ export async function killAndReopen(
 ): Promise<{ page: Page; context: BrowserContext }> {
   const browser = page.context().browser();
   if (!browser) throw new Error("no browser");
-  const storageState = await page.context().storageState();
+  // IndexedDB too: the offline copy of what the page showed (lib/persist.ts) comes back with it.
+  const storageState = await page.context().storageState({ indexedDB: true });
   await page.close({ runBeforeUnload: false });
   const { baseURL, viewport, locale, timezoneId, serviceWorkers, isMobile, hasTouch, deviceScaleFactor, userAgent } =
     test.info().project.use;

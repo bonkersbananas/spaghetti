@@ -98,6 +98,31 @@ describe("kept sends", () => {
     vi.restoreAllMocks();
   });
 
+  it("gives the other person's same words on a shared device a new id", async () => {
+    const id = (await page()).keptId("comment:a:Done", { words: "Done", by: "alex" });
+    vi.resetModules();
+    const next = await page();
+    expect(next.keptId("comment:a:Done", { words: "Done", by: "sam" })).not.toBe(id);
+    expect(next.keptId("comment:a:Done", { words: "Done", by: "alex" })).toBe(id);
+  });
+
+  it("never forgets for its age a line waiting for its field, or a delete still to make", async () => {
+    const now = Date.now();
+    const kept = await page();
+    const waiting = kept.keptId("shopping:glue", { words: "Glue", box: true });
+    const deleted = kept.keptId("shopping:tape", { words: "Tape" });
+    kept.sentId(waiting, false);
+    kept.sentId(deleted, false);
+    kept.keepBack(waiting, { waiting: true });
+    kept.updateKept(deleted, { deleted: true });
+    vi.spyOn(Date, "now").mockReturnValue(now + 3 * 24 * 60 * 60 * 1000);
+    kept.keptId("shopping:other", { words: "Other" });
+    expect(kept.keptSend(waiting)).toMatchObject({ waiting: true });
+    expect(kept.keptSend(deleted)).toMatchObject({ deleted: true });
+    expect(kept.isOld({ at: now })).toBe(true);
+    vi.restoreAllMocks();
+  });
+
   it("reads what the first version kept (one id per thing)", async () => {
     store.set("spaghetti:kept-ids", JSON.stringify({ "shopping:glue": { id: "old-id", at: Date.now(), back: true } }));
     const kept = await page();

@@ -9,6 +9,7 @@ import { isOnline, subscribeConnection } from "./connection";
 import {
   claim,
   forgetLanded,
+  isOld,
   type KeptSend,
   keepBack,
   keptId,
@@ -41,8 +42,10 @@ export const commentsQuery = (itemId: string) =>
       const me = client.getQueryData(sessionQuery.queryKey)?.id;
       for (const send of unsettled(`comment:${itemId}:`).filter((kept) => kept.by === me)) {
         if (send.deleted) {
-          if (!ids.has(send.id)) sentId(send.id, true);
-          else if (claim(send.id)) {
+          // Not there: never landed, unless a page's send of it is still on its way. A day on, it surely isn't.
+          if (!ids.has(send.id)) {
+            if (isOld(send)) sentId(send.id, true);
+          } else if (claim(send.id)) {
             gone.add(send.id);
             void deleteKept(send.id);
           }
@@ -50,7 +53,18 @@ export const commentsQuery = (itemId: string) =>
       }
       // Landed ones are settled; words that had gone back into the box come out again, since the thread has them now.
       for (const send of forgetLanded(ids)) {
-        if (send.back && send.words !== undefined) setDraft(itemId, withoutWords(readDraft(itemId), send.words));
+        if (!send.back || send.words === undefined) continue;
+        const typed = readDraft(itemId);
+        const rest = withoutWords(typed, send.words);
+        if (rest === typed) continue;
+        setDraft(itemId, rest);
+        // Words edited here before it landed, the server still with the first ones (never edited since): they go as an
+        // edit of it. Edited on another device since: the newer words win.
+        const landed = answer.comments.find((c) => c.id === send.id);
+        if (landed && send.edited && landed.body !== send.words && landed.editedAt === null && !keptEdit(send.id)) {
+          keepEdit(send.id, { body: send.words, base: landed.createdAt });
+          void sendEdit(client, landed);
+        }
       }
       // An answer that was on its way while a comment was sent (or one the server read before the send landed) doesn't
       // have it yet: it stays in the thread until its own answer comes.
@@ -112,6 +126,13 @@ const what = (itemId: string, body: string) => `comment:${itemId}:${body}`;
 export function sendComment(queryClient: QueryClient, itemId: string, me: string, text: string) {
   const body = text.trim();
   if (!body || !canEdit()) return false;
+  post(queryClient, itemId, me, body);
+  setDraft(itemId, "");
+  return true;
+}
+
+/** Puts the person's words in the thread at once and sends them. */
+function post(queryClient: QueryClient, itemId: string, me: string, body: string) {
   // Kept on the device until an answer comes. The same words sent again while an earlier send of them is unsettled
   // (they came back into the box, or its page went and they looked lost) go under its id: the server may have them.
   const id = keptId(what(itemId, body), { words: body, by: me, box: true });
@@ -123,9 +144,7 @@ export function sendComment(queryClient: QueryClient, itemId: string, me: string
   if (!queryClient.getQueryData(commentsQuery(itemId).queryKey)) {
     queryClient.setQueryData<CommentsResponse>(commentsQuery(itemId).queryKey, { comments: [comment], readAt: null });
   } else withComments(queryClient, itemId, (list) => (list.some((c) => c.id === id) ? list : [...list, comment]));
-  setDraft(itemId, "");
-  startSend(queryClient, itemId, id, body);
-  return true;
+  startSend(queryClient, itemId, id, body, true);
 }
 
 /** A send a page left unanswered, made again from this one: it shows in the thread as it did there (commentsQuery). */
@@ -154,7 +173,11 @@ async function deleteKept(id: string) {
   }
 }
 
-function startSend(queryClient: QueryClient, itemId: string, id: string, body: string) {
+/**
+ * Sends a comment under its id, three tries. `byPerson`: the person sent these words just now (not a send made again
+ * for a page that went), so a refusal saying that id's comment was deleted is a new comment asked for.
+ */
+function startSend(queryClient: QueryClient, itemId: string, id: string, body: string, byPerson = false) {
   const done = (async () => {
     for (let attempt = 0; ; attempt++) {
       try {
@@ -162,18 +185,23 @@ function startSend(queryClient: QueryClient, itemId: string, id: string, body: s
           method: "POST",
           json: { id, body },
         });
+        const before = keptSend(id);
         // Deleted here meanwhile: kept until its delete is answered, so a page that goes first still deletes it.
-        const kept = sentId(id, !keptSend(id)?.deleted);
+        const kept = sentId(id, !before?.deleted);
         // Its words had gone back into the box meanwhile (another page gave up on it): they come out again, once.
         if (kept?.back) setDraft(itemId, withoutWords(readDraft(itemId), kept.words ?? body));
-        // Edited meanwhile: the new words stay (the answer still has the first ones), and so do the words sent when the
-        // server's copy is older (they were edited before an earlier send of it landed): they go as an edit of it.
+        // The server had it already, with other words. Words edited here before an earlier send of it landed (the server
+        // has the first ones, never edited) go as an edit of it; otherwise it was edited since, and the newer words win.
+        const asEdit = saved.body !== body && !!before?.edited && saved.editedAt === null;
+        // Edited meanwhile here: the new words stay (the answer has the ones sent) and go as their own edit.
         withComments(queryClient, itemId, (list) =>
-          list.map((c) =>
-            c.id === id ? (c.body === saved.body ? saved : { ...saved, body: c.body, editedAt: c.editedAt }) : c,
-          ),
+          list.map((c) => {
+            if (c.id !== id) return c;
+            if (asEdit) return { ...saved, body };
+            return c.body === body ? saved : { ...saved, body: c.body, editedAt: c.editedAt };
+          }),
         );
-        if (saved.body !== body && !keptEdit(id)) {
+        if (asEdit && !keptEdit(id)) {
           keepEdit(id, { body, base: saved.createdAt });
           void sendEdit(queryClient, { ...saved, body });
         }
@@ -200,9 +228,13 @@ function startSend(queryClient: QueryClient, itemId: string, id: string, body: s
           void queryClient.invalidateQueries({ queryKey: commentsQuery(itemId).queryKey });
           return;
         }
-        // It landed, and was deleted since (on another page); or it was deleted here: nothing to put back. Kept, if no
-        // answer came, so that it is deleted once the thread shows it landed.
-        if (answered && (error as ApiError).code === "deleted") return;
+        // It landed and its author deleted it since (on another device). Sent again by the person, the words are asked
+        // for again: a new comment. Sent again for a page that went, it is settled: deleted.
+        if (answered && (error as ApiError).code === "deleted") {
+          if (byPerson && kept.by && !kept.deleted) post(queryClient, itemId, kept.by, words);
+          return;
+        }
+        // Deleted here: nothing to put back. Kept, if no answer came, so that it is deleted once the thread shows it landed.
         if (kept.deleted) {
           heldBack.add(id);
           return;
@@ -211,7 +243,7 @@ function startSend(queryClient: QueryClient, itemId: string, id: string, body: s
         if (kept.back) return;
         // Back in the box, ahead of anything typed since. Sent again from there, the same words are the same comment.
         keepEdit(id, undefined);
-        if (!answered) keepBack(id, { what: what(itemId, words), words });
+        if (!answered) keepBack(id, { what: what(itemId, words), words, edited: kept.edited || words !== body });
         setDraft(itemId, withWordsBack(readDraft(itemId), words));
         toast.error("Couldn't send that", "Your message is back in the box.");
         return;
@@ -281,6 +313,9 @@ async function sendEdit(queryClient: QueryClient, comment: Comment) {
   await afterSend(comment.id);
   editsSending.delete(comment.id);
   if (failedSends.has(comment.id)) return;
+  // Its send was left unanswered by a page that went, and isn't being made here yet (the thread shown is the device's
+  // copy): the thread's answer sends it again or finds it landed, and the edit goes after that.
+  if (keptSend(comment.id) && !sending.has(comment.id)) return;
   const kept = keptEdit(comment.id);
   if (!kept) return;
   const { body, base } = kept;
@@ -377,7 +412,8 @@ export function editComment(queryClient: QueryClient, comment: Comment, text: st
   const base = editBase({
     waiting: keptEdit(comment.id),
     sending: editsSending.has(comment.id),
-    unsent: unsentComments.has(comment.id),
+    // Not on the server yet, also one a page left unanswered and the device's copy shows: nothing to check against.
+    unsent: unsentComments.has(comment.id) || !!keptSend(comment.id),
     comment,
   });
   if (unsentComments.has(comment.id)) unsentComments.set(comment.id, edited);

@@ -1,4 +1,5 @@
 import { expect, type Page, type Route, test } from "@playwright/test";
+import { SEED_USERS } from "../scripts/lib/local-app.ts";
 import { hangPosts, holdAnswer, killAndReopen, loseAnswer } from "./fixtures/answer-lost";
 import { signIn } from "./helpers";
 
@@ -201,9 +202,13 @@ test("a comment deleted while its send went unanswered doesn't come back, and is
   await lost.landed(1);
   await openCommentMenu(page, "Take me back");
   await page.getByRole("button", { name: "Delete", exact: true }).click();
-  // All three tries land, none is answered: as far as the page knows it was never sent.
+  // All three tries land, none is answered: as far as the page knows it was never sent. Its give-up has run once the
+  // connection probe that the last lost answer started has answered.
   await lost.landed(6);
   await lost.stop();
+  await backOnline(page);
+  await expect(page.getByText("Couldn't send that")).toHaveCount(0);
+  await expect(messageBox(page)).toHaveValue("");
   const gone = page.waitForResponse((r) => r.request().method() === "DELETE" && r.url().includes("/api/comments/"));
   await page.reload();
   expect((await gone).ok()).toBe(true);
@@ -269,7 +274,7 @@ async function failAddLater(page: Page, name: string) {
   };
 }
 
-test("a line that couldn't be added while something else was typed waits, and comes back after the next add", async ({
+test("a line that couldn't be added while something else was typed waits until the field is left empty", async ({
   page,
 }) => {
   const glue = `Glue ${tag()}`;
@@ -293,6 +298,13 @@ test("a line that couldn't be added while something else was typed waits, and co
   const added = posted(page, "/api/shopping-items");
   await addField(page).press("Enter");
   await added;
+  // The person goes on typing the next line: nothing drops into the field they are typing in ("GluePTFE").
+  await expect(addField(page)).toHaveValue("");
+  await addField(page).pressSequentially("PTFE");
+  await expect(addField(page)).toHaveValue("PTFE");
+  await addField(page).fill("");
+  // Left empty: the waiting line takes it.
+  await addField(page).blur();
   await expect(addField(page)).toHaveValue(glue);
   await addField(page).press("Enter");
   await expect.poll(() => onList(page, glue)).toBe(1);
@@ -334,6 +346,7 @@ test("a line back in the field leaves it when the list shows it landed, so Add c
   });
   await addField(page).fill(glue);
   await addField(page).press("Enter");
+  await addField(page).blur();
   await expect(page.getByText("Couldn't add that")).toBeVisible();
   await expect(addField(page)).toHaveValue(glue);
   expect(await onList(page, glue)).toBe(1);
@@ -397,7 +410,11 @@ test("a line the server refused while something else was typed waits for the fie
   await expect(page.getByText("The list is full.")).toBeVisible();
   await expect(addField(page)).toHaveValue(nozzle);
   refusing = false;
+  const added = posted(page, "/api/shopping-items");
   await addField(page).press("Enter");
+  await added;
+  await expect(addField(page)).toHaveValue("");
+  await addField(page).blur();
   await expect(addField(page)).toHaveValue(glue);
   await addField(page).press("Enter");
   await expect.poll(() => onList(page, glue)).toBe(1);
@@ -427,5 +444,195 @@ test("a line taken off while its add went unanswered, its page killed, is taken 
   expect(await onList(next, glue)).toBe(0);
   await expect(next.getByRole("checkbox", { name: `Bought: ${glue}` })).toHaveCount(0);
   await expect(addField(next)).toHaveValue("");
+  await context.close();
+});
+
+// --- the second round of cases (the review of PR 736) ---------------------------------------------------------------
+
+/** The change feed answers with nothing: the screen hears of no landed send until it fetches the thread or list itself. */
+const freezeFeed = (page: Page) =>
+  page.route("**/api/changes*", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), changes: [] } });
+  });
+const commentsOf = async (page: Page, id: string) =>
+  ((await (await page.request.get(`/api/items/${id}/comments`)).json()) as { comments: { id: string; body: string }[] })
+    .comments;
+
+test("a line added again after the other person took it off is a new line, not a silent refusal", async ({ page }) => {
+  const glue = `Glue ${tag()}`;
+  await page.goto("/shopping");
+  await freezeFeed(page);
+  const lost = await loseAnswer(page, "**/api/shopping-items", {
+    method: "POST",
+    when: (request) => (request.postData() ?? "").includes(glue),
+  });
+  await addField(page).fill(glue);
+  await addField(page).press("Enter");
+  await addField(page).blur();
+  await expect(page.getByText("Couldn't add that")).toBeVisible();
+  await expect(addField(page)).toHaveValue(glue);
+  // It had landed; the other person takes it off the list.
+  const { shoppingItems } = (await (await page.request.get("/api/shopping-items")).json()) as {
+    shoppingItems: Array<{ id: string; name: string }>;
+  };
+  const first = shoppingItems.find((item) => item.name === glue)?.id;
+  expect(first).toBeTruthy();
+  expect((await page.request.delete(`/api/shopping-items/${first}`, { headers: headers(page) })).ok()).toBe(true);
+  await lost.stop();
+  await backOnline(page);
+  const added = page.waitForResponse(
+    (r) => r.request().method() === "POST" && r.url().endsWith("/api/shopping-items") && r.status() === 201,
+  );
+  await addField(page).focus();
+  await addField(page).press("Enter");
+  await added;
+  await expect.poll(() => onList(page, glue)).toBe(1);
+  await expect(page.getByRole("checkbox", { name: `Bought: ${glue}` })).toBeVisible();
+  await expect(addField(page)).toHaveValue("");
+  await clearList(page, glue);
+});
+
+test("a comment sent again after its author deleted it on another device is a new comment", async ({ page }) => {
+  const id = await idea(page, "Deleted elsewhere");
+  await page.goto(`/ideas/${id}`);
+  await freezeFeed(page);
+  const lost = await loseAnswer(page, `**/api/items/${id}/comments`, { method: "POST" });
+  await messageBox(page).fill("Say it again");
+  await messageBox(page).press("Enter");
+  await expect(page.getByText("Couldn't send that")).toBeVisible({ timeout: 20_000 });
+  await expect(messageBox(page)).toHaveValue("Say it again");
+  // It had landed: the laptop deletes it.
+  const [landed] = await commentsOf(page, id);
+  expect((await page.request.delete(`/api/comments/${landed?.id}`, { headers: headers(page) })).ok()).toBe(true);
+  await lost.stop();
+  await backOnline(page);
+  const sent = page.waitForResponse(
+    (r) => r.request().method() === "POST" && r.url().endsWith(`/api/items/${id}/comments`) && r.status() === 201,
+  );
+  await messageBox(page).press("Enter");
+  await sent;
+  const now = await commentsOf(page, id);
+  expect(now.map((c) => c.body)).toEqual(["Say it again"]);
+  expect(now[0]?.id).not.toBe(landed?.id);
+  await expect(messageBox(page)).toHaveValue("");
+});
+
+test("words sent again that find their comment edited on another device since take the newer words", async ({
+  page,
+}) => {
+  const id = await idea(page, "Edited elsewhere");
+  await page.goto(`/ideas/${id}`);
+  await freezeFeed(page);
+  const lost = await loseAnswer(page, `**/api/items/${id}/comments`, { method: "POST" });
+  await messageBox(page).fill("Phone words");
+  await messageBox(page).press("Enter");
+  await expect(page.getByText("Couldn't send that")).toBeVisible({ timeout: 20_000 });
+  // It had landed: the laptop edits it. This page hears nothing of it (its thread's answer is slow).
+  const [landed] = await commentsOf(page, id);
+  expect(
+    (
+      await page.request.patch(`/api/comments/${landed?.id}`, {
+        headers: headers(page),
+        data: { body: "Laptop words" },
+      })
+    ).ok(),
+  ).toBe(true);
+  const release = await slowGet(page, `**/api/items/${id}/comments`);
+  const patches: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "PATCH" && request.url().includes("/api/comments/")) patches.push(request.url());
+  });
+  await lost.stop();
+  await backOnline(page);
+  const sent = posted(page, `/api/items/${id}/comments`);
+  await messageBox(page).press("Enter");
+  await sent;
+  // The newer words stand: shown, kept on the server, and the old ones neither sent over them nor put back.
+  await expect(page.getByRole("list", { name: "Comments" }).getByText("Laptop words")).toBeVisible();
+  expect(patches).toEqual([]);
+  await expect(page.getByText("Your edit wasn't saved")).toHaveCount(0);
+  await expect(messageBox(page)).toHaveValue("");
+  release();
+  expect((await commentsOf(page, id)).map((c) => c.body)).toEqual(["Laptop words"]);
+});
+
+test("words edited before their send landed stay the comment's when the thread shows it before they are sent", async ({
+  page,
+}) => {
+  const id = await idea(page, "Edit, then refetch");
+  await page.goto(`/ideas/${id}`);
+  const lost = await loseAnswer(page, `**/api/items/${id}/comments`, { method: "POST" });
+  await messageBox(page).fill("First words");
+  await messageBox(page).press("Enter");
+  await lost.landed(1);
+  await openCommentMenu(page, "First words");
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  const edit = page.getByRole("textbox", { name: "Edit your comment" });
+  await edit.fill("Second words");
+  await edit.blur();
+  await expect(page.getByText("Couldn't send that")).toBeVisible({ timeout: 20_000 });
+  await expect(messageBox(page)).toHaveValue("Second words");
+  await lost.stop();
+  // The thread is fetched again before the person does anything: it shows the comment with the first words.
+  const edited = page.waitForResponse((r) => r.request().method() === "PATCH" && r.url().includes("/api/comments/"));
+  await page.reload();
+  expect((await edited).ok()).toBe(true);
+  expect((await commentsOf(page, id)).map((c) => c.body)).toEqual(["Second words"]);
+  await expect(page.getByRole("list", { name: "Comments" }).getByText("Second words")).toBeVisible();
+  await expect(messageBox(page)).toHaveValue("");
+});
+
+test("on a shared device, the other person's same words are their own comment", async ({ page }) => {
+  const id = await idea(page, "Shared device");
+  await page.goto(`/ideas/${id}`);
+  const lost = await loseAnswer(page, `**/api/items/${id}/comments`, { method: "POST" });
+  await messageBox(page).fill("Done");
+  await messageBox(page).press("Enter");
+  await lost.landed(2);
+  // The first person's send is still unsettled on the device; the other person signs in on it.
+  await signIn(page, SEED_USERS[1]);
+  await lost.stop();
+  const release = await slowGet(page, `**/api/items/${id}/comments`);
+  await page.goto(`/ideas/${id}`);
+  await messageBox(page).fill("Done");
+  const sent = page.waitForResponse(
+    (r) => r.request().method() === "POST" && r.url().endsWith(`/api/items/${id}/comments`),
+  );
+  await messageBox(page).press("Enter");
+  expect((await sent).status()).toBe(201);
+  release();
+  expect((await commentsOf(page, id)).map((c) => c.body)).toEqual(["Done", "Done"]);
+});
+
+test("an edit made on the device's copy of a thread, before it answers after a killed page, waits for the send", async ({
+  page,
+}) => {
+  const id = await idea(page, "Restored copy");
+  await page.goto(`/ideas/${id}`);
+  const failing = await failPosts(page, `**/api/items/${id}/comments`);
+  await messageBox(page).fill("Brim helped");
+  await messageBox(page).press("Enter");
+  await expect.poll(() => failing.failed).toBe(2);
+  // The offline copy (IndexedDB) has the thread with it before the page is killed.
+  await expect
+    .poll(async () => JSON.stringify((await page.context().storageState({ indexedDB: true })).origins))
+    .toContain("Brim helped");
+  let open = () => {};
+  const { page: next, context } = await killAndReopen(page, `/ideas/${id}`, async (fresh) => {
+    open = await slowGet(fresh, `**/api/items/${id}/comments`);
+  });
+  // The thread drawn is the device's copy; the server hasn't answered yet. The person fixes a word.
+  await expect(next.getByRole("list", { name: "Comments" }).getByText("Brim helped")).toBeVisible();
+  await openCommentMenu(next, "Brim helped");
+  await next.getByRole("button", { name: "Edit", exact: true }).click();
+  const edit = next.getByRole("textbox", { name: "Edit your comment" });
+  await edit.fill("Brim helped a lot");
+  await edit.blur();
+  const edited = next.waitForResponse((r) => r.request().method() === "PATCH" && r.url().includes("/api/comments/"));
+  open();
+  expect((await edited).ok()).toBe(true);
+  expect((await commentsOf(next, id)).map((c) => c.body)).toEqual(["Brim helped a lot"]);
+  await expect(next.getByText("Couldn't change that comment")).toHaveCount(0);
   await context.close();
 });
