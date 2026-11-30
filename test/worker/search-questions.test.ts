@@ -348,3 +348,14 @@ describe("what fixed it", () => {
     expect(fixIds(near)).toEqual([flat.id]);
   });
 });
+
+describe("a for line is not a name", () => {
+  it("still drops 'the' from a question when an idea is for 'the kitchen'", async () => {
+    const hook = await createItem({ title: "Towel hook", stage: "building" });
+    await logAttempt(hook.id, { outcome: "failed", note: "Snapped at the base" });
+    await createItem({ title: "Spice rack", forWhom: "the kitchen" });
+    const found = await search("what went wrong with the hook");
+    expect((found.terms ?? []).map((term) => term.text)).toEqual(["hook"]);
+    expect(found.builds.map((hit) => hit.item.id)).toContain(hook.id);
+  });
+});

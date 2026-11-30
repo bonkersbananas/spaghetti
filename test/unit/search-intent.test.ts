@@ -35,6 +35,12 @@ describe("parseQuery", () => {
     expect(read.when?.label).toBe("last week");
   });
 
+  it("reads 'what went wrong with the hook' as the failures of the hook", () => {
+    const read = parseQuery("what went wrong with the hook", NOW);
+    expect(read.terms.map((term) => term.text)).toEqual(["hook"]);
+    expect(read.intent).toBe("failed");
+  });
+
   it("keeps what was typed when only filler is left", () => {
     expect(parseQuery("the", NOW).terms.map((term) => term.text)).toEqual(["the"]);
   });
