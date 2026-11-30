@@ -23,7 +23,6 @@ import type { Db } from "../db/index.ts";
 import {
   type Attempt,
   attemptFiles,
-  attemptMoves,
   attempts,
   comments,
   ITEM_STAGES,
@@ -46,7 +45,7 @@ import { apiError, toApiFile, toApiItem, toApiPhoto } from "../http.ts";
 import { linkTitles } from "../link-titles.ts";
 import { photoReadsEnabled, readsByAttempt, runRead, startRead, toApiPhotoRead } from "../photo-read/run.ts";
 import { photoKey, photoOwner } from "../photos.ts";
-import { mergedTarget, printerAgents, printNowIn, printViews, withPrintViews } from "../prints.ts";
+import { mergedTarget, movedFrom, printerAgents, printNowIn, printViews, withPrintViews } from "../prints.ts";
 import { type TitleJobView, titleAfterSave, titleJobs } from "../title/run.ts";
 import { reactionsFor } from "./reactions.ts";
 
@@ -371,11 +370,7 @@ async function attemptHome(db: Db, attemptId: string, sentTo: string, via: strin
     .get();
   if (!row || row.itemId === sentTo) return null;
   const [left, merged, own] = await Promise.all([
-    db
-      .select({ id: attemptMoves.id })
-      .from(attemptMoves)
-      .where(and(eq(attemptMoves.attemptId, attemptId), eq(attemptMoves.fromItemId, sentTo)))
-      .get(),
+    movedFrom(db, attemptId, sentTo),
     mergedTarget(db, sentTo),
     printNowIn(db, sentTo, via),
   ]);

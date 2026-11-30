@@ -24,7 +24,7 @@ import { apiError, toApiAttempts } from "../http.ts";
 import { readsByAttempt, toApiPhotoRead } from "../photo-read/run.ts";
 import { fillPrinterAttempt, traysFor } from "../print-fill.ts";
 import { matchAfterFiling } from "../print-match/run.ts";
-import { fileThePrint, isBridgeAgent, mergedTarget, printNowIn, printViews } from "../prints.ts";
+import { fileThePrint, isBridgeAgent, mergedTarget, movedFrom, printNowIn, printViews } from "../prints.ts";
 import { stageDates } from "./items.ts";
 
 const id = z.uuid();
@@ -206,13 +206,15 @@ export const itemAttemptRoutes = new Hono<AppEnv>().post("/:id/attempts", async 
 
   const existing = await db.select().from(attempts).where(eq(attempts.id, body.id)).get();
   if (existing) {
-    // A retry after the print went into the build it matched, or someone moved it since: the same attempt, where it
-    // is now (decision 0076).
+    // A retry after the print went into the build it matched, or someone moved it since (its first send landed, its
+    // answer was lost, and the other phone moved it meanwhile): the same attempt, where it is now (decision 0076). Its
+    // finish, file and photos, queued behind it, go there too.
     const home = existing.itemId === itemId ? null : await printNowIn(db, itemId, c.var.via);
     if (
       existing.itemId !== itemId &&
       home?.attemptId !== existing.id &&
-      (await mergedTarget(db, itemId)) !== existing.itemId
+      (await mergedTarget(db, itemId)) !== existing.itemId &&
+      !(await movedFrom(db, existing.id, itemId))
     ) {
       return apiError(c, 409, "conflict", "That attempt belongs to something else.");
     }
