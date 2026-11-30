@@ -11,7 +11,6 @@ import type {
 import { ONE_REQUEST_FILE_BYTES } from "@shared/api";
 import { type AttemptSettings, isOutcome, type Outcome } from "@shared/attempts";
 import { IDEMPOTENCY_KEY_HEADER, REPLAYED_HEADER } from "@shared/idempotency";
-import { movedText, withMoved, withoutMoved } from "@shared/move";
 import type { AttemptPart } from "@shared/parts";
 import type { FileKind } from "@shared/slicing/types.ts";
 import { useSyncExternalStore } from "react";
@@ -159,8 +158,6 @@ export interface OutboxHandlers {
   fileSaved: (attempt: Attempt) => void;
   /** A photo that can never be uploaded (unreadable, refused). */
   photoDropped: (message: string) => void;
-  /** The idea this device was still sending was moved into a build by the other person; its newer words went to the note. */
-  ideaMoved: (buildTitle: string | null, added: boolean) => void;
 }
 
 const RETRY_SECONDS = [2, 4, 8, 15, 30, 60];
@@ -758,20 +755,12 @@ class Outbox {
         title: current && current.title !== first.title ? current.title : null,
         note: current && current.note !== first.note ? current.note : "",
       };
-      const added = movedText(words);
-      // A try whose PATCH landed with its answer lost finds the words at the end of the note already: not added twice.
-      if (added && withoutMoved(item.note, added) !== item.note) this.handlers.ideaMoved?.(item.title, true);
-      else if (added) {
+      if (words.title || words.note.trim()) {
+        // Rare, so its code is loaded when needed rather than with every screen.
         try {
-          ({ item } = await api<ItemResponse>(`/items/${item.id}`, {
-            method: "PATCH",
-            json: { note: withMoved(item.note, added) },
-          }));
-          this.handlers.ideaMoved?.(item.title, true);
+          item = await (await import("./idea-moved")).addTypedWords(item, words);
         } catch (error) {
-          // Refused (the note would be too long): the words can't go there, and the device doesn't keep them.
-          if (!(error instanceof ApiError && error.status < 500)) throw new RetryLater(error);
-          this.handlers.ideaMoved?.(item.title, false);
+          throw new RetryLater(error);
         }
       }
     }

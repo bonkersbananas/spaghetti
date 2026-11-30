@@ -225,13 +225,13 @@ describe("an idea's retries, photos, files and prints after it moved into a buil
     expect(
       (await request(`/api/items/${idea.id}/files/${fileId}`, { method: "PUT", body: file(), cookie: alex })).status,
     ).toBe(201);
-    expect((await get(build.id)).item.files.map((f) => f.id)).toEqual([fileId]);
+    expect((await get(build.id)).item.files?.map((f) => f.id)).toEqual([fileId]);
     expect((await unmove(idea.id, { targetId: build.id, photos: places, note: "Warping" })).status).toBe(200);
     const p3 = uuid();
     await uploadPhoto(idea.id, p3, alex);
     expect(await ids(idea.id)).toEqual([p1, p2, p3]);
     expect(await ids(build.id)).toEqual([]);
-    expect((await get(idea.id)).item.files.map((f) => f.id)).toEqual([fileId]);
+    expect((await get(idea.id)).item.files?.map((f) => f.id)).toEqual([fileId]);
     expect((await post({ id: idea.id })).status).toBe(201);
   });
 
