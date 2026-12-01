@@ -13,8 +13,8 @@ interface UploadBadgeProps {
 
 /**
  * Sits on a photo that is still on its way to the server: a progress ring
- * while it uploads, and "Kept here, sends when it can" while it waits to be sent (a
- * retry is not a loss: the photo is kept on the device and goes when it can). It may take two lines on a narrow card.
+ * while it uploads, and "Waiting to send" while it waits to be sent (a
+ * retry is not a loss: the photo is kept on the device and goes when it can; one short line, so it fits a two-up card).
  */
 export function UploadBadge({ state, progress = 0, className }: UploadBadgeProps) {
   const waiting = state === "waiting";
@@ -22,7 +22,7 @@ export function UploadBadge({ state, progress = 0, className }: UploadBadgeProps
     <span
       role="status"
       className={cn(
-        "rounded-pill text-caption inline-flex min-h-7 max-w-full items-center gap-1.5 py-0.5 pr-2.5 pl-1.5 leading-tight font-semibold backdrop-blur-md",
+        "rounded-pill text-caption inline-flex h-7 items-center gap-1.5 pr-2.5 pl-1.5 font-semibold backdrop-blur-md",
         waiting ? "bg-semolina-soft/95 text-semolina-ink" : "bg-veil-strong text-on-veil",
         className,
       )}
@@ -32,11 +32,7 @@ export function UploadBadge({ state, progress = 0, className }: UploadBadgeProps
       ) : (
         <ProgressRing value={state === "uploading" ? progress : null} />
       )}
-      {waiting
-        ? "Kept here, sends when it can"
-        : state === "uploading"
-          ? `Saving ${Math.round(progress * 100)}%`
-          : "Saving"}
+      {waiting ? "Waiting to send" : state === "uploading" ? `Saving ${Math.round(progress * 100)}%` : "Saving"}
     </span>
   );
 }

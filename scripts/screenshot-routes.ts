@@ -7910,6 +7910,47 @@ export const shots: Shot[] = [
     },
   },
   {
+    // The phone's strip opened by its chevron: the rest of the words a tap away (desktop shows them all).
+    name: "offline-open",
+    path: "/ideas",
+    beforeShot: async (page) => {
+      await goOffline(page);
+      const toggle = page.getByRole("status").getByRole("button", { name: /^Offline/ });
+      if (await toggle.isVisible()) {
+        await toggle.click();
+        await page.waitForTimeout(600);
+      }
+    },
+    cleanup: async (page) => {
+      await page.context().setOffline(false);
+    },
+  },
+  {
+    // A capture made with no connection: the strip says what waits on the device, in one line on a phone.
+    name: "offline-captures",
+    path: "/ideas",
+    beforeShot: async (page) => {
+      await goOffline(page);
+      await page.getByRole("button", { name: "New idea" }).click();
+      const sheet = page.getByRole("dialog", { name: "New idea" });
+      await sheet.getByRole("textbox", { name: "Note" }).fill("Spool holder, drawn at the printer");
+      await sheet.getByRole("button", { name: "Save idea" }).click();
+      await sheet.waitFor({ state: "hidden" });
+      await page.getByRole("status").filter({ hasText: "1 capture" }).first().waitFor();
+      await page.waitForTimeout(600);
+    },
+    cleanup: async (page) => {
+      await page.context().setOffline(false);
+      await page.waitForTimeout(3000);
+      const headers = { Origin: new URL(page.url()).origin };
+      const { items } = (await (await page.request.get("/api/items")).json()) as {
+        items: Array<{ id: string; note: string }>;
+      };
+      for (const item of items.filter((one) => one.note.startsWith("Spool holder, drawn at the printer")))
+        await page.request.delete(`/api/items/${item.id}`, { headers });
+    },
+  },
+  {
     // A build opened online, then read with no connection: what was last seen, marked as such and read-only,
     // with the one thing that is still possible at the printer, finishing the print.
     name: "offline-build",

@@ -45,7 +45,7 @@ export default function CommentsLine({
           // of them is ever cut; from md up it is the one line "Who on Name: what they wrote", cut at its end.
           <>
             <span className="text-ink font-semibold">{line.who}</span>{" "}
-            <span className="text-ink-faint max-md:order-last max-md:col-span-2 max-md:truncate md:inline-block md:max-w-1/2 md:truncate md:align-bottom md:text-ink md:font-semibold">
+            <span className="text-ink-faint md:text-ink max-md:order-last max-md:col-span-2 max-md:truncate md:inline-block md:max-w-1/2 md:truncate md:align-bottom md:font-semibold">
               <span className="max-md:hidden">on </span>
               {line.what}
             </span>

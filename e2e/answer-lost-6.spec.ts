@@ -286,9 +286,9 @@ test("a line that couldn't be added while something else was typed waits until t
   await addField(page).fill(nozzle);
   const online = backOnline(page);
   adds.fail();
-  await expect(page.getByText("Couldn't add that")).toBeVisible();
+  await expect(page.getByText("That may not have gone through").first()).toBeVisible();
   // Where the words are: said under the field while it is busy, gone once they are back in it.
-  await expect(page.getByRole("status").filter({ hasText: `${glue} is waiting` })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: `${glue} goes back in the field` })).toBeVisible();
   // The words typed since stay as they are; emptying the field doesn't drop the waiting line into it mid-edit.
   await expect(addField(page)).toHaveValue(nozzle);
   await addField(page).fill("");
@@ -308,7 +308,7 @@ test("a line that couldn't be added while something else was typed waits until t
   // Left empty: the waiting line takes it.
   await addField(page).blur();
   await expect(addField(page)).toHaveValue(glue);
-  await expect(page.getByText(`${glue} is waiting`)).toHaveCount(0);
+  await expect(page.getByText(`${glue} goes back in the field`)).toHaveCount(0);
   await addField(page).press("Enter");
   await expect.poll(() => onList(page, glue)).toBe(1);
   expect(await onList(page, nozzle)).toBe(1);
@@ -327,7 +327,7 @@ test("a line that couldn't be added after the person left the list is in the fie
   await page.getByRole("complementary").getByRole("link", { name: "Pantry" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Pantry" })).toBeVisible();
   adds.fail();
-  await expect(page.getByText("Couldn't add that")).toBeVisible();
+  await expect(page.getByText("That may not have gone through").first()).toBeVisible();
   adds.stop();
   const online = backOnline(page);
   await page.getByRole("complementary").getByRole("link", { name: "Shopping" }).click();
@@ -360,7 +360,7 @@ test("a line back in the field leaves it when the list shows it landed, so Add c
   await addField(page).fill(glue);
   await addField(page).press("Enter");
   await addField(page).blur();
-  await expect(page.getByText("Couldn't add that")).toBeVisible();
+  await expect(page.getByText("That may not have gone through").first()).toBeVisible();
   await expect(addField(page)).toHaveValue(glue);
   expect(await onList(page, glue)).toBe(1);
   await lost.stop();
@@ -484,7 +484,7 @@ test("a line added again after the other person took it off is a new line, not a
   await addField(page).fill(glue);
   await addField(page).press("Enter");
   await addField(page).blur();
-  await expect(page.getByText("Couldn't add that")).toBeVisible();
+  await expect(page.getByText("That may not have gone through").first()).toBeVisible();
   await expect(addField(page)).toHaveValue(glue);
   // It had landed; the other person takes it off the list.
   const { shoppingItems } = (await (await page.request.get("/api/shopping-items")).json()) as {

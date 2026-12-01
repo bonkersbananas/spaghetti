@@ -459,6 +459,60 @@ test("a print the app placed says why, and “Not this build?” moves it with o
   await expect(entry.getByText("Filed here: it printed UOBF-fit-test-ring, this build's file.")).toBeVisible();
 });
 
+test("Undo while the 'is the build gone?' question is still out brings no toast back and follows nothing", async ({
+  page,
+}) => {
+  const glass = await buildKeeping(page, "UÖBF glass markers", "UOBF-fit-test-ring.3mf");
+  const coasters = crypto.randomUUID();
+  await page.request.post("/api/items", {
+    headers: { Origin: origin(page) },
+    data: { id: coasters, title: "Cork coasters", stage: "building" },
+  });
+  const { ownId, attemptId } = await bridgeFiles(page, "UOBF-fit-test-ring(2)");
+  await page.goto(`/builds/${ownId}`);
+  await expect(page).toHaveURL(new RegExp(`/builds/${glass}`));
+  const entry = page.locator(`[data-attempt-id="${attemptId}"]`);
+  await expect(entry).toBeVisible();
+
+  // The server answers that no build is left behind (its rule is wider than the page's guess), and the page asks
+  // whether the build is gone: that answer is held until after Undo.
+  await page.route(new RegExp(`/api/attempts/${attemptId}/move$`), async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), from: null } });
+  });
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const asked = new Promise<void>((resolve) => {
+    void page.route(new RegExp(`/api/items/${glass}$`), async (route) => {
+      resolve();
+      await gate;
+      await route.fulfill({ status: 404, json: { error: { code: "not_found", message: "Gone." } } });
+    });
+  });
+  await entry.getByRole("button", { name: "Not this build?" }).click();
+  await page
+    .getByRole("dialog", { name: "Move attempt 1" })
+    .getByRole("button", { name: /^Cork coasters/ })
+    .click();
+  await expect(page.getByText("Moved to Cork coasters")).toBeVisible();
+  await asked;
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByText("Moved to Cork coasters")).toHaveCount(0);
+  await expect.poll(() => homeOf(page, attemptId, [coasters, glass, ownId])).toMatchObject({ itemId: glass });
+  release();
+  // Nothing speaks after the Undo, the page stays on its build, and the print is where it was.
+  await page.waitForTimeout(1500);
+  await expect(page.getByText("gone from Builds")).toHaveCount(0);
+  await expect(page.getByText("Moved to Cork coasters")).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`/builds/${glass}`));
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await page.reload();
+  await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("UÖBF glass markers");
+  await expect(page.locator(`[data-attempt-id="${attemptId}"]`)).toBeVisible();
+});
+
 test("a print from the printer names nobody until someone says who started it, with Undo", { tag: "@phone" }, async ({
   page,
 }) => {

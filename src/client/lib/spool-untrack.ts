@@ -17,8 +17,8 @@ export async function stopTracking(queryClient: QueryClient, spool: Spool) {
   try {
     weighings = (await api<SpoolUsageResponse>(`/spools/${spool.id}/usage`)).weighings;
   } catch (error) {
-    // Without the weighings in hand the server's drop could not be undone: nothing is changed.
-    couldnt(error, "Couldn't stop counting grams", "The weighings couldn't be read first. Try again in a moment.");
+    // A read, not a write: nothing was sent, so the plain words are true. Without the weighings the drop could not be undone.
+    toast.error("Couldn't stop counting grams", "The weighings couldn't be read first. Try again in a moment.");
     return;
   }
   await setSpoolWeight(queryClient, spool, { netGrams: null });

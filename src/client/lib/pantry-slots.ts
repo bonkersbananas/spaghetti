@@ -27,6 +27,9 @@ export function patchSlots(
   patchSpools(queryClient, (spools) => spools.map((spool) => ({ ...spool, slot: bySpool.get(spool.id) ?? null })));
 }
 
+/** The spool a slot was to take wasn't added: that add has its own toast, and no slot request was sent. */
+class SpoolNotAdded extends Error {}
+
 /**
  * Loads a spool into a slot (out of wherever it was), or empties the slot,
  * at once; the server follows, and a failure puts it back.
@@ -48,7 +51,7 @@ export async function loadSlot(
   });
   const shown = queryClient.getQueryData<PrinterResponse>(printerQuery.queryKey)?.slots;
   try {
-    if (after && !(await after)) throw new Error("The spool wasn't saved.");
+    if (after && !(await after)) throw new SpoolNotAdded();
     const saved = await api<PrinterResponse>(`/printer/slots/${slot}`, { method: "PUT", json: { spoolId } });
     // The answer is the whole AMS as of the server: it replaces ours only if no other slot was changed here since.
     const now = queryClient.getQueryData<PrinterResponse>(printerQuery.queryKey);
@@ -66,7 +69,8 @@ export async function loadSlot(
       if (spoolId && wasIn) next[wasIn] = spoolId;
       return next;
     });
-    couldnt(error, "Couldn't change the AMS", "It's back the way it was.");
+    // The add has said what went wrong already; no slot request was sent.
+    if (!(error instanceof SpoolNotAdded)) couldnt(error, "Couldn't change the AMS", "It's back the way it was.");
   }
 }
 

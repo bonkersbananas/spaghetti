@@ -2,7 +2,9 @@ import { fromBase64Url } from "@shared/base64url";
 import type { PushConfig, PushSubscriptionBody } from "@shared/push";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { toast } from "@/components/ui/Toast";
 import { api } from "./api";
+import { couldnt } from "./couldnt";
 import { browserSubscription, isApple, isInstalled, supported, timeZone } from "./push";
 
 export const pushQuery = queryOptions({ queryKey: ["push"], queryFn: () => api<PushConfig>("/push") });
@@ -82,18 +84,24 @@ export function usePushDevice(enabled = true) {
   const turnOn = useMutation({
     mutationFn: async () => {
       const publicKey = config.data?.publicKey;
-      if (!publicKey) throw new Error("This server has no push key.");
-      const result =
-        Notification.permission === "default" ? await Notification.requestPermission() : Notification.permission;
-      setPermission(result);
-      if (result !== "granted") return null;
-      const registration = await navigator.serviceWorker.ready;
-      const made =
-        (await registration.pushManager.getSubscription()) ??
-        (await registration.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: fromBase64Url(publicKey),
-        }));
+      if (!publicKey) throw new PushSetupError("This server has no push key.");
+      let made: PushSubscription;
+      try {
+        const result =
+          Notification.permission === "default" ? await Notification.requestPermission() : Notification.permission;
+        setPermission(result);
+        if (result !== "granted") return null;
+        const registration = await navigator.serviceWorker.ready;
+        made =
+          (await registration.pushManager.getSubscription()) ??
+          (await registration.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: fromBase64Url(publicKey),
+          }));
+      } catch (error) {
+        // The browser said no before anything reached our server: not a lost answer.
+        throw new PushSetupError(error instanceof Error ? error.message : "The browser wouldn't set it up.");
+      }
       await api("/push/subscription", { method: "PUT", json: body(made) });
       setSubscription(made);
       return made;
@@ -197,4 +205,13 @@ export function usePushDevice(enabled = true) {
     setAlsoOthers,
     sendTest,
   };
+}
+
+/** Turning notifications on failed before our server was asked (no push key, the browser refused): its words are true. */
+export class PushSetupError extends Error {}
+
+/** The toast for a failed turn-on: the browser's reason as it is, or, for our server's request, the lost-answer rule. */
+export function turnOnFailed(error: unknown) {
+  if (error instanceof PushSetupError) toast.error("Couldn't turn notifications on", error.message);
+  else couldnt(error, "Couldn't turn notifications on", "Check the connection and try again.");
 }

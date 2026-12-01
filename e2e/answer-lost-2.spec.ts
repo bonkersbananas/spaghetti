@@ -88,7 +88,7 @@ test("a thing added to the shopping list whose answer was lost, added again, is 
   const field = page.getByRole("textbox", { name: "Add something to buy" });
   await field.fill(name);
   await field.press("Enter");
-  await expect(page.getByText("Couldn't add that")).toBeVisible();
+  await expect(page.getByText("That may not have gone through").first()).toBeVisible();
   expect(await onServer()).toHaveLength(1);
   await lost.stop();
   await backOnline(page);

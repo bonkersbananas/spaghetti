@@ -5,7 +5,7 @@ import { NotificationOffer } from "@/components/ui/NotificationOffer";
 import { toast } from "@/components/ui/Toast";
 import { api } from "@/lib/api";
 import { couldnt } from "@/lib/couldnt";
-import { pushQuery, usePushDevice } from "@/lib/push-device";
+import { pushQuery, turnOnFailed, usePushDevice } from "@/lib/push-device";
 import { OFFER_HINT } from "./offer-hint";
 
 /**
@@ -60,7 +60,7 @@ export default function NotificationsOffer({
       onTurnOn={() =>
         device.turnOn.mutate(undefined, {
           onSuccess: (made) => made && toast.success("Notifications are on"),
-          onError: (error) => couldnt(error, "Couldn't turn notifications on", "Check the connection and try again."),
+          onError: turnOnFailed,
         })
       }
     />

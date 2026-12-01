@@ -276,11 +276,10 @@ async function sendAdd(queryClient: QueryClient, send: KeptSend, position: numbe
     if (kept.deleted || kept.back) return false;
     // Back into the field if it is empty and nobody is typing in it; otherwise the line waits until the field is left
     // (takeWaitingLine): it never joins words being typed.
-    const back = send.box ? putBack(field, FIELD, id, words) : undefined;
+    if (send.box) putBack(field, FIELD, id, words);
     if (!send.box && !answered) keepBack(id);
-    const refused = error instanceof ApiError ? error.message : null;
-    const waits = back === false ? "It'll be back in the field when you leave it." : null;
-    toast.error("Couldn't add that", [refused, waits].filter(Boolean).join(" ") || "Try again in a moment.");
+    // Words waiting for a busy field are said under the field itself (AddToList), not repeated here.
+    couldnt(error, "Couldn't add that", error instanceof ApiError ? error.message : "Try again in a moment.");
     return false;
   }
 }

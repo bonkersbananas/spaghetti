@@ -25,7 +25,7 @@ export function PhotoSection() {
     <Section
       id="photos"
       title="Photos"
-      note="A photo shows its own average color while it loads, then fades in. Captures upload in the background: the badge says how far along they are, and “Kept here, sends when it can” while it waits to be sent."
+      note="A photo shows its own average color while it loads, then fades in. Captures upload in the background: the badge says how far along they are, and “Waiting to send” while it waits."
     >
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <Panel className="flex min-w-0 flex-col gap-4">

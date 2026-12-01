@@ -325,7 +325,7 @@ test("Not tracked changes nothing when the weighings can't be read first", async
   await page.getByRole("button", { name: "Set the weight" }).click();
   await page.route(`**/api/spools/${id}/usage`, (route) => route.abort());
   await page.getByRole("dialog", { name: "Set the weight" }).getByRole("button", { name: "Not tracked" }).click();
-  await expect(page.getByText("That may not have gone through").first()).toBeVisible();
+  await expect(page.getByText("Couldn't stop counting grams")).toBeVisible();
   const spool = await spoolOf(page, id);
   expect(spool.netGrams).toBe(1000);
   expect(spool.gramsLeft).toBe(700);

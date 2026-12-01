@@ -301,9 +301,8 @@ function AddToList({
         )}
       </form>
       {waiting && (
-        <p role="status" className="text-small text-ink-soft line-clamp-3 px-1 break-words">
-          <span className="text-ink font-medium">{waiting}</span> is waiting. It comes back here when you leave the
-          field.
+        <p role="status" className="text-small text-ink-faint line-clamp-3 px-1 break-words">
+          <span className="text-ink font-medium">{waiting}</span> goes back in the field when you leave it.
         </p>
       )}
     </div>

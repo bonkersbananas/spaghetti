@@ -82,6 +82,10 @@ function goesWith(from: ItemView, attempt: AttemptView): boolean {
 /** What the move's toast says of the build the print left when that went with it. */
 export const goneWords = (name: string) => `${name} was empty, so it's gone from Builds.`;
 
+/** The newest move of each attempt, so that a late answer of an older one can't speak over it. */
+const latestMove = new Map<string, number>();
+let moveSeq = 0;
+
 /** Whether a build is gone: its address answers for another build (a merged one) or not at all. */
 async function whenGone(id: string): Promise<boolean> {
   try {
@@ -188,6 +192,11 @@ export function moveAttempt(
     if (toBefore) insertCachedItem(queryClient, toBefore);
     else patchCachedItem(queryClient, targetId, () => null);
   };
+  // Undone, or moved again since: a late "it's gone" (the GET below) must change nothing and say nothing.
+  const mine = ++moveSeq;
+  latestMove.set(attempt.id, mine);
+  let undone = false;
+  const current = () => !undone && latestMove.get(attempt.id) === mine;
   const settle = (
     { from: left, to: there }: MoveAttemptResponse,
     leftId: string,
@@ -205,7 +214,7 @@ export function moveAttempt(
       void queryClient.invalidateQueries({ queryKey: ["items"] });
       if (!undoing)
         void whenGone(leftId).then((gone) => {
-          if (!gone) return;
+          if (!gone || !current()) return;
           patchCachedItem(queryClient, leftId, () => null);
           say(true);
           onGone?.(there.id);
@@ -237,6 +246,7 @@ export function moveAttempt(
     "item" in to ? itemName(to.item, to.item.stage === "idea" ? "idea" : "build") : newTitle || "its own build";
   const toastId = `moved-${attempt.id}`;
   const say = (gone: boolean) =>
+    current() &&
     toast.undo(`Moved to ${name}`, {
       id: toastId,
       // The build the print left, when it left with it: said by its name, as the Builds list showed it.
@@ -245,6 +255,7 @@ export function moveAttempt(
       onUndo: undo,
     });
   const undo = async () => {
+    undone = true;
     if (!(await sent)) return;
     putBack();
     try {

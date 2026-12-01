@@ -795,7 +795,9 @@ test("the offline strip is one line on a phone, with its detail a tap away", asy
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
-  await expect(notice.getByText("Showing what you saw just now. Saved things are read-only.").first()).toBeVisible();
+  await expect(
+    notice.getByText("Saved things are read-only. Captures wait on this device until you're back.").first(),
+  ).toBeVisible();
   await expect
     .poll(async () => (await notice.locator("> div > div").first().boundingBox())?.height ?? 0)
     .toBeGreaterThan((box?.height ?? 0) + 10);

@@ -40,13 +40,19 @@ export function OfflineBanner({
         .filter(Boolean)
         .join(", ")} waiting.`
     : seenAt
-      ? `Offline. Last seen ${inlineTime(seenAt, now)}.`
+      ? `Offline. Showing what you saw ${inlineTime(seenAt, now)}.`
       : "Offline. Captures wait here.";
-  const detail = `${seenAt ? `Showing what you saw ${inlineTime(seenAt, now)}. Saved things are read-only. ` : ""}${captures}`;
+  const detail = [
+    seenAt && queued.length > 0 && `Showing what you saw ${inlineTime(seenAt, now)}.`,
+    seenAt && "Saved things are read-only.",
+    captures,
+  ]
+    .filter(Boolean)
+    .join(" ");
   return (
     <div
       className={cn(
-        "bg-semolina-soft text-semolina-ink text-small w-fit max-w-full",
+        "bg-semolina-soft text-semolina-ink text-small w-fit max-w-full rounded-lg",
         seenAt ? "md:rounded-lg" : "md:rounded-pill",
         className,
       )}
@@ -56,7 +62,7 @@ export function OfflineBanner({
           type="button"
           aria-expanded={open}
           onClick={() => setOpen(!open)}
-          className="pressable focus-ring flex w-full items-center gap-2.5 rounded-lg px-3.5 py-2 text-left"
+          className="pressable focus-ring touch-target relative flex w-full items-center gap-2.5 rounded-lg px-3.5 py-2 text-left"
         >
           <OfflineIcon size={18} weight="bold" className="shrink-0" aria-hidden />
           <span className="min-w-0 flex-1 font-medium">{short}</span>

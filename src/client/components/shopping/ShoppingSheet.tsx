@@ -12,6 +12,7 @@ import { Sheet } from "@/components/ui/Sheet";
 import { SuggestionCard, SuggestionNote } from "@/components/ui/Suggestion";
 import { Thumb } from "@/components/ui/Thumb";
 import { toast } from "@/components/ui/Toast";
+import { couldnt } from "@/lib/couldnt";
 import { sessionQuery } from "@/lib/queries";
 import { useReadOnly } from "@/lib/read-only";
 import {
@@ -280,8 +281,8 @@ function SuggestionBlock({
         disabled={readOnly}
         onUse={() => use(suggestion.url)}
         onDismiss={() =>
-          void dismissSuggestion(queryClient, item.id).catch(() =>
-            toast.error("Couldn't do that", "Try again in a moment."),
+          void dismissSuggestion(queryClient, item.id).catch((error) =>
+            couldnt(error, "Couldn't do that", "Try again in a moment."),
           )
         }
       />
