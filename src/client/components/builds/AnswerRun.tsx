@@ -28,14 +28,15 @@ export function AnswerRun() {
   };
   // The print may have moved to another build (the sheet's own question): it is found by its id wherever it is.
   const found = current ? find(current.attemptId) : undefined;
-  const waiting = (attemptId: string) => find(attemptId)?.attempt.outcome === null;
-  const more = run ? (run.rest ?? []).filter(waiting).length : 0;
+  // What is still to come, live: the prints waiting for their answer that the run has not been on, in the order they
+  // came off the printer (one that comes off mid-run joins it; one answered elsewhere leaves it).
+  const queue = run ? waitingRun(printingAttempts(items), run.visited) : [];
+  const more = queue.length;
   const onDone = (answered: boolean) => {
     if (!run) return;
     const count = run.answered + (answered ? 1 : 0);
-    const rest = run.rest ?? [];
-    const next = rest.findIndex(waiting);
-    if (next < 0) {
+    const next = queue[0];
+    if (next === undefined) {
       setRun(null);
       if (count > 1) {
         // What still waits (skipped, came off meanwhile, still printing) decides whether the bed is clear.
@@ -52,9 +53,9 @@ export function AnswerRun() {
     }
     setRun({
       ...run,
-      attemptId: rest[next] as string,
+      attemptId: next,
       outcome: null,
-      rest: rest.slice(next + 1),
+      visited: [...run.visited, next],
       answered: count,
       steps: run.steps + 1,
     });
@@ -65,13 +66,6 @@ export function AnswerRun() {
   useEffect(() => {
     if (run && !found && !isPending) onDone(false);
   }, [run, found, isPending]);
-  // Opened before the list of builds had come (a build page opened straight from a link): the run is filled in when it does.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the list arrives.
-  useEffect(() => {
-    if (run && run.rest === null && !isPending) {
-      setRun({ ...run, rest: waitingRun(printingAttempts(items), run.attemptId) });
-    }
-  }, [run, isPending]);
   if (!current || !found) return null;
   return (
     <AttemptSheet

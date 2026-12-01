@@ -11,8 +11,8 @@ export interface AnswerRunState {
   attemptId: string;
   /** Picked on the card, taken as the sheet opens. */
   outcome: Outcome | null;
-  /** Prints still to come, in print order, from when the run began (null until the list of builds has come, when the sheet was opened before it): the ones answered elsewhere meanwhile are skipped. */
-  rest: string[] | null;
+  /** The prints the run has been on (and left, answered or skipped): the waiting prints not in it are still to come. */
+  visited: string[];
   /** How many of the run were answered here, for the closing moment. */
   answered: number;
   /** How many times the sheet went on to another print (a press right after one is ignored, see EditAttempt). */
@@ -23,8 +23,8 @@ export interface AnswerRunState {
 
 interface AnswerRunValue {
   run: AnswerRunState | null;
-  /** Opens the sheet for this print; `others` are the prints off the bed that wait too (the run, in print order). */
-  answer: (attemptId: string, outcome: Outcome | null | undefined, others: string[] | null) => void;
+  /** Opens the sheet for this print; the prints waiting for their answer follow it as a run. */
+  answer: (attemptId: string, outcome?: Outcome | null) => void;
   setRun: (next: AnswerRunState | null) => void;
 }
 
@@ -33,9 +33,16 @@ const AnswerRunContext = createContext<AnswerRunValue | null>(null);
 export function AnswerRunProvider({ children }: { children: ReactNode }) {
   const [run, setRun] = useState<AnswerRunState | null>(null);
   const sessions = useRef(0);
-  const answer = useCallback<AnswerRunValue["answer"]>((attemptId, outcome, others) => {
+  const answer = useCallback<AnswerRunValue["answer"]>((attemptId, outcome) => {
     sessions.current += 1;
-    setRun({ attemptId, outcome: outcome ?? null, rest: others, answered: 0, steps: 0, session: sessions.current });
+    setRun({
+      attemptId,
+      outcome: outcome ?? null,
+      visited: [attemptId],
+      answered: 0,
+      steps: 0,
+      session: sessions.current,
+    });
   }, []);
   const value = useMemo(() => ({ run, answer, setRun }), [run, answer]);
   return <AnswerRunContext value={value}>{children}</AnswerRunContext>;

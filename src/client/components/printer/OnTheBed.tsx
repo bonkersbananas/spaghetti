@@ -32,7 +32,7 @@ export function OnTheBed() {
   const waitingPrints = onBed.filter(({ attempt }) => isOffTheBed(attempt));
   const waiting = waitingPrints.length;
   // "N to answer" opens the one that came off the printer first, here, and the sheet walks the rest in that order.
-  const firstWaiting = waitingRun(waitingPrints, "")[0];
+  const firstWaiting = waitingRun(waitingPrints, [])[0];
   const answerHere = useAnswerHere();
 
   return (
