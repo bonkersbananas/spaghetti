@@ -302,3 +302,26 @@ test("adapting again says it replaced the model, and Undo brings the old one bac
   await expect.poll(modelName).toBe("knob, 110 %.stl");
   await expect(page.getByRole("region", { name: "Model" }).getByText("knob, 110 %.stl")).toBeVisible();
 });
+
+test("Undo puts a deleted twist back in its place in the list, not at the top", async ({ page }) => {
+  await signIn(page);
+  const headers = { Origin: origin(page) };
+  // Made one after the other: newest first is C, B, A.
+  for (const name of ["Twist A", "Twist B", "Twist C"]) {
+    await page.request.post("/api/twists", { headers, data: { id: crypto.randomUUID(), name } });
+    await page.waitForTimeout(20);
+  }
+  await page.goto("/twists");
+  const names = page.getByRole("link", { name: /^Twist [ABC]/ });
+  await expect(names).toHaveCount(3);
+  await expect(names.nth(0)).toContainText("Twist C");
+
+  await names.nth(2).click();
+  await page.getByRole("button", { name: "Delete twist" }).click();
+  await expect(page).toHaveURL(/\/twists$/);
+  await expect(names).toHaveCount(2);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(names).toHaveCount(3);
+  await expect(names.nth(2)).toContainText("Twist A");
+  await expect(names.nth(0)).toContainText("Twist C");
+});

@@ -7,7 +7,7 @@ import { DEFAULT_PRINTER } from "@shared/spools";
 import { TWIST_CHANGES_MAX, TWIST_NAME_MAX, TWIST_NOTE_MAX } from "@shared/twists";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { lazy, Suspense, useState } from "react";
+import { useState } from "react";
 import { SavedFileCard } from "@/components/builds/SlicerFile";
 import { PlateCover } from "@/components/ideas/PlateCover";
 import { Fusilli } from "@/components/illustrations/Fusilli";
@@ -33,6 +33,7 @@ import { shortcutCaps, useHotkeys } from "@/lib/hotkeys";
 import { useBuilds } from "@/lib/items";
 import { useBackTo } from "@/lib/origin";
 import { printerQuery } from "@/lib/pantry-queries";
+import { preloaded } from "@/lib/preloaded";
 import { hasPreview, photoSrc } from "@/lib/previews";
 import { sessionQuery } from "@/lib/queries";
 import { canEdit, useReadOnly } from "@/lib/read-only";
@@ -42,12 +43,16 @@ import { printTwist } from "@/lib/twist-print";
 import { deleteTwist, twistsQuery, updateTwist } from "@/lib/twists";
 import { useLiveFields } from "@/lib/use-autosave";
 import { useIsDesktop } from "@/lib/use-media-query";
+import { useWhenIdle } from "@/lib/when-idle";
 
 export const Route = createFileRoute("/_app/twists/$twistId")({
   component: TwistPage,
 });
 
-const AdaptSheet = lazy(() => import("@/components/twists/AdaptSheet"));
+// Rendered from the loaded module, not through React.lazy, which held the sheet back ~300 ms after the tap even with
+// its code in (lib/preloaded.ts). Its code (the STL reader) is fetched once the page is idle, or at the tap.
+const adaptSheet = preloaded(() => import("@/components/twists/AdaptSheet"));
+const warmAdaptSheet = () => adaptSheet.start();
 
 const back = { to: "/twists", label: "Twists" } as const;
 
@@ -105,6 +110,9 @@ function TwistBody({ twist }: { twist: Twist }) {
   const [editingLink, setEditingLink] = useState(false);
   const [adapting, setAdapting] = useState(false);
   const [adaptAsked, setAdaptAsked] = useState(false);
+  const AdaptSheet = adaptSheet.use()?.default;
+  useWhenIdle(() => void warmAdaptSheet());
+  if (adaptAsked && !AdaptSheet) void warmAdaptSheet();
   const { value, change, saveState } = useLiveFields(
     { name: twist.name, note: twist.note, sourceUrl: twist.source.url ?? "", changes: twist.changes },
     async (changes) => {
@@ -263,31 +271,29 @@ function TwistBody({ twist }: { twist: Twist }) {
                   </Button>
                 </div>
               )}
-              {adaptAsked && (
-                <Suspense fallback={null}>
-                  <AdaptSheet
-                    open={adapting}
-                    onOpenChange={setAdapting}
-                    twistName={value.name}
-                    room={TWIST_CHANGES_MAX - value.changes.length}
-                    keeping={model?.name ?? null}
-                    onKeep={(file) => void keepTwistModel(queryClient, twist.id, file)}
-                    onAdapted={(made) =>
-                      change((current) => ({
-                        changes: [
-                          ...current.changes,
-                          ...made.map((line) => ({
-                            id: crypto.randomUUID(),
-                            kind: line.kind,
-                            label: line.label,
-                            value: line.value,
-                            note: "adapted in the app",
-                          })),
-                        ],
-                      }))
-                    }
-                  />
-                </Suspense>
+              {adaptAsked && AdaptSheet && (
+                <AdaptSheet
+                  open={adapting}
+                  onOpenChange={setAdapting}
+                  twistName={value.name}
+                  room={TWIST_CHANGES_MAX - value.changes.length}
+                  keeping={model?.name ?? null}
+                  onKeep={(file) => void keepTwistModel(queryClient, twist.id, file)}
+                  onAdapted={(made) =>
+                    change((current) => ({
+                      changes: [
+                        ...current.changes,
+                        ...made.map((line) => ({
+                          id: crypto.randomUUID(),
+                          kind: line.kind,
+                          label: line.label,
+                          value: line.value,
+                          note: "adapted in the app",
+                        })),
+                      ],
+                    }))
+                  }
+                />
               )}
             </Section>
 
