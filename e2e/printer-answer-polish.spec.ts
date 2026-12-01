@@ -55,13 +55,13 @@ for (const waiting of [0, 1, 3]) {
     await page.goto("/printer");
     const printing = page.getByRole("region", { name: "Printing now" });
     await expect(printing).toBeVisible();
-    const link = printing.getByRole("link", { name: /waiting for how/ });
+    const link = printing.getByRole("link", { name: /to answer/ });
     if (waiting === 0) {
       await expect(page.getByText("Nothing printing.")).toBeVisible();
       await expect(link).toHaveCount(0);
     } else {
       // Said on the heading's line, not as a row of its own: nothing sits between the section and the X2D's card.
-      await expect(link).toHaveText(`${waiting} waiting for how ${waiting === 1 ? "it" : "they"} went`);
+      await expect(link).toHaveText(`${waiting} to answer`);
       const heading = await printing.getByRole("heading", { name: "Printing now" }).boundingBox();
       const note = await link.boundingBox();
       expect(Math.abs((note?.y ?? 0) - (heading?.y ?? 0))).toBeLessThan(30);
@@ -95,8 +95,15 @@ test("plate parts in the answer sheet are compact and say which part each is @ph
   // Each part is a labelled button, and the three sit on one or two lines, not three tall rows.
   for (const name of ["Hull half", "Deck", "Paddle wheel"])
     await expect(parts.getByRole("button", { name })).toBeVisible();
-  const box = await parts.boundingBox();
-  expect(box?.height ?? 999).toBeLessThan(130);
+  const first = await parts.getByRole("button", { name: "Hull half", exact: true }).boundingBox();
+  const last = await parts.getByRole("button", { name: "Paddle wheel", exact: true }).boundingBox();
+  expect((last?.y ?? 0) + (last?.height ?? 0) - (first?.y ?? 0)).toBeLessThan(135);
+  // Picking a part moves nothing below it: its stepper fits the row it has.
+  const noteY = async () => (await sheet.getByPlaceholder("A line about this attempt").boundingBox())?.y ?? 0;
+  await parts.getByRole("button", { name: "Hull half", exact: true }).click();
+  const before = await noteY();
+  await parts.getByRole("button", { name: "Paddle wheel", exact: true }).click();
+  expect(await noteY()).toBe(before);
   await parts.getByRole("button", { name: "Deck", exact: true }).click();
   await expect(parts.getByRole("button", { name: "Deck", exact: true })).toHaveAttribute("aria-pressed", "true");
 });
@@ -113,7 +120,7 @@ test("⌘/Ctrl+Enter finishes the answer from the note; plain Enter only puts th
   await page.getByRole("radio", { name: "Worked" }).first().click();
   const sheet = page.getByRole("dialog", { name: /^Attempt 1/ });
   // The key is shown quietly beside Done.
-  await expect(sheet.getByText("to finish")).toBeVisible();
+  await expect(sheet.getByRole("button", { name: "Done" }).locator("kbd").last()).toHaveText("Enter");
   await sheet.getByRole("radio", { name: "Worked" }).click();
   const note = sheet.getByPlaceholder("A line about this attempt");
   await note.fill("Came out clean");

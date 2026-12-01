@@ -10,7 +10,6 @@ import { SaveAsRecipe } from "@/components/recipes/SaveAsRecipe";
 import { ActionMenuItem, MoreMenu } from "@/components/ui/ActionMenu";
 import { Button } from "@/components/ui/Button";
 import { CameraIcon, ImageIcon, PlusIcon, TrashIcon } from "@/components/ui/icons";
-import { Kbd } from "@/components/ui/Kbd";
 import { openLarge } from "@/components/ui/OpenLarge";
 import { AddPhotoTile, PhotoThumb, useFilePicker } from "@/components/ui/PhotoTiles";
 import { type SaveState, SaveStatus } from "@/components/ui/SaveStatus";
@@ -180,9 +179,6 @@ export function EditAttempt({
       {/* On a phone the save status is a line of its own above Done, in the footer's normal flow, so it never covers
           what the sheet shows; on desktop it sits beside the button. */}
       <div className="flex min-w-0 flex-1 flex-col gap-1.5 md:flex-row md:items-center md:justify-end md:gap-3">
-        <span className="text-caption text-ink-faint hidden items-center gap-1.5 md:inline-flex" aria-hidden>
-          <Kbd keys={[isMac ? "⌘" : "Ctrl", "Enter"]} /> to finish
-        </span>
         <SaveStatus
           state={status}
           labels={statusLabels}
@@ -193,6 +189,7 @@ export function EditAttempt({
           size={isDesktop ? "md" : "lg"}
           className="max-md:w-full"
           onClick={done}
+          shortcut={[isMac ? "⌘" : "Ctrl", "Enter"]}
         >
           {readOnly === "finish" && value.outcome ? "Finish attempt" : "Done"}
         </Button>

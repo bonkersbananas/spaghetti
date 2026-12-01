@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useMemo } from "react";
 import { PrintingCard } from "@/components/builds/PrintingCard";
+import { ArrowRightIcon } from "@/components/ui/icons";
 import { Section } from "@/components/ui/Section";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useVia } from "@/lib/agents";
@@ -43,9 +44,10 @@ export function OnTheBed() {
         !isPending && waiting > 0 ? (
           <Link
             to={isDesktop ? "/today" : "/journal"}
-            className="focus-ring touch-target text-small text-ink-soft hover:text-ink relative inline-flex items-center rounded-sm"
+            className="focus-ring touch-target text-small text-ink-soft hover:text-ink relative inline-flex items-center gap-1.5 rounded-sm font-semibold"
           >
-            {waiting} waiting for how {waiting === 1 ? "it" : "they"} went
+            {waiting} to answer
+            <ArrowRightIcon size={14} aria-hidden />
           </Link>
         ) : undefined
       }

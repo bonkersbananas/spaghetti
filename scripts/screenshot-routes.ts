@@ -8418,6 +8418,26 @@ export const shots: Shot[] = [
     },
   },
   {
+    // Every print on the bed is off it, waiting for an answer: "3 to answer" on the heading's line.
+    name: "printer-three-to-answer",
+    path: "/printer",
+    prepare: async (page) => {
+      await page.route(/\/api\/items\?stage=building/, async (route) => {
+        const response = await route.fetch();
+        const json = (await response.json()) as {
+          items: Array<{ attempts?: Array<{ outcome: string | null; endedAt?: number | null }> }>;
+        };
+        for (const item of json.items)
+          for (const attempt of item.attempts ?? [])
+            if (attempt.outcome === null && !attempt.endedAt) attempt.endedAt = Date.now() - 10 * 60_000;
+        await route.fulfill({ response, json });
+      });
+      await page.reload();
+      await page.getByRole("link", { name: /to answer/ }).waitFor();
+      await page.getByRole("list", { name: "Upkeep tasks" }).waitFor();
+    },
+  },
+  {
     // The workspace's slicing defaults (decision 0051), folded as "Staying dry" is: what they are, in the model
     // card's words.
     name: "printer-slicing-folded",
@@ -9395,6 +9415,21 @@ export const shots: Shot[] = [
     prepare: async (page) => {
       await page.getByRole("button", { name: /^Attempt 2: partial\. Open$/ }).click({ position: { x: 6, y: 6 } });
       await page.getByRole("group", { name: "Hull half, pieces" }).waitFor();
+    },
+    cleanup: async (page) => {
+      await page.keyboard.press("Escape");
+      await page.reload();
+    },
+  },
+  {
+    // ... and after a tap on a part not yet on the plate: its stepper fits the row, so nothing below it moves.
+    name: "build-parts-sheet-picked",
+    path: `/builds/${SEED_BUILD_IDS.paddleSteamer}`,
+    prepare: async (page) => {
+      await page.getByRole("button", { name: /^Attempt 2: partial\. Open$/ }).click({ position: { x: 6, y: 6 } });
+      await page.getByRole("group", { name: "Hull half, pieces" }).waitFor();
+      await page.getByRole("button", { name: "Paddle wheel", exact: true }).click();
+      await page.getByRole("group", { name: "Paddle wheel, pieces" }).waitFor();
     },
     cleanup: async (page) => {
       await page.keyboard.press("Escape");
