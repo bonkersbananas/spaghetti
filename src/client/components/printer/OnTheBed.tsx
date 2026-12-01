@@ -4,7 +4,6 @@ import { isOffTheBed } from "@shared/print-progress";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { PrintingCard } from "@/components/builds/PrintingCard";
-import { ArrowRightIcon } from "@/components/ui/icons";
 import { Section } from "@/components/ui/Section";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useVia } from "@/lib/agents";
@@ -50,7 +49,6 @@ export function OnTheBed() {
             className="focus-ring touch-target text-small text-ink-soft hover:text-ink relative inline-flex items-center gap-1.5 rounded-sm font-semibold"
           >
             {waiting} to answer
-            <ArrowRightIcon size={14} aria-hidden />
           </button>
         ) : undefined
       }

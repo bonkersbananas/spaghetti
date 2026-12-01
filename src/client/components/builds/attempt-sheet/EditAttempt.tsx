@@ -14,6 +14,7 @@ import { openLarge } from "@/components/ui/OpenLarge";
 import { AddPhotoTile, PhotoThumb, useFilePicker } from "@/components/ui/PhotoTiles";
 import { type SaveState, SaveStatus } from "@/components/ui/SaveStatus";
 import { deleteAttempt, queueFinish, saveAttemptChanges } from "@/lib/builds";
+import { cn } from "@/lib/cn";
 import { useHasCamera } from "@/lib/has-camera";
 import { isMac } from "@/lib/hotkeys";
 import { type AttemptView, addPhotosToItem, type ItemView, removePhoto } from "@/lib/items";
@@ -59,7 +60,7 @@ export function EditAttempt({
   /** Asked with the outcome, right above it: the printer's "which build is this?". */
   ask?: React.ReactNode;
   /** In a run of prints answered in place: Done goes on to the next one instead of closing. */
-  run?: { more: number; onDone: (answered: boolean) => void };
+  run?: { more: number; stepped: boolean; onDone: (answered: boolean) => void };
 }) {
   const queryClient = useQueryClient();
   // In a run the keyboard goes on from one print to the next: each one's answer takes the focus as it arrives (the
@@ -179,7 +180,10 @@ export function EditAttempt({
       ? { waiting: saveState === "idle" ? "Read-only while offline" : "Your last change saves when online" }
       : undefined;
   // Done, from the button or from ⌘/Ctrl+Enter in any field of the sheet.
+  // Print B mounts with its button where A's was: a second tap or a held key meant for A must not skip B (or close the run).
+  const arrivedAt = useRef(performance.now());
   const done = () => {
+    if (run?.stepped && performance.now() - arrivedAt.current < 300) return;
     if (readOnly === "finish" && value.outcome) {
       finishQueued.current = true;
       queueFinish(item.id, attempt, { ...value, outcome: value.outcome });
@@ -191,32 +195,35 @@ export function EditAttempt({
   };
   // In a run, the button says what it does: leave this one waiting and go on, go on, or finish the run.
   const goesOn = !!run && run.more > 0;
-  const doneLabel = goesOn ? (value.outcome ? "Next" : "Skip") : "Done";
+  const doneLabel = goesOn ? (value.outcome ? "Next" : "Skip for now") : "Done";
   const footer = (
     <>
       {/* On a phone the save status is a line of its own above Done, in the footer's normal flow, so it never covers
           what the sheet shows; on desktop it sits beside the button. */}
       <div className="flex min-w-0 flex-1 flex-col gap-1.5 md:flex-row md:items-center md:justify-end md:gap-3">
-        {/* The run, said quietly: how many prints wait after this one (on a phone a line above the button). */}
-        {goesOn && (
-          <p className="text-small text-ink-soft tabular max-md:text-center md:mr-auto" aria-live="polite">
-            {run.more} more waiting
-          </p>
-        )}
         <SaveStatus
           state={status}
           labels={statusLabels}
-          className="max-md:justify-center max-md:self-stretch md:ml-auto"
+          className={cn("max-md:justify-center max-md:self-stretch", !goesOn && "md:ml-auto")}
         />
-        <Button
-          variant={printing && !value.outcome ? "secondary" : "primary"}
-          size={isDesktop ? "md" : "lg"}
-          className="max-md:w-full"
-          onClick={done}
-          shortcut={[isMac ? "⌘" : "Ctrl", "Enter"]}
-        >
-          {readOnly === "finish" && value.outcome ? "Finish attempt" : doneLabel}
-        </Button>
+        {/* On a phone the run's count (quiet) and the button share one row, as the build page's action bar does, so the
+            footer is as tall as ever; on desktop they are items of the footer's own row. */}
+        <div className="max-md:flex max-md:items-center max-md:gap-3 md:contents">
+          {goesOn && (
+            <p className="text-small text-ink-soft tabular shrink-0 md:mr-auto" aria-live="polite">
+              {run.more} more waiting
+            </p>
+          )}
+          <Button
+            variant={printing && !value.outcome ? "secondary" : "primary"}
+            size={isDesktop ? "md" : "lg"}
+            className="max-md:min-w-0 max-md:flex-1"
+            onClick={done}
+            shortcut={[isMac ? "⌘" : "Ctrl", "Enter"]}
+          >
+            {readOnly === "finish" && value.outcome ? "Finish attempt" : doneLabel}
+          </Button>
+        </div>
       </div>
     </>
   );
@@ -256,6 +263,8 @@ export function EditAttempt({
         className="contents"
         onKeyDown={(event) => {
           if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey) || event.nativeEvent.isComposing) return;
+          // A key held down is one press: it finishes this print, not this one and the next.
+          if (event.repeat) return void event.preventDefault();
           if ((event.target as HTMLElement).closest("form")) return;
           event.preventDefault();
           done();

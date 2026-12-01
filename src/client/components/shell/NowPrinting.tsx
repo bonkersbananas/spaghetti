@@ -93,7 +93,16 @@ export function NowPrinting() {
   const showsThemAll = useLocation({ select: (location) => /^\/(today|builds)\/?$/.test(location.pathname) });
   // Ranked by what the printer says when the bridge reports, as Today and the card's own progress do.
   const live = useQuery(printerQuery).data?.bridge?.progress;
-  const printing = useMemo(() => printingAttempts(items, now, live), [items, now, live]);
+  // The prints waiting for their answer lead, the one that came off the printer first first: the order the answer
+  // sheet walks them in, so the card and the sheet name the same print (decision 0086).
+  const printing = useMemo(() => {
+    const all = printingAttempts(items, now, live);
+    const when = (print: (typeof all)[number]) => print.attempt.endedAt ?? print.attempt.printedAt;
+    return [
+      ...all.filter((print) => isOffTheBed(print.attempt)).sort((a, b) => when(a) - when(b)),
+      ...all.filter((print) => !isOffTheBed(print.attempt)),
+    ];
+  }, [items, now, live]);
   const first = printing[0];
   const show = !!first && !showsThemAll && isDesktop;
 

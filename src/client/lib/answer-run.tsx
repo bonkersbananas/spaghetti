@@ -15,6 +15,8 @@ export interface AnswerRunState {
   rest: string[];
   /** How many of the run were answered here, for the closing moment. */
   answered: number;
+  /** How many times the sheet went on to another print (a press right after one is ignored, see EditAttempt). */
+  steps: number;
   /** One per time the sheet is opened (not per step), so a reopened sheet starts from its card's pick again. */
   session: number;
 }
@@ -33,7 +35,7 @@ export function AnswerRunProvider({ children }: { children: ReactNode }) {
   const sessions = useRef(0);
   const answer = useCallback<AnswerRunValue["answer"]>((attemptId, outcome, others) => {
     sessions.current += 1;
-    setRun({ attemptId, outcome: outcome ?? null, rest: others, answered: 0, session: sessions.current });
+    setRun({ attemptId, outcome: outcome ?? null, rest: others, answered: 0, steps: 0, session: sessions.current });
   }, []);
   const value = useMemo(() => ({ run, answer, setRun }), [run, answer]);
   return <AnswerRunContext value={value}>{children}</AnswerRunContext>;

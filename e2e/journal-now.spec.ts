@@ -111,7 +111,7 @@ test("phones: the journal opens on what is on the bed, and Finish leads to that 
 
   await bed.getByRole("button", { name: "How did it go?" }).click();
   // In place: the sheet opens over the Journal.
-  await expect(page.getByRole("dialog", { name: "Attempt 1" })).toBeVisible();
+  await expect(page.getByRole("dialog")).toBeVisible();
   await expect(page).toHaveURL(/\/journal$/);
 });
 

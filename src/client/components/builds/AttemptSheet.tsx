@@ -1,13 +1,16 @@
 import { asksWhichBuild, type Outcome } from "@shared/attempts";
 import { offTheBedLabel } from "@shared/print-progress";
-import { useNavigate } from "@tanstack/react-router";
+import { useLocation, useNavigate } from "@tanstack/react-router";
 import { AnimatePresence, m, useIsPresent, useReducedMotion } from "motion/react";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { IconButton } from "@/components/ui/Button";
-import { NextIcon, PreviousIcon } from "@/components/ui/icons";
+import { CoverPicture } from "@/components/ui/CoverPicture";
+import { BuildsIcon, NextIcon, PreviousIcon } from "@/components/ui/icons";
 import { Sheet } from "@/components/ui/Sheet";
+import { itemName } from "@/lib/item-name";
 import type { ItemView } from "@/lib/items";
 import { duration, ease } from "@/lib/motion";
+import { coverOf } from "@/lib/previews";
 import { EditAttempt } from "./attempt-sheet/EditAttempt";
 import { LogAttempt } from "./attempt-sheet/LogAttempt";
 
@@ -27,7 +30,7 @@ interface AttemptSheetProps {
    * Answering a run of prints in place (components/builds/AnswerRun.tsx): how many more wait, and what finishing this
    * one does (it goes on to the next print; `answered` is false when this one is left waiting).
    */
-  run?: { more: number; onDone: (answered: boolean) => void };
+  run?: { more: number; stepped: boolean; onDone: (answered: boolean) => void };
 }
 
 // The printer's "which build is this?" (decision 0076): its code comes only with such a print.
@@ -81,6 +84,8 @@ export function AttemptSheet({
   const [footerHost, setFooterHost] = useState<HTMLElement | null>(null);
   const [menuHost, setMenuHost] = useState<HTMLElement | null>(null);
   const navigate = useNavigate();
+  const onOwnPage = useLocation({ select: (location) => location.pathname === `/builds/${item.id}` });
+  const away = !!run && !onOwnPage;
   if (attemptId) {
     if (!attempt) return null;
     const printing = attempt.outcome === null;
@@ -94,12 +99,29 @@ export function AttemptSheet({
         desktop="panel"
         // A phone's sheet has one height from its first frame: an answer adds its tags under the tiles without moving them.
         tall
-        title={`Attempt ${attempt.number}`}
+        // Away from its build's own page (answering in place, a run) the build leads, with its picture, so each print
+        // reads as another at a glance; on the build's page it is "Attempt N" under the build's name, as before.
+        title={away ? itemName(item).text : `Attempt ${attempt.number}`}
+        titleMark={
+          away ? (
+            <CoverPicture
+              small
+              cover={coverOf(item, { file: attempt.file })}
+              glyph={<BuildsIcon size={18} aria-hidden />}
+              inset="p-0"
+              className="size-11 shrink-0 rounded-md"
+            />
+          ) : undefined
+        }
         // The build's name, as the new attempt's sheet says it: when it printed is the when line's to say.
         description={
-          [item.title, printing && attempt.endedAt !== null ? lowerFirst(offTheBedLabel(attempt.endedAt)) : ""]
-            .filter(Boolean)
-            .join(" · ") || undefined
+          away
+            ? [`Attempt ${attempt.number}`, attempt.endedAt !== null ? lowerFirst(offTheBedLabel(attempt.endedAt)) : ""]
+                .filter(Boolean)
+                .join(" · ")
+            : [item.title, printing && attempt.endedAt !== null ? lowerFirst(offTheBedLabel(attempt.endedAt)) : ""]
+                .filter(Boolean)
+                .join(" · ") || undefined
         }
         headerActions={
           <>
@@ -152,15 +174,18 @@ export function AttemptSheet({
                       item={item}
                       attempt={attempt}
                       where="sheet"
-                      // In a run the sheet stays where it is: it finds its print in the build it moved to.
-                      follow={(buildId) => {
-                        if (!run)
-                          void navigate({
-                            to: "/builds/$buildId",
-                            params: { buildId },
-                            search: { attempt: attempt.id, finish: "open" },
-                          });
-                      }}
+                      // In a run the sheet stays where it is (it finds its print in the build it moved to), and the move's
+                      // own rule follows the print when the page behind is the build that went with it.
+                      follow={
+                        run
+                          ? undefined
+                          : (buildId) =>
+                              void navigate({
+                                to: "/builds/$buildId",
+                                params: { buildId },
+                                search: { attempt: attempt.id, finish: "open" },
+                              })
+                      }
                     />
                   </Suspense>
                 )

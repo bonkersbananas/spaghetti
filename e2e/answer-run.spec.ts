@@ -53,7 +53,7 @@ async function three(page: Page) {
 async function openRun(page: Page) {
   await page.goto("/printer");
   await page.getByRole("button", { name: "3 to answer" }).click();
-  const sheet = page.getByRole("dialog", { name: "Attempt 1" });
+  const sheet = page.getByRole("dialog");
   await expect(sheet).toBeVisible();
   return sheet;
 }
@@ -64,7 +64,7 @@ test("answering from Today's bed card opens the sheet over Today", async ({ page
   await page.goto("/today");
   const card = page.getByRole("region", { name: "On the bed" }).getByRole("article").filter({ hasText: "Run one" });
   await card.getByRole("radio", { name: "Partly" }).click();
-  const sheet = page.getByRole("dialog", { name: "Attempt 1" });
+  const sheet = page.getByRole("dialog");
   await expect(sheet.getByRole("radio", { name: "Partly" })).toBeChecked();
   await expect(page).toHaveURL(/\/today$/);
   await expect.poll(() => outcomeOf(page, first.id, first.attempt)).toBe("partial");
@@ -82,10 +82,13 @@ test("the Printer page's 'N to answer' opens the sheet in place, and Done walks 
   await expect(sheet.getByText("Run two", { exact: false })).toBeVisible();
   await expect(sheet.getByText("1 more waiting")).toBeVisible();
   await sheet.getByRole("radio", { name: "Partly" }).click();
+  // A press right after a step is ignored (one press never answers two prints).
+  await page.waitForTimeout(350);
   await sheet.getByRole("button", { name: "Next" }).click();
   await expect(sheet.getByText("Run three", { exact: false })).toBeVisible();
   await expect(sheet.getByText(/more waiting/)).toHaveCount(0);
   await sheet.getByRole("radio", { name: "Spaghetti" }).click();
+  await page.waitForTimeout(350);
   await sheet.getByRole("button", { name: "Done" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   // One small moment after the last, and nowhere else was gone to.
@@ -114,6 +117,7 @@ test("the keyboard does the whole run: ⌘/Ctrl+Enter finishes one and moves on,
   await expect(sheet.getByRole("radio", { name: "Worked" })).toBeFocused();
   await page.keyboard.press("2");
   await expect(sheet.getByRole("radio", { name: "Partly" })).toBeChecked();
+  await page.waitForTimeout(350);
   await page.keyboard.press(`${mod}+Enter`);
   await expect(sheet.getByText("Run three", { exact: false })).toBeVisible();
   await page.keyboard.press("Escape");
@@ -177,10 +181,85 @@ test("phones: the build page's 'How did it go?' bar opens the same sheet", { tag
   await offTheBed(page, "Another", 20 * MINUTE);
   await page.goto(`/builds/${id}`);
   await page.getByRole("button", { name: "How did it go?" }).last().click();
-  const sheet = page.getByRole("dialog", { name: "Attempt 1" });
+  const sheet = page.getByRole("dialog");
   await expect(sheet.getByText("1 more waiting")).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`/builds/${id}`));
   await sheet.getByRole("radio", { name: "Worked" }).click();
   await sheet.getByRole("button", { name: "Next" }).click();
   await expect(sheet.getByText("Another", { exact: false })).toBeVisible();
+});
+
+test("away from its build's page the sheet leads with the build's name and its picture, and keeps when it came off", async ({
+  page,
+}) => {
+  await three(page);
+  const sheet = await openRun(page);
+  await expect(sheet.getByRole("heading", { name: "Run one" })).toBeVisible();
+  await expect(sheet.getByText(/^Attempt 1 · off the bed at/)).toBeVisible();
+  await sheet.getByRole("radio", { name: "Worked" }).click();
+  // Still said after the answer.
+  await expect(sheet.getByText(/^Attempt 1 · off the bed at/)).toBeVisible();
+  await expect(sheet.getByRole("button", { name: "Next" })).toBeVisible();
+});
+
+test("nothing answered says 'Skip for now'; a run with a skip in it ends with a plain line, not 'All plated'", async ({
+  page,
+}) => {
+  await three(page);
+  const sheet = await openRun(page);
+  await expect(sheet.getByRole("button", { name: /^Skip for now/ })).toBeVisible();
+  await sheet.getByRole("radio", { name: "Worked" }).click();
+  await sheet.getByRole("button", { name: "Next" }).click();
+  await page.waitForTimeout(400);
+  await sheet.getByRole("radio", { name: "Worked" }).click();
+  await sheet.getByRole("button", { name: "Next" }).click();
+  await page.waitForTimeout(400);
+  // The last: nothing answered, the button is "Done" (nothing comes after it), and the third waits.
+  await sheet.getByRole("button", { name: "Done" }).click();
+  await expect(page.getByText("2 answers in · the rest are still waiting")).toBeVisible();
+  await expect(page.getByText("All plated")).toHaveCount(0);
+});
+
+test("a second tap on Next right after a step does not skip the next print", async ({ page }) => {
+  await three(page);
+  const sheet = await openRun(page);
+  await sheet.getByRole("radio", { name: "Worked" }).click();
+  await sheet.getByRole("button", { name: "Next" }).dblclick();
+  await expect(sheet.getByText("Run two", { exact: false })).toBeVisible();
+  await page.waitForTimeout(600);
+  await expect(sheet.getByText("2 more waiting").or(sheet.getByText("1 more waiting"))).toBeVisible();
+  await expect(sheet.getByRole("heading", { name: "Run two" })).toBeVisible();
+});
+
+test("a held ⌘/Ctrl+Enter answers one print, not two", async ({ page, isMobile }) => {
+  test.skip(isMobile, "The keyboard is the laptop's.");
+  await three(page);
+  const sheet = await openRun(page);
+  await expect(sheet.getByRole("radio", { name: "Worked" })).toBeFocused();
+  await page.keyboard.press("1");
+  await page.keyboard.down(mod);
+  await page.keyboard.down("Enter");
+  for (let i = 0; i < 4; i++) await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await page.keyboard.up(mod);
+  await expect(sheet.getByRole("heading", { name: "Run two" })).toBeVisible();
+  await page.waitForTimeout(600);
+  await expect(sheet.getByRole("heading", { name: "Run two" })).toBeVisible();
+});
+
+test("a print deleted from elsewhere mid-run: the run goes on, and when it comes back nothing reopens", async ({
+  page,
+}) => {
+  const [first, second] = await three(page);
+  const sheet = await openRun(page);
+  await expect(sheet.getByRole("heading", { name: "Run one" })).toBeVisible();
+  await page.request.delete(`/api/attempts/${first.attempt}`, { headers: headers(page) });
+  // The change comes through the app's feed or its next refresh: the sheet moves on to the next print waiting.
+  await expect(sheet.getByRole("heading", { name: "Run two" })).toBeVisible({ timeout: 20_000 });
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.request.post(`/api/attempts/${first.attempt}/restore`, { headers: headers(page) });
+  await page.waitForTimeout(3000);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(second.attempt).toBeTruthy();
 });

@@ -18,6 +18,8 @@ export interface SheetProps {
    * and the description sits under it.
    */
   lead?: ReactNode;
+  /** A small picture before the title (which print this sheet is about, when its title is the build's name). */
+  titleMark?: ReactNode;
   description?: ReactNode;
   /** Sticky actions at the bottom (phone) or footer (desktop). */
   footer?: ReactNode;
@@ -93,6 +95,7 @@ function PhoneSheet({
   onOpenChange,
   title,
   lead,
+  titleMark,
   description,
   footer,
   headerActions,
@@ -133,6 +136,7 @@ function PhoneSheet({
           <div className={cn("shrink-0", headerEdge(scrolled))}>
             <div className={cn("flex items-start justify-between gap-3 px-5 pt-2 pb-1", !!lead && "items-center")}>
               {back && <IconButton icon={BackIcon} label={back.label} onClick={back.onClick} className="-ml-2.5" />}
+              {titleMark}
               <div className="min-w-0 flex-1">
                 <Drawer.Title
                   className={cn(
@@ -184,6 +188,7 @@ function DesktopSheet({
   onOpenChange,
   title,
   lead,
+  titleMark,
   description,
   footer,
   headerActions,
@@ -262,7 +267,8 @@ function DesktopSheet({
                   className="-mt-0.5 -ml-2"
                 />
               )}
-              <div className="flex-1">
+              {titleMark}
+              <div className="min-w-0 flex-1">
                 <Dialog.Title
                   className={cn(
                     "font-display text-title text-ink line-clamp-2 font-semibold break-words",

@@ -2164,6 +2164,21 @@ async function allOffTheBed(page: Page) {
     .waitFor();
 }
 
+/** Answers every print of the open run but the last, which is left open and unanswered. */
+async function walkToLast(page: Page) {
+  const dialog = page.getByRole("dialog");
+  await dialog.getByText(/more waiting/).waitFor();
+  while (await dialog.getByText(/more waiting/).count()) {
+    await dialog
+      .getByRole("radio", { name: /^Worked/ })
+      .first()
+      .click();
+    await page.waitForTimeout(400);
+    await dialog.getByRole("button", { name: "Next" }).click();
+    await page.waitForTimeout(500);
+  }
+}
+
 /** Lets the sheet's motion and the toast's settle before the shot. */
 async function settleSheet(page: Page) {
   await page
@@ -8677,26 +8692,64 @@ export const shots: Shot[] = [
     cleanup: resetAnswers,
   },
   {
-    name: "answer-run-last",
+    // The second print of the run, after the first was answered and Next pressed.
+    name: "answer-run-step",
     path: "/printer",
     prepare: async (page) => {
       await allOffTheBed(page);
       await page.getByRole("button", { name: /to answer/ }).click();
       const dialog = page.getByRole("dialog");
       await dialog.getByText(/more waiting/).waitFor();
-      // Each answered and gone on from, until only the last is left.
-      while (await dialog.getByText(/more waiting/).count()) {
-        await dialog
-          .getByRole("radio", { name: /^Worked/ })
-          .first()
-          .click();
-        await dialog.getByRole("button", { name: "Next" }).click();
-        await page.waitForTimeout(400);
-      }
       await dialog
         .getByRole("radio", { name: /^Worked/ })
         .first()
         .click();
+      await page.waitForTimeout(400);
+      await dialog.getByRole("button", { name: "Next" }).click();
+      await page.waitForTimeout(600);
+      await settleSheet(page);
+    },
+    cleanup: resetAnswers,
+  },
+  {
+    // The last print, nothing answered yet: the button says Done.
+    name: "answer-run-last-open",
+    path: "/printer",
+    prepare: async (page) => {
+      await allOffTheBed(page);
+      await page.getByRole("button", { name: /to answer/ }).click();
+      await walkToLast(page);
+      await settleSheet(page);
+    },
+    cleanup: resetAnswers,
+  },
+  {
+    // A run with the last print left waiting: a plain line, not the sparkle.
+    name: "answer-run-skipped",
+    path: "/printer",
+    prepare: async (page) => {
+      await allOffTheBed(page);
+      await page.getByRole("button", { name: /to answer/ }).click();
+      await walkToLast(page);
+      await page.getByRole("dialog").getByRole("button", { name: "Done" }).click();
+      await page.getByText(/answers in/).waitFor();
+      await settleSheet(page);
+    },
+    cleanup: resetAnswers,
+  },
+  {
+    name: "answer-run-last",
+    path: "/printer",
+    prepare: async (page) => {
+      await allOffTheBed(page);
+      await page.getByRole("button", { name: /to answer/ }).click();
+      await walkToLast(page);
+      const dialog = page.getByRole("dialog");
+      await dialog
+        .getByRole("radio", { name: /^Worked/ })
+        .first()
+        .click();
+      await page.waitForTimeout(400);
       await dialog.getByRole("button", { name: "Done" }).click();
       await page.getByText("All plated").waitFor();
       await settleSheet(page);

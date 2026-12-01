@@ -170,7 +170,7 @@ test("a bed card's How did it go? opens the sheet over the Journal at once on a 
   const ask = page.locator("article").filter({ hasText: "Hinge pin" }).getByRole("button", { name: "How did it go?" });
   await expect(ask).toBeVisible();
   await ask.tap();
-  await expect(page.getByRole("dialog", { name: "Attempt 1" })).toBeVisible();
+  await expect(page.getByRole("dialog")).toBeVisible();
   await expect(page).toHaveURL(/\/journal$/);
   await page.unroute(/\/assets\/builds\._buildId-[\w-]+\.js$/);
 });
