@@ -97,10 +97,7 @@ export function AttemptSheet({
         title={`Attempt ${attempt.number}`}
         // The build's name, as the new attempt's sheet says it: when it printed is the when line's to say.
         description={
-          [
-            item.title,
-            printing && attempt.endedAt !== null ? lowerFirst(offTheBedLabel(attempt.endedAt)) : "",
-          ]
+          [item.title, printing && attempt.endedAt !== null ? lowerFirst(offTheBedLabel(attempt.endedAt)) : ""]
             .filter(Boolean)
             .join(" · ") || undefined
         }
