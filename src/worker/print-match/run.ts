@@ -123,7 +123,7 @@ export async function runPrintMatch(
   const since = new Date(now - (now % DAY_MS));
   const capped = (await db.$count(printMatchRuns, gte(printMatchRuns.ranAt, since))) >= PRINT_MATCHES_PER_DAY;
   const startedAt = attempt.printedAt.getTime();
-  const candidates = capped ? [] : await loadCandidates(db, [attempt.itemId], startedAt);
+  const candidates = capped ? [] : await loadCandidates(db, [attempt.itemId], startedAt, now);
   const scored = scorePrint(facts, candidates);
   // D1 binds at most 100 values a statement: the ids go in slices.
   const ids = candidates.map((one) => one.id);

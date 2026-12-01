@@ -102,7 +102,7 @@ export type MatchReason =
   /** Started (or last touched) just before the print, with nothing printed yet. */
   | { kind: "fresh" }
   /** A person put an earlier print of the printer's in this build this long before the print began. */
-  | { kind: "run"; minutes: number }
+  | { kind: "run"; minutes: number; after?: boolean }
   /** The build's title (or a file of it) has one word in common with the print's name. */
   | { kind: "kin"; word: string };
 
@@ -144,7 +144,7 @@ export const POINTS = {
   kin: 15,
 } as const;
 
-/** A print put in a build by a person leads the next print for this long. */
+/** A print put in a build by a person is part of the run for this long, before or after the print began. */
 const RUN_WITHIN_MINUTES = 6 * 60;
 
 /** A match needs this many points, and this lead over the next build. */
@@ -265,13 +265,28 @@ function related(a: string, b: string): boolean {
 }
 
 /**
+ * Words that are in many names and say nothing about which thing it is: function words (English, and Swedish folded
+ * to plain letters: "för" is "for"), the names that stand for no thing (see MEANINGLESS), materials, units, sizes and
+ * the parts every print has. They never make two names kin.
+ */
+const STOPWORDS = new Set(
+  (
+    "the and for with from into onto over under your our my his her its this that these those are was has have not but " +
+    "och med till for att det den ett som har pa av om fran till pla petg abs asa tpu pet pc nylon pva hips " +
+    "mm cm inch inches gram grams plate plates base bases test tests part parts piece pieces set kit model models " +
+    "print prints project object new old copy final small large medium big mini tiny top bottom side left right " +
+    "front back one two three four five six seven eight nine ten"
+  ).split(" "),
+);
+
+/**
  * The first word (a letter word of three or more letters, in its simplest form) that a print's name has in common
  * with any of these names; null when none.
  */
 function sharedWord(printKeyValue: string, names: ReadonlyArray<string | null | undefined>): string | null {
   const words = coreKey(printKeyValue)
     .split(" ")
-    .filter((word) => word.length >= 3 && /^\p{L}/u.test(word) && !/\d/.test(word));
+    .filter((word) => word.length >= 3 && /^\p{L}/u.test(word) && !/\d/.test(word) && !STOPWORDS.has(word));
   if (!words.length) return null;
   for (const name of names) {
     const key = printKey(name);
@@ -433,12 +448,14 @@ export function scoreCandidate(print: PrintFacts, candidate: MatchCandidate): Sc
   }
 
   // The last print of a run went here, put by a person: the next one likely goes with it.
-  if (
-    candidate.placedAt != null &&
-    candidate.placedAt <= print.startedAt + MINUTE &&
-    print.startedAt - candidate.placedAt <= RUN_WITHIN_MINUTES * MINUTE
-  ) {
-    reasons.push({ kind: "run", minutes: Math.max(0, Math.round((print.startedAt - candidate.placedAt) / MINUTE)) });
+  if (candidate.placedAt != null && Math.abs(print.startedAt - candidate.placedAt) <= RUN_WITHIN_MINUTES * MINUTE) {
+    // Before the print began, or (asked again later, once the next ones were answered) after it.
+    const gap = Math.round(Math.abs(print.startedAt - candidate.placedAt) / MINUTE);
+    reasons.push({
+      kind: "run",
+      minutes: gap,
+      ...(candidate.placedAt > print.startedAt + MINUTE ? { after: true } : {}),
+    });
     score += POINTS.run;
   }
 
@@ -546,10 +563,15 @@ const firmScore = (scored: ScoredCandidate) =>
  * build still asking which build its own print is (`unplaced`) is never matched into: nobody has said what it is.
  */
 export function placePrint(scored: readonly ScoredCandidate[], unplaced: ReadonlySet<string> = new Set()): Placement {
-  const [best, ...rest] = scored;
-  const next = Math.max(0, ...rest.map(firmScore));
-  if (best && !unplaced.has(best.itemId) && firmScore(best) >= MATCH_SCORE && firmScore(best) - next >= MATCH_LEAD)
-    return { kind: "match", best };
+  // Only builds nobody is asking about can take the print, and only they count as rivals: a printer's build that
+  // still asks holds nothing but another print's name. The best is chosen, and judged, without a shared word or a run.
+  const open = scored.filter((one) => !unplaced.has(one.itemId));
+  let best: ScoredCandidate | undefined;
+  for (const one of open) if (!best || firmScore(one) > firmScore(best)) best = one;
+  if (best) {
+    const next = Math.max(0, ...open.filter((one) => one !== best).map(firmScore));
+    if (firmScore(best) >= MATCH_SCORE && firmScore(best) - next >= MATCH_LEAD) return { kind: "match", best };
+  }
   const suggestions = scored.filter((candidate) => candidate.score >= SUGGEST_SCORE).slice(0, MAX_SUGGESTIONS);
   return suggestions.length ? { kind: "ask", suggestions } : { kind: "none" };
 }
@@ -562,6 +584,15 @@ function before(minutes: number): string {
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
   return `${hours} h${rest ? ` ${rest} min` : ""} before it began`;
+}
+
+/** "5 min after it began": a print put in a build after this one began. */
+function after(minutes: number): string {
+  if (minutes < 1) return "as it began";
+  if (minutes < 60) return `${minutes} min after it began`;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return `${hours} h${rest ? ` ${rest} min` : ""} after it began`;
 }
 
 const sentWords = (how: SendHow) => (how === "studio" ? "opened in Bambu Studio" : "downloaded");
@@ -645,7 +676,9 @@ export function filedWords(reasons: readonly MatchReason[]): string {
       lead = "this build was started just before";
       break;
     case "run":
-      lead = `an earlier print was put in this build ${before(first.minutes)}`;
+      lead = first.after
+        ? `a print of the same run was put in this build ${after(first.minutes)}`
+        : `an earlier print was put in this build ${before(first.minutes)}`;
       break;
     case "kin":
       lead = `its name has “${first.word}” in it, like this build's`;
@@ -691,7 +724,9 @@ export function rowWords(reasons: readonly MatchReason[]): string {
     case "fresh":
       return "Started just before";
     case "run":
-      return `An earlier print went here ${before(first.minutes)}`;
+      return first.after
+        ? `A print of the same run went here ${after(first.minutes)}`
+        : `An earlier print went here ${before(first.minutes)}`;
     case "kin":
       return `Has “${first.word}” in its name`;
   }

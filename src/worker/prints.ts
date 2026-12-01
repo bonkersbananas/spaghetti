@@ -3,7 +3,7 @@
  * and builds in progress, their files, what was downloaded or opened in Bambu Studio), the printer's own build that
  * the bridge makes for a print, and what the attempt says about it on the way out (`print`, `moved`).
  */
-import { and, desc, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
 import type { AttemptMoved, AttemptPrint } from "../shared/api.ts";
 import { byPrintTime } from "../shared/attempts.ts";
 import type { ChangeActor } from "../shared/changes.ts";
@@ -107,9 +107,19 @@ const estimateOf = (prefill: { estimatedMinutes?: number } | null | undefined) =
  * Every idea and build in progress (but those in `exclude`) as the matcher sees it: its files, kept with it and
  * printed in its attempts, how many attempts it has, and what of it was downloaded in the day before `at`.
  */
-export async function loadCandidates(db: Db, exclude: readonly string[], at: number): Promise<MatchCandidate[]> {
+export async function loadCandidates(
+  db: Db,
+  exclude: readonly string[],
+  at: number,
+  /**
+   * How late a person's placement of another print counts for the run. The bridge filing a print passes none: only what
+   * was placed before it began. Asking again later (suggestions, Claude) passes now: the prints of a run answered in
+   * one go afterwards are a run too.
+   */
+  placedUntil = at + MINUTE,
+): Promise<MatchCandidate[]> {
   const open = and(isNull(items.deletedAt), inArray(items.stage, ["idea", "building"]));
-  const [rows, kept, printed, sends, placements] = await Promise.all([
+  const [rows, kept, printed, sends, moved, answered] = await Promise.all([
     db
       .select({
         id: items.id,
@@ -164,10 +174,25 @@ export async function loadCandidates(db: Db, exclude: readonly string[], at: num
         and(
           isNull(attempts.deletedAt),
           gte(attemptMoves.movedAt, new Date(at - PLACED_WITHIN_MS)),
-          lte(attemptMoves.movedAt, new Date(at + MINUTE)),
+          lte(attemptMoves.movedAt, new Date(placedUntil)),
         ),
       )
       .groupBy(attemptMoves.toItemId),
+    // And the printer's prints a person answered "its own build" for: still in the build the printer made, settled.
+    db
+      .select({ itemId: attempts.itemId, at: sql<number>`max(${printJobs.settledAt})` })
+      .from(printJobs)
+      .innerJoin(attempts, and(eq(attempts.id, printJobs.attemptId), eq(attempts.itemId, printJobs.itemId)))
+      .where(
+        and(
+          isNull(attempts.deletedAt),
+          eq(printJobs.asking, false),
+          isNotNull(printJobs.settledBy),
+          gte(printJobs.settledAt, new Date(at - PLACED_WITHIN_MS)),
+          lte(printJobs.settledAt, new Date(placedUntil)),
+        ),
+      )
+      .groupBy(attempts.itemId),
   ]);
   const skip = new Set(exclude);
   const candidates = new Map<string, MatchCandidate>();
@@ -220,9 +245,9 @@ export async function loadCandidates(db: Db, exclude: readonly string[], at: num
     candidate.files.push(...files);
     candidate.prints = prints;
   }
-  for (const placed of placements) {
+  for (const placed of [...moved, ...answered]) {
     const candidate = candidates.get(placed.itemId);
-    if (candidate) candidate.placedAt = Number(placed.at);
+    if (candidate) candidate.placedAt = Math.max(candidate.placedAt ?? 0, Number(placed.at));
   }
   for (const send of sends) {
     candidates.get(send.itemId)?.sends.push({ fileId: send.fileId, at: send.at.getTime(), how: send.how });
