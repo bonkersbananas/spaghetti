@@ -64,6 +64,7 @@ import {
   figuresOf,
   keepSlice,
   onPhone,
+  recoverDiedSlice,
   type SliceChange,
   type SliceJob,
   startSlice,
@@ -161,6 +162,9 @@ export function modelState(
   if (kept?.status === "failed") return { kind: "failed", slice: kept, ...(change?.failed ? { change } : {}) };
   return file.pending ? { kind: "saving" } : { kind: "unsliced" };
 }
+
+/** Out of memory on a phone, not left there for being too detailed: worth one more go on it, if asked. */
+const memoryHere = (slice: FileSlice) => slice.problem === "memory" && slice.device === "phone" && !slice.skipped;
 
 /** The one thing that helps a slice that failed, if there is one: a change of settings, or none to try again. */
 export function remedy(slice: FileSlice, phone: boolean): { label: string; change: SliceOptions } | null {
@@ -422,12 +426,14 @@ function statusOf(
     onClick: () => void,
     icon?: typeof UndoIcon,
     variant: "primary" | "quiet" = "primary",
+    name?: string,
   ) => (
     <Button
       variant={variant}
       size="sm"
       icon={icon}
       onClick={onClick}
+      aria-label={name}
       className={variant === "quiet" ? "shrink-0" : undefined}
     >
       {label}
@@ -556,7 +562,15 @@ function statusOf(
       return {
         lines: <Caution className="px-0">{problemSentence(state.slice, { phone })}</Caution>,
         primary: onSlice && help ? button(help.label, () => onSlice(help.change)) : null,
-        quiet: state.change?.failed && onUndo ? button("Back to the last slice", onUndo, UndoIcon, "quiet") : null,
+        quiet:
+          state.change?.failed && onUndo
+            ? button("Back to the last slice", onUndo, UndoIcon, "quiet")
+            : // A phone that ran out of memory (or lost the page) may have had a bad moment, an evicted tab: one more
+              // go here, quietly, for a household with no laptop. Not for one too detailed for any phone.
+              onSlice && phone && memoryHere(state.slice)
+              ? // Short beside the settings row; the caution above says where.
+                button("Try again", () => onSlice({}), undefined, "quiet", "Try again on this phone")
+              : null,
       };
     }
     case "unsliced":
@@ -887,6 +901,13 @@ export default function ModelFileCard({
         onStop: () => keepSlice(queryClient, target, file),
       }
     : {};
+
+  // Its slice took this page down last time (a phone ends a page out of memory without a word): it says so now, and
+  // isn't sliced here again by itself.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once per file, when it can be saved to.
+  useEffect(() => {
+    if (target && !job) void recoverDiedSlice(queryClient, target, file);
+  }, [file.id, !!target]);
 
   // A phone ran out of memory slicing it: a laptop or desktop that shows it finishes it, by itself.
   // biome-ignore lint/correctness/useExhaustiveDependencies: once per failed slice.

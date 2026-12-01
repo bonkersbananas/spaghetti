@@ -1,7 +1,8 @@
-import { strFromU8, unzipSync } from "fflate";
+import { unzipSync } from "fflate";
 import { boundsOf, plateArea, translate } from "./arrange.ts";
 import type { Config } from "./gcode3mf.ts";
 import { type ModelPaint, paintCodeStates } from "./paint.ts";
+import { inflateEntry, inflateWhole, listZip } from "./zip-stream.ts";
 
 /**
  * Reads the geometry of a `.3mf` that has no G-code: a Bambu Studio or Orca project, or a plain 3MF from anywhere
@@ -98,9 +99,22 @@ export interface Model3mf {
 export interface ReadOptions {
   /** The plate to read (a `ModelPlate.index`); the first when absent or not one of them. */
   plate?: number;
+  /**
+   * The most triangles the plate asked for may have (a phone's limit, shared/slicing/model-weight.ts): past it, the
+   * read ends with "too-detailed". The other plates' meshes are read too, up to four times as many in all, past which
+   * reading stops before it holds more.
+   */
+  most?: number;
 }
 
-export type Model3mfProblem = "not-3mf" | "no-objects";
+/** "too-detailed": more triangles than `ReadOptions.most`. */
+export type Model3mfProblem = "not-3mf" | "no-objects" | "too-detailed";
+
+/** How many times `ReadOptions.most` the whole file's meshes may hold, all plates together. */
+const READ_ALL_FACTOR = 4;
+
+/** Thrown inside the reading when the whole file's triangles go past READ_ALL_FACTOR × `ReadOptions.most`. */
+class TooDetailed extends Error {}
 
 const UNITS: Record<string, number> = {
   micron: 0.001,
@@ -178,8 +192,8 @@ function decodeXml(text: string): string {
 
 interface Mesh {
   vertices: Float64Array;
-  /** Corner indices, three a triangle (NaN where a file wrote something else). */
-  triangles: Float64Array;
+  /** Corner indices, three a triangle (-1 where a file wrote something else). */
+  triangles: Int32Array;
   /** Painted triangles' codes (`paint_color`), by their index in the mesh. */
   paint?: Map<number, string>;
   /** Triangles' painted supports' codes (`paint_supports`), by their index in the mesh. */
@@ -199,7 +213,7 @@ interface ObjectDef {
 }
 
 /** The objects of one model file, by id. */
-function readModelFile(text: string, file: string, scale: { value: number }): Map<string, ObjectDef> {
+function readModelFile(text: string, file: string, scale: { value: number }, meshes: Mesh[]): Map<string, ObjectDef> {
   const objects = new Map<string, ObjectDef>();
   const materials = readMaterials(text);
   const unit = /<model\b[^>]*\bunit\s*=\s*"([^"]+)"/.exec(text)?.[1];
@@ -221,7 +235,9 @@ function readModelFile(text: string, file: string, scale: { value: number }): Ma
     if (attrs.name) def.name = attrs.name;
     const own = attrs.pid === undefined ? undefined : materials.get(attrs.pid)?.[Number(attrs.pindex ?? 0)];
     if (own) def.colour = own;
-    if (body.includes("<mesh")) def.mesh = readMesh(body);
+    // The mesh was read as the file streamed by (GeometryReader): its place says which.
+    const ref = /<mesh ref="(\d+)"\/>/.exec(body);
+    if (ref) def.mesh = meshes[Number(ref[1])];
     for (const match of body.matchAll(/<component\b[^>]*>/g)) {
       const c = attributes(match[0]);
       const path = (c["p:path"] ?? c.path ?? "").replace(/^\/+/, "");
@@ -232,99 +248,237 @@ function readModelFile(text: string, file: string, scale: { value: number }): Ma
   return objects;
 }
 
-function readMesh(body: string): Mesh {
-  const vertices: number[] = [];
-  const triangles: number[] = [];
-  const number = (tag: string, name: string) => {
-    const at = tag.indexOf(` ${name}="`);
-    if (at < 0) return Number.NaN;
-    const from = at + name.length + 3;
-    return Number(tag.slice(from, tag.indexOf('"', from)));
-  };
-  /** Each `<name …>` element (not `<names>`: the list around them starts the same). */
-  const each = (name: string, visit: (tag: string) => void) => {
-    let at = 0;
-    for (;;) {
-      const start = body.indexOf(`<${name}`, at);
-      if (start < 0) break;
-      const end = body.indexOf(">", start);
-      if (end < 0) break;
-      const next = body.charAt(start + name.length + 1);
-      if (next === " " || next === "\t" || next === "\n" || next === "\r" || next === "/")
-        visit(body.slice(start, end));
-      at = end;
+/** A list of numbers that grows as it is read, in a typed array (a JS array of numbers takes twice the room or more). */
+class Grow<T extends Float64Array | Float32Array | Int32Array> {
+  array: T;
+  length = 0;
+  private readonly make: (size: number) => T;
+  /** `size`: how many it will hold, when that is known (a multiple of 3). */
+  constructor(make: (size: number) => T, size = 1023) {
+    this.make = make;
+    this.array = make(Math.max(size, 3));
+  }
+  push3(a: number, b: number, c: number) {
+    if (this.length + 3 > this.array.length) {
+      const bigger = this.make(this.array.length * 2);
+      bigger.set(this.array);
+      this.array = bigger;
     }
-  };
-  const paint = new Map<number, string>();
-  const supports = new Map<number, string>();
-  const seams = new Map<number, string>();
-  /** The code a triangle's `name` attribute holds, if it has one. */
-  const code = (tag: string, name: string) => {
-    const at = tag.indexOf(` ${name}="`);
-    if (at < 0) return "";
-    const from = at + name.length + 3;
-    return tag.slice(from, tag.indexOf('"', from));
-  };
-  each("vertex", (tag) => vertices.push(number(tag, "x"), number(tag, "y"), number(tag, "z")));
-  each("triangle", (tag) => {
-    // Bambu Studio and Orca write a painted triangle's colours in its `paint_color`, its supports in `paint_supports`.
-    const colour = code(tag, "paint_color");
-    if (colour) paint.set(triangles.length / 3, colour);
-    const support = code(tag, "paint_supports");
-    if (support) supports.set(triangles.length / 3, support);
-    const seam = code(tag, "paint_seam");
-    if (seam) seams.set(triangles.length / 3, seam);
-    triangles.push(number(tag, "v1"), number(tag, "v2"), number(tag, "v3"));
-  });
-  return {
-    vertices: Float64Array.from(vertices),
-    triangles: Float64Array.from(triangles),
-    ...(paint.size ? { paint } : {}),
-    ...(supports.size ? { supports } : {}),
-    ...(seams.size ? { seams } : {}),
-  };
+    this.array[this.length] = a;
+    this.array[this.length + 1] = b;
+    this.array[this.length + 2] = c;
+    this.length += 3;
+  }
+  /** What was read, in an array of its own size (the one it grew in goes). */
+  done(): T {
+    return (this.length === this.array.length ? this.array : this.array.slice(0, this.length)) as T;
+  }
 }
 
-export function readModel3mf(input: Uint8Array, options: ReadOptions = {}): Model3mf | Model3mfProblem {
-  let files: Record<string, Uint8Array>;
-  try {
-    files = unzipSync(input, {
-      // Geometry and the few settings files; never the G-code or pictures.
-      filter: (entry) =>
-        /\.model$/i.test(entry.name) || /^Metadata\/(model|project)_settings\.config$/.test(entry.name),
-    });
-  } catch {
-    return "not-3mf";
+const isSpace = (char: string) => char === " " || char === "\t" || char === "\n" || char === "\r";
+
+/**
+ * Reads one model file's XML a piece at a time as it is unpacked: each `<mesh>`'s vertices and triangles go straight
+ * into typed arrays, and what is left (objects, components, materials, build items: a few kB) is kept as text, each
+ * mesh standing there as `<mesh ref="N"/>`. A 3MF's geometry is most of its XML, so the text is never held whole: a
+ * 17 MB file's 150 MB of it took over a gigabyte to read as one string (December 2026, a phone's page died of it).
+ */
+class GeometryReader {
+  readonly meshes: Mesh[] = [];
+  /** Triangles still allowed, shared by the readers of one file's model files (Infinity: no limit). */
+  private readonly left: { triangles: number };
+  private readonly kept: string[] = [];
+  private carry = "";
+  private mesh: {
+    vertices: Grow<Float64Array>;
+    triangles: Grow<Int32Array>;
+    paint: Map<number, string>;
+    supports: Map<number, string>;
+    seams: Map<number, string>;
+  } | null = null;
+  private readonly decoder = new TextDecoder();
+
+  constructor(left: { triangles: number }) {
+    this.left = left;
   }
-  const names = Object.keys(files);
+
+  push(bytes: Uint8Array, final = false) {
+    this.read(this.carry + this.decoder.decode(bytes, { stream: !final }), final);
+  }
+
+  /** The XML without its meshes' bodies. */
+  text(): string {
+    if (this.carry) this.read(this.carry, true);
+    this.carry = "";
+    return this.kept.join("");
+  }
+
+  private read(text: string, final: boolean) {
+    let at = 0;
+    for (;;) {
+      if (!this.mesh) {
+        const start = text.indexOf("<mesh", at);
+        if (start < 0) {
+          // "<mes" may end this piece: it is kept for the next.
+          const keep = final ? text.length : Math.max(at, text.length - 5);
+          this.kept.push(text.slice(at, keep));
+          at = keep;
+          break;
+        }
+        const end = text.indexOf(">", start);
+        if (end < 0 || start + 5 >= text.length) {
+          this.kept.push(text.slice(at, final ? text.length : start));
+          at = final ? text.length : start;
+          break;
+        }
+        const next = text.charAt(start + 5);
+        if (!(isSpace(next) || next === ">" || next === "/")) {
+          // <meshes…> or some other name that starts the same.
+          this.kept.push(text.slice(at, start + 5));
+          at = start + 5;
+          continue;
+        }
+        this.kept.push(text.slice(at, start), `<mesh ref="${this.meshes.length}"/>`);
+        at = end + 1;
+        if (text.charAt(end - 1) === "/") {
+          this.meshes.push({ vertices: new Float64Array(0), triangles: new Int32Array(0) });
+          continue;
+        }
+        this.mesh = {
+          vertices: new Grow((size) => new Float64Array(size)),
+          triangles: new Grow((size) => new Int32Array(size)),
+          paint: new Map(),
+          supports: new Map(),
+          seams: new Map(),
+        };
+        continue;
+      }
+      const start = text.indexOf("<", at);
+      if (start < 0) {
+        at = text.length;
+        break;
+      }
+      const end = text.indexOf(">", start);
+      if (end < 0) {
+        at = final ? text.length : start;
+        break;
+      }
+      at = end + 1;
+      const tag = text.slice(start, end);
+      if (tag.startsWith("</mesh")) {
+        this.endMesh();
+        continue;
+      }
+      if (tag.startsWith("<vertex")) {
+        const next = tag.charAt(7);
+        if (isSpace(next) || next === "/")
+          this.mesh.vertices.push3(number(tag, "x"), number(tag, "y"), number(tag, "z"));
+        continue;
+      }
+      if (tag.startsWith("<triangle")) {
+        const next = tag.charAt(9);
+        if (!(isSpace(next) || next === "/")) continue;
+        if (--this.left.triangles < 0) throw new TooDetailed();
+        const index = this.mesh.triangles.length / 3;
+        // Bambu Studio and Orca write a painted triangle's colours in its `paint_color`, its supports in
+        // `paint_supports`, its seam in `paint_seam`.
+        const colour = code(tag, "paint_color");
+        if (colour) this.mesh.paint.set(index, colour);
+        const support = code(tag, "paint_supports");
+        if (support) this.mesh.supports.set(index, support);
+        const seam = code(tag, "paint_seam");
+        if (seam) this.mesh.seams.set(index, seam);
+        this.mesh.triangles.push3(corner(tag, "v1"), corner(tag, "v2"), corner(tag, "v3"));
+      }
+    }
+    this.carry = text.slice(at);
+    // A mesh the file never closed still counts, as a whole file read in one piece would have it.
+    if (final && this.mesh) this.endMesh();
+  }
+
+  private endMesh() {
+    const mesh = this.mesh;
+    if (!mesh) return;
+    this.mesh = null;
+    this.meshes.push({
+      vertices: mesh.vertices.done(),
+      triangles: mesh.triangles.done(),
+      ...(mesh.paint.size ? { paint: mesh.paint } : {}),
+      ...(mesh.supports.size ? { supports: mesh.supports } : {}),
+      ...(mesh.seams.size ? { seams: mesh.seams } : {}),
+    });
+  }
+}
+
+/** A number attribute of a tag (NaN when it has none). */
+function number(tag: string, name: string) {
+  const at = tag.indexOf(` ${name}="`);
+  if (at < 0) return Number.NaN;
+  const from = at + name.length + 3;
+  return Number(tag.slice(from, tag.indexOf('"', from)));
+}
+
+/** A triangle's corner: a vertex's index, or -1 when the file wrote something else. */
+function corner(tag: string, name: string) {
+  const value = number(tag, name);
+  return Number.isInteger(value) && value >= 0 && value <= 0x7fffffff ? value : -1;
+}
+
+/** The code a triangle's attribute holds, if it has one. */
+function code(tag: string, name: string) {
+  const at = tag.indexOf(` ${name}="`);
+  if (at < 0) return "";
+  const from = at + name.length + 3;
+  return tag.slice(from, tag.indexOf('"', from));
+}
+
+/** The most a project's settings file may unpack to (the biggest real ones are a few MB). */
+const SETTINGS_BYTES = 32 * 1024 * 1024;
+
+export function readModel3mf(input: Uint8Array, options: ReadOptions = {}): Model3mf | Model3mfProblem {
+  const entries = listZip(input);
+  if (!entries) return "not-3mf";
+  // Geometry as it unpacks, a piece at a time (GeometryReader), and the few settings files; never the G-code or
+  // pictures, which only say it was sliced.
+  const models = new Map<string, { text: string; meshes: Mesh[] }>();
+  const files: Record<string, Uint8Array> = {};
+  let sliced = false;
+  // Every plate's meshes are read (the others for their heights), up to a few times the limit in all: past that, a
+  // phone would hold more than it slices whatever the plate.
+  const left = { triangles: options.most === undefined ? Number.POSITIVE_INFINITY : options.most * READ_ALL_FACTOR };
+  try {
+    for (const entry of entries) {
+      if (/^Metadata\/plate_\d+\.gcode$/.test(entry.name)) sliced = true;
+      if (/\.model$/i.test(entry.name)) {
+        const reader = new GeometryReader(left);
+        inflateEntry(input, entry, (piece) => reader.push(piece));
+        reader.push(new Uint8Array(0), true);
+        models.set(entry.name, { text: reader.text(), meshes: reader.meshes });
+      } else if (/^Metadata\/(model|project)_settings\.config$/.test(entry.name)) {
+        const bytes = inflateWhole(input, entry, SETTINGS_BYTES);
+        if (bytes) files[entry.name] = bytes;
+      }
+    }
+  } catch (error) {
+    return error instanceof TooDetailed ? "too-detailed" : "not-3mf";
+  }
+  const names = [...models.keys()];
   const root = names.find((name) => name.toLowerCase() === "3d/3dmodel.model");
   if (!root) return "not-3mf";
-  let sliced = false;
-  try {
-    // Listing every entry is cheap: only the chosen ones were inflated.
-    unzipSync(input, {
-      filter: (entry) => {
-        if (/^Metadata\/plate_\d+\.gcode$/.test(entry.name)) sliced = true;
-        return false;
-      },
-    });
-  } catch {
-    // Already read above.
-  }
 
   const scale = { value: 1 };
   const byFile = new Map<string, Map<string, ObjectDef>>();
   const modelFile = (name: string) => {
     let objects = byFile.get(name);
     if (!objects) {
-      const bytes = files[name] ?? files[names.find((n) => n.toLowerCase() === name.toLowerCase()) ?? ""];
-      objects = bytes ? readModelFile(strFromU8(bytes), name, scale) : new Map();
+      const model = models.get(name) ?? models.get(names.find((n) => n.toLowerCase() === name.toLowerCase()) ?? "");
+      objects = model ? readModelFile(model.text, name, scale, model.meshes) : new Map();
       byFile.set(name, objects);
     }
     return objects;
   };
   const rootObjects = modelFile(root);
-  const rootText = strFromU8(files[root] as Uint8Array);
+  const rootText = (models.get(root) as { text: string }).text;
   const items = [...rootText.matchAll(/<item\b[^>]*>/g)].map((match) => attributes(match[0]));
 
   // Bambu and Orca projects: names, extruders and part kinds in model_settings.config, plates in it too.
@@ -338,7 +492,7 @@ export function readModel3mf(input: Uint8Array, options: ReadOptions = {}): Mode
   const plateList: (ModelPlate & { name: string })[] = [];
   const plateOf = new Map<string, number>();
   if (settingsText) {
-    const text = strFromU8(settingsText);
+    const text = new TextDecoder().decode(settingsText);
     for (const match of text.matchAll(/<object\s+id="([^"]+)"[^>]*>([\s\S]*?)<\/object>/g)) {
       const body = match[2] as string;
       const meta = (scope: string, key: string) =>
@@ -387,7 +541,7 @@ export function readModel3mf(input: Uint8Array, options: ReadOptions = {}): Mode
   const projectSettings = files["Metadata/project_settings.config"];
   if (projectSettings) {
     try {
-      const parsed: unknown = JSON.parse(strFromU8(projectSettings));
+      const parsed: unknown = JSON.parse(new TextDecoder().decode(projectSettings));
       if (parsed && typeof parsed === "object" && !Array.isArray(parsed) && Object.keys(parsed).length > 0) {
         settings = parsed as Config;
       }
@@ -406,6 +560,8 @@ export function readModel3mf(input: Uint8Array, options: ReadOptions = {}): Mode
   const chosen = plateList.find((plate) => plate.index === options.plate) ?? plateList[0];
   const out: ModelObject[] = [];
   const instances = new Map<string, number>();
+  // The triangles of the plate asked for so far, against `options.most`.
+  let chosenTriangles = 0;
   for (const item of items) {
     const id = item.objectid ?? "";
     const instance = instances.get(id) ?? 0;
@@ -416,44 +572,56 @@ export function readModel3mf(input: Uint8Array, options: ReadOptions = {}): Mode
     const def = rootObjects.get(id);
     if (!def || (def.type !== "model" && def.type !== "")) continue;
     const info = objectInfo.get(id);
-    const triangles: number[] = [];
     // Which part each run of triangles is of: the object's own component it comes through (null: the object's own).
     const runs: { part: string | null; from: number; to: number; colour?: ModelColour }[] = [];
     const painted: Painted = { triangles: [], codes: [] };
     const supported: Painted = { triangles: [], codes: [] };
     const seamed: Painted = { triangles: [], codes: [] };
-    const visit = (
+    const walk = (
       object: ObjectDef,
       transform: Matrix,
       depth: number,
       part: string | null,
       inherited: ModelColour | undefined,
+      onMesh: (mesh: Mesh, transform: Matrix, part: string | null, colour: ModelColour | undefined) => void,
     ) => {
       if (depth > 8) return;
       // An object's own colour covers what is under it, unless that has one of its own.
       const colour = object.colour ?? inherited;
-      if (object.mesh) {
-        const from = triangles.length / 9;
-        appendMesh(object.mesh, transform, scale.value, triangles, painted, supported, seamed);
-        if (triangles.length / 9 > from)
-          runs.push({ part, from, to: triangles.length / 9, ...(colour ? { colour } : {}) });
-      }
+      if (object.mesh) onMesh(object.mesh, transform, part, colour);
       for (const component of object.components) {
         if (info?.skipParts.has(component.id)) continue;
         const child = modelFile(component.file).get(component.id);
         if (child && (child.type === "model" || child.type === "")) {
-          visit(child, multiply(component.transform, transform), depth + 1, part ?? component.id, colour);
+          walk(child, multiply(component.transform, transform), depth + 1, part ?? component.id, colour, onMesh);
         }
       }
     };
-    visit(def, matrix(item.transform), 0, null, undefined);
+    // Counted first, so the object's positions are one array of their size, never grown (and copied) on the way.
+    let most = 0;
+    walk(def, matrix(item.transform), 0, null, undefined, (mesh) => {
+      most += (mesh.triangles.length / 3) * 9;
+    });
+    // The limit is on what is read for: the plate asked for (the other plates' objects are only measured).
+    const onPlate = plateList.length === 0 || plateList.find((candidate) => candidate.index === plateIndex) === chosen;
+    if (onPlate && options.most !== undefined) {
+      chosenTriangles += most / 9;
+      if (chosenTriangles > options.most) return "too-detailed";
+    }
+    const triangles = new Grow((size) => new Float32Array(size), most);
+    walk(def, matrix(item.transform), 0, null, undefined, (mesh, transform, part, colour) => {
+      const from = triangles.length / 9;
+      appendMesh(mesh, transform, scale.value, triangles, painted, supported, seamed);
+      if (triangles.length / 9 > from)
+        runs.push({ part, from, to: triangles.length / 9, ...(colour ? { colour } : {}) });
+    });
     if (!triangles.length) continue;
     const parts = partsOf(runs, info);
     const paint = paintOf(painted);
     const supports = paintOf(supported, SUPPORT_STATES);
     const seams = paintOf(seamed, SUPPORT_STATES);
     const plate = plateList.find((candidate) => candidate.index === plateIndex);
-    const positions = Float32Array.from(triangles);
+    const positions = triangles.done();
     if (plate) {
       const spot = plateList.indexOf(plate);
       translate(
@@ -590,7 +758,7 @@ function appendMesh(
   mesh: Mesh,
   m: Matrix,
   scale: number,
-  out: number[],
+  out: Grow<Float32Array>,
   painted?: Painted,
   supported?: Painted,
   seamed?: Painted,
@@ -603,7 +771,7 @@ function appendMesh(
     const b = t[i + 1] as number;
     const c = t[i + 2] as number;
     // A corner that isn't one of the mesh's vertices leaves the triangle out.
-    if (![a, b, c].every((index) => Number.isInteger(index) && index >= 0 && index < count)) continue;
+    if (a < 0 || b < 0 || c < 0 || a >= count || b >= count || c >= count) continue;
     const code = mesh.paint?.get(i / 3);
     if (code !== undefined && painted) {
       painted.triangles.push(out.length / 9);
@@ -623,11 +791,48 @@ function appendMesh(
       const x = (v[index * 3] as number) * scale;
       const y = (v[index * 3 + 1] as number) * scale;
       const z = (v[index * 3 + 2] as number) * scale;
-      out.push(
+      out.push3(
         x * m[0] + y * m[3] + z * m[6] + m[9] * scale,
         x * m[1] + y * m[4] + z * m[7] + m[10] * scale,
         x * m[2] + y * m[5] + z * m[8] + m[11] * scale,
       );
     }
   }
+}
+
+/** The biggest own picture taken from a model (the server keeps plate pictures up to 4 MB). */
+const OWN_PICTURE_BYTES = 4 * 1024 * 1024;
+
+/**
+ * The picture a 3MF carries of itself, without reading its meshes: a project's first plate (Metadata/plate_1.png),
+ * else the package's thumbnail (named in _rels/.rels, as the 3MF core has it). Undefined when it has none, or it
+ * isn't a PNG or JPEG. For a card whose model isn't sliced here (too detailed for a phone): photos first.
+ */
+export function readOwnPicture(input: Uint8Array): { bytes: Uint8Array; type: "image/png" | "image/jpeg" } | undefined {
+  try {
+    const entries = listZip(input);
+    if (!entries) return undefined;
+    const byName = new Map(entries.map((entry) => [entry.name.toLowerCase(), entry]));
+    const names = ["metadata/plate_1.png"];
+    const rels = byName.get("_rels/.rels");
+    const relsBytes = rels && inflateWhole(input, rels, 256 * 1024);
+    if (relsBytes) {
+      for (const match of new TextDecoder().decode(relsBytes).matchAll(/<Relationship\b[^>]*>/g)) {
+        const attrs = attributes(match[0]);
+        if (/\/thumbnail$/i.test(attrs.Type ?? "") && attrs.Target)
+          names.push(attrs.Target.replace(/^\/+/, "").toLowerCase());
+      }
+    }
+    names.push("metadata/thumbnail.png");
+    for (const name of names) {
+      const entry = byName.get(name);
+      const type = /\.png$/.test(name) ? "image/png" : /\.jpe?g$/.test(name) ? "image/jpeg" : undefined;
+      if (!entry || !type) continue;
+      const bytes = inflateWhole(input, entry, OWN_PICTURE_BYTES);
+      if (bytes?.length) return { bytes, type };
+    }
+  } catch {
+    // A picture it can't give: the card's blank tile.
+  }
+  return undefined;
 }

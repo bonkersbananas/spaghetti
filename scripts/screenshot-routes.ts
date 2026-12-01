@@ -4,6 +4,7 @@ import { basename, join } from "node:path";
 import type { Locator, Page, Route } from "@playwright/test";
 import { TUGBOAT_FILE_NAME, tugboatFile } from "../e2e/fixtures/gcode-tugboat.ts";
 import {
+  bigBallModel,
   hotdogModel,
   makerworldProject,
   paintedProject,
@@ -738,6 +739,72 @@ async function ideaWithModel(
   await files.locator("img").first().waitFor();
   return files;
 }
+
+/**
+ * A new idea with a model a phone added that was too detailed for it to slice (1.6 million triangles): the server
+ * says so (as the phone saved it), and a laptop that opens the idea slices it by itself.
+ */
+async function ideaWithTooDetailedModel(page: Page, picture = false, skipped = true) {
+  const headers = { Origin: new URL(page.url()).origin };
+  const id = crypto.randomUUID();
+  modelItems.push(id);
+  await page.request.post("/api/items", {
+    headers,
+    data: { id, title: "Lattice vase", note: "Printed in vase mode, the lattice as a sleeve." },
+  });
+  const fileId = crypto.randomUUID();
+  await page.request.put(`/api/items/${id}/files/${fileId}`, {
+    headers,
+    multipart: {
+      name: "lattice-vase.3mf",
+      size: String(bigBall().length),
+      plate: "1",
+      plateCount: "1",
+      prefill: "{}",
+      kind: "model",
+      file: { name: "lattice-vase.3mf", mimeType: "model/3mf", buffer: bigBall() },
+    },
+  });
+  const slice = {
+    status: "failed",
+    problem: "memory",
+    device: "phone",
+    ...(skipped ? { skipped: true } : {}),
+    settings: {
+      machine: "Bambu Lab X2D 0.4 nozzle",
+      process: "0.20mm Standard @BBL X2D",
+      filaments: ["Bambu PLA Basic @BBL X2D"],
+      layerHeight: 0.2,
+      materials: ["PLA"],
+      bedType: "Textured PEI Plate",
+      supports: false,
+      scale: 100,
+      engine: "",
+      orca: "",
+    },
+    at: Date.now(),
+  };
+  // The phone keeps the picture the file has of itself, when it has one, as the plate's picture.
+  const multipart: Record<string, string | { name: string; mimeType: string; buffer: Buffer }> = {
+    slice: JSON.stringify(slice),
+  };
+  if (picture) {
+    multipart.thumb = {
+      name: "plate_1.png",
+      mimeType: "image/png",
+      buffer: readFileSync("e2e/fixtures/plate-hook.png"),
+    };
+  }
+  const saved = await page.request.put(`/api/files/${fileId}/sliced`, { headers, multipart });
+  if (!saved.ok()) throw new Error(`The too-detailed slice wasn't kept: ${saved.status()} ${await saved.text()}`);
+  await openIdea(page, id);
+}
+
+let ball: Buffer | undefined;
+const bigBall = () => {
+  ball ??= Buffer.from(bigBallModel(1_600_000));
+  return ball;
+};
 
 /** A new idea with a 48 MB model dropped on it (a file on disk: a buffer that big is more than Playwright takes). */
 async function ideaWithBigModel(page: Page, until: RegExp) {
@@ -5045,6 +5112,59 @@ export const shots: Shot[] = [
       await page.unrouteAll({ behavior: "ignoreErrors" });
       await removeModelItems(page);
     },
+  },
+  {
+    // A model too detailed for a phone to slice (December 1, 2026: one took an iPhone's page down): the phone says so,
+    // and a laptop that opens the idea slices it by itself (its engine held here, so the shot finds it slicing).
+    name: "idea-model-too-detailed",
+    path: "/ideas",
+    prepare: async (page) => {
+      await page.route("**/slicer/*/engine-st.wasm", () => undefined);
+      await ideaWithTooDetailedModel(page);
+      const files = page.getByRole("region", { name: /^Files/ });
+      await files
+        .getByText(/^Too detailed for a phone|^Slicing/)
+        .first()
+        .waitFor({ timeout: 60_000 });
+    },
+    beforeShot: modelInView,
+    cleanup: async (page) => {
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+      await removeModelItems(page);
+    },
+  },
+  {
+    // The same, its file carrying a picture of its plate: the card shows that (photos first). On a phone only: a laptop
+    // slices it and draws its own.
+    name: "idea-model-too-detailed-picture",
+    path: "/ideas",
+    width: 390,
+    why: "a laptop slices the model and shows its own picture (idea-model-too-detailed-1440)",
+    prepare: async (page) => {
+      await ideaWithTooDetailedModel(page, true);
+      const files = page.getByRole("region", { name: /^Files/ });
+      await files
+        .getByText(/^Too detailed for a phone/)
+        .first()
+        .waitFor({ timeout: 60_000 });
+      await files.locator("img").first().waitFor();
+    },
+    beforeShot: modelInView,
+    cleanup: removeModelItems,
+  },
+  {
+    // A model whose slice ran out of memory on this phone (or took its page down): a laptop finishes it, and a quiet
+    // "Try again on this phone" gives it one more go here (a tab iOS put away mid-slice leaves the same mark).
+    name: "idea-model-ran-out-phone",
+    path: "/ideas",
+    width: 390,
+    why: "a laptop slices the model by itself (idea-model-too-detailed-1440)",
+    prepare: async (page) => {
+      await ideaWithTooDetailedModel(page, false, false);
+      await page.getByRole("button", { name: "Try again on this phone" }).waitFor({ timeout: 60_000 });
+    },
+    beforeShot: modelInView,
+    cleanup: removeModelItems,
   },
   {
     // A big model (48 MB, over what one request carries) on its way in parts, held after the first (decision 0048).

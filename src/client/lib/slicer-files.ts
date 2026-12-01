@@ -28,6 +28,9 @@ export interface SlicerFileDraft {
   picture?: Blob;
 }
 
+/** What only a sliced 3MF, or a project that may be one, has. */
+const SLICED_ENTRY = /^Metadata\/(plate_\d+\.gcode|slice_info\.config)$/;
+
 const NOTHING_READ: ThreeMfResult = { kind: "unknown", plates: [], settings: {}, warnings: [] };
 
 /** The same file under its clean name ("marshmellow (1).3mf" → "marshmellow.3mf"): what is queued, shown and uploaded. */
@@ -65,6 +68,12 @@ export async function readSlicerFile(picked: File): Promise<SlicerFileDraft | nu
     if (!/\.gcode\.3mf$/i.test(file.name)) return model();
     return { id: crypto.randomUUID(), file, result: NOTHING_READ, plates: [], kind: "slicer" };
   }
+  // A 3MF with no slice in it (no G-code, no slice_info.config: a plain model from anywhere) is a model, which its
+  // directory alone says: its bytes, tens of MB, aren't read on this thread (several picked at once were read side by
+  // side, beside the slicing).
+  const { listZipBlob } = await import("@shared/slicing/zip-stream.ts");
+  const listed = await listZipBlob(file).catch(() => null);
+  if (listed?.length && !listed.some((entry) => SLICED_ENTRY.test(entry.name))) return model();
   // The reader (and its unzip) loads the first time someone drops a file, not with the app.
   const { readThreeMfFile } = await import("@shared/threemf/read.ts");
   const result = await readThreeMfFile(file);

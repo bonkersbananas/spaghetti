@@ -26,7 +26,8 @@ import { withoutStandIns } from "@shared/slicing/filaments.ts";
 import { finiteTriangles, fitPercent, sizeOf } from "@shared/slicing/fit.ts";
 import type { Config } from "@shared/slicing/gcode3mf.ts";
 import { packGcode3mf, summarizeGcode } from "@shared/slicing/gcode3mf.ts";
-import { colourHex, type ModelColourRun, readModel3mf } from "@shared/slicing/model3mf.ts";
+import { stlTriangles } from "@shared/slicing/model-weight.ts";
+import { colourHex, type ModelColourRun, readModel3mf, readOwnPicture } from "@shared/slicing/model3mf.ts";
 import { presetRecord, STAND_IN_COLOURS } from "@shared/slicing/orca.ts";
 import { type ModelPaint, paintBetween, paintLeaves, paintParts, paintWithin } from "@shared/slicing/paint.ts";
 import { renderPlate } from "@shared/slicing/render.ts";
@@ -69,6 +70,8 @@ export interface SliceRequest {
   engine: { base: string; host: string; version: string };
   /** Where Spaghetti's own slicer is (absolute `base`, its module's file in it) and its release; null where it isn't served. */
   rust: { base: string; wasm: string; version: string } | null;
+  /** The most triangles this device slices (a phone's limit, shared/slicing/model-weight.ts): past it, none are. */
+  most?: number;
 }
 
 export type SlicePhase = "reading" | "engine" | "slicing" | "packing";
@@ -198,8 +201,20 @@ async function run(request: SliceRequest) {
   });
   try {
     progress("reading", 0);
-    const bytes = new Uint8Array(await request.file.arrayBuffer());
-    const read = readModel(bytes, request.name, chosen.modelPlate);
+    // Let go of once read: the triangles are what is sliced.
+    let bytes: Uint8Array | null = new Uint8Array(await request.file.arrayBuffer());
+    let read: ReturnType<typeof readModel>;
+    try {
+      read = readModel(bytes, request.name, chosen.modelPlate, request.most);
+    } catch (error) {
+      // Too detailed to slice here: the card shows the picture the file has of itself, if it has one.
+      if (error instanceof Problem && error.extra.skipped) {
+        const own = readOwnPicture(bytes);
+        if (own) png = new Blob([own.bytes as BlobPart], { type: own.type });
+      }
+      throw error;
+    }
+    bytes = null;
     // A model with colours of its own prints each in the filament matched to it.
     // A project in several filaments prints each in the spool matched to it, its numbers kept.
     const matched = read.project
@@ -631,9 +646,13 @@ function supportsOn(setup: SliceSetup): boolean {
 }
 
 /** The objects of an .stl or a .3mf, each with its filament (and a project's object made of parts, theirs). */
-function readModel(bytes: Uint8Array, name: string, plate?: number) {
+/** More triangles than this device slices: a phone leaves it to a laptop or desktop, which the card says. */
+const tooDetailed = () => new Problem("memory", { device: "phone", skipped: true });
+
+function readModel(bytes: Uint8Array, name: string, plate?: number, most?: number) {
   const zip = bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 0x03 && bytes[3] === 0x04;
   if (!zip) {
+    if (most !== undefined && stlTriangles(bytes.subarray(0, 84), bytes.length) > most) throw tooDetailed();
     const parsed = parseStl(bytes);
     const positions = parsed.ok ? finiteTriangles(parsed.mesh.positions) : null;
     if (!positions) throw new Problem("unreadable");
@@ -646,7 +665,8 @@ function readModel(bytes: Uint8Array, name: string, plate?: number) {
       plate: undefined,
     };
   }
-  const model = readModel3mf(bytes, { plate });
+  const model = readModel3mf(bytes, { plate, ...(most !== undefined ? { most } : {}) });
+  if (model === "too-detailed") throw tooDetailed();
   if (model === "not-3mf") throw new Problem("unreadable");
   if (model === "no-objects") throw new Problem("no-model");
   // Filaments beyond what the project lists fall back to its first; a file that lists none keeps those it names.

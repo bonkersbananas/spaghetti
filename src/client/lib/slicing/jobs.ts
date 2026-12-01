@@ -77,6 +77,8 @@ interface Entry extends SliceJob {
   png?: Blob;
   /** A quiet job's engine failure is saved, so it isn't tried again (see `quiet`). */
   saveEngineFailure?: boolean;
+  /** Its mark is down (see `diedSlicing`): the engine has the model. */
+  marked?: boolean;
   done: Promise<SliceOutcome | null>;
 }
 
@@ -118,6 +120,109 @@ function update(entry: Entry, change: Partial<Pick<Entry, "status" | "fraction" 
 
 /** A model this phone can't hold to slice: the same word as running out of memory, which a laptop answers. */
 class TooBigForPhone extends Error {}
+
+/** A slice of this model on this device was going when its page died (see `diedSlicing`): not tried again here. */
+class DiedHere extends Error {}
+
+/**
+ * The slices going on this device, by file, kept where a page that dies mid-slice leaves them: a phone ends a page that
+ * takes more memory than it allows with no word to the page (December 1, 2026: an iPhone's idea page died twice in a row
+ * slicing a 17 MB model). The next page to show the model finds the mark and says it ran out of memory there, so a
+ * laptop or desktop slices it and this device isn't taken down again by the same model. A page that closes or reloads
+ * clears its marks (pagehide); a Web Lock held while slicing tells another tab's slice from a dead page's.
+ */
+const MARKS_KEY = "spaghetti-slicing";
+const DAY = 24 * 60 * 60 * 1000;
+const markLock = (fileId: string) => `spaghetti-slicing-${fileId}`;
+
+function readMarks(): Record<string, number> {
+  try {
+    const marks: unknown = JSON.parse(localStorage.getItem(MARKS_KEY) ?? "{}");
+    return marks && typeof marks === "object" ? (marks as Record<string, number>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeMarks(marks: Record<string, number>) {
+  try {
+    if (Object.keys(marks).length) localStorage.setItem(MARKS_KEY, JSON.stringify(marks));
+    else localStorage.removeItem(MARKS_KEY);
+  } catch {
+    // Private mode or full: no mark, as before there were any.
+  }
+}
+
+function mark(fileId: string) {
+  writeMarks({ ...readMarks(), [fileId]: Date.now() });
+}
+
+function unmark(fileId: string) {
+  const marks = readMarks();
+  if (!(fileId in marks)) return;
+  delete marks[fileId];
+  writeMarks(marks);
+}
+
+/** Holds the file's lock until `release` is called (nothing where there are no Web Locks). */
+function holdLock(fileId: string): () => void {
+  let release = () => {};
+  if (typeof navigator !== "undefined" && navigator.locks) {
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    void navigator.locks.request(markLock(fileId), () => held).catch(() => undefined);
+  }
+  return release;
+}
+
+/**
+ * Whether a slice of this file was going on this device when its page died: its mark is there, no tab holds its lock,
+ * and it is less than a day old.
+ */
+export async function diedSlicing(fileId: string): Promise<boolean> {
+  const at = readMarks()[fileId];
+  if (at === undefined) return false;
+  if (Date.now() - at > DAY) {
+    unmark(fileId);
+    return false;
+  }
+  if (typeof navigator !== "undefined" && navigator.locks) {
+    const { held } = await navigator.locks.query();
+    if (held?.some((lock) => lock.name === markLock(fileId))) return false;
+  }
+  return true;
+}
+
+/**
+ * The card of a model whose slice died with its page (`diedSlicing`): one not sliced yet is saved as having run out of
+ * memory on this device, so the card says so, never offers the same crash again on a phone, and a laptop or desktop
+ * slices it. One sliced already keeps its slice (a re-slice died): the mark goes.
+ */
+export async function recoverDiedSlice(queryClient: QueryClient, target: SliceTarget, file: AttemptFile) {
+  if (entries.has(file.id) || !(await diedSlicing(file.id)) || entries.has(file.id)) return;
+  unmark(file.id);
+  if (file.slice?.status === "sliced") return;
+  void startSlice(queryClient, {
+    fileId: file.id,
+    name: file.name,
+    source: () => fetchOriginal(file.id),
+    target,
+    died: true,
+  });
+}
+
+// A page that closes or reloads takes its slices with it, but didn't die of them: their marks go. One kept in the
+// back-forward cache and shown again carries on with them.
+if (typeof window !== "undefined") {
+  window.addEventListener("pagehide", () => {
+    for (const entry of entries.values()) if (entry.status === "slicing") unmark(entry.fileId);
+  });
+  window.addEventListener("pageshow", (event) => {
+    if (!event.persisted) return;
+    for (const entry of entries.values()) if (entry.status === "slicing" && entry.marked) mark(entry.fileId);
+  });
+}
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -191,6 +296,8 @@ export function startSlice(
      * any other failure, so that no device tries it again; this device not getting the model or the engine isn't.
      */
     quiet?: boolean;
+    /** Its slice died with the page here before (`recoverDiedSlice`): it is saved as out of memory, not sliced. */
+    died?: boolean;
   },
 ): Promise<SliceOutcome | null> {
   entries.get(job.fileId)?.controller.abort();
@@ -223,7 +330,16 @@ export function startSlice(
     const pantry = await pantryAndDefaults(queryClient);
     const ask = { chosen: entry.chosen, defaults: entry.defaults ?? pantry.defaults, spools: pantry.spools };
     if (controller.signal.aborted) return null;
+    let release: (() => void) | undefined;
     try {
+      // This model took a page here down before (a replay of a file whose page died, say): not again.
+      if (job.died || (await diedSlicing(job.fileId))) {
+        // Said once: the mark goes with it. Quiet, so it never takes the place of a slice another device made
+        // (this page may have opened from the copy kept on the device, older than that slice).
+        unmark(job.fileId);
+        entry.saveEngineFailure = true;
+        throw new DiedHere();
+      }
       const blob = await (typeof job.source === "function"
         ? job.source().catch((error: unknown) => {
             deviceTrouble = true;
@@ -236,6 +352,11 @@ export function startSlice(
         deviceTrouble = true;
         throw error;
       });
+      if (controller.signal.aborted) return null;
+      // From here a page that dies leaves its mark (`diedSlicing`).
+      mark(job.fileId);
+      entry.marked = true;
+      release = holdLock(job.fileId);
       outcome = await sliceModel(
         blob,
         job.name,
@@ -258,8 +379,14 @@ export function startSlice(
       if (controller.signal.aborted) return null;
       // The original or the slicer's code couldn't be fetched: this device's trouble, not the model's.
       const { notSliced } = await import("./slice-model");
-      // Too big for a phone to hold: as if it ran out of memory, which a laptop answers (decision 0048).
-      outcome = notSliced(error instanceof TooBigForPhone ? "memory" : "engine", ask);
+      // Too big for a phone to hold, or it took the page down: as if it ran out of memory, which a laptop answers
+      // (decision 0048).
+      outcome = notSliced(error instanceof TooBigForPhone || error instanceof DiedHere ? "memory" : "engine", ask);
+      if (error instanceof TooBigForPhone) outcome.slice.skipped = true;
+    } finally {
+      if (entry.marked) unmark(job.fileId);
+      entry.marked = false;
+      release?.();
     }
     if (controller.signal.aborted) return null;
     if (outcome.png && outcome.png !== entry.png) entry.png = outcome.png;

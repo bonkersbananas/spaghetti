@@ -34,6 +34,7 @@ const needsChromium = new RegExp(
     "touch-press\\.spec", // CDP touch
     "offline-typing\\.spec.*words typed after", // lazy chunks first needed offline: no service worker here to hold them
     "viewer\\.spec.*tilting just under", // CDP touch
+    "big-models\\.spec.*takes a phone's page down", // chrome://crash ends a Chromium renderer
   ].join("|"),
 );
 const iphone = { ...devices["iPhone 14"], viewport: { width: 390, height: 844 }, launchOptions: {} };

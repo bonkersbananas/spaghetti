@@ -137,6 +137,8 @@ export function problemSentence(slice: FileSlice, options: { phone?: boolean } =
     case "unreadable":
       return "Spaghetti can't read this file as an STL or a 3MF.";
     case "memory":
+      if (slice.device === "phone" && slice.skipped)
+        return "Too detailed for a phone to slice. It will slice on a laptop or desktop.";
       return slice.device === "phone"
         ? `Slicing ran out of memory on ${options.phone ? "this" : "a"} phone. It will finish on a laptop or desktop.`
         : "Slicing ran out of memory.";
