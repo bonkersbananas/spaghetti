@@ -443,7 +443,7 @@ export function scoreCandidate(print: PrintFacts, candidate: MatchCandidate): Sc
   }
 
   // One word in common with the title or a file, when no name agreed more (a part's name has a thing's name in it).
-  if (named && reasons.every((one) => one.kind === "run")) {
+  if (named && !reasons.some((one) => one.kind !== "run")) {
     const word = sharedWord(key, [candidate.title, ...candidate.files.map((file) => file.name)]);
     if (word) {
       reasons.push({ kind: "kin", word });
