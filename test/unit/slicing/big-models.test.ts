@@ -60,10 +60,7 @@ ${triangles.join("\n")}
 }
 
 const zipOf = (files: Record<string, string>, level: 0 | 6 = 6) =>
-  zipSync(
-    Object.fromEntries(Object.entries(files).map(([name, text]) => [name, strToU8(text)])),
-    { level },
-  );
+  zipSync(Object.fromEntries(Object.entries(files).map(([name, text]) => [name, strToU8(text)])), { level });
 
 describe("the zip's directory", () => {
   const files = { "3D/3dmodel.model": "x".repeat(300_000), "Metadata/plate_1.png": "png", "[Content_Types].xml": "t" };
