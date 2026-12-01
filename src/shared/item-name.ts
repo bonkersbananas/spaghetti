@@ -84,15 +84,18 @@ export function partWords(part: string): string | null {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+/** A name borrowed from a sentence loses its one closing full stop; "?", "!" and "…" are the words' own. */
+const unstop = (text: string) => text.replace(/(?<!\.)\.$/, "");
+
 export function itemName(item: Nameable): ItemName {
   const title = item.title?.trim();
   if (title) return { text: title, titled: true, from: "title" };
   const link = leadingLink(item.note);
   const fromLink = link ? item.linkTitle?.replace(/\s+/g, " ").trim() || addressName(link) : null;
-  if (fromLink) return { text: clipName(fromLink), titled: false, from: "link" };
+  if (fromLink) return { text: unstop(clipName(fromLink)), titled: false, from: "link" };
   // A raw address is never a name: a link with no words to read gives way to the note's next line.
   const line = item.note?.split("\n").find((l) => l.trim() && !(link && bareLink(l)));
-  if (line) return { text: clipName(line), titled: false, from: "note" };
+  if (line) return { text: unstop(clipName(line)), titled: false, from: "note" };
   return { text: item.stage && item.stage !== "idea" ? UNTITLED.build : UNTITLED.idea, titled: false, from: "none" };
 }
 

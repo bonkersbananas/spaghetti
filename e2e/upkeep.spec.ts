@@ -70,3 +70,46 @@ test("the Printer page leads with the bed: nothing on it when idle", async ({ pa
   await expect(page.getByRole("heading", { name: "Printing now" })).toBeVisible();
   await expect(page.getByText("Nothing printing.")).toBeVisible();
 });
+
+test("the Journal's one-line upkeep notice cuts the task's words, never the count of more due", {
+  tag: "@phone",
+}, async ({ page, isMobile }) => {
+  test.skip(!isMobile, "the one-line notice is the phone Journal's Now block");
+  const real = await (await page.request.get("/api/printer/upkeep")).json();
+  const [model] = real.tasks;
+  const task = (id: string, name: string, fraction: number) => ({
+    ...model,
+    id,
+    name,
+    due: true,
+    by: "hours",
+    fraction,
+    sinceHours: 45,
+    intervalHours: 40,
+  });
+  await page.route("**/api/printer/upkeep", (route) =>
+    route.fulfill({
+      json: {
+        ...real,
+        tasks: [
+          task("a", "Clean the build plate with a lint-free cloth and a little isopropyl alcohol", 1.4),
+          task("b", "Check the belts", 1.2),
+          task("c", "Grease the rails", 1.1),
+        ],
+      },
+    }),
+  );
+  await page.goto("/journal");
+  await expect(page.getByRole("heading", { level: 1, name: "Journal" })).toBeVisible();
+  const line = page.getByRole("link", { name: /2 more due/ });
+  await expect(line).toBeVisible();
+  const more = line.getByText("· 2 more due");
+  await expect(more).toBeVisible();
+  // The count shows whole: nothing of it is clipped by the row's edge.
+  // Shortened words end in the ellipsis, then the separator: never "…. 2 more due".
+  await expect(line).not.toContainText("….");
+  expect(await more.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+  const box = await more.boundingBox();
+  const parent = await line.boundingBox();
+  expect(box && parent && box.x + box.width <= parent.x + parent.width + 1).toBe(true);
+});

@@ -23,9 +23,12 @@ export default function UpkeepLine({ oneLine = false }: { oneLine?: boolean }) {
   return (
     <Link to="/printer" className={quietRowClass}>
       <QuietRowContent icon={ClockIcon}>
-        <span className={cn(oneLine && "block truncate")}>
-          <span className="text-ink font-semibold">{line.text}</span>
-          {line.more && <span className="text-ink-faint">. {line.more}</span>}
+        {/* One line: the task's sentence gives way to an ellipsis, never "2 m…" of the count after it. */}
+        <span className={cn(oneLine && "flex min-w-0")}>
+          <span className={cn("text-ink font-semibold", oneLine && "truncate")}>{line.text}</span>
+          {line.more && (
+            <span className={cn("text-ink-faint ml-1.5", oneLine && "shrink-0 whitespace-nowrap")}>· {line.more}</span>
+          )}
         </span>
       </QuietRowContent>
     </Link>

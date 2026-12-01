@@ -94,6 +94,8 @@ function Shopping() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [allBought, setAllBought] = useState(false);
   const field = useRef<HTMLInputElement>(null);
+  // The thing the one "bought" toast is for: only unticking that one takes the toast away.
+  const tickedToast = useRef<string | null>(null);
   const byId = new Map(people?.map((person) => [person.id, person]));
   // Without the session yet the tick still counts: the server knows who it is, and its copy replaces this one.
   const tick = (item: ShoppingItem, next: boolean, name: string) => {
@@ -101,12 +103,16 @@ function Shopping() {
     void setBought(queryClient, item, next, me?.id ?? null);
     // Bought sits below the list on a phone and beside it on a laptop: the undo is in the toast, where the thumb is.
     const order = toBuy.map((thing) => thing.id);
-    if (next && canEdit())
+    // Ticked again the other way by hand: the "bought" toast's Undo has nothing left to undo.
+    if (!next && tickedToast.current === item.id) toast.dismiss("shopping-tick");
+    if (next && canEdit()) {
+      tickedToast.current = item.id;
       // One line, so it covers no more of the list than it must, right where the thumb ticks next.
       toast.undo(`${shortName(name)} bought`, {
         id: "shopping-tick",
         onUndo: () => void untick(queryClient, item.id, order, me?.id ?? null),
       });
+    }
   };
   const toMatch = useToMatch(toBuy);
   const [matching, setMatching] = useState(false);
