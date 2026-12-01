@@ -137,6 +137,8 @@ describe("unreadLine", () => {
   it("quotes the latest comment and counts them all", () => {
     expect(unreadLine([thread], name)).toMatchObject({
       lead: "Marie on Tugboat",
+      who: "Marie",
+      what: "Tugboat",
       quote: "Started it tonight",
       total: 1,
     });

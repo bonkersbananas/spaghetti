@@ -99,7 +99,8 @@ export function ButtonSection() {
           </span>
           <ShareLinkButton kind="item" id="5eed0000-0000-4000-8000-000000000006" title="Desk tidy-up" what="idea" />
           <span className="text-small text-ink-faint hidden items-center gap-2 md:flex">
-            Keyboard hints: <Kbd keys={["G", "I"]} /> <Kbd keys={["/"]} />
+            Keyboard hints: <Kbd keys={["G", "I"]} /> <Kbd keys={["/"]} /> <Kbd keys={["Ctrl", "K"]} /> (a chord gets a
+            quiet +)
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-3">

@@ -15,7 +15,7 @@
 const SHORTCUT_KEYS = {
   palette: ["mod+k"],
   help: ["?"],
-  capture: ["c"],
+  capture: ["c", "mod+i"],
   goToday: ["g t"],
   goIdeas: ["g i"],
   goWishlist: ["g w"],

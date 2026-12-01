@@ -144,15 +144,15 @@ export function CardSection() {
           />
         </div>
         <Label>
-          On its page the title field stays empty with the name as its placeholder (a step smaller on a phone), one
+          On its page the title field stays empty with a link's name as its placeholder (a step smaller on a phone), one
           quiet line says where it came from (NameSourceLine), and the link card leaves out the title the heading
-          already says
+          already says; a name borrowed from the note is not said above it: the field just reads "Add a title"
         </Label>
         <div className="max-w-content flex flex-col gap-3">
           <p className="font-display text-headline text-ink-faint max-md:text-title font-semibold">
             Gridfinity baseplate, 4x4
           </p>
-          <NameSourceLine from="link" className="-mt-2" />
+          <NameSourceLine className="-mt-2" />
           <LinkCard
             url="https://makerworld.com/en/models/1234567-gridfinity-baseplate"
             model={{
@@ -163,7 +163,6 @@ export function CardSection() {
             }}
             titleShownAbove
           />
-          <NameSourceLine from="note" />
         </div>
       </div>
       <div className="mt-10">
