@@ -162,7 +162,7 @@ function PhoneSheet({
           ) : (
             <div
               onScroll={onScroll}
-              className="scroll-fade min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-3 pb-4"
+              className="scroll-fade min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-3 pb-6"
             >
               {children}
             </div>

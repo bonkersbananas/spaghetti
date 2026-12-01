@@ -596,7 +596,7 @@
  * (Sheet.tsx), so no text shows through behind the title.
  */
 @utility scroll-fade {
-  mask-image: linear-gradient(to bottom, black calc(100% - 0.75rem), transparent);
+  mask-image: linear-gradient(to bottom, black calc(100% - 1.5rem), transparent);
 }
 
 /*
