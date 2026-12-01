@@ -8992,7 +8992,7 @@ export const shots: Shot[] = [
       await field.click();
       await field.fill("Oat milk powder");
       await field.press("Enter");
-      await page.getByText("is waiting. It comes back here").waitFor();
+      await page.getByText("goes back in the field when you leave it").waitFor();
       await page.waitForTimeout(600);
     },
     cleanup: async (page) => {
