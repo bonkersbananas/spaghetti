@@ -273,6 +273,35 @@ describe("GET /api/weeks/:monday", () => {
     expect((await week("2026-03-02")).waiting).toBeNull();
   });
 
+  it('names an untitled idea or build as the rest of the app does, never just "Untitled"', async () => {
+    const monday = mondayOf(Date.now());
+    const worded = await item({
+      title: null,
+      note: "Pegboard hook for the hose.\nMore later.",
+      stage: "idea",
+      startedAt: null,
+      upNext: 1,
+    });
+    const bare = await item({ title: null, note: "", stage: "idea", startedAt: null, upNext: 2 });
+    const result = await week(monday);
+    expect(result.waiting?.upNext).toEqual([
+      { id: worded, title: "Pegboard hook for the hose" },
+      { id: bare, title: "Untitled idea" },
+    ]);
+  });
+
+  it("names an untitled link idea by its page's title, as the app does", async () => {
+    const link = "https://makerworld.com/en/models/1234567-gridfinity-baseplate";
+    await env.DB.prepare(
+      "INSERT INTO link_previews (url, title, site, failed, fetched_at) VALUES (?, ?, 'MakerWorld', 0, ?)",
+    )
+      .bind(link, "Gridfinity baseplate, 4x4 | MakerWorld", Date.now())
+      .run();
+    const queued = await item({ title: null, note: link, stage: "idea", startedAt: null, upNext: 1 });
+    const result = await week(mondayOf(Date.now()));
+    expect(result.waiting?.upNext).toEqual([{ id: queued, title: "Gridfinity baseplate, 4x4" }]);
+  });
+
   it("refuses a day that isn't a Monday, and anyone who isn't signed in", async () => {
     expect((await request("/api/weeks/2026-01-13", { cookie })).status).toBe(400);
     expect((await request("/api/weeks/nonsense", { cookie })).status).toBe(400);

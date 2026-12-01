@@ -181,6 +181,36 @@ test("sets up sharing from iPhone: a capture-only key, in the steps ready to cop
   await expect(sheet).toBeHidden();
 });
 
+test("opening the iPhone setup again doesn't end a key that may already be in a Shortcut", async ({
+  page,
+  isMobile,
+}) => {
+  await goToAgents(page, isMobile);
+  const readKey = async () => {
+    await page.getByRole("button", { name: "Set up sharing from iPhone" }).click();
+    const sheet = page.getByRole("dialog", { name: "Share from iPhone" });
+    const header =
+      (await sheet
+        .getByTestId("share-setup")
+        .getByText(/^Bearer spg_/)
+        .first()
+        .textContent()) ?? "";
+    await sheet.getByRole("button", { name: "Done" }).click();
+    await expect(sheet).toBeHidden();
+    return header.replace("Bearer ", "").trim();
+  };
+  const first = await readKey();
+  const second = await readKey();
+  expect(second).not.toBe(first);
+
+  const status = (token: string) =>
+    page.request.post("/api/capture", { headers: { Authorization: `Bearer ${token}` }, data: { text: "" } });
+  // Not used yet, but only minutes old: it may be pasted into a Shortcut still being built, so it keeps working.
+  await page.waitForTimeout(500);
+  expect((await status(first)).status()).not.toBe(401);
+  expect((await status(second)).status()).not.toBe(401);
+});
+
 test("the API reference opens the OpenAPI spec in a new tab and the app stays on Agents", async ({
   page,
   context,

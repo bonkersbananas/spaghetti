@@ -131,7 +131,9 @@ export function AgentSheet({ open, onOpenChange, agent }: AgentSheetProps) {
       description={
         shown
           ? "This is the only time it is shown. Paste it where the agent will use it."
-          : "Name the helper and say what it may do. You can add or revoke tokens any time."
+          : agent
+            ? "Say what this token may do. You can make or revoke tokens any time."
+            : "Name the helper and say what it may do. You can add or revoke tokens any time."
       }
       footer={
         shown ? (

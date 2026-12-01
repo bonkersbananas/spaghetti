@@ -4,9 +4,17 @@ import { AgentIcon, BellIcon, PaletteIcon, SignOutIcon, TrashIcon } from "@/comp
 import { MenuGroup, MenuItem } from "@/components/ui/Menu";
 import { Popover, PopoverClose } from "@/components/ui/Popover";
 import { useSignOut } from "@/lib/use-sign-out";
+import { useWhenIdle } from "@/lib/when-idle";
 import { AccountButton } from "./AccountButton";
-import { LazyNotificationsSheet } from "./LazyNotificationsSheet";
-import { ChangePasswordSheet, ProfilePhotoCrop, ProfilePhotoRow, SigningInRows, SigningInSheets } from "./lazy-account";
+import { LazyNotificationsSheet, warmNotificationsSheet } from "./LazyNotificationsSheet";
+import {
+  ChangePasswordSheet,
+  ProfilePhotoCrop,
+  ProfilePhotoRow,
+  SigningInRows,
+  SigningInSheets,
+  warmSigningInSheets,
+} from "./lazy-account";
 import type { SigningInSheet } from "./SigningInSheets";
 import { ThemeSwitch } from "./ThemeSwitch";
 
@@ -24,6 +32,10 @@ export default function AccountMenu({
   onOpenChange: (open: boolean) => void;
 }) {
   const signOut = useSignOut();
+  useWhenIdle(() => {
+    void warmNotificationsSheet();
+    void warmSigningInSheets();
+  });
   const [changingPassword, setChangingPassword] = useState(false);
   const [notifying, setNotifying] = useState(false);
   const [cropping, setCropping] = useState<File | null>(null);

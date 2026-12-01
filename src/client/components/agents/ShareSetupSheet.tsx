@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { CheckIcon, CopyIcon } from "@/components/ui/icons";
 import { Sheet } from "@/components/ui/Sheet";
-import { addToken, agentsQuery, createAgent } from "@/lib/agents";
+import { addToken, agentsQuery, createAgent, revokeAbandonedKeys } from "@/lib/agents";
 import { sessionQuery } from "@/lib/queries";
 import { useIsDesktop } from "@/lib/use-media-query";
 
@@ -97,7 +97,10 @@ export function ShareSetupSheet({ open, onOpenChange }: { open: boolean; onOpenC
         const made = existing
           ? await addToken(queryClient, existing.id, ["capture"])
           : await createAgent(queryClient, { name: SHARE_AGENT, scopes: ["capture"] });
-        if (!cancelled) setToken(made.token);
+        if (cancelled) return;
+        setToken(made.token);
+        // Setting up again ends keys left unused for a day, rather than piling up working ones.
+        if (existing) void revokeAbandonedKeys(queryClient, made.agent, made.tokenId);
       } catch {
         if (!cancelled) setFailed(true);
       }
