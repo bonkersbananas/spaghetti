@@ -354,6 +354,8 @@ const EventRow = forwardRef<HTMLAnchorElement, JournalEntryProps>(function Event
   const photo = cover.kind === "photo" ? cover.photo : undefined;
   const name = itemName(item);
   const finished = entry.kind === "finished";
+  // A build the printer made for a print: its start says so with the printer's mark, as an attempt row does.
+  const fromPrinter = entry.kind === "started" && item.fromPrinter;
   return (
     <PhotoRow
       ref={ref}
@@ -402,8 +404,14 @@ const EventRow = forwardRef<HTMLAnchorElement, JournalEntryProps>(function Event
           )
         }
       </span>
-      <ViaText name={via} person={person?.name} className="text-small hidden md:inline" />
-      {person && <Avatar person={person} size="xs" via={via} className="shrink-0" />}
+      {fromPrinter ? (
+        <Printer person={person} className="text-small" />
+      ) : (
+        <>
+          <ViaText name={via} person={person?.name} className="text-small hidden md:inline" />
+          {person && <Avatar person={person} size="xs" via={via} className="shrink-0" />}
+        </>
+      )}
     </PhotoRow>
   );
 });
