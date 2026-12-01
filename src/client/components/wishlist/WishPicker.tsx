@@ -1,3 +1,4 @@
+import { relativeTime } from "@shared/time";
 import { useQueryClient } from "@tanstack/react-query";
 import { ideaTile } from "@/components/ideas/pick-tile";
 import { Button } from "@/components/ui/Button";
@@ -49,6 +50,8 @@ export function WishPicker({ open, onOpenChange, me, ideas, picked }: WishPicker
                   label={tile.label}
                   photo={tile.photo}
                   note={tile.note}
+                  // When it was captured: ideas with no words (a photo or two) look alike, and this tells them apart.
+                  meta={relativeTime(item.createdAt)}
                   rank={at >= 0 ? at + 1 : null}
                   disabled={readOnly}
                   onToggle={() => toggleWishlist(queryClient, me, item, { quiet: true })}

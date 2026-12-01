@@ -163,3 +163,19 @@ test("adds from the idea's page with an undo, and shows the list to the other pe
     await page.request.patch("/api/wishlists/me", { headers: { Origin: origin(page) }, data: { private: false } });
   }
 });
+
+test("the picker tells ideas with no words apart: each row says when it was captured", async ({ page }) => {
+  for (let i = 0; i < 2; i++) {
+    const created = await page.request.post("/api/items", {
+      headers: { Origin: origin(page) },
+      data: { id: crypto.randomUUID(), title: null, note: "" },
+    });
+    expect(created.ok()).toBe(true);
+  }
+  await page.goto("/wishlist");
+  await page.getByRole("button", { name: "Pick ideas" }).click();
+  const picker = page.getByRole("dialog", { name: "Pick your top ideas" });
+  const rows = picker.getByRole("button", { name: /Untitled idea/ });
+  await expect(rows).toHaveCount(2);
+  for (const row of await rows.all()) await expect(row).toContainText(/Just now|min ago|h ago/);
+});

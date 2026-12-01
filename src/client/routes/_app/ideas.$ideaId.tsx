@@ -418,8 +418,9 @@ const Idea = memo(function Idea({ item }: { item: ItemView }) {
               <TextArea
                 appearance="title"
                 aria-label="Title"
-                // The name it goes by, until someone types one: tidying up is one tap.
-                placeholder={naming ? "Naming…" : name.text}
+                // The name it goes by, until someone types one: tidying up is one tap. A name borrowed from the note
+                // isn't said again above the note that says it: the field just invites a title.
+                placeholder={naming ? "Naming…" : name.from === "note" ? "Add a title" : name.text}
                 borrowedPlaceholder={!naming && (name.from === "link" || name.from === "note")}
                 minRows={1}
                 maxLength={200}
@@ -442,7 +443,9 @@ const Idea = memo(function Idea({ item }: { item: ItemView }) {
                 {photos.some((photo) => !photo.attemptId) ? "Looking at the photo…" : "Reading the note…"}
               </ClaudeLine>
             )}
-            {!naming && !title.trim() && !reading && <NameSourceLine from={name.from} className="-mt-2 md:-mt-1.5" />}
+            {!naming && !title.trim() && !reading && name.from === "link" && (
+              <NameSourceLine className="-mt-2 md:-mt-1.5" />
+            )}
             {named && (
               <ClaudeLine className={cn("-mt-2 md:-mt-1.5", untitled && "sg-arrive")}>Named by Claude</ClaudeLine>
             )}

@@ -303,8 +303,12 @@ test("phones: the journal's top is the prints, one line per notice, then the fil
   expect(bedTop).toBeLessThan(commentTop);
   expect(commentTop).toBeLessThan(filtersTop);
   expect(filtersTop).toBeLessThan(entryTop);
-  // The notice is one line, cut short (44 px of room), however long the comment.
-  expect((await comment.boundingBox())?.height).toBeLessThanOrEqual(48);
+  // The comment leads and is cut short however long it is; the idea's name sits quiet on its own line under it, whole,
+  // so at most one thing is cut.
+  const name = comment.getByText("on Bath tugboat");
+  await expect(name).toBeVisible();
+  expect(await name.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  expect((await comment.boundingBox())?.height).toBeLessThanOrEqual(72);
   // And the notebook starts on the first screen.
   expect(entryTop).toBeLessThan(page.viewportSize()?.height ?? 0);
 });
