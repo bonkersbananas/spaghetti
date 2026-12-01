@@ -3,7 +3,7 @@
  * and builds in progress, their files, what was downloaded or opened in Bambu Studio), the printer's own build that
  * the bridge makes for a print, and what the attempt says about it on the way out (`print`, `moved`).
  */
-import { and, desc, eq, gte, inArray, isNotNull, isNull, lte, ne, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
 import type { AttemptMoved, AttemptPrint } from "../shared/api.ts";
 import { byPrintTime } from "../shared/attempts.ts";
 import type { ChangeActor } from "../shared/changes.ts";
