@@ -384,6 +384,29 @@ async function addPickerIdeas(page: Page) {
     await page.request.post("/api/items", { headers, data: { id, createdAt: Date.now() - 60_000, ...data } });
   }
 }
+/** Two more ideas with a photo and no words, captured a day and a week back: the picker tells them apart by date. */
+async function addUntitledPhotoIdeas(page: Page) {
+  const headers = { Origin: new URL(page.url()).origin };
+  for (const [photo, color, days] of [
+    ["tugboat.jpg", "#867362", 1],
+    ["tugboat.jpg", "#867362", 9],
+  ] as const) {
+    const id = crypto.randomUUID();
+    pickerIdeas.push(id);
+    await page.request.post("/api/items", { headers, data: { id, createdAt: SEED_NOW - days * 86_400_000 } });
+    const bytes = readFileSync(join(import.meta.dirname, "../e2e/fixtures", photo));
+    await page.request.put(`/api/items/${id}/photos/${crypto.randomUUID()}`, {
+      headers,
+      multipart: {
+        width: "1200",
+        height: "900",
+        color,
+        large: { name: "large.jpg", mimeType: "image/jpeg", buffer: bytes },
+        thumb: { name: "thumb.jpg", mimeType: "image/jpeg", buffer: bytes },
+      },
+    });
+  }
+}
 async function removePickerIdeas(page: Page) {
   const headers = { Origin: new URL(page.url()).origin };
   for (const id of pickerIdeas.splice(0)) await page.request.delete(`/api/items/${id}`, { headers });
@@ -4059,6 +4082,23 @@ export const shots: Shot[] = [
       await page.getByRole("button", { name: "Pick ideas" }).click();
       await page.getByRole("dialog", { name: "Pick your top ideas" }).waitFor();
       await page.waitForTimeout(500);
+    },
+  },
+  {
+    // Ideas with a photo and no words: each tile says when it was captured, so they can be told apart.
+    name: "picker-untitled-photos",
+    path: "/wishlist",
+    prepare: async (page) => {
+      await addUntitledPhotoIdeas(page);
+      await page.reload();
+      await waitForWishlist(page);
+      await page.getByRole("button", { name: "Pick ideas" }).click();
+      await page.getByRole("dialog", { name: "Pick your top ideas" }).waitFor();
+      await page.waitForTimeout(700);
+    },
+    cleanup: async (page) => {
+      await page.keyboard.press("Escape");
+      await removePickerIdeas(page);
     },
   },
   {

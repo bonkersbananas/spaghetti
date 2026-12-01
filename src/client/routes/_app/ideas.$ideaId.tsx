@@ -421,7 +421,7 @@ const Idea = memo(function Idea({ item }: { item: ItemView }) {
                 // The name it goes by, until someone types one: tidying up is one tap. A name borrowed from the note
                 // isn't said again above the note that says it: the field just invites a title.
                 placeholder={naming ? "Naming…" : name.from === "note" ? "Add a title" : name.text}
-                borrowedPlaceholder={!naming && name.from === "link"}
+                borrowedPlaceholder={!naming && (name.from === "link" || name.from === "note")}
                 minRows={1}
                 maxLength={200}
                 readOnly={titleKeep.readOnly}

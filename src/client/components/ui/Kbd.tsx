@@ -10,8 +10,12 @@ interface KbdProps {
   always?: boolean;
 }
 
+/** Keys held together (a chord, "Ctrl" or "⌘" first) read "Ctrl + K", so they aren't mistaken for two in a row ("G T"). */
+const isChord = (keys: string[]) => keys.length > 1 && (keys[0] === "Ctrl" || keys[0] === "⌘");
+
 /** A keyboard hint. Desktop only: hidden on phones, which have no keyboard. */
 export function Kbd({ keys, tone = "default", className, always }: KbdProps) {
+  const chord = isChord(keys);
   return (
     <span
       className={cn(
@@ -20,16 +24,20 @@ export function Kbd({ keys, tone = "default", className, always }: KbdProps) {
       )}
       aria-hidden
     >
-      {keys.map((key) => (
-        <kbd
-          key={key}
-          className={cn(
-            "text-caption inline-flex h-5 min-w-5 items-center justify-center rounded-xs px-1 font-sans font-semibold",
-            tone === "onAccent" ? "bg-on-accent/20 text-on-accent" : "bg-ink/6 text-ink-faint",
+      {keys.map((key, index) => (
+        <span key={key} className="inline-flex items-center gap-0.5">
+          {chord && index > 0 && (
+            <span className={cn("text-caption", tone === "onAccent" ? "text-on-accent/70" : "text-ink-faint")}>+</span>
           )}
-        >
-          {key}
-        </kbd>
+          <kbd
+            className={cn(
+              "text-caption inline-flex h-5 min-w-5 items-center justify-center rounded-xs px-1 font-sans font-semibold",
+              tone === "onAccent" ? "bg-on-accent/20 text-on-accent" : "bg-ink/6 text-ink-faint",
+            )}
+          >
+            {key}
+          </kbd>
+        </span>
       ))}
     </span>
   );
