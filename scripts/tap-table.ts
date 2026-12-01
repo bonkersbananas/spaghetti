@@ -630,10 +630,11 @@ const scenarios: Scenario[] = [
         await env.settle();
         const finish = await tapLatency(
           env.page,
-          () => env.press(sheet.getByRole("button", { name: /^(Finish attempt|Done)$/ })),
-          closed,
+          // Other prints waiting make it "Next" (the run goes on in the same sheet): then the answered print has left it.
+          () => env.press(sheet.getByRole("button", { name: /^(Finish attempt|Done|Next)$/ })),
+          `${closed} || !document.querySelector('[role=dialog]')?.textContent?.includes(${JSON.stringify(title)})`,
         );
-        await env.page.locator("[role=dialog]").waitFor({ state: "detached" });
+        await closeDialog(env.page);
         return {
           "answer: Partly on the card → sheet": open,
           "answer: pick Spaghetti in the sheet": pick,
@@ -660,7 +661,8 @@ const scenarios: Scenario[] = [
         const next = await tapLatency(
           env.page,
           () => env.press(sheet.getByRole("button", { name: "Next" })),
-          `!!document.querySelector('[role=dialog]')?.textContent?.includes(${JSON.stringify(second)})`,
+          // The seed has prints waiting too: the next one is whichever came off the printer first.
+          `!!document.querySelector('[role=dialog] [role=radio]') && !document.querySelector('[role=dialog]')?.textContent?.includes(${JSON.stringify(first)})`,
         );
         await env.page.waitForTimeout(800);
         await closeDialog(env.page);
