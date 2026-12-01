@@ -31,7 +31,8 @@ interface AddSpoolSheetProps {
   /** Start from these values (a slicer file's filament that isn't in the pantry yet). */
   initial?: SpoolDraft;
   /** Called with the new spool, for whoever wants to load or link it. */
-  onAdded?: (spool: Spool, saved: Promise<boolean>) => void;
+  /** `opens` is true when the sheet goes on to the new spool's own page (a label was read). */
+  onAdded?: (spool: Spool, saved: Promise<boolean>, opens: boolean) => void;
   /** Says where the spool will go: "It goes into slot A2." */
   description?: string;
   /** Where the sheet is part of a flow (a spool going into a slot): after a label photo stay where you are instead of opening the spool's page. */
@@ -221,9 +222,10 @@ export function AddSpoolSheet({
     setPhoto(null);
     kept.clear();
     onOpenChange(false);
-    onAdded?.(spool, saved);
+    const opens = !!label && !stayPut;
+    onAdded?.(spool, saved, opens);
     // On its own page the fields fill in, like the label jumping into the form.
-    if (label && !stayPut) void navigate({ to: "/pantry/$spoolId", params: { spoolId: spool.id } });
+    if (opens) void navigate({ to: "/pantry/$spoolId", params: { spoolId: spool.id } });
   }
   const saveRef = useRef(save);
   saveRef.current = save;

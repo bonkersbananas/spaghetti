@@ -120,6 +120,21 @@ test("adds a spool to the pantry and loads it into the AMS", { tag: "@phone" }, 
   await expect(page.getByText(isMobile ? "Loaded in A3" : "Loaded in A1")).toBeVisible();
 });
 
+test("a spool added from the pantry says so, with the way to its page", { tag: "@phone" }, async ({ page }) => {
+  await page.goto("/pantry");
+  await expect(page.getByRole("heading", { name: "The pantry's bare" })).toBeVisible();
+  await page.getByRole("button", { name: "Add a spool" }).click();
+  const sheet = page.getByRole("dialog", { name: "New spool" });
+  await sheet.getByRole("radio", { name: "Red" }).click();
+  await sheet.getByRole("button", { name: "Add to pantry" }).click();
+  await expect(sheet).toBeHidden();
+  const toast = page.locator("[data-sonner-toast]").filter({ hasText: "Added to the pantry" });
+  await expect(toast).toContainText("Red");
+  await toast.getByRole("button", { name: "View" }).click();
+  await expect(page).toHaveURL(/\/pantry\/[\w-]+$/);
+  await expect(page.getByRole("heading", { level: 1, name: /Red/ })).toBeVisible();
+});
+
 test("reads a dropped slicer file onto an attempt and keeps it", async ({ page, isMobile }) => {
   const headers = { Origin: origin(page) };
   const green = await addSpoolByApi(page, {

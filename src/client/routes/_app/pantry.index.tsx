@@ -1,7 +1,8 @@
 import type { Spool } from "@shared/api";
 import { recipesFor } from "@shared/recipes";
+import { spoolName } from "@shared/spools";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useState } from "react";
 import { PantryJar } from "@/components/illustrations/PantryJar";
 import { AmsLoadout } from "@/components/pantry/Ams";
@@ -16,6 +17,7 @@ import { PlusIcon, PrinterIcon } from "@/components/ui/icons";
 import { Section } from "@/components/ui/Section";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { toast } from "@/components/ui/Toast";
 import { shortcutCaps, useHotkeys } from "@/lib/hotkeys";
 import { useListPicker } from "@/lib/list-picker";
 import { useScreenActions } from "@/lib/palette";
@@ -85,6 +87,7 @@ function Pantry() {
   useListPicker();
   useReplaySpoolPhotos();
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const isDesktop = useIsDesktop();
   const { data: spools, isPending } = useQuery(spoolsQuery);
   const { add } = Route.useSearch();
@@ -299,9 +302,21 @@ function Pantry() {
           onOpenChange={(open) => setAdding((current) => ({ ...current, open }))}
           stayPut={!!adding.slot}
           slot={adding.slot}
-          onAdded={(spool, saved) => {
+          onAdded={(spool, saved, opens) => {
             const slot = adding.slot;
-            if (!slot) return;
+            if (!slot) {
+              // The new spool lands in the list below the fold: say so, with the way to it (a label read goes there itself).
+              if (!opens)
+                toast.action(
+                  "Added to the pantry",
+                  {
+                    label: "View",
+                    onClick: () => void navigate({ to: "/pantry/$spoolId", params: { spoolId: spool.id } }),
+                  },
+                  spoolName(spool).title,
+                );
+              return;
+            }
             void loadSlot(queryClient, slot, spool.id, saved);
             // Loaded with the first spool added to a slot, not with the page.
             void import("@/lib/next-slot").then((m) => m.offerNextSlot(queryClient, slot, openAdd));

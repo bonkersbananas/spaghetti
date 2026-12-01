@@ -101,6 +101,8 @@ function Shopping() {
     void setBought(queryClient, item, next, me?.id ?? null);
     // Bought sits below the list on a phone and beside it on a laptop: the undo is in the toast, where the thumb is.
     const order = toBuy.map((thing) => thing.id);
+    // Ticked again the other way by hand: the "bought" toast's Undo has nothing left to undo.
+    if (!next) toast.dismiss("shopping-tick");
     if (next && canEdit())
       // One line, so it covers no more of the list than it must, right where the thumb ticks next.
       toast.undo(`${shortName(name)} bought`, {
