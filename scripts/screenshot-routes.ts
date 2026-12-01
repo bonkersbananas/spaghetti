@@ -2136,6 +2136,53 @@ async function answered(page: Page, outcome: "Partly" | "Spaghetti") {
   await page.waitForTimeout(1200);
 }
 
+/** Every print the seed has on the bed is off it, waiting for an answer (the list the app asks for says so). */
+const answeredHere: string[] = [];
+async function allOffTheBed(page: Page) {
+  await page.route(/\/api\/items\?stage=building/, async (route) => {
+    const response = await route.fetch();
+    const json = (await response.json()) as {
+      items: Array<{ attempts?: Array<{ id: string; outcome: string | null; endedAt?: number | null }> }>;
+    };
+    for (const item of json.items)
+      for (const attempt of item.attempts ?? [])
+        if (attempt.outcome === null) {
+          if (!answeredHere.includes(attempt.id)) answeredHere.push(attempt.id);
+          attempt.endedAt ??= Date.now() - 10 * 60_000;
+        }
+    await route.fulfill({ response, json });
+  });
+  await page.reload();
+  await page
+    .getByText(/Off the bed at|to answer/)
+    .first()
+    .waitFor();
+}
+
+/** Lets the sheet's motion and the toast's settle before the shot. */
+async function settleSheet(page: Page) {
+  await page
+    .waitForFunction(
+      () =>
+        document.getAnimations().every((a) => a.playState !== "running" || !(a.timeline instanceof DocumentTimeline)),
+      undefined,
+      { timeout: 5000 },
+    )
+    .catch(() => undefined);
+  await page.waitForTimeout(900);
+}
+
+/** Puts the prints a run answered back, unanswered. */
+async function resetAnswers(page: Page) {
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(1200);
+  for (const id of answeredHere.splice(0))
+    await page.request.patch(`/api/attempts/${id}`, {
+      headers: { Origin: new URL(page.url()).origin },
+      data: { outcome: null, failureTags: [], successNotes: [] },
+    });
+}
+
 /** Puts the drawer divider's print back off the bed, unanswered, for the shots after one that answered it. */
 async function resetDrawerDivider(page: Page) {
   await page.keyboard.press("Escape");
@@ -8552,9 +8599,69 @@ export const shots: Shot[] = [
         await route.fulfill({ response, json });
       });
       await page.reload();
-      await page.getByRole("link", { name: /to answer/ }).waitFor();
+      await page.getByRole("button", { name: /to answer/ }).waitFor();
       await page.getByRole("list", { name: "Upkeep tasks" }).waitFor();
     },
+  },
+  // Answering where you are, and a run of prints in a row (decision 0086): the seed's prints on the bed all off it.
+  {
+    name: "answer-run-today",
+    path: "/today",
+    prepare: async (page) => {
+      await allOffTheBed(page);
+      const bed = page.getByRole("region", { name: "On the bed" });
+      await bed
+        .getByRole("radio", { name: /^Worked/ })
+        .first()
+        .click();
+      await page
+        .getByRole("dialog")
+        .getByRole("radio", { name: /^Worked/, checked: true })
+        .waitFor();
+      await settleSheet(page);
+    },
+    cleanup: resetAnswers,
+  },
+  {
+    name: "answer-run-mid",
+    path: "/printer",
+    prepare: async (page) => {
+      await allOffTheBed(page);
+      await page.getByRole("button", { name: /to answer/ }).click();
+      await page
+        .getByRole("dialog")
+        .getByText(/more waiting/)
+        .waitFor();
+      await settleSheet(page);
+    },
+    cleanup: resetAnswers,
+  },
+  {
+    name: "answer-run-last",
+    path: "/printer",
+    prepare: async (page) => {
+      await allOffTheBed(page);
+      await page.getByRole("button", { name: /to answer/ }).click();
+      const dialog = page.getByRole("dialog");
+      await dialog.getByText(/more waiting/).waitFor();
+      // Each answered and gone on from, until only the last is left.
+      while (await dialog.getByText(/more waiting/).count()) {
+        await dialog
+          .getByRole("radio", { name: /^Worked/ })
+          .first()
+          .click();
+        await dialog.getByRole("button", { name: "Next" }).click();
+        await page.waitForTimeout(400);
+      }
+      await dialog
+        .getByRole("radio", { name: /^Worked/ })
+        .first()
+        .click();
+      await dialog.getByRole("button", { name: "Done" }).click();
+      await page.getByText("All plated").waitFor();
+      await settleSheet(page);
+    },
+    cleanup: resetAnswers,
   },
   {
     // The workspace's slicing defaults (decision 0051), folded as "Staying dry" is: what they are, in the model

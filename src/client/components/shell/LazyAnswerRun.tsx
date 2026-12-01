@@ -5,7 +5,7 @@ import { useWarmSoon } from "@/lib/warm-soon";
 
 // The answer sheet (decision 0086) is not part of any screen's first load: fetched just after the first screen, or at
 // the first key press or touch, and mounted the first time a bed card asks (straight from the loaded module).
-const sheet = preloaded(() => import("@/components/builds/AnswerRun"));
+const sheet = preloaded(() => import("@/components/builds/answer-run-load").then((entry) => entry.loadAnswerRun()));
 const warmSheet = () => sheet.start();
 
 export function LazyAnswerRun() {

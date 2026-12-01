@@ -1,8 +1,5 @@
 import type { Outcome } from "@shared/attempts";
-import { isOffTheBed } from "@shared/print-progress";
 import { createContext, type ReactNode, useCallback, useContext, useMemo, useRef, useState } from "react";
-import { printingAttempts } from "@/lib/builds";
-import { useBuilds } from "@/lib/items";
 
 /**
  * Answering "How did it go?" where you are (decision 0086): a bed card's tap opens the attempt's sheet over the screen
@@ -31,17 +28,6 @@ interface AnswerRunValue {
 
 const AnswerRunContext = createContext<AnswerRunValue | null>(null);
 
-/** The prints off the bed that nobody has answered, oldest first (the order they came off the printer). */
-export function waitingRun(
-  prints: ReadonlyArray<{ attempt: { id: string; outcome: unknown; endedAt: number | null; printedAt: number } }>,
-  except: string,
-) {
-  return prints
-    .filter(({ attempt }) => attempt.id !== except && isOffTheBed(attempt))
-    .sort((a, b) => (a.attempt.endedAt ?? a.attempt.printedAt) - (b.attempt.endedAt ?? b.attempt.printedAt))
-    .map(({ attempt }) => attempt.id);
-}
-
 export function AnswerRunProvider({ children }: { children: ReactNode }) {
   const [run, setRun] = useState<AnswerRunState | null>(null);
   const sessions = useRef(0);
@@ -57,15 +43,4 @@ export function useAnswerRun(): AnswerRunValue {
   const value = useContext(AnswerRunContext);
   if (!value) throw new Error("useAnswerRun must be used inside <AnswerRunProvider>");
   return value;
-}
-
-/** What a bed card's tap calls: opens the sheet for this print, with the other prints waiting as the run after it. */
-export function useAnswerHere() {
-  const { answer } = useAnswerRun();
-  const { items } = useBuilds();
-  return useCallback(
-    (attemptId: string, outcome?: Outcome | null) =>
-      answer(attemptId, outcome, waitingRun(printingAttempts(items), attemptId)),
-    [answer, items],
-  );
 }
