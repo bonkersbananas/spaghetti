@@ -232,8 +232,9 @@ describe("other signals", () => {
   it("matches a renamed job by its download and the printer's estimate", () => {
     const sent = { ...hooks, sends: [{ fileId: "hook-file", at: START - 4 * MINUTE, how: "download" as const }] };
     const scored = scorePrint({ name: "hook", startedAt: START, estimateMinutes: 36 }, [tugboat, sent]);
-    expect(scored[0]).toMatchObject({ itemId: "hooks", score: 60 });
-    expect(scored[0]?.reasons.map((reason) => reason.kind)).toEqual(["sent", "estimate"]);
+    // "hook" is also a word of the build's title: a little more, never the reason.
+    expect(scored[0]).toMatchObject({ itemId: "hooks", score: 75 });
+    expect(scored[0]?.reasons.map((reason) => reason.kind)).toEqual(["sent", "kin", "estimate"]);
   });
 
   it("is certain of a file that carries our mark, whatever it is called", () => {
@@ -423,7 +424,10 @@ describe("a copy's number after a name that ends in a number", () => {
 
   it("never reads a pair of sizes as a copy of the first", () => {
     const box = build({ id: "box", prints: [{ name: "box-20", attempt: 1 }], files: [{ id: "b", name: "box.3mf" }] });
-    expect(scorePrint({ name: "box-20-10", startedAt: START }, [box])).toEqual([]);
+    // The word "box" alone is not a suggestion, though; and never the copy of a print.
+    const scored = scorePrint({ name: "box-20-10", startedAt: START }, [box]);
+    expect(scored.flatMap((one) => one.reasons.map((reason) => reason.kind))).toEqual(["kin"]);
+    expect(placePrint(scored)).toEqual({ kind: "none" });
   });
 
   it("never reads a number as a copy of a different one", () => {
@@ -440,5 +444,118 @@ describe("Claude's reason", () => {
     expect(rowWords([{ kind: "claude", why: "LMPS is in all its file names" }])).toBe(
       "Claude thinks so: LMPS is in all its file names",
     );
+  });
+});
+
+describe("a run of different prints into a build made just before", () => {
+  // A person made "Cable organizer" an hour or two before printing, then six parts (six names) came off the printer.
+  const RUN = START + 3 * 60 * MINUTE;
+  const made = (over: Partial<MatchCandidate> = {}) =>
+    build({
+      id: "organizer",
+      title: "Cable organizer",
+      stage: "idea",
+      startedAt: null,
+      madeAt: RUN - 100 * MINUTE,
+      attempts: 0,
+      ...over,
+    });
+  const elsewhere = build({ id: "other", title: "Tugboat for Mila", startedAt: RUN - 5 * 24 * 60 * MINUTE });
+
+  it("asks with the idea made just before first when one word of its title is in the print's name", () => {
+    const scored = scorePrint({ name: "organizer-base-plate", startedAt: RUN }, [elsewhere, made()]);
+    expect(scored[0]).toMatchObject({ itemId: "organizer", score: 25 });
+    expect(scored[0]?.reasons.map((reason) => reason.kind)).toEqual(["kin", "fresh"]);
+    expect(placePrint(scored)).toMatchObject({ kind: "ask", suggestions: [{ itemId: "organizer" }] });
+  });
+
+  it("never files on one word and a fresh idea alone", () => {
+    const scored = scorePrint({ name: "organizer-lid", startedAt: RUN }, [made({ madeAt: RUN - MINUTE })]);
+    expect(placePrint(scored).kind).toBe("ask");
+    expect(scored[0]?.score).toBeLessThan(70);
+  });
+
+  it("does not offer an idea made a day ago for one word", () => {
+    const old = made({ madeAt: RUN - 24 * 60 * MINUTE });
+    expect(placePrint(scorePrint({ name: "organizer-lid", startedAt: RUN }, [old]))).toEqual({ kind: "none" });
+  });
+
+  it("offers the build a person put the last print in, six different names in a row", () => {
+    const names = ["organizer-base", "clip-small", "clip-large", "organizer-lid", "spacer-4mm", "hinge-pin"];
+    let placed = RUN - 40 * MINUTE;
+    for (const name of names) {
+      const home = made({ stage: "building", startedAt: RUN - 200 * MINUTE, attempts: 2, placedAt: placed });
+      const scored = scorePrint({ name, startedAt: RUN }, [elsewhere, home]);
+      const offered = placePrint(scored);
+      // A run alone is not a suggestion; with one word of the title it is, and never a silent filing.
+      if (/organizer/.test(name)) {
+        expect(offered).toMatchObject({ kind: "ask", suggestions: [{ itemId: "organizer" }] });
+      } else {
+        expect(offered.kind).not.toBe("match");
+      }
+      placed += MINUTE;
+    }
+  });
+
+  it("forgets the run after six hours", () => {
+    const home = made({
+      stage: "building",
+      startedAt: RUN - 700 * MINUTE,
+      attempts: 2,
+      placedAt: RUN - 7 * 60 * MINUTE,
+    });
+    const scored = scorePrint({ name: "organizer-lid", startedAt: RUN }, [home]);
+    expect(scored[0]?.reasons.map((reason) => reason.kind)).toEqual(["kin"]);
+  });
+
+  it("offers the idea before the printer's own build of a print of the same name still waiting", () => {
+    const sibling = build({
+      id: "sibling",
+      title: "Organizer base",
+      startedAt: RUN - 2 * MINUTE,
+      attempts: 1,
+      unplaced: true,
+      prints: [],
+    });
+    const scored = scorePrint({ name: "organizer-base", startedAt: RUN }, [
+      sibling,
+      made({ madeAt: RUN - 6 * MINUTE }),
+    ]);
+    const offered = placePrint(scored, new Set(["sibling"]));
+    expect(offered).toMatchObject({ kind: "ask" });
+    if (offered.kind === "ask") expect(offered.suggestions.map((one) => one.itemId)).toEqual(["organizer", "sibling"]);
+  });
+
+  it("says why in a few words", () => {
+    const scored = scorePrint({ name: "organizer-lid", startedAt: RUN }, [
+      made({ stage: "building", attempts: 1, startedAt: RUN - 300 * MINUTE, placedAt: RUN - 30 * MINUTE }),
+    ]);
+    expect(rowWords(scored[0]?.reasons ?? [])).toBe("An earlier print went here 30 min before it began");
+    expect(filedWords([{ kind: "kin", word: "organizer" }])).toContain("organizer");
+  });
+});
+
+describe("two prints of the same name a minute apart", () => {
+  it("asks with the idea made before the first for both, the first's own build after it", () => {
+    const FIRST = START;
+    const idea = build({
+      id: "bracket",
+      title: "Bracket for the shelf",
+      stage: "idea",
+      startedAt: null,
+      madeAt: FIRST - 6 * MINUTE,
+      attempts: 0,
+    });
+    const own = build({
+      id: "own",
+      title: "Shelf bracket arm",
+      startedAt: FIRST,
+      attempts: 1,
+      unplaced: true,
+    });
+    const second = scorePrint({ name: "shelf-bracket-arm", startedAt: FIRST + 90_000 }, [own, idea]);
+    const placed = placePrint(second, new Set(["own"]));
+    expect(placed.kind).toBe("ask");
+    if (placed.kind === "ask") expect(placed.suggestions[0]?.itemId).toBe("bracket");
   });
 });

@@ -63,18 +63,21 @@ function findLive(db: Db, attemptId: string) {
 }
 
 /**
- * Whether a build goes with the print that leaves it: the build the printer made for this very print (its
- * print_jobs row says so), still as the printer left it: its title, nothing else in it and nothing anyone gave it.
+ * Whether a build goes with the print that leaves it: a build the printer made for a print (any print's print_jobs
+ * row says so, not only this one's: a build can hold a second print that was moved in, and the first one leaving
+ * must not strand it), still as the printer left it: its title, nothing else in it and nothing anyone gave it.
  * That is merging it into the build the print goes to. Any other build stays, whoever made it.
  */
-async function printerBuildGoes(
-  db: Db,
-  item: typeof items.$inferSelect,
-  attemptId: string,
-  job: typeof printJobs.$inferSelect | undefined,
-): Promise<boolean> {
-  if (!job || ownBuildOf(job) !== item.id) return false;
-  if (job.ownTitle === null || item.title !== job.ownTitle) return false;
+async function printerBuildGoes(db: Db, item: typeof items.$inferSelect, attemptId: string): Promise<boolean> {
+  if (!item.title) return false;
+  const madeForAPrint = await db
+    .select({ attemptId: printJobs.attemptId })
+    .from(printJobs)
+    .where(
+      and(sql`coalesce(${printJobs.ownItemId}, ${printJobs.itemId}) = ${item.id}`, eq(printJobs.ownTitle, item.title)),
+    )
+    .get();
+  if (!madeForAPrint) return false;
   return bare(db, item, attemptId);
 }
 
@@ -213,7 +216,7 @@ export const attemptPrintRoutes = new Hono<AppEnv>()
         .from(photos)
         .where(eq(photos.itemId, wantedId))
         .get(),
-      printerBuildGoes(db, source, attempt.id, job),
+      printerBuildGoes(db, source, attempt.id),
       db
         .select({ id: attempts.id })
         .from(attempts)

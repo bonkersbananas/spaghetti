@@ -50,6 +50,13 @@ export interface MatchCandidate {
   stage: ItemStage;
   /** When it became a build. */
   startedAt: number | null;
+  /** When it was made (an idea's age, for "made just before"). */
+  madeAt?: number | null;
+  /**
+   * When a person last put one of the printer's prints in it (answered "which build?" or moved it here), while that
+   * print is still in it: the next print of a run goes where the last one went.
+   */
+  placedAt?: number | null;
   /** How many attempts it has, not counting deleted ones. */
   attempts: number;
   files: CandidateFile[];
@@ -93,7 +100,11 @@ export type MatchReason =
   /** The printer's estimate is the file's, give or take a little. */
   | { kind: "estimate"; file: string; minutes: number }
   /** Started (or last touched) just before the print, with nothing printed yet. */
-  | { kind: "fresh" };
+  | { kind: "fresh" }
+  /** A person put an earlier print of the printer's in this build this long before the print began. */
+  | { kind: "run"; minutes: number }
+  /** The build's title (or a file of it) has one word in common with the print's name. */
+  | { kind: "kin"; word: string };
 
 export interface ScoredCandidate {
   itemId: string;
@@ -127,7 +138,14 @@ export const POINTS = {
   sentUnrelated: 10,
   estimate: 15,
   fresh: 10,
+  /** A person put the last print of the run in this build: likely where the next goes, with a word or a name to back it. */
+  run: 15,
+  /** One word in common with the build's title or file: little alone, enough to ask with a fresh build or a run. */
+  kin: 15,
 } as const;
+
+/** A print put in a build by a person leads the next print for this long. */
+const RUN_WITHIN_MINUTES = 6 * 60;
 
 /** A match needs this many points, and this lead over the next build. */
 export const MATCH_SCORE = 70;
@@ -246,6 +264,25 @@ function related(a: string, b: string): boolean {
     .some((word) => word && words.has(word));
 }
 
+/**
+ * The first word (a letter word of three or more letters, in its simplest form) that a print's name has in common
+ * with any of these names; null when none.
+ */
+function sharedWord(printKeyValue: string, names: ReadonlyArray<string | null | undefined>): string | null {
+  const words = coreKey(printKeyValue)
+    .split(" ")
+    .filter((word) => word.length >= 3 && /^\p{L}/u.test(word) && !/\d/.test(word));
+  if (!words.length) return null;
+  for (const name of names) {
+    const key = printKey(name);
+    if (!key || meaningless(key) || numbersDiffer(printKeyValue, key)) continue;
+    const theirs = new Set(coreKey(key).split(" "));
+    const found = words.find((word) => theirs.has(word));
+    if (found) return found;
+  }
+  return null;
+}
+
 /** How many of the words two keys have in common, over all their words (0–1). */
 function overlap(a: string, b: string): number {
   const left = new Set(a.split(" ").filter(Boolean));
@@ -315,6 +352,10 @@ const reasonWeight = (reason: MatchReason): number => {
       return POINTS.estimate;
     case "fresh":
       return POINTS.fresh;
+    case "run":
+      return POINTS.run;
+    case "kin":
+      return POINTS.kin;
   }
 };
 
@@ -391,6 +432,25 @@ export function scoreCandidate(print: PrintFacts, candidate: MatchCandidate): Sc
     }
   }
 
+  // The last print of a run went here, put by a person: the next one likely goes with it.
+  if (
+    candidate.placedAt != null &&
+    candidate.placedAt <= print.startedAt + MINUTE &&
+    print.startedAt - candidate.placedAt <= RUN_WITHIN_MINUTES * MINUTE
+  ) {
+    reasons.push({ kind: "run", minutes: Math.max(0, Math.round((print.startedAt - candidate.placedAt) / MINUTE)) });
+    score += POINTS.run;
+  }
+
+  // One word in common with the title or a file, when no name agreed more (a part's name has a thing's name in it).
+  if (named && reasons.every((one) => one.kind === "run")) {
+    const word = sharedWord(key, [candidate.title, ...candidate.files.map((file) => file.name)]);
+    if (word) {
+      reasons.push({ kind: "kin", word });
+      score += POINTS.kin;
+    }
+  }
+
   // Its file taken away before the print began that says the most (a minute's leeway for the two clocks): one whose
   // name has nothing in common with a named print's was most likely meant for another print, and counts for little.
   let sent: { send: CandidateSend; file: CandidateFile; minutes: number; unrelated: boolean; points: number } | null =
@@ -429,13 +489,14 @@ export function scoreCandidate(print: PrintFacts, candidate: MatchCandidate): Sc
     }
   }
 
-  // A build started moments before, with nothing printed in it yet, is what someone is about to print.
+  // A build (or an idea) made moments before, with nothing printed in it yet, is what someone is about to print.
+  const madeAt = candidate.stage === "building" ? candidate.startedAt : (candidate.madeAt ?? null);
   if (
-    candidate.stage === "building" &&
     candidate.attempts === 0 &&
-    candidate.startedAt !== null &&
-    candidate.startedAt <= print.startedAt + MINUTE &&
-    print.startedAt - candidate.startedAt <= 2 * 60 * MINUTE &&
+    !candidate.unplaced &&
+    madeAt !== null &&
+    madeAt <= print.startedAt + MINUTE &&
+    print.startedAt - madeAt <= 2 * 60 * MINUTE &&
     score > 0
   ) {
     reasons.push({ kind: "fresh" });
@@ -454,11 +515,16 @@ export function scorePrint(print: PrintFacts, candidates: readonly MatchCandidat
   const byId = new Map(candidates.map((candidate) => [candidate.id, candidate]));
   const building = (id: string) => (byId.get(id)?.stage === "building" ? 1 : 0);
   const started = (id: string) => byId.get(id)?.startedAt ?? 0;
+  // A build the printer made for another print that still asks is offered after every build with as much going for it:
+  // it holds no more than the other print's name, and the print belongs with whatever that one is put in.
+  const tier = (scored: ScoredCandidate) =>
+    scored.score >= SUGGEST_SCORE && byId.get(scored.itemId)?.unplaced ? 1 : scored.score >= SUGGEST_SCORE ? 0 : 2;
   return candidates
     .map((candidate) => scoreCandidate(print, candidate))
     .filter((scored) => scored.score > 0)
     .sort(
       (a, b) =>
+        tier(a) - tier(b) ||
         b.score - a.score ||
         building(b.itemId) - building(a.itemId) ||
         started(b.itemId) - started(a.itemId) ||
@@ -472,8 +538,9 @@ export function scorePrint(print: PrintFacts, candidates: readonly MatchCandidat
  * build still asking which build its own print is (`unplaced`) is never matched into: nobody has said what it is.
  */
 export function placePrint(scored: readonly ScoredCandidate[], unplaced: ReadonlySet<string> = new Set()): Placement {
-  const [best, next] = scored;
-  if (best && !unplaced.has(best.itemId) && best.score >= MATCH_SCORE && best.score - (next?.score ?? 0) >= MATCH_LEAD)
+  const [best, ...rest] = scored;
+  const next = Math.max(0, ...rest.map((one) => one.score));
+  if (best && !unplaced.has(best.itemId) && best.score >= MATCH_SCORE && best.score - next >= MATCH_LEAD)
     return { kind: "match", best };
   const suggestions = scored.filter((candidate) => candidate.score >= SUGGEST_SCORE).slice(0, MAX_SUGGESTIONS);
   return suggestions.length ? { kind: "ask", suggestions } : { kind: "none" };
@@ -569,6 +636,12 @@ export function filedWords(reasons: readonly MatchReason[]): string {
     case "fresh":
       lead = "this build was started just before";
       break;
+    case "run":
+      lead = `an earlier print was put in this build ${before(first.minutes)}`;
+      break;
+    case "kin":
+      lead = `its name has “${first.word}” in it, like this build's`;
+      break;
   }
   if (second?.kind === "sent" && (first.kind === "file" || first.kind === "marker") && second.file === first.file) {
     lead += `, ${sentWords(second.how)} ${before(second.minutes)}`;
@@ -609,6 +682,10 @@ export function rowWords(reasons: readonly MatchReason[]): string {
       return `As long as ${shownName(first.file)}`;
     case "fresh":
       return "Started just before";
+    case "run":
+      return `An earlier print went here ${before(first.minutes)}`;
+    case "kin":
+      return `Has “${first.word}” in its name`;
   }
 }
 

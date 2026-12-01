@@ -235,12 +235,14 @@ describe("a print the bridge files", () => {
       .bind(uuid(), cranesFile, cranes, Date.now() - 37 * 60_000)
       .run();
 
-    const { attemptId } = await bridgePrints("BRKT-shelf-peg-v5(2)-print");
-    const { suggestions } = await (
-      await request(`/api/attempts/${attemptId}/suggestions`, { cookie })
-    ).json<PrintSuggestionsResponse>();
-    expect(suggestions.map((one) => one.itemId)).toEqual([lamps]);
-    expect(suggestions[0]?.reasons[0]).toMatchObject({ kind: "printed", name: "BRKT-shelf-peg-v5(2)", attempt: 1 });
+    // The same print again within the hour, named a little differently: its name is attempt 1's, and a person put
+    // that one here minutes ago, so it goes in by itself.
+    const { attempt } = await bridgePrints("BRKT-shelf-peg-v5(2)-print");
+    expect(attempt.itemId).toBe(lamps);
+    expect(attempt.print).toMatchObject({ placed: "matched" });
+    expect(attempt.print?.reasons[0]).toMatchObject({ kind: "printed", name: "BRKT-shelf-peg-v5(2)", attempt: 1 });
+    // The idea whose unrelated file was opened before it is not preferred.
+    expect((await itemOf(cranes)).attempts).toEqual([]);
   });
 
   it("asks again for a reprint while the first print still asks, rather than filing it in the printer's build", async () => {
@@ -708,5 +710,85 @@ describe("who may", () => {
       (await asBridge(`/api/attempts/${attemptId}/print`, { method: "PUT", json: { asking: false } })).status,
     ).toBe(403);
     expect((await asBridge(`/api/files/${glass.ring}/downloads`, { method: "POST" })).status).toBe(403);
+  });
+});
+
+describe("a run of prints with different names", () => {
+  it("asks with the idea made just before first, and with the build a person put the last print in", async () => {
+    // Made minutes before the run, never printed, and named for the thing the parts belong to.
+    const organizer = await build("Cable organizer", "idea");
+    const elsewhere = await build("Tugboat for Mila");
+    await startedYesterday(elsewhere);
+
+    const first = await bridgePrints("organizer-base-plate(2)");
+    const firstOffers = await (
+      await request(`/api/attempts/${first.attemptId}/suggestions`, { cookie })
+    ).json<PrintSuggestionsResponse>();
+    expect(firstOffers.suggestions.map((one) => one.itemId)).toEqual([organizer]);
+    expect(firstOffers.suggestions[0]?.reasons.map((reason) => reason.kind)).toEqual(["kin", "fresh"]);
+    // Not filed on that alone.
+    expect(first.attempt.itemId).toBe(first.ownId);
+    expect(first.attempt.print).toMatchObject({ placed: "new", asking: true });
+
+    // A person answers: it goes there (the idea becomes a build). The next print has another name.
+    expect((await move(first.attemptId, { targetId: organizer })).status).toBe(200);
+    const second = await bridgePrints("organizer-lid(2)");
+    const secondOffers = await (
+      await request(`/api/attempts/${second.attemptId}/suggestions`, { cookie })
+    ).json<PrintSuggestionsResponse>();
+    expect(secondOffers.suggestions[0]?.itemId).toBe(organizer);
+    expect(secondOffers.suggestions[0]?.reasons.map((reason) => reason.kind)).toContain("run");
+
+    // A print with a name of its own is not pushed there on the run alone.
+    const third = await bridgePrints("clip-small");
+    const thirdOffers = await (
+      await request(`/api/attempts/${third.attemptId}/suggestions`, { cookie })
+    ).json<PrintSuggestionsResponse>();
+    expect(thirdOffers.suggestions.map((one) => one.itemId)).not.toContain(elsewhere);
+    expect(third.attempt.itemId).toBe(third.ownId);
+  });
+
+  it("offers the idea before the first print's own build when the same name prints twice", async () => {
+    const bracket = await build("Bracket for the shelf", "idea");
+    const first = await bridgePrints("shelf-bracket-arm(2)");
+    const second = await bridgePrints("shelf-bracket-arm(2)");
+    expect(second.attempt.print).toMatchObject({ placed: "new", asking: true });
+    const { suggestions } = await (
+      await request(`/api/attempts/${second.attemptId}/suggestions`, { cookie })
+    ).json<PrintSuggestionsResponse>();
+    expect(suggestions[0]?.itemId).toBe(bracket);
+    expect(suggestions.map((one) => one.itemId)).toContain(first.ownId);
+  });
+});
+
+describe("a printer's build left empty", () => {
+  it("goes when the print moved into it from another leaves last, though it was made for the first", async () => {
+    const target = await build("Cable organizer");
+    await startedYesterday(target);
+    const first = await bridgePrints("organizer-base-plate(2)");
+    const second = await bridgePrints("organizer-lid(2)");
+    // The second print is put in the first's build, then the first leaves for the right build: the build stays,
+    // the second is in it.
+    expect((await move(second.attemptId, { targetId: first.ownId })).status).toBe(200);
+    expect((await move(first.attemptId, { targetId: target })).status).toBe(200);
+    expect((await request(`/api/items/${first.ownId}`, { cookie, redirect: "manual" })).status).toBe(200);
+    // The second leaves too: nothing is in the printer's build any more, so it goes with it, as the other did.
+    expect((await move(second.attemptId, { targetId: target })).status).toBe(200);
+    expect((await request(`/api/items/${first.ownId}`, { cookie, redirect: "manual" })).status).toBe(308);
+    expect((await request(`/api/items/${second.ownId}`, { cookie, redirect: "manual" })).status).toBe(308);
+    const live = await (await request("/api/items?stage=building", { cookie })).json<{ items: Item[] }>();
+    expect(live.items.map((one) => one.id)).toEqual([target]);
+  });
+
+  it("stays when someone wrote in it or renamed it", async () => {
+    const target = await build("Cable organizer");
+    await startedYesterday(target);
+    const first = await bridgePrints("organizer-base-plate(2)");
+    const second = await bridgePrints("organizer-lid(2)");
+    expect((await move(second.attemptId, { targetId: first.ownId })).status).toBe(200);
+    expect((await move(first.attemptId, { targetId: target })).status).toBe(200);
+    await request(`/api/items/${first.ownId}`, { method: "PATCH", cookie, json: { title: "Kept for the lids" } });
+    expect((await move(second.attemptId, { targetId: target })).status).toBe(200);
+    expect((await request(`/api/items/${first.ownId}`, { cookie, redirect: "manual" })).status).toBe(200);
   });
 });
