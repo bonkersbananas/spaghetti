@@ -99,7 +99,7 @@ test("phones: the journal opens on what is on the bed, and Finish leads to that 
   isMobile,
 }) => {
   test.skip(!isMobile, "The Now block is the phone's; desktop has Today.");
-  const id = await printing(page, "Bath tugboat", 20 * MINUTE, 120);
+  await printing(page, "Bath tugboat", 20 * MINUTE, 120);
   await page.goto("/journal");
 
   const bed = page.getByRole("region", { name: "On the bed" });
@@ -110,7 +110,9 @@ test("phones: the journal opens on what is on the bed, and Finish leads to that 
   await expect(page.getByRole("heading", { level: 1, name: "Journal" })).toBeVisible();
 
   await bed.getByRole("button", { name: "How did it go?" }).click();
-  await expect(page).toHaveURL(new RegExp(`/builds/${id}`));
+  // In place: the sheet opens over the Journal.
+  await expect(page.getByRole("dialog", { name: "Attempt 1" })).toBeVisible();
+  await expect(page).toHaveURL(/\/journal$/);
 });
 
 test("phones: a print on the bed shows once, in Now, and joins the notebook once it is logged", {

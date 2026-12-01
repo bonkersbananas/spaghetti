@@ -6,7 +6,9 @@ import { useMemo } from "react";
 import { CoverPicture } from "@/components/ui/CoverPicture";
 import { BuildsIcon } from "@/components/ui/icons";
 import { PrintProgress } from "@/components/ui/PrintProgress";
+import { useAnswerHere } from "@/lib/answer-run";
 import { printingAttempts } from "@/lib/builds";
+import { cn } from "@/lib/cn";
 import { itemName } from "@/lib/item-name";
 import { type AttemptView, type ItemView, useBuilds } from "@/lib/items";
 import { duration, ease } from "@/lib/motion";
@@ -33,13 +35,11 @@ interface NowPrintingCardProps {
 export function NowPrintingCard({ item, attempt }: NowPrintingCardProps) {
   const progress = usePrintProgress(attempt.id, attempt.printedAt, attempt.settings.estimatedMinutes);
   const offBed = isOffTheBed(attempt);
-  return (
-    <Link
-      to="/builds/$buildId"
-      params={{ buildId: item.id }}
-      search={{ attempt: attempt.id }}
-      className="bg-cream shadow-soft hover:shadow-raised pressable focus-ring flex items-center gap-2.5 rounded-md p-2"
-    >
+  const answerHere = useAnswerHere();
+  const cardClass =
+    "bg-cream shadow-soft hover:shadow-raised pressable focus-ring flex items-center gap-2.5 rounded-md p-2";
+  const body = (
+    <>
       {/* Its cover, small: the photo, else the plate on the bed on the render ground, else the build glyph. */}
       <CoverPicture
         small
@@ -66,6 +66,16 @@ export function NowPrintingCard({ item, attempt }: NowPrintingCardProps) {
           )}
         </span>
       </span>
+    </>
+  );
+  // Off the bed it asks "how did it go?": the sheet opens here (decision 0086); printing, the card leads to its build.
+  return offBed ? (
+    <button type="button" onClick={() => answerHere(attempt.id)} className={cn(cardClass, "w-full text-left")}>
+      {body}
+    </button>
+  ) : (
+    <Link to="/builds/$buildId" params={{ buildId: item.id }} search={{ attempt: attempt.id }} className={cardClass}>
+      {body}
     </Link>
   );
 }

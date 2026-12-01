@@ -43,6 +43,7 @@ export function EditAttempt({
   footerHost,
   menuHost,
   ask,
+  run,
 }: {
   item: ItemView;
   attempt: AttemptView;
@@ -57,8 +58,21 @@ export function EditAttempt({
   menuHost: HTMLElement | null;
   /** Asked with the outcome, right above it: the printer's "which build is this?". */
   ask?: React.ReactNode;
+  /** In a run of prints answered in place: Done goes on to the next one instead of closing. */
+  run?: { more: number; onDone: (answered: boolean) => void };
 }) {
   const queryClient = useQueryClient();
+  // In a run the keyboard goes on from one print to the next: each one's answer takes the focus as it arrives (the
+  // picked one if there is one), so 1/2/3 and ⌘/Ctrl+Enter work without a tap.
+  const fieldsHost = useRef<HTMLDivElement>(null);
+  const inRun = !!run;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once per print shown (this component is keyed by it).
+  useEffect(() => {
+    if (!inRun) return;
+    const radios = fieldsHost.current?.querySelectorAll<HTMLElement>('[role="radiogroup"] [role="radio"]');
+    const target = [...(radios ?? [])].find((radio) => radio.getAttribute("aria-checked") === "true") ?? radios?.[0];
+    target?.focus({ preventScroll: true });
+  }, []);
   const isDesktop = useIsDesktop();
   const hasCamera = useHasCamera();
   const offline = useReadOnly(attempt.pending);
@@ -172,8 +186,12 @@ export function EditAttempt({
       // The finish carries what was typed: kept as well, it would come back later as an old edit.
       keepUnsent(`attempt:${attempt.id}`, undefined);
     }
-    onOpenChange(false);
+    if (run) run.onDone(!!value.outcome);
+    else onOpenChange(false);
   };
+  // In a run, the button says what it does: leave this one waiting and go on, go on, or finish the run.
+  const goesOn = !!run && run.more > 0;
+  const doneLabel = goesOn ? (value.outcome ? "Next" : "Skip") : "Done";
   const footer = (
     <>
       {/* On a phone the save status is a line of its own above Done, in the footer's normal flow, so it never covers
@@ -191,7 +209,7 @@ export function EditAttempt({
           onClick={done}
           shortcut={[isMac ? "⌘" : "Ctrl", "Enter"]}
         >
-          {readOnly === "finish" && value.outcome ? "Finish attempt" : "Done"}
+          {readOnly === "finish" && value.outcome ? "Finish attempt" : doneLabel}
         </Button>
       </div>
     </>
@@ -228,6 +246,7 @@ export function EditAttempt({
       {/* A div, not a form: the recipe's own form sits inside, and its name field keeps its own keys. */}
       {/* biome-ignore lint/a11y/noStaticElementInteractions: a key shortcut for the sheet's fields, not a control */}
       <div
+        ref={fieldsHost}
         className="contents"
         onKeyDown={(event) => {
           if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey) || event.nativeEvent.isComposing) return;

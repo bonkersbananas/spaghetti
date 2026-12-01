@@ -2,7 +2,7 @@ import type { Person } from "@shared/api";
 import { asksWhichBuild, creditedTo, type Outcome } from "@shared/attempts";
 import { attemptPartsLabel } from "@shared/parts";
 import { isOffTheBed } from "@shared/print-progress";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { Fragment, lazy, Suspense, useRef, useState } from "react";
 import { AutoHeight } from "@/components/ui/AutoHeight";
@@ -15,6 +15,7 @@ import { MetaList } from "@/components/ui/MetaList";
 import { PrintProgress } from "@/components/ui/PrintProgress";
 import { Swatch } from "@/components/ui/Swatch";
 import { afterPaint } from "@/lib/after-paint";
+import { useAnswerHere } from "@/lib/answer-run";
 import { useCapture } from "@/lib/capture";
 import { cn } from "@/lib/cn";
 import { useHasCamera } from "@/lib/has-camera";
@@ -161,7 +162,6 @@ export function PrintingCard({
     if (!isDesktop) swaps.current += 1;
   }
   const reduce = useReducedMotion();
-  const navigate = useNavigate();
   const readOnly = useReadOnly(item.pending);
   const offBed = isOffTheBed(attempt);
   // Answered already, but still asking which build it is (Today and the Journal's Now keep it until it is placed):
@@ -219,15 +219,14 @@ export function PrintingCard({
   // The tap answers in its own frame (the tile picked, the button held), and the build page with its sheet follows
   // after that paint: drawn in the same task, the page held the tap's response back past 100 ms on a phone.
   const [opening, setOpening] = useState<Outcome | "ask" | null>(null);
+  // The sheet opens over this screen (decision 0086), not on the build's page; the other prints waiting follow it.
+  const answerHere = useAnswerHere();
   const finish = (outcome?: Outcome) => {
     if (opening) return;
     setOpening(outcome ?? "ask");
     afterPaint(() => {
-      void navigate({
-        to: "/builds/$buildId",
-        params: { buildId: item.id },
-        search: { attempt: attempt.id, finish: outcome ?? "1" },
-      }).finally(() => setOpening(null));
+      answerHere(attempt.id, outcome);
+      setOpening(null);
     });
   };
   const picked = opening === "ask" ? null : opening;

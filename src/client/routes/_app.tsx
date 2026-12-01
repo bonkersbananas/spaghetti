@@ -2,12 +2,14 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Outlet, redirect, useNavigate, useRouter } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { DropOverlay } from "@/components/shell/DropOverlay";
+import { LazyAnswerRun } from "@/components/shell/LazyAnswerRun";
 import { LazyCaptureSheet } from "@/components/shell/LazyCaptureSheet";
 import { OfflineNotice } from "@/components/shell/OfflineNotice";
 import { Sidebar } from "@/components/shell/Sidebar";
 import { StatusBarCap } from "@/components/shell/StatusBarCap";
 import { sections, workshop } from "@/components/shell/sections";
 import { TabBar } from "@/components/shell/TabBar";
+import { AnswerRunProvider } from "@/lib/answer-run";
 import { CaptureProvider, useCapture, useGlobalCapture } from "@/lib/capture";
 import { CONTENT_ID, focusContent } from "@/lib/focus-content";
 import { focusSearch } from "@/lib/focus-search";
@@ -78,7 +80,9 @@ function AppLayout() {
   return (
     <CaptureProvider>
       <PaletteProvider>
-        <Shell />
+        <AnswerRunProvider>
+          <Shell />
+        </AnswerRunProvider>
       </PaletteProvider>
     </CaptureProvider>
   );
@@ -197,6 +201,7 @@ function Shell() {
       <StatusBarCap />
       <TabBar />
       <LazyCaptureSheet />
+      <LazyAnswerRun />
       {shared && (
         <Suspense fallback={null}>
           <ShareSheet />

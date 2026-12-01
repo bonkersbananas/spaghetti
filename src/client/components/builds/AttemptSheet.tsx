@@ -1,7 +1,7 @@
 import { asksWhichBuild, type Outcome } from "@shared/attempts";
 import { offTheBedLabel } from "@shared/print-progress";
 import { useNavigate } from "@tanstack/react-router";
-import { AnimatePresence, m, useReducedMotion } from "motion/react";
+import { AnimatePresence, m, useIsPresent, useReducedMotion } from "motion/react";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { IconButton } from "@/components/ui/Button";
 import { NextIcon, PreviousIcon } from "@/components/ui/icons";
@@ -23,10 +23,31 @@ interface AttemptSheetProps {
   incomingFile?: { file: File; key: number } | null;
   /** Steps the open attempt to the one before or after it (the header's arrows); without it there are none. */
   onStep?: (attemptId: string) => void;
+  /**
+   * Answering a run of prints in place (components/builds/AnswerRun.tsx): how many more wait, and what finishing this
+   * one does (it goes on to the next print; `answered` is false when this one is left waiting).
+   */
+  run?: { more: number; onDone: (answered: boolean) => void };
 }
 
 // The printer's "which build is this?" (decision 0076): its code comes only with such a print.
 const PrintPlace = lazy(() => import("./print-place-lazy").then((entry) => entry.loadPrintPlace()));
+
+/** One attempt's fields, crossfading in and out; while it leaves it is inert, so a key pressed then never reaches it. */
+function Step({ children, reduce }: { children: React.ReactNode; reduce: boolean }) {
+  const present = useIsPresent();
+  return (
+    <m.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: reduce ? 0 : duration.fast / 2, ease: ease.out }}
+      inert={!present}
+    >
+      {children}
+    </m.div>
+  );
+}
 
 const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
@@ -48,6 +69,7 @@ export function AttemptSheet({
   initialOutcome,
   incomingFile,
   onStep,
+  run,
 }: AttemptSheetProps) {
   const attempt = attemptId ? item.attempts.find((a) => a.id === attemptId) : undefined;
   // The attempt was deleted (here or elsewhere) while open.
@@ -75,7 +97,11 @@ export function AttemptSheet({
         title={`Attempt ${attempt.number}`}
         // The build's name, as the new attempt's sheet says it: when it printed is the when line's to say.
         description={
-          [item.title, printing && attempt.endedAt !== null ? lowerFirst(offTheBedLabel(attempt.endedAt)) : ""]
+          [
+            item.title,
+            printing && attempt.endedAt !== null ? lowerFirst(offTheBedLabel(attempt.endedAt)) : "",
+            run && run.more > 0 ? `${run.more} more waiting` : "",
+          ]
             .filter(Boolean)
             .join(" · ") || undefined
         }
@@ -107,13 +133,7 @@ export function AttemptSheet({
         {/* Crossfades between attempts over duration.fast (half out, half in; none with reduced motion). The
             one leaving saves what was typed as it goes: autosave makes stepping away mid-edit safe. */}
         <AnimatePresence mode="wait" initial={false}>
-          <m.div
-            key={attempt.id}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: reduce ? 0 : duration.fast / 2, ease: ease.out }}
-          >
+          <Step key={attempt.id} reduce={!!reduce}>
             {/* A finish queued on this device remounts it, so it starts again from the finished attempt rather than autosaving its draft. */}
             <EditAttempt
               key={`${attempt.id}${attempt.finishQueued ? ":queued" : ""}`}
@@ -123,6 +143,7 @@ export function AttemptSheet({
               onOpenChange={onOpenChange}
               initialOutcome={initialOutcome}
               incomingFile={incomingFile}
+              run={run}
               footerHost={footerHost}
               menuHost={menuHost}
               // The printer's question, with the outcome and right above it (the sheet's foot on a phone, in the
@@ -135,19 +156,21 @@ export function AttemptSheet({
                       item={item}
                       attempt={attempt}
                       where="sheet"
-                      follow={(buildId) =>
-                        void navigate({
-                          to: "/builds/$buildId",
-                          params: { buildId },
-                          search: { attempt: attempt.id, finish: "open" },
-                        })
-                      }
+                      // In a run the sheet stays where it is: it finds its print in the build it moved to.
+                      follow={(buildId) => {
+                        if (!run)
+                          void navigate({
+                            to: "/builds/$buildId",
+                            params: { buildId },
+                            search: { attempt: attempt.id, finish: "open" },
+                          });
+                      }}
                     />
                   </Suspense>
                 )
               }
             />
-          </m.div>
+          </Step>
         </AnimatePresence>
       </Sheet>
     );
