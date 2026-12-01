@@ -3,7 +3,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { toast } from "@/components/ui/Toast";
 import { couldnt } from "@/lib/couldnt";
 import { ApiError, api } from "./api";
-import { processPhoto } from "./images";
+import { processPhoto, UnreadablePhotoError } from "./images";
 import { setPreview } from "./previews";
 import { upkeepQuery } from "./upkeep";
 
@@ -91,7 +91,9 @@ async function addLogPhoto(queryClient: QueryClient, logId: string, file: File) 
     });
     queryClient.setQueryData(upkeepQuery.queryKey, saved);
   } catch (error) {
-    couldnt(error, "Couldn't save the photo", error instanceof Error ? error.message : undefined);
+    // A picture the browser can't read is no lost save: its own words, and sending it again can't help.
+    if (error instanceof UnreadablePhotoError) toast.error("Couldn't save the photo", error.message);
+    else couldnt(error, "Couldn't save the photo", error instanceof Error ? error.message : undefined);
   }
 }
 

@@ -78,7 +78,7 @@ export function changeMyPhoto(queryClient: QueryClient, next: Blob | null) {
     return true;
   })().catch((error) => {
     showMine(queryClient, before);
-    toast.error(next ? "Couldn't save your picture" : "Couldn't remove your picture", "It's back as it was.");
+    couldnt(error, next ? "Couldn't save your picture" : "Couldn't remove your picture", "It's back as it was.");
     return false;
   });
 
