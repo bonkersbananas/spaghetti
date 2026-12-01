@@ -219,7 +219,7 @@ export function shortLink(url: string, matched: readonly string[] = []): string 
 }
 
 /** A snippet may start inside a link: "…printables.com/model/…" at its very start is still one. */
-const CUT_START_LINK = /^…[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+\/[^\s<>"']*/u;
+const CUT_START_LINK = /^…[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}\/[^\s<>"']*/u;
 
 /**
  * Segments with every link in them shortened (shortLink), only the matched word of a link still marked. An address

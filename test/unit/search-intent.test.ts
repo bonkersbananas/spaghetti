@@ -51,6 +51,7 @@ describe("parseQuery", () => {
     for (const word of ["spolen", "spolar", "spolarna"]) expect(stands(word, "spool")).toBe(true);
     for (const word of ["plattan", "plattor", "plattorna"]) expect(stands(word, "plate")).toBe(true);
     expect(stands("locket", "lid")).toBe(true);
+    for (const word of ["kabeln", "kablar", "kablarna"]) expect(stands(word, "cable")).toBe(true);
     // Not a stemmer: no bare stems of 3 letters, no adjectives, no English words.
     for (const word of ["ros", "rost", "rosen", "rosor"]) expect(stands(word, "pink")).toBe(false);
     for (const word of ["lad", "laden"]) expect(stands(word, "box")).toBe(false);
@@ -227,6 +228,10 @@ describe("links in results", () => {
     expect(plain(shortenLinks([{ text: "…printables.com/model/512340-bath-tugboat and more", match: false }]))).toBe(
       "…printables.com · Bath tugboat and more",
     );
+  });
+
+  it("does not read a ratio at the start of a snippet as a link", () => {
+    expect(plain(shortenLinks([{ text: "…0.2/0.4 mm layer", match: false }]))).toBe("…0.2/0.4 mm layer");
   });
 
   it("cuts a long name by characters, never inside an emoji", () => {

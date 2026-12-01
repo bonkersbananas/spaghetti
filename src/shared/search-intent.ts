@@ -174,7 +174,13 @@ export function swedishForms(member: string): string[] {
   if (member.endsWith("are")) return [`${member}n`, `${stem}na`];
   if (member.endsWith("e")) return [`${member}n`, `${stem}ar`, `${stem}arna`];
   if (member.endsWith("a")) return [`${member}n`, `${stem}or`, `${stem}orna`];
-  return ["en", "et", "ar", "er", "arna", "erna"].map((ending) => member + ending);
+  const plain = ["en", "et", "ar", "er", "arna", "erna"].map((ending) => member + ending);
+  // An -el noun drops its e before an ending (kabel: kabeln, kablar, kablarna).
+  if (member.endsWith("el")) {
+    const base = member.slice(0, -2);
+    return [...plain, `${member}n`, `${base}lar`, `${base}larna`];
+  }
+  return plain;
 }
 
 /** Whether a typed word is a form of this Swedish member ("kroken" of "krok"). */
