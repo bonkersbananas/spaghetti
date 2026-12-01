@@ -1,6 +1,7 @@
 /// <reference lib="webworker" />
 import { boundsOf, layMeshDown, type Mesh, parseStl, restingFaces } from "@shared/mesh";
 import { finiteTriangles } from "@shared/slicing/fit.ts";
+import { stlTriangles } from "@shared/slicing/model-weight.ts";
 import { readModel3mf } from "@shared/slicing/model3mf.ts";
 import { renderPlate } from "@shared/slicing/render.ts";
 import type { Orientation } from "@shared/slicing/settings.ts";
@@ -20,6 +21,8 @@ export interface OrientRequest {
   size: number;
   /** The plate of a 3MF project with several that is sliced (the first when absent). */
   plate?: number;
+  /** The most triangles this device reads (a phone's limit): past it, there are no choices to show. */
+  most?: number;
 }
 
 export interface OrientOption {
@@ -46,10 +49,10 @@ self.onmessage = (event: MessageEvent<OrientRequest>) => {
 };
 
 /** All of the model's triangles in one mesh; null when it can't be read. */
-async function readMesh(file: Blob, plate?: number): Promise<Mesh | null> {
+async function readMesh(file: Blob, plate?: number, most?: number): Promise<Mesh | null> {
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 0x03 && bytes[3] === 0x04) {
-    const model = readModel3mf(bytes, { plate });
+    const model = readModel3mf(bytes, { plate, ...(most !== undefined ? { most } : {}) });
     if (typeof model === "string") return null;
     const parts = model.objects.map((object) => object.positions);
     const positions = new Float32Array(parts.reduce((sum, part) => sum + part.length, 0));
@@ -60,6 +63,7 @@ async function readMesh(file: Blob, plate?: number): Promise<Mesh | null> {
     }
     return { positions };
   }
+  if (most !== undefined && stlTriangles(bytes.subarray(0, 84), bytes.length) > most) return null;
   const parsed = parseStl(bytes);
   if (!parsed.ok) return null;
   return { positions: finiteTriangles(parsed.mesh.positions) };
@@ -80,7 +84,7 @@ async function picture(mesh: Mesh, request: OrientRequest): Promise<Blob | null>
 }
 
 async function run(request: OrientRequest) {
-  const mesh = await readMesh(request.file, request.plate);
+  const mesh = await readMesh(request.file, request.plate, request.most);
   if (!mesh || !mesh.positions.length) return self.postMessage({ type: "failed" } satisfies OrientMessage);
   const limit = Math.cos((SAME_AS_FILE_DEGREES * Math.PI) / 180);
   const faces = restingFaces(mesh, MOST + 1).filter((face) => -face.down[2] < limit);

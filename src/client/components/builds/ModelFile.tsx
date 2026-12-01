@@ -64,6 +64,7 @@ import {
   figuresOf,
   keepSlice,
   onPhone,
+  recoverDiedSlice,
   type SliceChange,
   type SliceJob,
   startSlice,
@@ -887,6 +888,13 @@ export default function ModelFileCard({
         onStop: () => keepSlice(queryClient, target, file),
       }
     : {};
+
+  // Its slice took this page down last time (a phone ends a page out of memory without a word): it says so now, and
+  // isn't sliced here again by itself.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once per file, when it can be saved to.
+  useEffect(() => {
+    if (target && !job) void recoverDiedSlice(queryClient, target, file);
+  }, [file.id, !!target]);
 
   // A phone ran out of memory slicing it: a laptop or desktop that shows it finishes it, by itself.
   // biome-ignore lint/correctness/useExhaustiveDependencies: once per failed slice.

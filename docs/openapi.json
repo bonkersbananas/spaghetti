@@ -20795,6 +20795,10 @@
                       "computer"
                     ]
                   },
+                  "skipped": {
+                    "description": "For memory on a phone: not tried, the model having more triangles than a phone slices.",
+                    "type": "boolean"
+                  },
                   "fallback": {
                     "description": "OrcaSlicer's engine made it where Spaghetti's own slicer was asked for: what ours can't slice yet (unsupported, `what` in its words), parts that may float (which ours can't check yet), ours not starting, or failing on this model.",
                     "type": "object",
@@ -21216,6 +21220,10 @@
                           "phone",
                           "computer"
                         ]
+                      },
+                      "skipped": {
+                        "description": "For memory on a phone: not tried, the model having more triangles than a phone slices.",
+                        "type": "boolean"
                       },
                       "fallback": {
                         "description": "OrcaSlicer's engine made it where Spaghetti's own slicer was asked for: what ours can't slice yet (unsupported, `what` in its words), parts that may float (which ours can't check yet), ours not starting, or failing on this model.",

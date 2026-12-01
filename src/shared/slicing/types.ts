@@ -120,6 +120,11 @@ export interface FileSlice {
   fitScale?: number;
   /** For "memory": what ran out. A laptop or desktop finishes what a phone couldn't. */
   device?: "phone" | "computer";
+  /**
+   * For "memory" on a phone: it wasn't tried, the model having more triangles than a phone slices
+   * (shared/slicing/model-weight.ts); a laptop or desktop slices it.
+   */
+  skipped?: boolean;
   /** OrcaSlicer's engine made it where Spaghetti's own slicer was asked for: why. */
   fallback?: SliceFallback;
   /** What Spaghetti's own slicer printed otherwise than asked, in its words: "Auto Lift printed as spiral lifts". */

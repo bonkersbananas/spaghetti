@@ -14,6 +14,8 @@ export interface PlatesRequest {
   colour: string;
   /** Pixels, square. */
   size: number;
+  /** The most triangles this device reads (a phone's limit): past it, the plates aren't drawn. */
+  most?: number;
 }
 
 export interface DrawnPlate {
@@ -46,7 +48,8 @@ async function toPng(pixels: Uint8ClampedArray, size: number): Promise<Blob | nu
 
 async function run(request: PlatesRequest) {
   const bytes = new Uint8Array(await request.file.arrayBuffer());
-  const first = readModel3mf(bytes);
+  const most = request.most !== undefined ? { most: request.most } : {};
+  const first = readModel3mf(bytes, most);
   if (typeof first === "string" || first.plates.length < 2)
     return self.postMessage({ type: "none" } satisfies PlatesMessage);
   const plates: DrawnPlate[] = first.plates.map((plate) => {
@@ -63,7 +66,7 @@ async function run(request: PlatesRequest) {
   self.postMessage({ type: "plates", plates, final: false } satisfies PlatesMessage);
   // Every plate is framed by all of them: one scale and one ground line, so heights read as they are.
   const read = first.plates.map((plate) => {
-    const model = readModel3mf(bytes, { plate: plate.index });
+    const model = readModel3mf(bytes, { plate: plate.index, ...most });
     return typeof model === "string" ? [] : model.objects.map((object) => object.positions);
   });
   const fit = read.flat();

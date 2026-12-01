@@ -1,7 +1,8 @@
+import { PHONE_MOST_TRIANGLES } from "@shared/slicing/model-weight.ts";
 import type { Orientation } from "@shared/slicing/settings.ts";
 import { useEffect, useState } from "react";
 import { tooBigForPhone } from "@/lib/big-upload";
-import { fetchOriginal } from "./jobs";
+import { fetchOriginal, onPhone } from "./jobs";
 import type { OrientMessage, OrientRequest } from "./orient-worker";
 
 /**
@@ -52,7 +53,15 @@ function lyingOf(fileId: string, name: string, size: number, colour: string, pla
         );
       };
       worker.onerror = () => end(null);
-      worker.postMessage({ file, name, colour, size: 192, ...(plate ? { plate } : {}) } satisfies OrientRequest);
+      worker.postMessage({
+        file,
+        name,
+        colour,
+        size: 192,
+        ...(plate ? { plate } : {}),
+        // A phone reads no more than it slices (shared/slicing/model-weight.ts).
+        ...(onPhone() ? { most: PHONE_MOST_TRIANGLES } : {}),
+      } satisfies OrientRequest);
     });
   })().catch(() => null);
   found.set(key, job);

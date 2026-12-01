@@ -1,5 +1,6 @@
 import engine from "virtual:slicer-engine";
 import type { AttemptSettings } from "@shared/attempts";
+import { PHONE_MOST_TRIANGLES } from "@shared/slicing/model-weight.ts";
 import { presetRecord } from "@shared/slicing/orca.ts";
 import { type SlicingSettings, slicingFor } from "@shared/slicing/settings.ts";
 import { pacedFraction } from "@shared/slicing/slicers.ts";
@@ -68,6 +69,9 @@ export function notSliced(problem: SliceProblem, ask: SliceAsk, versions = { eng
     },
   };
 }
+
+/** A phone (as lib/slicing/jobs.ts `onPhone` says): less memory. */
+const phone = () => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
 
 const failed = (problem: SliceProblem, ask: SliceAsk) =>
   notSliced(problem, ask, { engine: engine.version, orca: engine.orca.version });
@@ -157,6 +161,8 @@ export function sliceModel(
       spools: ask.spools ?? [],
       engine: { base, host: engine.host, version: engine.version },
       rust,
+      // A phone leaves a model past its limit to a laptop or desktop (shared/slicing/model-weight.ts).
+      ...(phone() ? { most: PHONE_MOST_TRIANGLES } : {}),
     } satisfies SliceRequest);
   });
 }

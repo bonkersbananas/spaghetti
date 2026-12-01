@@ -122,6 +122,10 @@ const fileSlice = z.object({
   fitScale: z.number().int().min(1).max(1000).optional(),
   fitCopies: z.number().int().min(1).max(99).optional(),
   device: z.enum(["phone", "computer"]).optional(),
+  skipped: z
+    .boolean()
+    .optional()
+    .describe("For memory on a phone: not tried, the model having more triangles than a phone slices."),
   fallback: z
     .object({
       why: z.enum(["unsupported", "floating", "unloaded", "failed"]),
