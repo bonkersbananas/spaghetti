@@ -39,6 +39,8 @@ const MINUTE = 60_000;
 const FRESH_FOR_MS = 30 * MINUTE;
 /** Downloads older than this before a print say nothing about it. */
 const SENDS_WITHIN_MS = 24 * 60 * MINUTE;
+/** A print a person put in a build leads the next print of a run for this long (the matcher's window, with a margin). */
+const PLACED_WITHIN_MS = 7 * 60 * MINUTE;
 /** How long downloads are kept: the daily cron forgets older ones. */
 export const DOWNLOADS_KEPT_MS = 30 * 24 * 60 * MINUTE;
 
@@ -107,9 +109,15 @@ const estimateOf = (prefill: { estimatedMinutes?: number } | null | undefined) =
  */
 export async function loadCandidates(db: Db, exclude: readonly string[], at: number): Promise<MatchCandidate[]> {
   const open = and(isNull(items.deletedAt), inArray(items.stage, ["idea", "building"]));
-  const [rows, kept, printed, sends] = await Promise.all([
+  const [rows, kept, printed, sends, placements] = await Promise.all([
     db
-      .select({ id: items.id, title: items.title, stage: items.stage, startedAt: items.startedAt })
+      .select({
+        id: items.id,
+        title: items.title,
+        stage: items.stage,
+        startedAt: items.startedAt,
+        createdAt: items.createdAt,
+      })
       .from(items)
       .where(open),
     db
@@ -145,6 +153,21 @@ export async function loadCandidates(db: Db, exclude: readonly string[], at: num
       })
       .from(fileDownloads)
       .where(and(gte(fileDownloads.at, new Date(at - SENDS_WITHIN_MS)), lte(fileDownloads.at, new Date(at + MINUTE)))),
+    // The printer's prints a person put in a build lately, which are still in it: the last of a run says where the next
+    // one goes. (An undone move leaves its row, but the attempt is no longer there.)
+    db
+      .select({ itemId: attemptMoves.toItemId, at: sql<number>`max(${attemptMoves.movedAt})` })
+      .from(attemptMoves)
+      .innerJoin(attempts, and(eq(attempts.id, attemptMoves.attemptId), eq(attempts.itemId, attemptMoves.toItemId)))
+      .innerJoin(printJobs, eq(printJobs.attemptId, attemptMoves.attemptId))
+      .where(
+        and(
+          isNull(attempts.deletedAt),
+          gte(attemptMoves.movedAt, new Date(at - PLACED_WITHIN_MS)),
+          lte(attemptMoves.movedAt, new Date(at + MINUTE)),
+        ),
+      )
+      .groupBy(attemptMoves.toItemId),
   ]);
   const skip = new Set(exclude);
   const candidates = new Map<string, MatchCandidate>();
@@ -155,6 +178,7 @@ export async function loadCandidates(db: Db, exclude: readonly string[], at: num
       title: row.title,
       stage: row.stage,
       startedAt: row.startedAt?.getTime() ?? null,
+      madeAt: row.createdAt.getTime(),
       attempts: 0,
       files: [],
       sends: [],
@@ -195,6 +219,10 @@ export async function loadCandidates(db: Db, exclude: readonly string[], at: num
     }
     candidate.files.push(...files);
     candidate.prints = prints;
+  }
+  for (const placed of placements) {
+    const candidate = candidates.get(placed.itemId);
+    if (candidate) candidate.placedAt = Number(placed.at);
   }
   for (const send of sends) {
     candidates.get(send.itemId)?.sends.push({ fileId: send.fileId, at: send.at.getTime(), how: send.how });
