@@ -181,6 +181,37 @@ test("sets up sharing from iPhone: a capture-only key, in the steps ready to cop
   await expect(sheet).toBeHidden();
 });
 
+test("opening the iPhone setup twice leaves one live key: the unused first one is replaced", async ({
+  page,
+  isMobile,
+}) => {
+  await goToAgents(page, isMobile);
+  const readKey = async () => {
+    await page.getByRole("button", { name: "Set up sharing from iPhone" }).click();
+    const sheet = page.getByRole("dialog", { name: "Share from iPhone" });
+    const header =
+      (await sheet
+        .getByTestId("share-setup")
+        .getByText(/^Bearer spg_/)
+        .first()
+        .textContent()) ?? "";
+    await sheet.getByRole("button", { name: "Done" }).click();
+    await expect(sheet).toBeHidden();
+    return header.replace("Bearer ", "").trim();
+  };
+  const first = await readKey();
+  const second = await readKey();
+  expect(second).not.toBe(first);
+
+  const status = (token: string) =>
+    page.request.post("/api/capture", { headers: { Authorization: `Bearer ${token}` }, data: { text: "" } });
+  await expect.poll(async () => (await status(first)).status()).toBe(401);
+  expect((await status(second)).status()).not.toBe(401);
+  const { agents } = await (await page.request.get("/api/agents")).json();
+  const mine = agents.find((agent: { name: string }) => agent.name === "Share from iPhone");
+  expect(mine.tokens.filter((token: { revokedAt: number | null }) => token.revokedAt === null)).toHaveLength(1);
+});
+
 test("the API reference opens the OpenAPI spec in a new tab and the app stays on Agents", async ({
   page,
   context,

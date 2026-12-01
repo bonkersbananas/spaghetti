@@ -34,6 +34,22 @@ export async function addToken(queryClient: QueryClient, agentId: string, scopes
   return made;
 }
 
+/**
+ * Ends the agent's earlier tokens that were never used (a key shown once and never pasted anywhere), so making
+ * another doesn't leave working keys behind that nobody holds. A token that has been used stays: it is in a Shortcut.
+ */
+export async function revokeUnusedTokens(queryClient: QueryClient, made: NewTokenResponse) {
+  const stale = made.agent.tokens.filter(
+    (token) => token.id !== made.tokenId && !token.revokedAt && token.lastUsedAt === null,
+  );
+  await Promise.all(
+    stale.map((token) =>
+      api(`/agents/${made.agent.id}/tokens/${token.id}`, { method: "DELETE" }).catch(() => undefined),
+    ),
+  );
+  if (stale.length) void queryClient.invalidateQueries({ queryKey: agentsQuery.queryKey });
+}
+
 // --- revoking: undo first, then it takes effect ---------------------------------------------------
 
 /** How long Undo stays: the token keeps working until this has passed. */

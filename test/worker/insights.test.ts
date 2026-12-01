@@ -59,6 +59,19 @@ describe("GET /api/insights", () => {
     ]);
   });
 
+  it("names an untitled build as the rest of the app does, not blank", async () => {
+    const response = await request("/api/items", {
+      method: "POST",
+      cookie,
+      json: { id: crypto.randomUUID(), note: "Pegboard hook for the hose.\nMore later.", stage: "building" },
+    });
+    const id = (await response.json<ItemResponse>()).item.id;
+    for (let i = 0; i < 3; i++) await attempt(id, "partial", { filaments: [{ type: "PLA" }] });
+    const year = new Date().getUTCFullYear();
+    const { insights } = await (await request(`/api/insights?year=${year}`, { cookie })).json<InsightsResponse>();
+    expect(insights.longestBuilds.map((long) => long.title)).toEqual(["Pegboard hook for the hose"]);
+  });
+
   it("refuses a year that makes no sense", async () => {
     expect((await request("/api/insights?year=abc", { cookie })).status).toBe(400);
   });

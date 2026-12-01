@@ -3,9 +3,11 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { InsightsResponse } from "../../shared/api.ts";
 import { computeInsights } from "../../shared/insights.ts";
+import { itemName } from "../../shared/item-name.ts";
 import { attempts, items, photos, tags } from "../db/schema.ts";
 import type { AppEnv } from "../env.ts";
 import { apiError } from "../http.ts";
+import { linkTitles } from "../link-titles.ts";
 
 const query = z.object({
   year: z.coerce.number().int().min(2000).max(2200).optional(),
@@ -37,7 +39,13 @@ export const insightRoutes = new Hono<AppEnv>().get("/", async (c) => {
       .innerJoin(items, eq(items.id, attempts.itemId))
       .where(and(isNull(attempts.deletedAt), isNull(items.deletedAt))),
     db
-      .select({ id: items.id, title: items.title, coverPhotoId: items.coverPhotoId })
+      .select({
+        id: items.id,
+        title: items.title,
+        note: items.note,
+        stage: items.stage,
+        coverPhotoId: items.coverPhotoId,
+      })
       .from(items)
       .where(isNull(items.deletedAt)),
     db
@@ -53,6 +61,8 @@ export const insightRoutes = new Hono<AppEnv>().get("/", async (c) => {
     db.select({ kind: tags.kind, slug: tags.slug, label: tags.label }).from(tags),
   ]);
 
+  // Named as the rest of the app names them: an untitled build by its words or its link's page, never just blank.
+  const linked = await linkTitles(db, builds);
   const insights = computeInsights(
     rows.map((row) => ({
       ...row,
@@ -60,7 +70,12 @@ export const insightRoutes = new Hono<AppEnv>().get("/", async (c) => {
       printedAt: row.printedAt.getTime(),
       createdAt: row.createdAt.getTime(),
     })),
-    new Map(builds.map((build) => [build.id, { title: build.title, coverPhotoId: build.coverPhotoId }])),
+    new Map(
+      builds.map((build) => [
+        build.id,
+        { title: itemName({ ...build, linkTitle: linked.get(build.id) }).text, coverPhotoId: build.coverPhotoId },
+      ]),
+    ),
     pictures.map((photo) => ({ ...photo, createdAt: photo.createdAt.getTime() })),
     year,
     tz,
