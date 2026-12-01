@@ -123,6 +123,33 @@ test("shopping: ticking a thing off again takes its 'bought' toast away", { tag:
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
+test("shopping: ticking an older thing off again leaves the latest 'bought' toast and its Undo", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/shopping");
+  const [older, latest] = [`Spare belt ${tag()}`, `Spare gear ${tag()}`];
+  await add(page, older);
+  await add(page, latest);
+  await toBuy(page)
+    .getByRole("checkbox", { name: `Bought: ${older}` })
+    .click();
+  await expect(bought(page).getByRole("checkbox", { name: `Bought: ${older}` })).toBeChecked();
+  await toBuy(page)
+    .getByRole("checkbox", { name: `Bought: ${latest}` })
+    .click();
+  const toast = page.locator("[data-sonner-toast]").filter({ hasText: `${latest} bought` });
+  await expect(toast).toContainText("Undo");
+  await bought(page)
+    .getByRole("checkbox", { name: `Bought: ${older}` })
+    .click();
+  await expect(toBuy(page).getByRole("checkbox", { name: `Bought: ${older}` })).not.toBeChecked();
+  await expect(toast).toBeVisible();
+  for (const name of [older, latest]) {
+    await page.getByRole("button", { name, exact: true }).first().click();
+    await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  }
+});
+
 test("shopping: unticking within the pause keeps it on the list", async ({ page }) => {
   await page.clock.install();
   await signIn(page);
