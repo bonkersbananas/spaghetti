@@ -1,6 +1,7 @@
 import { type Share, type ShareKind, type ShareResponse, type SharesResponse, sharePath } from "@shared/shares";
 import type { QueryClient } from "@tanstack/react-query";
 import { toast } from "@/components/ui/Toast";
+import { couldnt } from "@/lib/couldnt";
 import { ApiError, api } from "./api";
 import { sharesQuery } from "./share-query";
 
@@ -37,7 +38,8 @@ export async function makePublic(queryClient: QueryClient, kind: ShareKind, targ
     put(queryClient, share);
     return share;
   } catch (error) {
-    toast.error(
+    couldnt(
+      error,
       "Couldn't make the link",
       error instanceof ApiError && error.status !== 409 ? error.message : "Try again in a moment.",
     );
@@ -51,9 +53,9 @@ export function stopSharing(queryClient: QueryClient, share: Share) {
   // True once the server has stopped it; a failure puts the link back and says so.
   const stopped = api(`/shares/${share.id}`, { method: "DELETE" }).then(
     () => true,
-    () => {
+    (error) => {
       put(queryClient, share);
-      toast.error("Couldn't stop sharing", "The link still works. Try again in a moment.");
+      couldnt(error, "Couldn't stop sharing", "The link still works. Try again in a moment.");
       return false;
     },
   );
@@ -69,7 +71,8 @@ export function stopSharing(queryClient: QueryClient, share: Share) {
         } catch (error) {
           drop(queryClient, share.id);
           void queryClient.invalidateQueries({ queryKey: sharesQuery.queryKey });
-          toast.error(
+          couldnt(
+            error,
             "Couldn't bring the link back",
             error instanceof ApiError && error.status === 409 ? error.message : "Try again in a moment.",
           );
@@ -85,7 +88,7 @@ export async function copyLink(url: string, what: string): Promise<boolean> {
     await navigator.clipboard.writeText(url);
     toast.success("Link copied", what);
     return true;
-  } catch {
+  } catch (error) {
     toast.error("Couldn't copy the link", "Try again in a moment.");
     return false;
   }

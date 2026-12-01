@@ -7,6 +7,7 @@ import { printablePlates, settingsFromFile, slicerName } from "@shared/threemf/p
 import type { Plate, ThreeMfResult } from "@shared/threemf/types.ts";
 import type { QueryClient } from "@tanstack/react-query";
 import { toast } from "@/components/ui/Toast";
+import { couldnt } from "@/lib/couldnt";
 import { api } from "./api";
 import { tooBigForPhone } from "./big-upload";
 import { type AttemptView, patchCachedItem } from "./items";
@@ -192,8 +193,8 @@ export function removeSlicerFile(queryClient: QueryClient, itemId: string, attem
         ...item,
         attempts: item.attempts.map((a) => (a.id === attempt.id ? { ...a, file: saved } : a)),
       }));
-      await api(`/attempts/${attempt.id}/file/restore`, { method: "POST" }).catch(() =>
-        toast.error("Couldn't bring the file back"),
+      await api(`/attempts/${attempt.id}/file/restore`, { method: "POST" }).catch((error) =>
+        couldnt(error, "Couldn't bring the file back"),
       );
     },
   });

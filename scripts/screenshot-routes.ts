@@ -1768,6 +1768,36 @@ async function workedEarlierBuild(page: Page) {
   await page.getByRole("heading", { level: 2, name: /^Attempts/ }).waitFor();
 }
 
+/** A build whose attempt that worked changed one thing only, a brim: the What worked card's lone settings line. */
+async function brimOnlyBuild(page: Page) {
+  const headers = { Origin: new URL(page.url()).origin };
+  const id = crypto.randomUUID();
+  modelItems.push(id);
+  await page.request.post("/api/items", { headers, data: { id, title: "Cookie stamp", stage: "building" } });
+  const HOUR = 3_600_000;
+  for (const attempt of [
+    { outcome: "failed", ago: 5 * 24 * HOUR, note: "Lifted at a corner.", settings: {} },
+    { outcome: "success", ago: 4 * 24 * HOUR, note: "", settings: { brim: true } },
+    { outcome: "failed", ago: 6 * HOUR, note: "Warped when the door was open.", settings: {} },
+  ]) {
+    const created = await page.request.post(`/api/items/${id}/attempts`, {
+      headers,
+      data: {
+        id: crypto.randomUUID(),
+        outcome: attempt.outcome,
+        printedAt: SEED_NOW - attempt.ago,
+        note: attempt.note,
+        settings: attempt.settings,
+      },
+    });
+    if (!created.ok()) throw new Error(`Adding an attempt to the brim-only build failed: ${created.status()}`);
+  }
+  await page.goto(`/builds/${id}`);
+  await page.getByRole("heading", { level: 2, name: /^Attempts/ }).waitFor();
+  await page.getByRole("region", { name: "What worked" }).scrollIntoViewIfNeeded();
+  await page.waitForTimeout(400);
+}
+
 /** A build whose attempt that worked is the newest, in a material with no recipes (TPU): the slim What worked card alone. */
 async function noRecipesBuild(page: Page) {
   const headers = { Origin: new URL(page.url()).origin };
@@ -7891,6 +7921,47 @@ export const shots: Shot[] = [
     },
   },
   {
+    // The phone's strip opened by its chevron: the rest of the words a tap away (desktop shows them all).
+    name: "offline-open",
+    path: "/ideas",
+    beforeShot: async (page) => {
+      await goOffline(page);
+      const toggle = page.getByRole("status").getByRole("button", { name: /^Offline/ });
+      if (await toggle.isVisible()) {
+        await toggle.click();
+        await page.waitForTimeout(600);
+      }
+    },
+    cleanup: async (page) => {
+      await page.context().setOffline(false);
+    },
+  },
+  {
+    // A capture made with no connection: the strip says what waits on the device, in one line on a phone.
+    name: "offline-captures",
+    path: "/ideas",
+    beforeShot: async (page) => {
+      await goOffline(page);
+      await page.getByRole("button", { name: "New idea" }).click();
+      const sheet = page.getByRole("dialog", { name: "New idea" });
+      await sheet.getByRole("textbox", { name: "Note" }).fill("Spool holder, drawn at the printer");
+      await sheet.getByRole("button", { name: "Save idea" }).click();
+      await sheet.waitFor({ state: "hidden" });
+      await page.getByRole("status").filter({ hasText: "1 capture" }).first().waitFor();
+      await page.waitForTimeout(600);
+    },
+    cleanup: async (page) => {
+      await page.context().setOffline(false);
+      await page.waitForTimeout(3000);
+      const headers = { Origin: new URL(page.url()).origin };
+      const { items } = (await (await page.request.get("/api/items")).json()) as {
+        items: Array<{ id: string; note: string }>;
+      };
+      for (const item of items.filter((one) => one.note.startsWith("Spool holder, drawn at the printer")))
+        await page.request.delete(`/api/items/${item.id}`, { headers });
+    },
+  },
+  {
     // A build opened online, then read with no connection: what was last seen, marked as such and read-only,
     // with the one thing that is still possible at the printer, finishing the print.
     name: "offline-build",
@@ -8904,6 +8975,63 @@ export const shots: Shot[] = [
           .find((p) => /how did it go\?/.test(p.textContent ?? ""))
           ?.scrollIntoView({ block: "center" }),
       );
+    },
+  },
+  {
+    // What worked when the one thing that changed was a brim: a phrase, not the bare word.
+    name: "build-worked-brim",
+    path: "/builds",
+    prepare: brimOnlyBuild,
+    cleanup: removeModelItems,
+  },
+  {
+    // Start building on an idea that was next up: the toast says what became of its place in Up next.
+    name: "idea-started-toast",
+    path: "/ideas",
+    prepare: async (page) => {
+      const headers = { Origin: new URL(page.url()).origin };
+      const id = crypto.randomUUID();
+      modelItems.push(id);
+      await page.request.post("/api/items", { headers, data: { id, title: "Fusilli hook", stage: "idea" } });
+      await page.request.patch(`/api/items/${id}`, { headers, data: { upNext: true } });
+      await page.goto(`/ideas/${id}`);
+      await page.getByRole("button", { name: "Start building" }).first().click();
+      await page.getByText("Started building").waitFor();
+      await page.waitForTimeout(600);
+    },
+    cleanup: removeModelItems,
+  },
+  {
+    // A photo captured offline that waits to be sent: kept on the device, never "not saved".
+    name: "styleguide-photos",
+    path: "/styleguide",
+    selector: "#photos",
+  },
+  {
+    // A refused add while the field is focused: the words wait, and the line under the field says where they are.
+    name: "shopping-add-waiting",
+    path: "/shopping",
+    prepare: async (page) => {
+      await page.route("**/api/shopping-items", async (route) => {
+        if (route.request().method() !== "POST") return route.fallback();
+        await route.fulfill({
+          status: 422,
+          json: { error: { code: "invalid", message: "That didn't look like a thing to buy." } },
+        });
+      });
+      const field = page.getByRole("textbox", { name: "Add something to buy" });
+      await field.click();
+      await field.fill("Oat milk powder");
+      await field.press("Enter");
+      await page.getByText("goes back in the field when you leave it").waitFor();
+      await page.waitForTimeout(600);
+    },
+    cleanup: async (page) => {
+      await page.unroute("**/api/shopping-items");
+      await page.evaluate(() => {
+        localStorage.removeItem("spaghetti:kept-ids");
+        localStorage.removeItem("spaghetti:unsent:shopping-add");
+      });
     },
   },
   {

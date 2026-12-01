@@ -1,6 +1,7 @@
 import { moveBy, WISHLIST_MAX, type Wishlist, type WishlistResponse, type WishlistsResponse } from "@shared/wishlist";
 import { type QueryClient, queryOptions, useQuery } from "@tanstack/react-query";
 import { toast } from "@/components/ui/Toast";
+import { couldnt } from "@/lib/couldnt";
 import { api } from "./api";
 import type { ItemView } from "./items";
 import { canEdit } from "./read-only";
@@ -80,8 +81,8 @@ function send(queryClient: QueryClient, me: string, path: string, init: { method
     try {
       const { wishlist } = await api<WishlistResponse>(`/wishlists/me${path}`, init);
       if (inFlight === 1) patchMine(queryClient, me, () => wishlist);
-    } catch {
-      toast.error("Couldn't save your wishlist", "It's back the way it was. Try again in a moment.");
+    } catch (error) {
+      couldnt(error, "Couldn't save your wishlist", "It's back the way it was. Try again in a moment.");
       void queryClient.invalidateQueries({ queryKey: wishlistsQuery.queryKey });
     } finally {
       inFlight--;

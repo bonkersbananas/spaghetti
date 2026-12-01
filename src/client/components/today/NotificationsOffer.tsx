@@ -4,7 +4,8 @@ import { useEffect } from "react";
 import { NotificationOffer } from "@/components/ui/NotificationOffer";
 import { toast } from "@/components/ui/Toast";
 import { api } from "@/lib/api";
-import { pushQuery, usePushDevice } from "@/lib/push-device";
+import { couldnt } from "@/lib/couldnt";
+import { pushQuery, turnOnFailed, usePushDevice } from "@/lib/push-device";
 import { OFFER_HINT } from "./offer-hint";
 
 /**
@@ -31,9 +32,9 @@ export default function NotificationsOffer({
     mutationFn: () => api("/push/offer", { method: "PUT", json: { dismissed: true } }),
     onMutate: () =>
       queryClient.setQueryData(pushQuery.queryKey, (data?: PushConfig) => data && { ...data, offerDismissed: true }),
-    onError: () => {
+    onError: (error) => {
       void queryClient.invalidateQueries({ queryKey: pushQuery.queryKey });
-      toast.error("Couldn't save that", "Check the connection and try again.");
+      couldnt(error, "Couldn't save that", "Check the connection and try again.");
     },
   });
   const { config } = device;
@@ -59,7 +60,7 @@ export default function NotificationsOffer({
       onTurnOn={() =>
         device.turnOn.mutate(undefined, {
           onSuccess: (made) => made && toast.success("Notifications are on"),
-          onError: () => toast.error("Couldn't turn notifications on", "Check the connection and try again."),
+          onError: turnOnFailed,
         })
       }
     />

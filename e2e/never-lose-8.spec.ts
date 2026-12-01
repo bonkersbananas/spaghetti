@@ -168,7 +168,7 @@ test("a label photo picked in New spool and a reload at once: the spool and its 
     mimeType: "image/jpeg",
     buffer: readFileSync("e2e/fixtures/label-jade.jpg"),
   });
-  await expect(page.getByText("Couldn't save the photo")).toBeVisible();
+  await expect(page.getByText("That may not have gone through").first()).toBeVisible();
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await page.reload();
   await expect

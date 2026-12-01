@@ -8,7 +8,7 @@ export type SaveState = "idle" | "saving" | "saved" | "error" | "waiting";
 const labels: Record<Exclude<SaveState, "idle">, string> = {
   saving: "Saving…",
   saved: "Saved",
-  error: "Not saved yet, retrying",
+  error: "Trying to save again",
   waiting: "Saves when online",
 };
 

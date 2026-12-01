@@ -1,6 +1,7 @@
 import type { LabelReadResponse, Spool } from "@shared/api";
 import { type QueryClient, useQuery } from "@tanstack/react-query";
 import { toast } from "@/components/ui/Toast";
+import { couldnt } from "@/lib/couldnt";
 import { api } from "./api";
 import { featuresQuery } from "./drafts";
 import { patchSpool, spoolsQuery } from "./pantry";
@@ -63,9 +64,9 @@ export async function requestLabelRead(
       photo: current.photo ?? spool.photo,
       slot: current.slot,
     }));
-  } catch {
+  } catch (error) {
     clearLabelRead(queryClient, spoolId);
-    toast.error("Couldn't start reading the label", "The spool is saved as it is. Try again from its page.");
+    couldnt(error, "Couldn't start reading the label", "The spool is saved as it is. Try again from its page.");
   }
 }
 
@@ -100,9 +101,9 @@ export async function acceptLabelRead(queryClient: QueryClient, spool: Spool) {
     await api<LabelReadResponse>(`/spools/${spool.id}/label-read/accept`, { method: "POST" });
     void queryClient.invalidateQueries({ queryKey: spoolsQuery.queryKey });
     toast.message(`${count} spools from the label`);
-  } catch {
+  } catch (error) {
     void queryClient.invalidateQueries({ queryKey: spoolsQuery.queryKey });
-    toast.error("Couldn't add those spools", "Try again in a moment.");
+    couldnt(error, "Couldn't add those spools", "Try again in a moment.");
   }
 }
 

@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { MetaList } from "@/components/ui/MetaList";
 import { Swatch } from "@/components/ui/Swatch";
 import { cn } from "@/lib/cn";
+import { lonePhrase } from "./settings";
 
 interface SettingsLineProps {
   filaments: AttemptFilament[];
@@ -36,6 +37,8 @@ export function SettingsLine({
   filamentClassName,
   renderText = (text) => text,
 }: SettingsLineProps) {
+  // A line of one bare word ("brim") says it as a phrase; among other pieces it stays a list item.
+  const shown = filaments.length === 0 && parts.length === 1 ? parts.map(lonePhrase) : parts;
   return (
     <MetaList className={cn("tabular", className)} keepEndTogether={keepEndTogether}>
       {filaments.map((filament, index) => (
@@ -45,7 +48,7 @@ export function SettingsLine({
           {renderText(names?.[index] ?? name?.(filament) ?? "Filament")}
         </span>
       ))}
-      {parts.map((part) => (
+      {shown.map((part) => (
         <span key={part} className="whitespace-nowrap">
           {renderText(part)}
         </span>

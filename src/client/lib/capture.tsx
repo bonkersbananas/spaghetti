@@ -6,6 +6,7 @@ import { createContext, type ReactNode, useCallback, useContext, useEffect, useM
 import { toast } from "@/components/ui/Toast";
 import { queueFinish, saveAttemptChanges } from "./builds";
 import { isOnline } from "./connection";
+import { couldnt } from "./couldnt";
 import { openStore } from "./idb";
 import { type ProcessedPhoto, processPhoto, UnreadablePhotoError } from "./images";
 import { cachedItem, type ItemView, ideasQuery, saveItemChanges } from "./items";
@@ -375,8 +376,8 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
       }
       if (target.kind === "item" && note) {
         const before = item?.note.trimEnd() ?? "";
-        void saveItemChanges(queryClient, target.itemId, { note: before ? `${before}\n\n${note}` : note }).catch(() =>
-          toast.error("Couldn't add the note", "It's still in the capture sheet's draft."),
+        void saveItemChanges(queryClient, target.itemId, { note: before ? `${before}\n\n${note}` : note }).catch(
+          (error) => couldnt(error, "Couldn't add the note", "It's still in the capture sheet's draft."),
         );
       }
       if (target.kind === "attempt") {
@@ -409,8 +410,8 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
             : {}),
         };
         if (Object.keys(changes).length) {
-          void saveAttemptChanges(queryClient, target.itemId, target.attemptId, changes).catch(() =>
-            toast.error("Couldn't save that to the attempt", "Open the build and try again."),
+          void saveAttemptChanges(queryClient, target.itemId, target.attemptId, changes).catch((error) =>
+            couldnt(error, "Couldn't save that to the attempt", "Open the build and try again."),
           );
         }
       }

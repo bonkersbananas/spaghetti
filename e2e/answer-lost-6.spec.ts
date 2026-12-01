@@ -181,7 +181,7 @@ test("a comment edited while its send went unanswered comes back with the edit, 
   const edit = page.getByRole("textbox", { name: "Edit your comment" });
   await edit.fill("Second words");
   await edit.blur();
-  await expect(page.getByText("Couldn't send that")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("That may not have gone through").first()).toBeVisible({ timeout: 20_000 });
   await expect(messageBox(page)).toHaveValue("Second words");
   await lost.stop();
   await backOnline(page);
@@ -207,7 +207,7 @@ test("a comment deleted while its send went unanswered doesn't come back, and is
   await lost.landed(6);
   await lost.stop();
   await backOnline(page);
-  await expect(page.getByText("Couldn't send that")).toHaveCount(0);
+  await expect(page.getByText("That may not have gone through").first()).toHaveCount(0);
   await expect(messageBox(page)).toHaveValue("");
   const gone = page.waitForResponse((r) => r.request().method() === "DELETE" && r.url().includes("/api/comments/"));
   await page.reload();
@@ -231,7 +231,7 @@ test("another tab sends a comment this one couldn't, and its words don't come ba
   await expect(other.getByRole("list", { name: "Comments" }).getByText("From the first tab")).toHaveCount(1);
   // This tab's own tries keep failing until they give up: the comment was sent, so nothing goes back in the box.
   await expect.poll(() => failing.failed, { timeout: 20_000 }).toBe(6);
-  await expect(page.getByText("Couldn't send that")).toHaveCount(0);
+  await expect(page.getByText("That may not have gone through").first()).toHaveCount(0);
   await expect(messageBox(page)).toHaveValue("");
   await expect(messageBox(other)).toHaveValue("");
   expect(await bodies(page, id)).toEqual(["From the first tab"]);
@@ -286,7 +286,9 @@ test("a line that couldn't be added while something else was typed waits until t
   await addField(page).fill(nozzle);
   const online = backOnline(page);
   adds.fail();
-  await expect(page.getByText("Couldn't add that")).toBeVisible();
+  await expect(page.getByText("That may not have gone through").first()).toBeVisible();
+  // Where the words are: said under the field while it is busy, gone once they are back in it.
+  await expect(page.getByRole("status").filter({ hasText: `${glue} goes back in the field` })).toBeVisible();
   // The words typed since stay as they are; emptying the field doesn't drop the waiting line into it mid-edit.
   await expect(addField(page)).toHaveValue(nozzle);
   await addField(page).fill("");
@@ -306,6 +308,7 @@ test("a line that couldn't be added while something else was typed waits until t
   // Left empty: the waiting line takes it.
   await addField(page).blur();
   await expect(addField(page)).toHaveValue(glue);
+  await expect(page.getByText(`${glue} goes back in the field`)).toHaveCount(0);
   await addField(page).press("Enter");
   await expect.poll(() => onList(page, glue)).toBe(1);
   expect(await onList(page, nozzle)).toBe(1);
@@ -324,7 +327,7 @@ test("a line that couldn't be added after the person left the list is in the fie
   await page.getByRole("complementary").getByRole("link", { name: "Pantry" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Pantry" })).toBeVisible();
   adds.fail();
-  await expect(page.getByText("Couldn't add that")).toBeVisible();
+  await expect(page.getByText("That may not have gone through").first()).toBeVisible();
   adds.stop();
   const online = backOnline(page);
   await page.getByRole("complementary").getByRole("link", { name: "Shopping" }).click();
@@ -357,7 +360,7 @@ test("a line back in the field leaves it when the list shows it landed, so Add c
   await addField(page).fill(glue);
   await addField(page).press("Enter");
   await addField(page).blur();
-  await expect(page.getByText("Couldn't add that")).toBeVisible();
+  await expect(page.getByText("That may not have gone through").first()).toBeVisible();
   await expect(addField(page)).toHaveValue(glue);
   expect(await onList(page, glue)).toBe(1);
   await lost.stop();
@@ -481,7 +484,7 @@ test("a line added again after the other person took it off is a new line, not a
   await addField(page).fill(glue);
   await addField(page).press("Enter");
   await addField(page).blur();
-  await expect(page.getByText("Couldn't add that")).toBeVisible();
+  await expect(page.getByText("That may not have gone through").first()).toBeVisible();
   await expect(addField(page)).toHaveValue(glue);
   // It had landed; the other person takes it off the list.
   const { shoppingItems } = (await (await page.request.get("/api/shopping-items")).json()) as {
@@ -511,7 +514,7 @@ test("a comment sent again after its author deleted it on another device is a ne
   const lost = await loseAnswer(page, `**/api/items/${id}/comments`, { method: "POST" });
   await messageBox(page).fill("Say it again");
   await messageBox(page).press("Enter");
-  await expect(page.getByText("Couldn't send that")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("That may not have gone through").first()).toBeVisible({ timeout: 20_000 });
   await expect(messageBox(page)).toHaveValue("Say it again");
   // It had landed: the laptop deletes it.
   const [landed] = await commentsOf(page, id);
@@ -538,7 +541,7 @@ test("words sent again that find their comment edited on another device since ta
   const lost = await loseAnswer(page, `**/api/items/${id}/comments`, { method: "POST" });
   await messageBox(page).fill("Phone words");
   await messageBox(page).press("Enter");
-  await expect(page.getByText("Couldn't send that")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("That may not have gone through").first()).toBeVisible({ timeout: 20_000 });
   // It had landed: the laptop edits it. This page hears nothing of it (its thread's answer is slow).
   const [landed] = await commentsOf(page, id);
   expect(
@@ -582,7 +585,7 @@ test("words edited before their send landed stay the comment's when the thread s
   const edit = page.getByRole("textbox", { name: "Edit your comment" });
   await edit.fill("Second words");
   await edit.blur();
-  await expect(page.getByText("Couldn't send that")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("That may not have gone through").first()).toBeVisible({ timeout: 20_000 });
   await expect(messageBox(page)).toHaveValue("Second words");
   await lost.stop();
   // The thread is fetched again before the person does anything: it shows the comment with the first words.

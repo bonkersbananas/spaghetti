@@ -1,6 +1,7 @@
 import type { DevicesResponse, InvitesResponse, PasskeyInfo, PasskeysResponse } from "@shared/signing-in";
 import { type QueryClient, queryOptions } from "@tanstack/react-query";
 import { toast } from "@/components/ui/Toast";
+import { couldnt } from "@/lib/couldnt";
 import { api } from "./api";
 import { canEdit } from "./read-only";
 
@@ -40,8 +41,8 @@ export function removePasskey(queryClient: QueryClient, passkey: PasskeyInfo) {
     setTimeout(async () => {
       try {
         await api(`/account/passkeys/${passkey.id}`, { method: "DELETE" });
-      } catch {
-        toast.error("Couldn't remove that passkey", "It still works. Try again in a moment.");
+      } catch (error) {
+        couldnt(error, "Couldn't remove that passkey", "It still works. Try again in a moment.");
       } finally {
         waiting.delete(passkey.id);
         void queryClient.invalidateQueries({ queryKey: key });
@@ -76,8 +77,8 @@ export async function renamePasskey(queryClient: QueryClient, id: string, name: 
   );
   try {
     await api(`/account/passkeys/${id}`, { method: "PATCH", json: { name } });
-  } catch {
-    toast.error("Couldn't rename that passkey");
+  } catch (error) {
+    couldnt(error, "Couldn't rename that passkey");
   } finally {
     void queryClient.invalidateQueries({ queryKey: key });
   }

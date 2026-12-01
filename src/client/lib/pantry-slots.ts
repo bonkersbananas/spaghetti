@@ -1,6 +1,7 @@
 import type { PrinterResponse, Spool, UpdatePrinterRequest } from "@shared/api";
 import type { QueryClient } from "@tanstack/react-query";
 import { toast } from "@/components/ui/Toast";
+import { couldnt } from "@/lib/couldnt";
 import { api } from "./api";
 import { printerQuery, spoolsQuery } from "./pantry-queries";
 
@@ -26,6 +27,9 @@ export function patchSlots(
   patchSpools(queryClient, (spools) => spools.map((spool) => ({ ...spool, slot: bySpool.get(spool.id) ?? null })));
 }
 
+/** The spool a slot was to take wasn't added: that add has its own toast, and no slot request was sent. */
+class SpoolNotAdded extends Error {}
+
 /**
  * Loads a spool into a slot (out of wherever it was), or empties the slot,
  * at once; the server follows, and a failure puts it back.
@@ -47,7 +51,7 @@ export async function loadSlot(
   });
   const shown = queryClient.getQueryData<PrinterResponse>(printerQuery.queryKey)?.slots;
   try {
-    if (after && !(await after)) throw new Error("The spool wasn't saved.");
+    if (after && !(await after)) throw new SpoolNotAdded();
     const saved = await api<PrinterResponse>(`/printer/slots/${slot}`, { method: "PUT", json: { spoolId } });
     // The answer is the whole AMS as of the server: it replaces ours only if no other slot was changed here since.
     const now = queryClient.getQueryData<PrinterResponse>(printerQuery.queryKey);
@@ -56,7 +60,7 @@ export async function loadSlot(
       printer ? { ...saved, setup: printer.setup, slots: untouched ? saved.slots : printer.slots } : saved,
     );
     patchSlots(queryClient, (slots) => slots);
-  } catch {
+  } catch (error) {
     // Only this change is undone: the two slots it touched go back, whatever was done to the others meanwhile.
     patchSlots(queryClient, (slots) => {
       const next = { ...slots };
@@ -65,7 +69,8 @@ export async function loadSlot(
       if (spoolId && wasIn) next[wasIn] = spoolId;
       return next;
     });
-    toast.error("Couldn't change the AMS", "It's back the way it was.");
+    // The add has said what went wrong already; no slot request was sent.
+    if (!(error instanceof SpoolNotAdded)) couldnt(error, "Couldn't change the AMS", "It's back the way it was.");
   }
 }
 

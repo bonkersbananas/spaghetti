@@ -61,7 +61,7 @@ async function fileLostAnswer(page: Page, fileName: string) {
     .getByTestId("idea-file-input")
     .setInputFiles({ name: fileName, mimeType: "model/stl", buffer: Buffer.from(boxStl(20)) });
   await expect.poll(async () => (await filesOf(page, id)).length).toBe(1);
-  await expect(page.getByText("Couldn't keep that model")).toBeVisible();
+  await expect(page.getByText("That may not have gone through").first()).toBeVisible();
   await page.unrouteAll({ behavior: "ignoreErrors" });
   return id;
 }
@@ -130,7 +130,7 @@ test("an older spool photo doesn't replace a newer one set meanwhile", async ({ 
     mimeType: "image/jpeg",
     buffer: readFileSync("e2e/fixtures/label-jade.jpg"),
   });
-  await expect(page.getByText("Couldn't save the photo")).toBeVisible();
+  await expect(page.getByText("That may not have gone through").first()).toBeVisible();
   await page.unrouteAll({ behavior: "ignoreErrors" });
   // The other person sets a picture on the laptop.
   const newer = crypto.randomUUID();
@@ -277,7 +277,7 @@ test("a spool photo retaken after a failed one: the newest goes, and nothing old
       .getByTestId("photo-input")
       .setInputFiles({ name: file, mimeType: "image/jpeg", buffer: readFileSync(`e2e/fixtures/${file}`) });
   await pick("label-jade.jpg");
-  await expect(page.getByText("Couldn't save the photo")).toBeVisible();
+  await expect(page.getByText("That may not have gone through").first()).toBeVisible();
   await pick("tugboat.jpg");
   await expect.poll(() => waitingIn(page, "spaghetti-spool-photos", "photos")).toBe(2);
   await page.unrouteAll({ behavior: "ignoreErrors" });

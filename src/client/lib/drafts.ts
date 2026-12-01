@@ -3,6 +3,7 @@ import type { ItemDraft } from "@shared/draft";
 import { firstModelLink, lonelyModelLink } from "@shared/model-links";
 import { type QueryClient, queryOptions, useQuery } from "@tanstack/react-query";
 import { toast } from "@/components/ui/Toast";
+import { couldnt } from "@/lib/couldnt";
 import { api } from "./api";
 import { featuresQuery } from "./features";
 import { cachedItem, itemKeys, patchCachedItem } from "./items";
@@ -96,8 +97,8 @@ export async function getPictures(queryClient: QueryClient, id: string) {
   try {
     const { stored = 0 } = await api<DraftResponse>(`/items/${id}/draft/pictures`, { method: "POST" });
     if (!stored) toast.message("No pictures came from that page");
-  } catch {
-    toast.error("Couldn't get the pictures");
+  } catch (error) {
+    couldnt(error, "Couldn't get the pictures");
   }
   refreshItem(queryClient, id);
 }
@@ -108,9 +109,9 @@ export async function undoDraft(queryClient: QueryClient, id: string) {
   patchCachedItem(queryClient, id, (cached) => ({ ...cached, draft: null }));
   try {
     await api<DraftResponse>(`/items/${id}/draft`, { method: "DELETE" });
-  } catch {
+  } catch (error) {
     if (before) patchCachedItem(queryClient, id, () => before);
-    toast.error("Couldn't take that back");
+    couldnt(error, "Couldn't take that back");
   }
   refreshItem(queryClient, id);
 }

@@ -777,3 +777,28 @@ test.describe("the notice's compact form", () => {
     });
   });
 });
+
+test("the offline strip is one line on a phone, with its detail a tap away", async ({ page, context }) => {
+  await signIn(page);
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
+  await context.setOffline(true);
+  await page.reload();
+  const notice = page.getByRole("status").filter({ hasText: "Offline" });
+  await expect(notice).toBeVisible();
+  const phone = (page.viewportSize()?.width ?? 1000) < 768;
+  const box = await notice.locator("> div > div").first().boundingBox();
+  expect(box?.height ?? 999).toBeLessThan(48);
+  if (!phone) return;
+  const toggle = notice.getByRole("button");
+  await expect(toggle).toContainText("Offline.");
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(
+    notice.getByText("Saved things are read-only. Captures wait on this device until you're back.").first(),
+  ).toBeVisible();
+  await expect
+    .poll(async () => (await notice.locator("> div > div").first().boundingBox())?.height ?? 0)
+    .toBeGreaterThan((box?.height ?? 0) + 10);
+});

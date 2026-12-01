@@ -37,6 +37,7 @@ import {
   useAddField,
   useShopping,
   useToMatch,
+  useWaitingLine,
 } from "@/lib/shopping";
 import { useMediaQuery } from "@/lib/use-media-query";
 
@@ -242,6 +243,8 @@ function AddToList({
   // A line typed and not yet added is still there after a reload or a killed tab; one that couldn't be added comes back.
   const [text, setText] = useAddField();
   const [focused, setFocused] = useState(false);
+  // Words a refused add left while the field was busy: they come back here when it is left, and say so meanwhile.
+  const waiting = useWaitingLine(userId);
   // A line that couldn't be added while the field was busy waits for it to be empty and left: now, or when it is.
   useEffect(() => takeWaitingLine(userId), [userId]);
   // A field removed while focused (leaving the screen) gets no blur: it says so as it goes.
@@ -262,40 +265,47 @@ function AddToList({
     takeWaitingLine(userId);
   }
   return (
-    <form onSubmit={submit} className="relative flex items-center gap-2">
-      <TextField
-        ref={fieldRef}
-        aria-label="Add something to buy"
-        icon={PlusIcon}
-        value={text}
-        disabled={disabled}
-        placeholder="Filament, glue… or paste a link"
-        enterKeyHint="done"
-        autoComplete="off"
-        className="min-w-0 flex-1"
-        onFocus={() => {
-          setFocused(true);
-          inField.current = true;
-          addFieldFocus(true, userId);
-        }}
-        onBlur={() => {
-          setFocused(false);
-          inField.current = false;
-          addFieldFocus(false, userId);
-        }}
-        onChange={(event) => setText(event.target.value)}
-      />
-      {/* On desktop, inside the field: the shortcut while it waits; once typing, Enter adds. */}
-      <Kbd
-        keys={focused || text ? ["↵"] : shortcutCaps("shoppingAdd")}
-        className="pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2"
-      />
-      {text.trim() && (
-        <Button type="submit" variant="secondary" className="md:hidden" disabled={disabled}>
-          Add
-        </Button>
+    <div className="flex flex-col gap-2">
+      <form onSubmit={submit} className="relative flex items-center gap-2">
+        <TextField
+          ref={fieldRef}
+          aria-label="Add something to buy"
+          icon={PlusIcon}
+          value={text}
+          disabled={disabled}
+          placeholder="Filament, glue… or paste a link"
+          enterKeyHint="done"
+          autoComplete="off"
+          className="min-w-0 flex-1"
+          onFocus={() => {
+            setFocused(true);
+            inField.current = true;
+            addFieldFocus(true, userId);
+          }}
+          onBlur={() => {
+            setFocused(false);
+            inField.current = false;
+            addFieldFocus(false, userId);
+          }}
+          onChange={(event) => setText(event.target.value)}
+        />
+        {/* On desktop, inside the field: the shortcut while it waits; once typing, Enter adds. */}
+        <Kbd
+          keys={focused || text ? ["↵"] : shortcutCaps("shoppingAdd")}
+          className="pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2"
+        />
+        {text.trim() && (
+          <Button type="submit" variant="secondary" className="md:hidden" disabled={disabled}>
+            Add
+          </Button>
+        )}
+      </form>
+      {waiting && (
+        <p role="status" className="text-small text-ink-faint line-clamp-3 px-1 break-words">
+          <span className="text-ink font-medium">{waiting}</span> goes back in the field when you leave it.
+        </p>
       )}
-    </form>
+    </div>
   );
 }
 

@@ -77,6 +77,13 @@ export function CardSection() {
           ]}
           chips={<UploadBadge state="uploading" progress={0.64} />}
         />
+        <Card
+          photo={{ src: planterPhoto, alt: "A planter" }}
+          note="Herb planter, one more try"
+          meta="Just now"
+          person={people[1]}
+          chips={<UploadBadge state="waiting" />}
+        />
       </div>
       <div className="mt-10">
         <Label>

@@ -9,6 +9,7 @@ import { inlineTime } from "@shared/time";
 import { type QueryClient, queryOptions, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "@/components/ui/Toast";
+import { couldnt } from "@/lib/couldnt";
 import { ApiError, api, wasAnswered } from "./api";
 import { type AttemptView, cachedItem, type ItemView, insertCachedItem, patchCachedItem } from "./items";
 import { keptId, sentId } from "./kept-ids";
@@ -77,6 +78,13 @@ function goesWith(from: ItemView, attempt: AttemptView): boolean {
     from.photos.every((photo) => photo.attemptId === attempt.id)
   );
 }
+
+/** What the move's toast says of the build the print left when that went with it. */
+export const goneWords = (name: string) => `${name} was empty, so it's gone from Builds.`;
+
+/** The newest move of each attempt, so that a late answer of an older one can't speak over it. */
+const latestMove = new Map<string, number>();
+let moveSeq = 0;
 
 /** Whether a build is gone: its address answers for another build (a merged one) or not at all. */
 async function whenGone(id: string): Promise<boolean> {
@@ -184,6 +192,11 @@ export function moveAttempt(
     if (toBefore) insertCachedItem(queryClient, toBefore);
     else patchCachedItem(queryClient, targetId, () => null);
   };
+  // Undone, or moved again since: a late "it's gone" (the GET below) must change nothing and say nothing.
+  const mine = ++moveSeq;
+  latestMove.set(attempt.id, mine);
+  let undone = false;
+  const current = () => !undone && latestMove.get(attempt.id) === mine;
   const settle = (
     { from: left, to: there }: MoveAttemptResponse,
     leftId: string,
@@ -200,9 +213,12 @@ export function moveAttempt(
     else {
       void queryClient.invalidateQueries({ queryKey: ["items"] });
       if (!undoing)
-        void whenGone(leftId).then(
-          (gone) => gone && (patchCachedItem(queryClient, leftId, () => null), onGone?.(there.id)),
-        );
+        void whenGone(leftId).then((gone) => {
+          if (!gone || !current()) return;
+          patchCachedItem(queryClient, leftId, () => null);
+          say(true);
+          onGone?.(there.id);
+        });
     }
     void queryClient.invalidateQueries({ queryKey: ["print-suggestions"] });
   };
@@ -220,32 +236,41 @@ export function moveAttempt(
     (error) => {
       if (made) sentId(targetId, wasAnswered(error));
       putBack();
-      toast.error("Couldn't move that", "It's back where it was.");
+      couldnt(error, "Couldn't move that", "It's back where it was.");
       return false;
     },
   );
 
+  const fromName = itemName(fromBefore, "build");
   const name =
     "item" in to ? itemName(to.item, to.item.stage === "idea" ? "idea" : "build") : newTitle || "its own build";
-  toast.undo(`Moved to ${name}`, {
-    description: fromGoes ? `Attempt ${attempt.number}'s build went with it` : undefined,
-    view: { label: "View", onClick: () => go(targetId, attempt.id) },
-    onUndo: async () => {
-      if (!(await sent)) return;
-      putBack();
-      try {
-        settle(
-          await api<MoveAttemptResponse>(`/attempts/${attempt.id}/unmove`, { method: "POST" }),
-          targetId,
-          true,
-          true,
-        );
-      } catch {
-        toast.error("Couldn't move it back", "Try again in a moment.");
-        void queryClient.invalidateQueries({ queryKey: ["items"] });
-      }
-    },
-  });
+  const toastId = `moved-${attempt.id}`;
+  const say = (gone: boolean) =>
+    current() &&
+    toast.undo(`Moved to ${name}`, {
+      id: toastId,
+      // The build the print left, when it left with it: said by its name, as the Builds list showed it.
+      description: gone ? goneWords(fromName) : undefined,
+      view: { label: "View", onClick: () => go(targetId, attempt.id) },
+      onUndo: undo,
+    });
+  const undo = async () => {
+    undone = true;
+    if (!(await sent)) return;
+    putBack();
+    try {
+      settle(
+        await api<MoveAttemptResponse>(`/attempts/${attempt.id}/unmove`, { method: "POST" }),
+        targetId,
+        true,
+        true,
+      );
+    } catch (error) {
+      couldnt(error, "Couldn't move it back", "Try again in a moment.");
+      void queryClient.invalidateQueries({ queryKey: ["items"] });
+    }
+  };
+  say(fromGoes);
   onMoved?.({ toId: targetId, fromGoes });
   return true;
 }
@@ -264,9 +289,9 @@ function setAsking(queryClient: QueryClient, itemId: string, attemptId: string, 
 export function keepAsNew(queryClient: QueryClient, item: ItemView, attempt: AttemptView): boolean {
   if (!canEdit(attempt.pending)) return false;
   const send = (asking: boolean) =>
-    api(`/attempts/${attempt.id}/print`, { method: "PUT", json: { asking } }).catch(() => {
+    api(`/attempts/${attempt.id}/print`, { method: "PUT", json: { asking } }).catch((error) => {
       setAsking(queryClient, item.id, attempt.id, !asking);
-      toast.error("Couldn't save that", "Try again in a moment.");
+      couldnt(error, "Couldn't save that", "Try again in a moment.");
     });
   setAsking(queryClient, item.id, attempt.id, false);
   const sent = send(false);

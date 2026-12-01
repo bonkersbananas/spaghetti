@@ -1,6 +1,7 @@
 import { type AttemptFile, ONE_REQUEST_FILE_BYTES, type Twist } from "@shared/api";
 import type { QueryClient } from "@tanstack/react-query";
 import { toast } from "@/components/ui/Toast";
+import { couldnt } from "@/lib/couldnt";
 import { api } from "./api";
 import { discardUpload, dropUpload, setUpload } from "./big-upload";
 import { keepFile } from "./item-files";
@@ -63,10 +64,10 @@ export async function keepTwistModel(queryClient: QueryClient, twistId: string, 
     // A slice that reached the server first (it waits for this) stays.
     saved: (saved) =>
       withModel(queryClient, twistId, (model) => (model?.id === id ? (model.slice ? model : saved) : model)),
-    giveUp: () => {
+    giveUp: (error) => {
       jobs.cancelSlice(id);
       withModel(queryClient, twistId, (model) => (model?.id === id ? replaced : model));
-      toast.error("Couldn't keep that model", "Check the connection and try again.");
+      couldnt(error, "Couldn't keep that model", "Check the connection and try again.");
     },
   });
   // Never silent: the model it replaced comes back with one tap (the server makes way for it).
@@ -80,8 +81,8 @@ export async function keepTwistModel(queryClient: QueryClient, twistId: string, 
         if (current?.id !== id) return;
         cleanUp(current);
         withModel(queryClient, twistId, () => replaced);
-        await api(`/twists/${twistId}/file/${replaced.id}/restore`, { method: "POST" }).catch(() =>
-          toast.error("Couldn't bring the model back"),
+        await api(`/twists/${twistId}/file/${replaced.id}/restore`, { method: "POST" }).catch((error) =>
+          couldnt(error, "Couldn't bring the model back"),
         );
       },
     });
@@ -107,8 +108,8 @@ export function removeTwistModel(queryClient: QueryClient, twistId: string, file
     onUndo: async () => {
       await deleted;
       withModel(queryClient, twistId, () => file);
-      await api(`/twists/${twistId}/file/${file.id}/restore`, { method: "POST" }).catch(() =>
-        toast.error("Couldn't bring the model back"),
+      await api(`/twists/${twistId}/file/${file.id}/restore`, { method: "POST" }).catch((error) =>
+        couldnt(error, "Couldn't bring the model back"),
       );
     },
   });

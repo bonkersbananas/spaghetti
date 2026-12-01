@@ -8,6 +8,7 @@ import { Overline } from "@/components/ui/Overline";
 import { Sheet } from "@/components/ui/Sheet";
 import { toast } from "@/components/ui/Toast";
 import { api } from "@/lib/api";
+import { couldnt } from "@/lib/couldnt";
 import { invitesQuery } from "@/lib/passkey-lists";
 import { peopleQuery } from "@/lib/queries";
 import { useIsDesktop } from "@/lib/use-media-query";
@@ -36,7 +37,7 @@ export function InviteSheet({ open, onOpenChange }: { open: boolean; onOpenChang
       setFresh(invite);
       void queryClient.invalidateQueries({ queryKey: invitesQuery.queryKey });
     },
-    onError: () => toast.error("Couldn't make an invite", "Try again in a moment."),
+    onError: (error) => couldnt(error, "Couldn't make an invite", "Try again in a moment."),
   });
 
   const withdraw = useMutation({

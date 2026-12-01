@@ -1,5 +1,5 @@
 import { cn } from "@/lib/cn";
-import { WarningIcon } from "./icons";
+import { ClockIcon } from "./icons";
 import { ProgressRing } from "./ProgressRing";
 
 export type UploadBadgeState = "queued" | "processing" | "uploading" | "waiting";
@@ -13,7 +13,8 @@ interface UploadBadgeProps {
 
 /**
  * Sits on a photo that is still on its way to the server: a progress ring
- * while it uploads, and a plain "Not saved yet" while it waits to retry.
+ * while it uploads, and "Waiting to send" while it waits to be sent (a
+ * retry is not a loss: the photo is kept on the device and goes when it can; one short line, so it fits a two-up card).
  */
 export function UploadBadge({ state, progress = 0, className }: UploadBadgeProps) {
   const waiting = state === "waiting";
@@ -27,11 +28,11 @@ export function UploadBadge({ state, progress = 0, className }: UploadBadgeProps
       )}
     >
       {waiting ? (
-        <WarningIcon size={16} weight="bold" aria-hidden />
+        <ClockIcon size={16} weight="bold" className="shrink-0" aria-hidden />
       ) : (
         <ProgressRing value={state === "uploading" ? progress : null} />
       )}
-      {waiting ? "Not saved yet" : state === "uploading" ? `Saving ${Math.round(progress * 100)}%` : "Saving"}
+      {waiting ? "Waiting to send" : state === "uploading" ? `Saving ${Math.round(progress * 100)}%` : "Saving"}
     </span>
   );
 }
