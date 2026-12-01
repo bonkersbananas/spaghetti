@@ -73,7 +73,7 @@ export function PaletteSection() {
               activeId={active}
               onActiveChange={setActive}
               onRun={setActive}
-              note="Nothing has gone wrong with this yet. Here is what the notebook has."
+              note="Nothing has gone wrong with this yet."
               empty={paletteEmpty}
               hints={paletteHints}
             />

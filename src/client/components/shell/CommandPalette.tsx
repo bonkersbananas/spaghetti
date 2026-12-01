@@ -1,4 +1,5 @@
 import type { AttemptHit, FixHit, ItemHit, SearchResponse, Spool } from "@shared/api";
+import { isFailure } from "@shared/fixes";
 import { NOTHING_WENT_WRONG, nothingWentWrong } from "@shared/outcomes";
 import { isOffTheBed } from "@shared/print-progress";
 import { excerpt, highlight, printNameMatch, searchTerms, words } from "@shared/search";
@@ -287,11 +288,13 @@ function PaletteBody({ close, choose }: { close: () => void; choose: (run: () =>
     const fixed = new Set((found?.fixes ?? []).map((fix) => fix.attempt.id));
     const hits = found
       ? (() => {
-          const fixes = (found.fixes ?? []).slice(0, PER_KIND).map((fix) => fixEntry(fix, foundTerms, navigate));
+          const fixes = (found.fixes ?? [])
+            .slice(0, PER_KIND)
+            .map((fix) => fixEntry(fix, foundTerms, navigate, cached.get(fix.item.id)));
           const worked = found.attempts
             .filter((hit) => hit.attempt.outcome === "success" && !fixed.has(hit.attempt.id))
             .slice(0, PER_KIND)
-            .map((hit) => attemptEntry(hit, foundTerms, navigate, "What worked"));
+            .map((hit) => attemptEntry(hit, foundTerms, navigate, "What worked", cached.get(hit.item.id)));
           const things = [
             ...found.builds
               .slice(0, PER_KIND)
@@ -300,13 +303,29 @@ function PaletteBody({ close, choose }: { close: () => void; choose: (run: () =>
               .slice(0, PER_KIND)
               .map((hit) => itemEntry(hit, "Ideas", foundTerms, navigate, cached.get(hit.item.id))),
           ];
-          const failures = found.attempts
-            .filter((hit) => hit.attempt.outcome !== "success" && !fixed.has(hit.attempt.id))
+          const failedOnes = found.attempts.filter(
+            (hit) => !fixed.has(hit.attempt.id) && isFailure(hit.attempt.outcome),
+          );
+          // Under what fixed it, the failures are the times it happened (as on the search page); when the question
+          // asked what went wrong they lead as that. A print still printing or not answered is just an attempt.
+          const failures = failedOnes
             .slice(0, PER_KIND)
             .map((hit) =>
-              // Under what fixed it, the failures are the times it happened (as on the search page).
-              attemptEntry(hit, foundTerms, navigate, fixed.size ? "Times it happened" : "Attempts"),
+              attemptEntry(
+                hit,
+                foundTerms,
+                navigate,
+                found.intent === "failed" ? "What went wrong" : fixed.size ? "Times it happened" : "Attempts",
+                cached.get(hit.item.id),
+              ),
             );
+          const unanswered = found.attempts
+            .filter(
+              (hit) =>
+                !fixed.has(hit.attempt.id) && hit.attempt.outcome !== "success" && !isFailure(hit.attempt.outcome),
+            )
+            .slice(0, PER_KIND)
+            .map((hit) => attemptEntry(hit, foundTerms, navigate, "Attempts", cached.get(hit.item.id)));
           const spools = (found.spools ?? [])
             .slice(0, PER_KIND)
             .map((spool) => spoolEntry(spool, foundTerms, navigate));
@@ -314,8 +333,8 @@ function PaletteBody({ close, choose }: { close: () => void; choose: (run: () =>
           // answer), unless the question asked what went wrong: then the failures lead.
           return (
             found.intent === "failed"
-              ? [...failures, ...fixes, ...worked, ...things, ...spools]
-              : [...fixes, ...worked, ...things, ...failures, ...spools]
+              ? [...failures, ...fixes, ...worked, ...things, ...unanswered, ...spools]
+              : [...fixes, ...worked, ...things, ...failures, ...unanswered, ...spools]
           ).map((entry) => ({ ...entry, page: true as const }));
         })()
       : [];
@@ -437,6 +456,12 @@ function rowPicture(cached: ItemView | undefined, photo: { id: string; color: st
   return photo ? { src: photoSrc(photo.id, "thumb"), color: photo.color || undefined } : null;
 }
 
+/** An attempt's own photo, else its build's cover by the one rule (a plate render), as the build's rows have. */
+function attemptPicture(photo: { id: string; color: string | null } | null | undefined, cached?: ItemView) {
+  if (photo) return { src: photoSrc(photo.id, "thumb"), color: photo.color || undefined };
+  return cached ? rowPicture(cached, null) : null;
+}
+
 function recentEntry(item: RecentItem, navigate: Navigate, cached?: ItemView): Entry {
   const id = `recent-${item.id}`;
   return {
@@ -516,6 +541,7 @@ function attemptEntry(
   terms: ReturnType<typeof searchTerms>,
   navigate: Navigate,
   group: string,
+  cached?: ItemView,
 ): Entry {
   const id = `attempt-${hit.attempt.id}`;
   const name = itemName(hit.item, "build");
@@ -539,7 +565,7 @@ function attemptEntry(
           terms={terms}
         />
       ),
-      photo: hit.photo ? { src: photoSrc(hit.photo.id, "thumb"), color: hit.photo.color || undefined } : null,
+      photo: attemptPicture(hit.photo, cached),
       icon: BuildsIcon,
       trailing: <OutcomeChip outcome={hit.attempt.outcome} offTheBed={isOffTheBed(hit.attempt)} />,
     },
@@ -547,7 +573,7 @@ function attemptEntry(
 }
 
 /** What fixed a problem: the build, the failure it came after and what changed since ("dried the filament"). */
-function fixEntry(fix: FixHit, terms: ReturnType<typeof searchTerms>, navigate: Navigate): Entry {
+function fixEntry(fix: FixHit, terms: ReturnType<typeof searchTerms>, navigate: Navigate, cached?: ItemView): Entry {
   const id = `fix-${fix.attempt.id}`;
   const name = itemName(fix.item, "build");
   // The problem is what was typed: the line says when, and what changed.
@@ -560,8 +586,9 @@ function fixEntry(fix: FixHit, terms: ReturnType<typeof searchTerms>, navigate: 
       id,
       label: `${name}, attempt ${fix.number}`,
       title: <Highlight text={name} terms={terms} />,
-      subtitle: [`Attempt ${fix.number}`, after.charAt(0).toLowerCase() + after.slice(1), ...fix.changes].join(" · "),
-      photo: fix.photo ? { src: photoSrc(fix.photo.id, "thumb"), color: fix.photo.color || undefined } : null,
+      // What changed comes before when it came after: the row is one line, and the end is what gets cut.
+      subtitle: [`Attempt ${fix.number}`, ...fix.changes, after.charAt(0).toLowerCase() + after.slice(1)].join(" · "),
+      photo: attemptPicture(fix.photo, cached),
       icon: BuildsIcon,
       trailing: <OutcomeChip outcome={fix.attempt.outcome} offTheBed={isOffTheBed(fix.attempt)} />,
     },
@@ -572,11 +599,5 @@ function fixEntry(fix: FixHit, terms: ReturnType<typeof searchTerms>, navigate: 
 function paletteNote(found: SearchResponse): string | undefined {
   if (found.closest)
     return `${found.closest.length === 2 ? "Nothing has both." : "Nothing has all of them."} Closest first.`;
-  return nothingWentWrong(
-    found.intent,
-    found.attempts,
-    found.attempts.length + found.builds.length + found.ideas.length > 0,
-  )
-    ? NOTHING_WENT_WRONG
-    : undefined;
+  return nothingWentWrong(found) ? NOTHING_WENT_WRONG : undefined;
 }

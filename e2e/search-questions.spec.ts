@@ -151,6 +151,36 @@ test.describe("on a laptop", () => {
     await expect(page).toHaveURL(new RegExp(`/builds/${build}`));
   });
 
+  test("what went wrong leads in the palette as its own group, with a print still going under Attempts", async ({
+    page,
+  }) => {
+    const latch = crypto.randomUUID();
+    await post(page, "/api/items", { id: latch, title: "Gate latch", stage: "building" });
+    await post(page, `/api/items/${latch}/attempts`, {
+      id: crypto.randomUUID(),
+      outcome: "failed",
+      note: "latch snapped",
+      settings: petg(70),
+      printedAt: recently(2 * MINUTE),
+    });
+    await post(page, `/api/items/${latch}/attempts`, {
+      id: crypto.randomUUID(),
+      note: "latch again",
+      settings: petg(70),
+      printedAt: recently(MINUTE),
+    });
+    await page.goto("/ideas");
+    await expect(page.getByRole("heading", { level: 1, name: "Ideas" })).toBeVisible();
+    await page.getByRole("button", { name: /Jump to/ }).click();
+    const dialog = page.getByRole("dialog", { name: "Command palette" });
+    await dialog.getByRole("combobox", { name: "Jump to or run" }).pressSequentially("what went wrong with the latch");
+    const wrong = dialog.getByRole("group", { name: "What went wrong" });
+    await expect(wrong.getByRole("option")).toHaveCount(1);
+    await expect(wrong.getByRole("option")).toContainText("Attempt 1");
+    await expect(dialog.getByRole("group", { name: "Attempts" }).getByRole("option")).toContainText("Attempt 2");
+    await expect(dialog.getByText("Nothing has gone wrong")).toHaveCount(0);
+  });
+
   test("a question about what went wrong says so when nothing did, in the palette too", async ({ page }) => {
     const hinge = crypto.randomUUID();
     await post(page, "/api/items", { id: hinge, title: "Gate hinge", stage: "building" });

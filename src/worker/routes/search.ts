@@ -737,6 +737,22 @@ async function searchWith(
       comment: { id: row.id, authorId: row.author_id, via: row.via, createdAt: row.created_at },
     });
   }
+  // Whether any attempt that went wrong has these words, whatever the few listed are: a common word can fill the list
+  // with successes. Only a question about what went wrong, with no outcome picked, asks.
+  const failureFound =
+    intent === "failed" && !f.outcome
+      ? await (async () => {
+          const wrong = attemptFilters({ ...f, outcome: "failures" });
+          const rows = await all<{ one: number }>(env, {
+            sql: `SELECT 1 AS one FROM search
+              JOIN attempts AS a ON a.id = search.ref_id
+              JOIN items AS i ON i.id = a.item_id
+              WHERE search MATCH ? AND search.kind = 'attempt' AND a.deleted_at IS NULL AND i.deleted_at IS NULL${wrong.sql}${span.sql} LIMIT 1`,
+            params: [match, ...wrong.params, ...span.params],
+          });
+          return rows.length > 0;
+        })()
+      : undefined;
   const [attemptList, itemList, recipeList, twistList, spoolList] = await Promise.all([
     withCoachIdeas(
       db,
@@ -758,6 +774,7 @@ async function searchWith(
     recipes: recipeList,
     twists: twistList,
     spools: spoolList,
+    ...(failureFound === undefined ? {} : { failureFound }),
   };
 }
 

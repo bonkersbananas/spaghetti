@@ -710,6 +710,8 @@ export interface SearchResponse {
   closest?: string[] | null;
   /** "what worked" or "what failed" in the question: attempts that did are first. */
   intent?: "worked" | "failed" | null;
+  /** For a "what went wrong" question with no outcome picked: whether any failed or partly attempt matches the words (not just among those listed). */
+  failureFound?: boolean;
   /** A time phrase in the question ("last week"); `weekMonday` is set for weeks, to link the week's page. */
   when?: { label: string; weekMonday: string | null } | null;
 }

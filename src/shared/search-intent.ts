@@ -151,26 +151,34 @@ const SYNONYMS: string[][] = [
 ];
 
 /**
- * The Swedish members of SYNONYMS: only these are also read in their definite and plural forms ("kroken", "krokar",
- * "spolarna"), never a general stemmer, and never an English member ("star" is not "start").
+ * The Swedish nouns of SYNONYMS (4 letters or more): only these also have their definite and plural forms read
+ * ("kroken", "krokar", "spolarna"), never a general stemmer, an English member ("star" is not "start") or an adjective
+ * ("rosa" is pink, "rosor" are flowers).
  */
-const SWEDISH = new Set(
+const SWEDISH_NOUNS = new Set(
   (
-    "skev skevhet skevt vrid vridning trad tradar spindelvav haftning fastnar lossnar lossnade munstycke bedd " +
-    "byggplatta platta temp temperatur stod brimkant torkad torkat torkning torr fuktig fuktigt blot igensatt propp " +
-    "skrivare spole rulle skikt fyllning hastighet fart farg bla rod gron svart vit gul gra rosa lila brun guld " +
-    "siden matt genomskinlig stark tat yta spagetti lock lada hallare stativ stjarna vas julgran jul nyckelring " +
-    "kabel glasogon orhang krok skruv"
+    "skevhet vridning haftning byggplatta platta temperatur propp skrivare spole rulle skikt fyllning " +
+    "hastighet fart farg lock lada hallare stativ stjarna julgran nyckelring kabel orhang krok skruv"
   ).split(" "),
 );
-const SWEDISH_ENDINGS = ["", "n", "t", "en", "et", "ar", "er", "or", "na", "arna", "erna", "orna"];
 
-/** Whether a typed word is a Swedish member's own form or its definite or plural ("kroken", "krokar", "spolarna"). */
-export function swedishForm(word: string, member: string): boolean {
-  if (member.length < 4 || !SWEDISH.has(member)) return false;
-  const stems = /[ea]$/.test(member) ? [member, member.slice(0, -1)] : [member];
-  return stems.some((stem) => word.startsWith(stem) && SWEDISH_ENDINGS.includes(word.slice(stem.length)));
+/**
+ * The words a Swedish noun also appears as, each a whole word and never the bare stem: an -e word takes -n, -ar and
+ * -arna (spole: spolen, spolar, spolarna), an -a word -n, -or and -orna (platta: plattan, plattor, plattorna), any
+ * other -en, -et, -ar, -er, -arna and -erna (krok: kroken, krokar, krokarna; skruv: skruven, skruvar, skruvarna).
+ */
+export function swedishForms(member: string): string[] {
+  if (member.length < 4 || !SWEDISH_NOUNS.has(member)) return [];
+  const stem = member.slice(0, -1);
+  // An agent noun (skrivare) has the same plural: only the definite ones are new.
+  if (member.endsWith("are")) return [`${member}n`, `${stem}na`];
+  if (member.endsWith("e")) return [`${member}n`, `${stem}ar`, `${stem}arna`];
+  if (member.endsWith("a")) return [`${member}n`, `${stem}or`, `${stem}orna`];
+  return ["en", "et", "ar", "er", "arna", "erna"].map((ending) => member + ending);
 }
+
+/** Whether a typed word is a form of this Swedish member ("kroken" of "krok"). */
+export const swedishForm = (word: string, member: string): boolean => swedishForms(member).includes(word);
 
 /**
  * The singular of a plural typed in English ("lids" is "lid", "boxes" is "box", "batteries" is "battery"): a word
@@ -203,7 +211,11 @@ function alsoFor(term: SearchTerm): Pick<SearchTerm, "also" | "whole"> {
         : member === term.text || swedishForm(term.text, member),
     );
     if (!hit) continue;
-    for (const member of group) if (member !== term.text) (member.length <= 3 ? whole : also).add(member);
+    for (const member of group) {
+      if (member !== term.text) (member.length <= 3 ? whole : also).add(member);
+      // A twin brings its own forms, so "spool" also finds "spolarna" and "printer" "skrivarna".
+      for (const form of swedishForms(member)) if (form !== term.text) whole.add(form);
+    }
   }
   return { ...(also.size ? { also: [...also] } : {}), ...(whole.size ? { whole: [...whole] } : {}) };
 }

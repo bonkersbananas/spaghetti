@@ -9,7 +9,11 @@ interface SettingsLineProps {
   /** Short pieces from summarizeSettings / summarizeResults. */
   parts: string[];
   /** How a filament is named here: "Jade white PLA". */
-  name: (filament: AttemptFilament) => string;
+  name?: (filament: AttemptFilament) => string;
+  /** The names, one per filament, instead of `name` (a brand they share said once: filamentNames). */
+  names?: readonly string[];
+  /** The last two pieces wrap together, so a line never ends on one piece alone. */
+  keepEndTogether?: boolean;
   className?: string;
   /** Filament names stand out a little more than the rest. */
   filamentClassName?: string;
@@ -26,17 +30,19 @@ export function SettingsLine({
   filaments,
   parts,
   name,
+  names,
+  keepEndTogether,
   className,
   filamentClassName,
   renderText = (text) => text,
 }: SettingsLineProps) {
   return (
-    <MetaList className={cn("tabular", className)}>
+    <MetaList className={cn("tabular", className)} keepEndTogether={keepEndTogether}>
       {filaments.map((filament, index) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: filaments are their position.
         <span key={`f${index}`} className={cn("inline-flex items-center gap-1.5 font-medium", filamentClassName)}>
           {filament.colorHex && <Swatch color={filament.colorHex} />}
-          {renderText(name(filament))}
+          {renderText(names?.[index] ?? name?.(filament) ?? "Filament")}
         </span>
       ))}
       {parts.map((part) => (
