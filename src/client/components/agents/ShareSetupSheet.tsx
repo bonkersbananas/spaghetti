@@ -100,7 +100,7 @@ export function ShareSetupSheet({ open, onOpenChange }: { open: boolean; onOpenC
         if (cancelled) return;
         setToken(made.token);
         // Setting up again ends keys left unused for a day, rather than piling up working ones.
-        if (existing) void revokeAbandonedKeys(queryClient, existing);
+        if (existing) void revokeAbandonedKeys(queryClient, made.agent, made.tokenId);
       } catch {
         if (!cancelled) setFailed(true);
       }

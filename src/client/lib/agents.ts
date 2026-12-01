@@ -38,12 +38,13 @@ export async function addToken(queryClient: QueryClient, agentId: string, scopes
 export const ABANDONED_KEY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Ends capture-only keys of `agent` that were never used and are a day old or more (given as they were before the new
- * one was made, so the new key is never among them), so setting up again doesn't pile up working keys nobody holds.
+ * Ends capture-only keys of `agent` that were never used and are a day old or more (as the server lists them in the answer that made the new key, not from a cached copy that may be
+ * days old and not know a key was used; `keep` is the new one), so setting up again doesn't pile up working keys nobody holds.
  */
-export async function revokeAbandonedKeys(queryClient: QueryClient, agent: AgentInfo, now = Date.now()) {
+export async function revokeAbandonedKeys(queryClient: QueryClient, agent: AgentInfo, keep: string, now = Date.now()) {
   const stale = agent.tokens.filter(
     (token) =>
+      token.id !== keep &&
       !token.revokedAt &&
       token.lastUsedAt === null &&
       token.scopes.length === 1 &&
