@@ -5,7 +5,12 @@ const { api, toast } = vi.hoisted(() => ({
   api: vi.fn(),
   toast: { message: vi.fn(), error: vi.fn(), undo: vi.fn() },
 }));
-vi.mock("../../src/client/lib/api", () => ({ api, wasAnswered: () => false, notifyReplay: () => undefined }));
+vi.mock("../../src/client/lib/api", () => {
+  class ApiError extends Error {
+    status = 404;
+  }
+  return { ApiError, api, wasAnswered: () => false, notifyReplay: () => undefined };
+});
 vi.mock("@/components/ui/Toast", () => ({ toast }));
 vi.mock("../../src/client/lib/read-only", () => ({ canEdit: () => true }));
 
@@ -54,6 +59,8 @@ describe("moving a print out of a printer's build that a rule beyond the guess t
     queryClient.setQueryData(itemKeys.detail("x"), x);
     queryClient.setQueryData(itemKeys.detail("u"), target);
     api.mockResolvedValueOnce({ attempt: { id: "p2", itemId: "u" }, from: null, to: item("u") });
+    // Its address answers for the build it was merged into.
+    api.mockResolvedValueOnce({ item: { id: "u" } });
     const onGone = vi.fn();
     expect(
       moveAttempt(queryClient, { attempt: x.attempts[0], from: x, to: { item: target }, go: vi.fn(), onGone }),
@@ -71,6 +78,18 @@ describe("moving a print out of a printer's build that a rule beyond the guess t
     const onGone = vi.fn();
     moveAttempt(queryClient, { attempt: x.attempts[0], from: x, to: { item: target }, go: vi.fn(), onGone });
     await vi.waitFor(() => expect(queryClient.getQueryData(itemKeys.detail("x"))).toBeTruthy());
+    expect(onGone).not.toHaveBeenCalled();
+  });
+
+  it("keeps the build when the print was there already (a move sent again) and the build is still there", async () => {
+    queryClient.setQueryData(itemKeys.detail("x"), x);
+    queryClient.setQueryData(itemKeys.detail("u"), target);
+    api.mockResolvedValueOnce({ attempt: { id: "p2", itemId: "u" }, from: null, to: item("u") });
+    api.mockResolvedValueOnce({ item: { id: "x" } });
+    const onGone = vi.fn();
+    moveAttempt(queryClient, { attempt: x.attempts[0], from: x, to: { item: target }, go: vi.fn(), onGone });
+    await vi.waitFor(() => expect(api).toHaveBeenCalledTimes(2));
+    await new Promise((resolve) => setTimeout(resolve, 20));
     expect(onGone).not.toHaveBeenCalled();
   });
 });

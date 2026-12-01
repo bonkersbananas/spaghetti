@@ -9,7 +9,7 @@ import { inlineTime } from "@shared/time";
 import { type QueryClient, queryOptions, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "@/components/ui/Toast";
-import { api, wasAnswered } from "./api";
+import { ApiError, api, wasAnswered } from "./api";
 import { type AttemptView, cachedItem, type ItemView, insertCachedItem, patchCachedItem } from "./items";
 import { keptId, sentId } from "./kept-ids";
 import { canEdit } from "./read-only";
@@ -76,6 +76,15 @@ function goesWith(from: ItemView, attempt: AttemptView): boolean {
     from.attempts.every((other) => other.id === attempt.id) &&
     from.photos.every((photo) => photo.attemptId === attempt.id)
   );
+}
+
+/** Whether a build is gone: its address answers for another build (a merged one) or not at all. */
+async function whenGone(id: string): Promise<boolean> {
+  try {
+    return (await api<{ item: { id: string } }>(`/items/${id}`)).item.id !== id;
+  } catch (error) {
+    return error instanceof ApiError && (error.status === 404 || error.status === 410);
+  }
 }
 
 /** A build made for a moved attempt, as the cache shows it until the server's copy arrives. */
@@ -183,15 +192,17 @@ export function moveAttempt(
   ) => {
     insertCachedItem(queryClient, there);
     if (left) insertCachedItem(queryClient, left);
-    // No build left behind: it went with the print (the server's rule is wider than the guess: a printer's build goes
-    // with the last print that leaves it), or (a move sent again after its answer was lost) the print was there
-    // already and nothing moved. It is taken out either way; a build that is still there comes back when fetched.
+    // No build left behind: it went with the print, or (a move sent again after its answer was lost) the print was
+    // there already and nothing moved. A build the guess expected to go is taken out; otherwise (the server's rule is
+    // wider than the guess: a printer's build goes with the last print that leaves it) the build is asked for, and
+    // is taken out, and the print followed, only if it is gone.
+    else if (goneExpected) patchCachedItem(queryClient, leftId, () => null);
     else {
-      patchCachedItem(queryClient, leftId, () => null);
-      if (!goneExpected) {
-        void queryClient.invalidateQueries({ queryKey: ["items"] });
-        if (!undoing) onGone?.(there.id);
-      }
+      void queryClient.invalidateQueries({ queryKey: ["items"] });
+      if (!undoing)
+        void whenGone(leftId).then(
+          (gone) => gone && (patchCachedItem(queryClient, leftId, () => null), onGone?.(there.id)),
+        );
     }
     void queryClient.invalidateQueries({ queryKey: ["print-suggestions"] });
   };
