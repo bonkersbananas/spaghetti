@@ -790,3 +790,93 @@ describe("a printer's build left empty", () => {
     expect((await request(`/api/items/${first.ownId}`, { cookie, redirect: "manual" })).status).toBe(200);
   });
 });
+
+describe("what counts as a person placing a print", () => {
+  const offersFor = async (attemptId: string) =>
+    (await (await request(`/api/attempts/${attemptId}/suggestions`, { cookie })).json<PrintSuggestionsResponse>())
+      .suggestions;
+
+  it("counts answering 'its own build' as the run's last placement", async () => {
+    const first = await bridgePrints("organizer-base-plate(2)");
+    // "Its own build": the print stays where the printer put it, and a person said so.
+    const answered = await request(`/api/attempts/${first.attemptId}/print`, {
+      method: "PUT",
+      cookie,
+      json: { asking: false },
+    });
+    expect(answered.status).toBe(200);
+    const second = await bridgePrints("organizer-lid(2)");
+    const offers = await offersFor(second.attemptId);
+    expect(offers[0]?.itemId).toBe(first.ownId);
+    expect(offers[0]?.reasons.map((reason) => reason.kind)).toEqual(expect.arrayContaining(["run", "kin"]));
+  });
+
+  it("counts a placement answered after the next print began, when asked later", async () => {
+    const organizer = await build("Cable organizer");
+    await startedYesterday(organizer);
+    // Two prints back to back, both waiting; then a person answers the first (and only the first).
+    const first = await bridgePrints("organizer-base-plate(2)");
+    const second = await bridgePrints("organizer-lid(2)");
+    // Nothing yet: the build is a plain old one with a word in common.
+    expect((await offersFor(second.attemptId)).find((one) => one.itemId === organizer)).toBeUndefined();
+    expect((await move(first.attemptId, { targetId: organizer })).status).toBe(200);
+    // The first's answer came an hour and a half after the second began: the run counts when it is asked about again.
+    await env.DB.prepare("UPDATE attempts SET printed_at = printed_at - ? WHERE id = ?")
+      .bind(90 * 60_000, second.attemptId)
+      .run();
+    const offers = await offersFor(second.attemptId);
+    expect(offers[0]?.itemId).toBe(organizer);
+    expect(offers[0]?.reasons[0]).toMatchObject({ kind: "run", after: true });
+    // But the filing of a print only knows what was placed before it began.
+    const third = await bridgePrints("organizer-clip(2)");
+    expect(third.attempt.itemId).toBe(third.ownId);
+  });
+});
+
+describe("a printer's build left by the last print that was moved in", () => {
+  /** P2 is moved into P1's build X, P1 goes to T, then P2 goes to U. */
+  async function crossed() {
+    const t = await build("Cable organizer");
+    await startedYesterday(t);
+    const u = await build("Spare organizer");
+    await startedYesterday(u);
+    const p1 = await bridgePrints("organizer-base-plate(2)");
+    const p2 = await bridgePrints("organizer-lid(2)");
+    expect((await move(p2.attemptId, { targetId: p1.ownId })).status).toBe(200);
+    expect((await move(p1.attemptId, { targetId: t })).status).toBe(200);
+    const last = await move(p2.attemptId, { targetId: u });
+    expect(last.status).toBe(200);
+    return { t, u, p1, p2, last: await last.json<MoveAttemptResponse>() };
+  }
+
+  it("is merged into where the print it was made for is now, so its address finds that print", async () => {
+    const { t, p1, last } = await crossed();
+    expect(last.from).toBeNull();
+    const redirect = await request(`/api/items/${p1.ownId}`, { cookie, redirect: "manual" });
+    expect(redirect.status).toBe(308);
+    expect(redirect.headers.get("location")).toContain(t);
+  });
+
+  it("comes back with the print when the first move is undone, though a later move took the build", async () => {
+    const { t, p1 } = await crossed();
+    const undone = await request(`/api/attempts/${p1.attemptId}/unmove`, { method: "POST", cookie });
+    expect(undone.status).toBe(200);
+    const back = await undone.json<MoveAttemptResponse>();
+    expect(back.attempt.itemId).toBe(p1.ownId);
+    expect(back.to.id).toBe(p1.ownId);
+    expect((await request(`/api/items/${p1.ownId}`, { cookie, redirect: "manual" })).status).toBe(200);
+    expect((await itemOf(t)).attempts).toEqual([]);
+  });
+
+  it("still refuses to bring back a build a person deleted", async () => {
+    const t = await build("Cable organizer");
+    await startedYesterday(t);
+    const p1 = await bridgePrints("organizer-base-plate(2)");
+    const p2 = await bridgePrints("organizer-lid(2)");
+    await move(p2.attemptId, { targetId: p1.ownId });
+    await move(p1.attemptId, { targetId: t });
+    await request(`/api/items/${p1.ownId}`, { method: "DELETE", cookie });
+    const undone = await request(`/api/attempts/${p1.attemptId}/unmove`, { method: "POST", cookie });
+    expect([404, 409]).toContain(undone.status);
+  });
+});

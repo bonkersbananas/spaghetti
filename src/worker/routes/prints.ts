@@ -5,7 +5,7 @@
  * people's: the printer bridge's token only files its own print (POST /api/items/:id/attempts), and no scope lists
  * these writes.
  */
-import { and, eq, isNull, max, type SQL, sql } from "drizzle-orm";
+import { and, eq, isNull, max, ne, type SQL, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -125,6 +125,29 @@ async function bare(db: Db, item: typeof items.$inferSelect, attemptId: string):
   return found.every((row) => !row);
 }
 
+/**
+ * The build a printer's build that goes should be merged into: where the print it was made for is now (a live build
+ * other than this one), else `fallback`, where the print leaving it goes.
+ */
+async function madeForNow(db: Db, itemId: string, leaving: string, fallback: string): Promise<string> {
+  const row = await db
+    .select({ itemId: attempts.itemId })
+    .from(printJobs)
+    .innerJoin(attempts, eq(attempts.id, printJobs.attemptId))
+    .innerJoin(items, eq(items.id, attempts.itemId))
+    .where(
+      and(
+        sql`coalesce(${printJobs.ownItemId}, ${printJobs.itemId}) = ${itemId}`,
+        ne(attempts.id, leaving),
+        ne(attempts.itemId, itemId),
+        isNull(attempts.deletedAt),
+        isNull(items.deletedAt),
+      ),
+    )
+    .get();
+  return row?.itemId ?? fallback;
+}
+
 /** The statements that carry an attempt's own rows (its photos' reads, Claude's ideas, a recipe's source) along. */
 function followers(db: Db, attemptId: string, itemId: string, guard: SQL) {
   return [
@@ -158,7 +181,7 @@ export const attemptPrintRoutes = new Hono<AppEnv>()
     if (!found) return apiError(c, 404, "not_found", notFound);
     const facts = await printFactsOf(db, found.attempt);
     const candidates =
-      facts.name || facts.fileId ? await loadCandidates(db, [found.attempt.itemId], facts.startedAt) : [];
+      facts.name || facts.fileId ? await loadCandidates(db, [found.attempt.itemId], facts.startedAt, Date.now()) : [];
     // Claude's pick, when the matcher wasn't sure and Claude was asked, leads (decision 0080).
     return c.json<PrintSuggestionsResponse>({
       suggestions: await withClaudesPick(db, found.attempt.id, candidates, scorePrint(facts, candidates)),
@@ -229,6 +252,9 @@ export const attemptPrintRoutes = new Hono<AppEnv>()
     // Up next, if nothing else was printed in it (the undo starts it again: an attempt in an idea makes it a build).
     const unstarts = !!job?.startedIdea && job.itemId === source.id && source.stage === "building" && !other;
     const removes = goes && !unstarts;
+    // A printer's build that goes is merged into where the print it was made for is now, so links and the bridge's
+    // retries find that print (another print was moved in and left last: it is not that print's build).
+    const mergesInto = removes ? await madeForNow(db, source.id, attempt.id, wantedId) : wantedId;
 
     // The claim: the attempt is still in the build this request found it in, which is still there, and the target is
     // as this request saw it (a build or idea still there, a new id still free, the printer's build still merged).
@@ -311,7 +337,7 @@ export const attemptPrintRoutes = new Hono<AppEnv>()
       statements.push(
         db
           .update(items)
-          .set({ deletedAt: now, mergedInto: wantedId })
+          .set({ deletedAt: now, mergedInto: mergesInto })
           .where(and(eq(items.id, source.id), isNull(items.deletedAt), claimed, nothingPrintedIn(source.id))),
         recordChange(db, { entity: "item", id: source.id, itemId: source.id, action: "deleted", actor }),
       );
@@ -378,7 +404,10 @@ export const attemptPrintRoutes = new Hono<AppEnv>()
       return apiError(c, 409, "moved_since", "It has moved since. Move it from where it is now.");
     }
     const from = await db.select().from(items).where(eq(items.id, move.fromItemId)).get();
-    if (!from || (from.deletedAt && !move.fromRemoved)) return apiError(c, 404, "not_found", "That build is gone.");
+    // A printer's build that a later move merged away (another print left it last) comes back with the print.
+    if (!from || (from.deletedAt && !move.fromRemoved && !from.mergedInto)) {
+      return apiError(c, 404, "not_found", "That build is gone.");
+    }
 
     const now = new Date();
     const actor = c.var.actor;
@@ -390,7 +419,7 @@ export const attemptPrintRoutes = new Hono<AppEnv>()
     // After: it is back.
     const back = sql`${moveRow(move.id)} AND ${attemptIn(attempt.id, from.id)}`;
     const statements: BatchItem<"sqlite">[] = [];
-    if (move.fromRemoved && from.deletedAt) {
+    if (from.deletedAt) {
       statements.push(
         db
           .update(items)

@@ -114,6 +114,8 @@ interface MoveOptions {
   go: (itemId: string, attemptId: string) => void;
   /** Called with where it went once the move is under way. */
   onMoved?: (result: { toId: string; fromGoes: boolean }) => void;
+  /** The answer says the build it left is gone though the guess didn't: follow the print (a page of that build). */
+  onGone?: (toId: string) => void;
 }
 
 /**
@@ -121,7 +123,10 @@ interface MoveOptions {
  * and settings. A printer's build left empty goes with it. "A new build" for a print the app matched brings back the
  * printer's own build. The toast says where it went, with View and Undo.
  */
-export function moveAttempt(queryClient: QueryClient, { attempt, from, to, go, onMoved }: MoveOptions): boolean {
+export function moveAttempt(
+  queryClient: QueryClient,
+  { attempt, from, to, go, onMoved, onGone }: MoveOptions,
+): boolean {
   if (!canEdit(attempt.pending || from.pending)) return false;
   const own = attempt.print?.ownItemId;
   // A new build for it, made again after no answer came, is the one the server may have made already.
@@ -170,13 +175,24 @@ export function moveAttempt(queryClient: QueryClient, { attempt, from, to, go, o
     if (toBefore) insertCachedItem(queryClient, toBefore);
     else patchCachedItem(queryClient, targetId, () => null);
   };
-  const settle = ({ from: left, to: there }: MoveAttemptResponse, leftId: string, goneExpected = true) => {
+  const settle = (
+    { from: left, to: there }: MoveAttemptResponse,
+    leftId: string,
+    goneExpected = true,
+    undoing = false,
+  ) => {
     insertCachedItem(queryClient, there);
     if (left) insertCachedItem(queryClient, left);
-    // No build left behind: it went with the print, or (a move sent again after its answer was lost) the print was
-    // there already and nothing moved. Only a build expected to go is taken out; otherwise it is fetched again.
-    else if (goneExpected) patchCachedItem(queryClient, leftId, () => null);
-    else void queryClient.invalidateQueries({ queryKey: ["items"] });
+    // No build left behind: it went with the print (the server's rule is wider than the guess: a printer's build goes
+    // with the last print that leaves it), or (a move sent again after its answer was lost) the print was there
+    // already and nothing moved. It is taken out either way; a build that is still there comes back when fetched.
+    else {
+      patchCachedItem(queryClient, leftId, () => null);
+      if (!goneExpected) {
+        void queryClient.invalidateQueries({ queryKey: ["items"] });
+        if (!undoing) onGone?.(there.id);
+      }
+    }
     void queryClient.invalidateQueries({ queryKey: ["print-suggestions"] });
   };
 
@@ -207,7 +223,12 @@ export function moveAttempt(queryClient: QueryClient, { attempt, from, to, go, o
       if (!(await sent)) return;
       putBack();
       try {
-        settle(await api<MoveAttemptResponse>(`/attempts/${attempt.id}/unmove`, { method: "POST" }), targetId);
+        settle(
+          await api<MoveAttemptResponse>(`/attempts/${attempt.id}/unmove`, { method: "POST" }),
+          targetId,
+          true,
+          true,
+        );
       } catch {
         toast.error("Couldn't move it back", "Try again in a moment.");
         void queryClient.invalidateQueries({ queryKey: ["items"] });
@@ -270,6 +291,10 @@ export function useMoveAttempt(
         from: item,
         to,
         go,
+        onGone: (toId) => {
+          if (follow) return follow(toId);
+          if (window.location.pathname === `/builds/${item.id}`) go(toId, attempt.id);
+        },
         onMoved: ({ toId, fromGoes }) => {
           if (follow) return follow(toId);
           // Read where the page is when the move goes, not as a hook: the printing card on any screen calls this.
