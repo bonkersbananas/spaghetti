@@ -15,6 +15,7 @@ import { AddPhotoTile, PhotoThumb, useFilePicker } from "@/components/ui/PhotoTi
 import { type SaveState, SaveStatus } from "@/components/ui/SaveStatus";
 import { deleteAttempt, queueFinish, saveAttemptChanges } from "@/lib/builds";
 import { useHasCamera } from "@/lib/has-camera";
+import { isMac } from "@/lib/hotkeys";
 import { type AttemptView, addPhotosToItem, type ItemView, removePhoto } from "@/lib/items";
 import { photoSrc } from "@/lib/previews";
 import { useReadOnly } from "@/lib/read-only";
@@ -163,6 +164,16 @@ export function EditAttempt({
     readOnly === "all"
       ? { waiting: saveState === "idle" ? "Read-only while offline" : "Your last change saves when online" }
       : undefined;
+  // Done, from the button or from ⌘/Ctrl+Enter in any field of the sheet.
+  const done = () => {
+    if (readOnly === "finish" && value.outcome) {
+      finishQueued.current = true;
+      queueFinish(item.id, attempt, { ...value, outcome: value.outcome });
+      // The finish carries what was typed: kept as well, it would come back later as an old edit.
+      keepUnsent(`attempt:${attempt.id}`, undefined);
+    }
+    onOpenChange(false);
+  };
   const footer = (
     <>
       {/* On a phone the save status is a line of its own above Done, in the footer's normal flow, so it never covers
@@ -177,15 +188,8 @@ export function EditAttempt({
           variant={printing && !value.outcome ? "secondary" : "primary"}
           size={isDesktop ? "md" : "lg"}
           className="max-md:w-full"
-          onClick={() => {
-            if (readOnly === "finish" && value.outcome) {
-              finishQueued.current = true;
-              queueFinish(item.id, attempt, { ...value, outcome: value.outcome });
-              // The finish carries what was typed: kept as well, it would come back later as an old edit.
-              keepUnsent(`attempt:${attempt.id}`, undefined);
-            }
-            onOpenChange(false);
-          }}
+          onClick={done}
+          shortcut={[isMac ? "⌘" : "Ctrl", "Enter"]}
         >
           {readOnly === "finish" && value.outcome ? "Finish attempt" : "Done"}
         </Button>
@@ -220,113 +224,126 @@ export function EditAttempt({
       {camera.input}
       {library.input}
       {slicer.picker.input}
-      <AttemptFields
-        outcomeLabel="How did it go?"
-        readOnly={readOnly}
-        outcome={value.outcome}
-        onOutcome={finish}
-        plate={{ parts: item.parts, value: value.parts, onChange: (parts) => change({ parts }) }}
-        fromFile={attempt.file?.prefill}
-        estimate={
-          value.outcome && estimatedMinutes !== undefined && actualMinutes !== undefined ? (
-            <EstimateLine estimated={estimatedMinutes} actual={actualMinutes} className="px-0.5" />
-          ) : null
-        }
-        file={
-          <SlicerFileSection
-            state={slicer.state?.plate === null ? slicer.state : null}
-            onPick={slicer.picker.open}
-            onPlate={slicer.choosePlate}
-            onAddUnknown={slicer.addUnknown}
-            unknown={slicer.unknownFilaments}
-            card={
-              attempt.file ? (
-                <SavedFileCard
-                  file={attempt.file}
-                  filaments={attempt.settings.filaments}
-                  owner={readOnly ? undefined : { itemId: item.id, attemptId: attempt.id }}
-                  inSheet
-                  onRemove={() => removeSlicerFile(queryClient, item.id, attempt)}
-                />
-              ) : null
-            }
-          />
-        }
-        note={value.note}
-        onNote={(note) => change({ note })}
-        failureTags={value.failureTags}
-        suggestedFailureTag={suggestedFailureTags}
-        suggestedSuccessNotes={claudeRead?.successNotes}
-        printerFailureTag={
-          // The printer's tag is the printer's, unless Claude named it too and its answer is the one picked.
-          attempt.suggestedFailureTag &&
-          !(claudeTags.includes(attempt.suggestedFailureTag) && value.outcome === claudeRead?.outcome)
-            ? attempt.suggestedFailureTag
-            : undefined
-        }
-        suggestedOutcome={read?.outcome}
-        outcomeHint={reading ? <PhotoReadNote read={reading} /> : null}
-        ask={ask}
-        onFailureTags={(failureTags) => change({ failureTags })}
-        successNotes={value.successNotes}
-        onSuccessNotes={(successNotes) => change({ successNotes })}
-        settings={value.settings}
-        onSettings={(settings) => change({ settings })}
-        previous={previous}
-        suggestion={
-          value.outcome === "success" &&
-          !attempt.pending &&
-          canBeRecipe({ outcome: value.outcome, settings: value.settings }) ? (
-            <SaveAsRecipe
-              source={{
-                id: attempt.id,
-                itemId: item.id,
-                number: attempt.number,
-                title: item.title,
-                settings: value.settings,
-              }}
-              disabled={!!readOnly}
+      {/* ⌘/Ctrl+Enter finishes the answer from any field; plain Enter stays the note's (it puts the field away). */}
+      {/* A div, not a form: the recipe's own form sits inside, and its name field keeps its own keys. */}
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: a key shortcut for the sheet's fields, not a control */}
+      <div
+        className="contents"
+        onKeyDown={(event) => {
+          if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey) || event.nativeEvent.isComposing) return;
+          if ((event.target as HTMLElement).closest("form")) return;
+          event.preventDefault();
+          done();
+        }}
+      >
+        <AttemptFields
+          outcomeLabel="How did it go?"
+          readOnly={readOnly}
+          outcome={value.outcome}
+          onOutcome={finish}
+          plate={{ parts: item.parts, value: value.parts, onChange: (parts) => change({ parts }) }}
+          fromFile={attempt.file?.prefill}
+          estimate={
+            value.outcome && estimatedMinutes !== undefined && actualMinutes !== undefined ? (
+              <EstimateLine estimated={estimatedMinutes} actual={actualMinutes} className="px-0.5" />
+            ) : null
+          }
+          file={
+            <SlicerFileSection
+              state={slicer.state?.plate === null ? slicer.state : null}
+              onPick={slicer.picker.open}
+              onPlate={slicer.choosePlate}
+              onAddUnknown={slicer.addUnknown}
+              unknown={slicer.unknownFilaments}
+              card={
+                attempt.file ? (
+                  <SavedFileCard
+                    file={attempt.file}
+                    filaments={attempt.settings.filaments}
+                    owner={readOnly ? undefined : { itemId: item.id, attemptId: attempt.id }}
+                    inSheet
+                    onRemove={() => removeSlicerFile(queryClient, item.id, attempt)}
+                  />
+                ) : null
+              }
             />
-          ) : undefined
-        }
-        when={
-          <WhenField
-            starting={printing && !value.outcome}
-            value={value.printedAt}
-            onChange={(time) => change({ printedAt: time ?? Date.now() })}
-          />
-        }
-        photos={
-          <div className="-mx-5 flex gap-2.5 overflow-x-auto px-5 py-1 md:-mx-6 md:px-6">
-            {photos.map((photo, index) => (
-              <PhotoThumb
-                key={photo.id}
-                src={photoSrc(photo.id, "thumb")}
-                alt={`Attempt photo ${index + 1}`}
-                color={photo.color || undefined}
-                busy={!!photo.upload}
-                onOpen={(event) =>
-                  openLarge(event, {
-                    photos,
-                    start: index,
-                    title: `Attempt ${attempt.number}`,
-                    badge: <OutcomeChip outcome={attempt.outcome} offTheBed={isOffTheBed(attempt)} />,
-                  })
-                }
-                confirmRemove
-                onRemove={offline && !photo.upload ? undefined : () => removePhoto(queryClient, photo)}
+          }
+          note={value.note}
+          onNote={(note) => change({ note })}
+          failureTags={value.failureTags}
+          suggestedFailureTag={suggestedFailureTags}
+          suggestedSuccessNotes={claudeRead?.successNotes}
+          printerFailureTag={
+            // The printer's tag is the printer's, unless Claude named it too and its answer is the one picked.
+            attempt.suggestedFailureTag &&
+            !(claudeTags.includes(attempt.suggestedFailureTag) && value.outcome === claudeRead?.outcome)
+              ? attempt.suggestedFailureTag
+              : undefined
+          }
+          suggestedOutcome={read?.outcome}
+          outcomeHint={reading ? <PhotoReadNote read={reading} /> : null}
+          ask={ask}
+          onFailureTags={(failureTags) => change({ failureTags })}
+          successNotes={value.successNotes}
+          onSuccessNotes={(successNotes) => change({ successNotes })}
+          settings={value.settings}
+          onSettings={(settings) => change({ settings })}
+          previous={previous}
+          suggestion={
+            value.outcome === "success" &&
+            !attempt.pending &&
+            canBeRecipe({ outcome: value.outcome, settings: value.settings }) ? (
+              <SaveAsRecipe
+                source={{
+                  id: attempt.id,
+                  itemId: item.id,
+                  number: attempt.number,
+                  title: item.title,
+                  settings: value.settings,
+                }}
+                disabled={!!readOnly}
               />
-            ))}
-            {hasCamera && <AddPhotoTile size="md" icon={CameraIcon} label="Take photo" onClick={camera.open} />}
-            <AddPhotoTile
-              size="md"
-              icon={isDesktop ? PlusIcon : ImageIcon}
-              label={isDesktop ? "Add photos" : "Library"}
-              onClick={library.open}
+            ) : undefined
+          }
+          when={
+            <WhenField
+              starting={printing && !value.outcome}
+              value={value.printedAt}
+              onChange={(time) => change({ printedAt: time ?? Date.now() })}
             />
-          </div>
-        }
-      />
+          }
+          photos={
+            <div className="-mx-5 flex gap-2.5 overflow-x-auto px-5 py-1 md:-mx-6 md:px-6">
+              {photos.map((photo, index) => (
+                <PhotoThumb
+                  key={photo.id}
+                  src={photoSrc(photo.id, "thumb")}
+                  alt={`Attempt photo ${index + 1}`}
+                  color={photo.color || undefined}
+                  busy={!!photo.upload}
+                  onOpen={(event) =>
+                    openLarge(event, {
+                      photos,
+                      start: index,
+                      title: `Attempt ${attempt.number}`,
+                      badge: <OutcomeChip outcome={attempt.outcome} offTheBed={isOffTheBed(attempt)} />,
+                    })
+                  }
+                  confirmRemove
+                  onRemove={offline && !photo.upload ? undefined : () => removePhoto(queryClient, photo)}
+                />
+              ))}
+              {hasCamera && <AddPhotoTile size="md" icon={CameraIcon} label="Take photo" onClick={camera.open} />}
+              <AddPhotoTile
+                size="md"
+                icon={isDesktop ? PlusIcon : ImageIcon}
+                label={isDesktop ? "Add photos" : "Library"}
+                onClick={library.open}
+              />
+            </div>
+          }
+        />
+      </div>
     </>
   );
 }
