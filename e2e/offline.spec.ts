@@ -618,7 +618,7 @@ test("Today opens with no connection from what was last seen, and a print can st
   await expect(bed.getByRole("heading", { name: "Bath tugboat" })).toBeVisible();
   // Finishing goes through the outbox, so it is still possible next to the printer.
   await bed.getByRole("button", { name: "How did it go?" }).click();
-  await expect(page.getByRole("dialog", { name: "Attempt 1" })).toBeVisible();
+  await expect(page.getByRole("dialog")).toBeVisible();
 });
 
 // A page from the previous build whose route chunk is gone after a deploy. No service worker in these two, so

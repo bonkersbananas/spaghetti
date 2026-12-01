@@ -1,4 +1,4 @@
-# 0086. A phone slices models up to 1.5 million triangles
+# 0087. A phone slices models up to 1.5 million triangles
 
 Status: Accepted
 

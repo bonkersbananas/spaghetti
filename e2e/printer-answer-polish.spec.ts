@@ -55,7 +55,7 @@ for (const waiting of [0, 1, 3]) {
     await page.goto("/printer");
     const printing = page.getByRole("region", { name: "Printing now" });
     await expect(printing).toBeVisible();
-    const link = printing.getByRole("link", { name: /to answer/ });
+    const link = printing.getByRole("button", { name: /to answer/ });
     if (waiting === 0) {
       await expect(page.getByText("Nothing printing.")).toBeVisible();
       await expect(link).toHaveCount(0);

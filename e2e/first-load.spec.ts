@@ -59,6 +59,9 @@ import { SEED_PASSWORD, SEED_USERS } from "../scripts/lib/local-app.ts";
  * screen that draws a Journal entry: it reads @shared/time now. The shell's account menu loader (shell/lazy-account.ts, a list of about 2 kB gzip
  * of the chunks its sheets need) is imported when the browser is idle or the account button is first pressed, not statically. Together:
  * /today and /journal -5.6, /ideas, /builds, /search, /pantry and /printer about -1.9 (ceilings: -5 on /today and /journal, -1 elsewhere but /sign-in).
+ * 2026-12-01: /search +1 (the others had room): the shell holds the entry of the answer sheet that bed cards open over any screen
+ * (decision 0086): the run's state (lib/answer-run.tsx) and its loader (shell/LazyAnswerRun.tsx), about 0.8 kB gzip on every screen.
+ * The sheet itself loads on demand, from a loader module of its own so its list of files is not in the first load.
  */
 const CEILING_KB = {
   "/sign-in": 185,
@@ -66,7 +69,7 @@ const CEILING_KB = {
   "/ideas": 266,
   "/builds": 268,
   "/journal": 280,
-  "/search": 276,
+  "/search": 277,
   "/pantry": 262,
   "/printer": 261,
 } as const;

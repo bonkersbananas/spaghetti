@@ -69,6 +69,7 @@ import { Section } from "@/components/ui/Section";
 import { ShareLinkButton } from "@/components/ui/ShareLinkButton";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useVia } from "@/lib/agents";
+import { useAnswerHere } from "@/lib/answer-here";
 import { deleteAttempt, finishBuild, heroPhoto, reopenBuild, setCover, shelveBuild, useTagOptions } from "@/lib/builds";
 import { useCaptureHere } from "@/lib/capture";
 import { ariaShortcuts, shortcutCaps, useHotkeys } from "@/lib/hotkeys";
@@ -312,6 +313,8 @@ function Build({ item }: { item: ItemView }) {
   // A model or slicer file picked from the Files section (a drop on the build starts an attempt, above).
   const filePicker = useItemFilePicker(item, item.files ?? []);
   const primary = () => openSheet(printing?.id ?? null);
+  // The phone's "How did it go?" opens the answer sheet that walks the prints waiting (decision 0086); the rest of the page keeps its own.
+  const answerHere = useAnswerHere();
   const [selected, setSelected] = useState<string | null>(linkedAttempt ?? null);
   // The earlier attempts are compact rows; these were opened in place into cards (kept for this tab, so a reload or a
   // trip to another page and back finds them as they were left).
@@ -1117,7 +1120,13 @@ function Build({ item }: { item: ItemView }) {
                 </Button>
               </>
             ) : (
-              <Button variant="primary" size="lg" icon={printing ? undefined : PlusIcon} fullWidth onClick={primary}>
+              <Button
+                variant="primary"
+                size="lg"
+                icon={printing ? undefined : PlusIcon}
+                fullWidth
+                onClick={printing ? () => answerHere(printing.id) : primary}
+              >
                 {printing ? "How did it go?" : "Log attempt"}
               </Button>
             )}
