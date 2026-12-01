@@ -54,7 +54,7 @@ test("a new notebook gets a welcome, not a blank page", async ({ page }) => {
 });
 
 test("shows the print on the bed with its progress, and How did it go? opens that attempt", async ({ page }) => {
-  const { id } = await printing(page, "Bath tugboat", 20 * MINUTE, 120);
+  await printing(page, "Bath tugboat", 20 * MINUTE, 120);
   await page.goto("/today");
 
   const bed = page.getByRole("region", { name: "On the bed" });
@@ -63,10 +63,9 @@ test("shows the print on the bed with its progress, and How did it go? opens tha
   await expect(bed.getByText(/min left|Done around/)).toBeVisible();
 
   await bed.getByRole("button", { name: "How did it go?" }).click();
-  await expect(page).toHaveURL(new RegExp(`/builds/${id}`));
-  await expect(page.getByRole("dialog", { name: "Attempt 1" })).toBeVisible();
-  // The parameter is spent: closing the sheet doesn't leave a link that reopens it.
-  await expect(page).not.toHaveURL(/finish=/);
+  // The sheet opens over Today (decision 0086): the page doesn't change.
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(page).toHaveURL(/\/today$/);
 });
 
 test("asks how it went once the print should be done: the answer opens the sheet with it chosen and saved", async ({
@@ -82,7 +81,7 @@ test("asks how it went once the print should be done: the answer opens the sheet
   expect(await savedOutcome(page, id, attempt)).toBeNull();
   await bed.getByRole("radio", { name: "Worked" }).click();
   // The sheet is where the photo, the tags and a word get added: it opens, with the outcome chosen.
-  const sheet = page.getByRole("dialog", { name: "Attempt 1" });
+  const sheet = page.getByRole("dialog");
   await expect(sheet).toBeVisible();
   await expect(sheet.getByRole("radio", { name: "Worked" })).toBeChecked();
   // ...and its autosave keeps it.
@@ -115,9 +114,9 @@ test("a print that is off the bed asks how it went, with the three answers, inst
   await expect(bed.getByRole("article").filter({ hasText: "Still going" }).getByRole("progressbar")).toBeVisible();
 
   await card.getByRole("radio", { name: "Spaghetti" }).click();
-  await expect(page).toHaveURL(new RegExp(`/builds/${id}`));
-  const sheet = page.getByRole("dialog", { name: "Attempt 1" });
+  const sheet = page.getByRole("dialog");
   await expect(sheet.getByRole("radio", { name: "Spaghetti" })).toBeChecked();
+  await expect(page).toHaveURL(/\/today$/);
   await expect.poll(() => savedOutcome(page, id, attempt)).toBe("failed");
 
   // The answered print is gone from the bed: the sidebar shows the one still printing.

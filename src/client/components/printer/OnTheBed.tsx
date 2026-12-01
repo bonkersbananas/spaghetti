@@ -2,18 +2,16 @@ import type { Person } from "@shared/api";
 import { creditedTo } from "@shared/attempts";
 import { isOffTheBed } from "@shared/print-progress";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { useMemo } from "react";
 import { PrintingCard } from "@/components/builds/PrintingCard";
-import { ArrowRightIcon } from "@/components/ui/icons";
 import { Section } from "@/components/ui/Section";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useVia } from "@/lib/agents";
+import { useAnswerHere, waitingRun } from "@/lib/answer-here";
 import { printingAttempts } from "@/lib/builds";
 import { useBuilds } from "@/lib/items";
 import { printerQuery } from "@/lib/pantry-queries";
 import { peopleQuery } from "@/lib/queries";
-import { useIsDesktop } from "@/lib/use-media-query";
 import { useNow } from "@/lib/use-now";
 
 /**
@@ -29,10 +27,13 @@ export function OnTheBed() {
   const via = useVia();
   const now = useNow(60_000);
   const live = useQuery(printerQuery).data?.bridge?.progress;
-  const isDesktop = useIsDesktop();
   const onBed = useMemo(() => printingAttempts(items, now, live), [items, now, live]);
   const printing = onBed.find(({ attempt }) => !isOffTheBed(attempt));
-  const waiting = onBed.filter(({ attempt }) => isOffTheBed(attempt)).length;
+  const waitingPrints = onBed.filter(({ attempt }) => isOffTheBed(attempt));
+  const waiting = waitingPrints.length;
+  // "N to answer" opens the one that came off the printer first, here, and the sheet walks the rest in that order.
+  const firstWaiting = waitingRun(waitingPrints, [])[0];
+  const answerHere = useAnswerHere();
 
   return (
     <Section
@@ -42,13 +43,13 @@ export function OnTheBed() {
       aside={
         // Said on the heading's line, not as a row of its own under the card: the page stays one column of things.
         !isPending && waiting > 0 ? (
-          <Link
-            to={isDesktop ? "/today" : "/journal"}
+          <button
+            type="button"
+            onClick={() => firstWaiting && answerHere(firstWaiting)}
             className="focus-ring touch-target text-small text-ink-soft hover:text-ink relative inline-flex items-center gap-1.5 rounded-sm font-semibold"
           >
             {waiting} to answer
-            <ArrowRightIcon size={14} aria-hidden />
-          </Link>
+          </button>
         ) : undefined
       }
     >

@@ -6,7 +6,9 @@ import { useMemo } from "react";
 import { CoverPicture } from "@/components/ui/CoverPicture";
 import { BuildsIcon } from "@/components/ui/icons";
 import { PrintProgress } from "@/components/ui/PrintProgress";
+import { useAnswerHere } from "@/lib/answer-here";
 import { printingAttempts } from "@/lib/builds";
+import { cn } from "@/lib/cn";
 import { itemName } from "@/lib/item-name";
 import { type AttemptView, type ItemView, useBuilds } from "@/lib/items";
 import { duration, ease } from "@/lib/motion";
@@ -33,13 +35,11 @@ interface NowPrintingCardProps {
 export function NowPrintingCard({ item, attempt }: NowPrintingCardProps) {
   const progress = usePrintProgress(attempt.id, attempt.printedAt, attempt.settings.estimatedMinutes);
   const offBed = isOffTheBed(attempt);
-  return (
-    <Link
-      to="/builds/$buildId"
-      params={{ buildId: item.id }}
-      search={{ attempt: attempt.id }}
-      className="bg-cream shadow-soft hover:shadow-raised pressable focus-ring flex items-center gap-2.5 rounded-md p-2"
-    >
+  const answerHere = useAnswerHere();
+  const cardClass =
+    "bg-cream shadow-soft hover:shadow-raised pressable focus-ring flex items-center gap-2.5 rounded-md p-2";
+  const body = (
+    <>
       {/* Its cover, small: the photo, else the plate on the bed on the render ground, else the build glyph. */}
       <CoverPicture
         small
@@ -66,6 +66,16 @@ export function NowPrintingCard({ item, attempt }: NowPrintingCardProps) {
           )}
         </span>
       </span>
+    </>
+  );
+  // Off the bed it asks "how did it go?": the sheet opens here (decision 0086); printing, the card leads to its build.
+  return offBed ? (
+    <button type="button" onClick={() => answerHere(attempt.id)} className={cn(cardClass, "w-full text-left")}>
+      {body}
+    </button>
+  ) : (
+    <Link to="/builds/$buildId" params={{ buildId: item.id }} search={{ attempt: attempt.id }} className={cardClass}>
+      {body}
     </Link>
   );
 }
@@ -83,7 +93,16 @@ export function NowPrinting() {
   const showsThemAll = useLocation({ select: (location) => /^\/(today|builds)\/?$/.test(location.pathname) });
   // Ranked by what the printer says when the bridge reports, as Today and the card's own progress do.
   const live = useQuery(printerQuery).data?.bridge?.progress;
-  const printing = useMemo(() => printingAttempts(items, now, live), [items, now, live]);
+  // The prints waiting for their answer lead, the one that came off the printer first first: the order the answer
+  // sheet walks them in, so the card and the sheet name the same print (decision 0086).
+  const printing = useMemo(() => {
+    const all = printingAttempts(items, now, live);
+    const when = (print: (typeof all)[number]) => print.attempt.endedAt ?? print.attempt.printedAt;
+    return [
+      ...all.filter((print) => isOffTheBed(print.attempt)).sort((a, b) => when(a) - when(b)),
+      ...all.filter((print) => !isOffTheBed(print.attempt)),
+    ];
+  }, [items, now, live]);
   const first = printing[0];
   const show = !!first && !showsThemAll && isDesktop;
 

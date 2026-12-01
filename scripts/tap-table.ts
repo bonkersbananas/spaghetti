@@ -630,10 +630,11 @@ const scenarios: Scenario[] = [
         await env.settle();
         const finish = await tapLatency(
           env.page,
-          () => env.press(sheet.getByRole("button", { name: /^(Finish attempt|Done)$/ })),
-          closed,
+          // Other prints waiting make it "Next" (the run goes on in the same sheet): then the answered print has left it.
+          () => env.press(sheet.getByRole("button", { name: /^(Finish attempt|Done|Next)$/ })),
+          `${closed} || !document.querySelector('[role=dialog]')?.textContent?.includes(${JSON.stringify(title)})`,
         );
-        await env.page.locator("[role=dialog]").waitFor({ state: "detached" });
+        await closeDialog(env.page);
         return {
           "answer: Partly on the card → sheet": open,
           "answer: pick Spaghetti in the sheet": pick,
@@ -641,6 +642,33 @@ const scenarios: Scenario[] = [
         };
       } finally {
         await deleteItems(env, [id]);
+      }
+    },
+  },
+  {
+    // Decision 0086: Next in the run moves straight to the next print waiting, in the same sheet.
+    name: "answer a run: Next",
+    run: async (env, _s, run) => {
+      const first = `Tap run a ${env.profile} ${run}`;
+      const second = `Tap run b ${env.profile} ${run}`;
+      const ids = [await printOnTheBed(env, first, { ended: true }), await printOnTheBed(env, second, { ended: true })];
+      try {
+        const card = await openBedCard(env, first);
+        const sheet = dialog(env.page);
+        await env.press(card.getByRole("radio", { name: "Worked" }));
+        await sheet.getByRole("button", { name: "Next" }).waitFor();
+        await env.page.waitForTimeout(800);
+        const next = await tapLatency(
+          env.page,
+          () => env.press(sheet.getByRole("button", { name: "Next" })),
+          // The seed has prints waiting too: the next one is whichever came off the printer first.
+          `!!document.querySelector('[role=dialog] [role=radio]') && !document.querySelector('[role=dialog]')?.textContent?.includes(${JSON.stringify(first)})`,
+        );
+        await env.page.waitForTimeout(800);
+        await closeDialog(env.page);
+        return { "run: Next → the next print's answer": next };
+      } finally {
+        await deleteItems(env, ids);
       }
     },
   },

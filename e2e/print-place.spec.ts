@@ -392,6 +392,23 @@ test("the attempt's sheet asks it too: answering the outcome leaves the question
   await expect.poll(outcome).toBe("success");
 });
 
+test("phones: the action bar's sheet over the printer's own build: Yes follows the print, the page doesn't turn into a deleted build", {
+  tag: "@phone",
+}, async ({ page, isMobile }) => {
+  test.skip(!isMobile, "The action bar is the phone's.");
+  const planter = await buildKeeping(page, "Herb planter", "planter-v2.gcode.3mf");
+  await buildKeeping(page, "Planter v2", "balcony.gcode.3mf", { startedAgo: 3 * DAYS });
+  const { ownId } = await bridgeFiles(page, "planter-v2(2)");
+  await page.goto(`/builds/${ownId}`);
+  await page.getByRole("button", { name: "How did it go?" }).last().click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByRole("region", { name: "Is this Herb planter?" }).getByRole("button", { name: "Yes" }).click();
+  await expect(page.getByText("Moved to Herb planter")).toBeVisible();
+  // The build the print left goes with it: the page behind follows the print, as it did before the sheet was shared.
+  await expect(page).toHaveURL(new RegExp(`/builds/${planter}`));
+  await expect(page.getByText("This build was deleted")).toHaveCount(0);
+});
+
 test("a print that really is new is answered in one tap: “Keep it as its own”, with Undo", { tag: "@phone" }, async ({
   page,
 }) => {
