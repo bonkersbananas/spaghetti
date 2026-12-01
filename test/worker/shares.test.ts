@@ -257,6 +257,15 @@ describe("what a guest gets", () => {
     ]);
   });
 
+  it("says an untitled idea's first line once: as the heading, with the note going on from there", async () => {
+    const item = await createItem({ note: "Retry the cable chain with a brim.\nSecond line about the first layer." });
+    const made = await share("items", item.id);
+    const { html } = await guest(`/s/${made.token}`);
+    const body = html.slice(html.indexOf("<body"));
+    expect(body.match(/Retry the cable chain with a brim/g)).toHaveLength(1);
+    expect(body).toContain("Second line about the first layer.");
+  });
+
   it("answers with the headers that keep the link private", async () => {
     const item = await createItem({ title: "Hook" });
     const made = await share("items", item.id);

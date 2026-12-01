@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import { creditedTo, type Outcome } from "../../shared/attempts.ts";
+import { itemName } from "../../shared/item-name.ts";
 import { isRunningLow } from "../../shared/ledger.ts";
 import { spoolName } from "../../shared/spools.ts";
 import {
@@ -28,6 +29,9 @@ const CAPTURED_FIRST_MS = 60_000;
 export const WEEK_CLAIM_STALE_MS = 4 * 60 * 1000;
 const WAITING_SHOWN = 3;
 const OUTCOME_ORDER: Record<Outcome, number> = { success: 0, partial: 1, failed: 2 };
+
+/** What the rest of the app calls an idea or build: its title, else its words, else "Untitled idea". */
+const named = (row: { title: string | null; note: string; stage?: string }) => itemName(row).text;
 
 const startOfNote = (note: string) => note.trim().replace(/\s+/g, " ").slice(0, 120);
 
@@ -66,6 +70,8 @@ export async function loadWeek(env: Env, monday: string, now = Date.now(), db: D
       createdVia: attempts.createdVia,
       startedBy: attempts.startedBy,
       title: items.title,
+      note: items.note,
+      stage: items.stage,
     })
     .from(attempts)
     .innerJoin(items, eq(items.id, attempts.itemId))
@@ -125,7 +131,7 @@ export async function loadWeek(env: Env, monday: string, now = Date.now(), db: D
     return {
       attemptId: row.id,
       itemId: row.itemId,
-      title: row.title,
+      title: named(row),
       attempt: numbering.get(row.id) ?? 1,
       outcome: row.outcome,
       at: row.printedAt.getTime(),
@@ -159,7 +165,7 @@ export async function loadWeek(env: Env, monday: string, now = Date.now(), db: D
 
   const [finished, captured, talk] = await Promise.all([
     db
-      .select({ id: items.id, title: items.title, at: items.finishedAt })
+      .select({ id: items.id, title: items.title, note: items.note, stage: items.stage, at: items.finishedAt })
       .from(items)
       .where(
         and(
@@ -191,7 +197,13 @@ export async function loadWeek(env: Env, monday: string, now = Date.now(), db: D
       )
       .orderBy(desc(items.createdAt)),
     db
-      .select({ itemId: comments.itemId, authorId: comments.authorId, title: items.title, stage: items.stage })
+      .select({
+        itemId: comments.itemId,
+        authorId: comments.authorId,
+        title: items.title,
+        note: items.note,
+        stage: items.stage,
+      })
       .from(comments)
       .innerJoin(items, eq(items.id, comments.itemId))
       .where(
@@ -211,7 +223,7 @@ export async function loadWeek(env: Env, monday: string, now = Date.now(), db: D
     const thread = threads.get(comment.itemId) ?? {
       itemId: comment.itemId,
       stage: comment.stage,
-      title: comment.title,
+      title: named(comment),
       count: 0,
     };
     thread.count += 1;
@@ -234,7 +246,7 @@ export async function loadWeek(env: Env, monday: string, now = Date.now(), db: D
     },
     made,
     onTheBed,
-    buildsFinished: finished.map((row) => ({ id: row.id, title: row.title, at: row.at?.getTime() ?? 0 })),
+    buildsFinished: finished.map((row) => ({ id: row.id, title: named(row), at: row.at?.getTime() ?? 0 })),
     ideas: captured.map((row) => ({
       id: row.id,
       stage: row.stage,
@@ -264,20 +276,20 @@ export async function loadWeek(env: Env, monday: string, now = Date.now(), db: D
 async function loadWaiting(env: Env, db: Db, now: number): Promise<WeekWaiting> {
   const [upNext, failedLast, spoolRows, upkeep] = await Promise.all([
     db
-      .select({ id: items.id, title: items.title })
+      .select({ id: items.id, title: items.title, note: items.note, stage: items.stage })
       .from(items)
       .where(and(isNull(items.deletedAt), eq(items.stage, "idea"), isNotNull(items.upNext)))
       .orderBy(asc(items.upNext))
       .limit(WAITING_SHOWN),
     env.DB.prepare(
-      `SELECT i.id AS id, i.title AS title FROM items AS i
+      `SELECT i.id AS id, i.title AS title, i.note AS note, i.stage AS stage FROM items AS i
         WHERE i.deleted_at IS NULL AND i.stage = 'building'
           AND (SELECT a.outcome FROM attempts AS a WHERE a.item_id = i.id AND a.deleted_at IS NULL
                 ORDER BY a.printed_at DESC LIMIT 1) = 'failed'
         ORDER BY i.updated_at DESC LIMIT ?`,
     )
       .bind(WAITING_SHOWN)
-      .all<{ id: string; title: string | null }>(),
+      .all<{ id: string; title: string | null; note: string; stage: string }>(),
     db.select().from(spools).where(isNull(spools.deletedAt)),
     loadUpkeep(db, now),
   ]);
@@ -289,8 +301,8 @@ async function loadWaiting(env: Env, db: Db, now: number): Promise<WeekWaiting> 
     .slice(0, WAITING_SHOWN)
     .map((spool) => ({ id: spool.id, name: spoolName(spool).title, gramsLeft: spool.gramsLeft }));
   return {
-    upNext,
-    failedLast: failedLast.results,
+    upNext: upNext.map((row) => ({ id: row.id, title: named(row) })),
+    failedLast: failedLast.results.map((row) => ({ id: row.id, title: named(row) })),
     low,
     upkeep: upkeep.tasks
       .filter((task) => task.due)

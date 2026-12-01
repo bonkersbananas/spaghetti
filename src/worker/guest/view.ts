@@ -13,7 +13,7 @@ import {
   tagLabel,
 } from "../../shared/attempts.ts";
 import { bestPhoto } from "../../shared/cover.ts";
-import { itemName } from "../../shared/item-name.ts";
+import { itemName, noteAfterName } from "../../shared/item-name.ts";
 import { checkLinkUrl } from "../../shared/link-safety.ts";
 import {
   modelLetter,
@@ -422,7 +422,11 @@ function guestModel(item: Pick<Item, "note" | "draft">): GuestModel | null {
 /** An idea or a build, as a guest sees it. */
 export function itemView(item: Item, custom: { failure: TagDefinition[]; success: TagDefinition[] }): GuestView {
   const model = guestModel(item);
-  const note = model ? withoutModelLines(item.note, model.url) : item.note;
+  const words = model ? withoutModelLines(item.note, model.url) : item.note;
+  // An untitled idea is named by its note's first line: the heading says it, so the note goes on from there
+  // (unless the name was cut short, then the note keeps the whole line).
+  const name = itemName(item);
+  const note = name.from === "note" && !name.text.endsWith("…") ? noteAfterName({ ...item, note: words }) : words;
   const shown = onlyPhotos(item.photos.map((photo) => (guestPhoto(photo) ? photo : null)));
   const cover = bestPhoto(shown, item.attempts, item.coverPhotoId);
   // The cover first, then the thing's own photos; an attempt's photos stay with their attempt.
@@ -433,7 +437,7 @@ export function itemView(item: Item, custom: { failure: TagDefinition[]; success
   );
   const base = {
     // The name it has in the app (shared/item-name.ts): a link idea is its page's title here too.
-    title: itemName(item).text,
+    title: name.text,
     note: note.trim(),
     photos: lead,
     cover: lead[0] ?? null,

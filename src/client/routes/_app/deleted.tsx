@@ -47,7 +47,7 @@ function RecentlyDeleted() {
         </EmptyState>
       ) : empty ? (
         <EmptyState illustration={<EmptyPot />} title="Nothing deleted lately">
-          Whatever you delete waits here for a month first, so a missed Undo isn't the end.
+          An idea, build or attempt you delete waits here for a month first, so a missed Undo isn't the end.
         </EmptyState>
       ) : (
         <div className="flex max-w-2xl flex-col gap-10">
