@@ -1,4 +1,4 @@
-import { PHONE_MOST_TRIANGLES } from "@shared/slicing/model-weight.ts";
+import { phoneLimit } from "@shared/slicing/model-weight.ts";
 import { useEffect, useState } from "react";
 import { tooBigForPhone } from "@/lib/big-upload";
 import { fetchOriginal, onPhone } from "./jobs";
@@ -83,7 +83,7 @@ function platesOf(fileId: string, colour: string, size: number): Promise<PlatesM
         file,
         colour,
         size,
-        ...(onPhone() ? { most: PHONE_MOST_TRIANGLES } : {}),
+        ...phoneLimit(onPhone()),
       } satisfies PlatesRequest);
     });
   })().catch(() => null);

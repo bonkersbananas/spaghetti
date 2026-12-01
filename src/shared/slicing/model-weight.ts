@@ -27,8 +27,5 @@ export function stlTriangles(head: Uint8Array, size: number): number {
   return Math.max(0, Math.floor((size - STL_HEAD) / STL_TRIANGLE));
 }
 
-/** Whether a phone leaves a model of this many triangles to a laptop or desktop. */
-export const tooDetailedForPhone = (triangles: number) => triangles > PHONE_MOST_TRIANGLES;
-
-/** The most triangles a device reads of a model: a phone's limit there, none elsewhere. */
-export const mostTriangles = (phone: boolean) => (phone ? PHONE_MOST_TRIANGLES : undefined);
+/** The limit a device's model reads and slices take: a phone's `most` triangles, none elsewhere. */
+export const phoneLimit = (phone: boolean): { most?: number } => (phone ? { most: PHONE_MOST_TRIANGLES } : {});

@@ -1,12 +1,7 @@
 import { strToU8, unzipSync, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import { boundsOf } from "../../../src/shared/slicing/arrange.ts";
-import {
-  mostTriangles,
-  PHONE_MOST_TRIANGLES,
-  stlTriangles,
-  tooDetailedForPhone,
-} from "../../../src/shared/slicing/model-weight.ts";
+import { PHONE_MOST_TRIANGLES, phoneLimit, stlTriangles } from "../../../src/shared/slicing/model-weight.ts";
 import { readModel3mf } from "../../../src/shared/slicing/model3mf.ts";
 import { inflateEntry, inflateWhole, listZip, listZipBlob } from "../../../src/shared/slicing/zip-stream.ts";
 
@@ -126,12 +121,13 @@ describe("a big model's geometry", () => {
 
 describe("what a phone slices", () => {
   it("leaves models past its limit to a laptop or desktop", () => {
-    expect(tooDetailedForPhone(PHONE_MOST_TRIANGLES)).toBe(false);
-    expect(tooDetailedForPhone(PHONE_MOST_TRIANGLES + 1)).toBe(true);
-    // Two million triangles, which an iPhone sliced once, just, is past it: a little more took the page down.
-    expect(tooDetailedForPhone(2_000_624)).toBe(true);
-    expect(mostTriangles(true)).toBe(PHONE_MOST_TRIANGLES);
-    expect(mostTriangles(false)).toBeUndefined();
+    expect(phoneLimit(true)).toEqual({ most: PHONE_MOST_TRIANGLES });
+    expect(phoneLimit(false)).toEqual({});
+    // What a phone reads under that limit: a model one triangle past it is too detailed, one at it is read.
+    const ball = sphere(10, 10);
+    const bytes = zipOf({ "3D/3dmodel.model": ball.xml });
+    expect(readModel3mf(bytes, { most: ball.count - 1 })).toBe("too-detailed");
+    expect(typeof readModel3mf(bytes, { most: ball.count })).toBe("object");
   });
 
   it("counts a binary STL's triangles from its header, and guesses an ASCII one's from its size", () => {

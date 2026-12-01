@@ -1,4 +1,4 @@
-import { PHONE_MOST_TRIANGLES } from "@shared/slicing/model-weight.ts";
+import { phoneLimit } from "@shared/slicing/model-weight.ts";
 import type { Orientation } from "@shared/slicing/settings.ts";
 import { useEffect, useState } from "react";
 import { tooBigForPhone } from "@/lib/big-upload";
@@ -60,7 +60,7 @@ function lyingOf(fileId: string, name: string, size: number, colour: string, pla
         size: 192,
         ...(plate ? { plate } : {}),
         // A phone reads no more than it slices (shared/slicing/model-weight.ts).
-        ...(onPhone() ? { most: PHONE_MOST_TRIANGLES } : {}),
+        ...phoneLimit(onPhone()),
       } satisfies OrientRequest);
     });
   })().catch(() => null);

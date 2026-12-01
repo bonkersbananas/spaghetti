@@ -1,6 +1,6 @@
 import engine from "virtual:slicer-engine";
 import type { AttemptSettings } from "@shared/attempts";
-import { PHONE_MOST_TRIANGLES } from "@shared/slicing/model-weight.ts";
+import { phoneLimit } from "@shared/slicing/model-weight.ts";
 import { presetRecord } from "@shared/slicing/orca.ts";
 import { type SlicingSettings, slicingFor } from "@shared/slicing/settings.ts";
 import { pacedFraction } from "@shared/slicing/slicers.ts";
@@ -162,7 +162,7 @@ export function sliceModel(
       engine: { base, host: engine.host, version: engine.version },
       rust,
       // A phone leaves a model past its limit to a laptop or desktop (shared/slicing/model-weight.ts).
-      ...(phone() ? { most: PHONE_MOST_TRIANGLES } : {}),
+      ...phoneLimit(phone()),
     } satisfies SliceRequest);
   });
 }
