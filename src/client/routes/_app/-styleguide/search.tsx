@@ -58,6 +58,12 @@ export function SearchSection() {
           <Label>Highlight: the words a search matched (“petg warp”)</Label>
           <p className="text-body text-ink-soft">
             <Highlight text="Corners warped off the cool plate. PETG wants the textured sheet." terms={terms} />
+            {/* Marks inside one word sit flush; the long address is shortened like a link everywhere else. */}
+            <br />
+            <Highlight
+              text="cable-comb-v2, see https://www.printables.com/model/512340-bath-tugboat"
+              terms={searchTerms("cable comb tugboat")}
+            />
           </p>
           <Label>ChangeLine: what changed since the attempt before, or since a failure in “What fixed it”</Label>
           <ChangeLine

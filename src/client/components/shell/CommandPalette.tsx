@@ -1,4 +1,6 @@
-import type { AttemptHit, FixHit, ItemHit, Spool } from "@shared/api";
+import type { AttemptHit, FixHit, ItemHit, SearchResponse, Spool } from "@shared/api";
+import { isFailure } from "@shared/fixes";
+import { NOTHING_WENT_WRONG, nothingWentWrong } from "@shared/outcomes";
 import { isOffTheBed } from "@shared/print-progress";
 import { excerpt, highlight, printNameMatch, searchTerms, words } from "@shared/search";
 import { isShortcut, keycaps, type ShortcutId, shortcutKeys } from "@shared/shortcuts";
@@ -58,6 +60,8 @@ interface Entry {
   group: string;
   row: PaletteRow;
   run: () => void;
+  /** Opens a page: it starts at once, with the palette closing over it, instead of after the palette has gone. */
+  page?: true;
 }
 
 const caps = (id: ShortcutId | undefined) => {
@@ -89,8 +93,11 @@ export function CommandPalette() {
     >
       <PaletteBody
         close={() => setPaletteOpen(false)}
-        choose={(run) => {
-          pending.current = run;
+        choose={(run, page) => {
+          // A page opens at once (the exit animation would add a fifth of a second before it starts); focus then
+          // stays where the page puts it. An action that opens a sheet waits until the palette has gone.
+          pending.current = page ? () => {} : run;
+          if (page) run();
           setPaletteOpen(false);
         }}
       />
@@ -98,7 +105,7 @@ export function CommandPalette() {
   );
 }
 
-function PaletteBody({ close, choose }: { close: () => void; choose: (run: () => void) => void }) {
+function PaletteBody({ close, choose }: { close: () => void; choose: (run: () => void, page?: true) => void }) {
   const navigate = useNavigate();
   // Whatever was typed while the frame was waiting for this code carries over.
   const [query, setQuery] = useState(takeEarlyQuery);
@@ -112,7 +119,7 @@ function PaletteBody({ close, choose }: { close: () => void; choose: (run: () =>
     return () => clearTimeout(timer);
   }, [query]);
   const searching = searchTerms(asked).length > 0;
-  const results = useQuery({ ...searchQuery(asked, new URLSearchParams()), enabled: searching });
+  const results = useQuery({ ...searchQuery(asked, new URLSearchParams(), true), enabled: searching });
   const answered = terms.length > 0 && results.data?.q === query.trim();
   const waiting = terms.length > 0 && !answered && !results.isError;
   const found = terms.length > 0 ? results.data : undefined;
@@ -266,40 +273,70 @@ function PaletteBody({ close, choose }: { close: () => void; choose: (run: () =>
     const matching = <T extends { words: string[] }>(list: T[]) =>
       list.filter((entry) => terms.every((term) => entry.words.some((word) => word.startsWith(term.text))));
 
-    const unreadEntries = unreadRows.map(({ item, count }) => unreadEntry(item, count, navigate));
+    const unreadEntries = unreadRows.map(({ item, count }) => ({
+      ...unreadEntry(item, count, navigate),
+      page: true as const,
+    }));
     if (!terms.length) {
       const items = recent
         .slice(context.length ? 1 : 0)
-        .map((item) => recentEntry(item, navigate, cached.get(item.id)));
+        .map((item) => ({ ...recentEntry(item, navigate, cached.get(item.id)), page: true as const }));
       return [...here, ...unreadEntries, ...items, ...general, ...goTo];
     }
 
     // What fixed a problem is said once, under its own caption.
     const fixed = new Set((found?.fixes ?? []).map((fix) => fix.attempt.id));
     const hits = found
-      ? [
-          // A problem's words ("warping"): what fixed it comes first.
-          ...(found.fixes ?? []).slice(0, PER_KIND).map((fix) => fixEntry(fix, foundTerms, navigate)),
-          // Then what worked: a settings question is asked to copy the answer.
-          ...found.attempts
+      ? (() => {
+          const fixes = (found.fixes ?? [])
+            .slice(0, PER_KIND)
+            .map((fix) => fixEntry(fix, foundTerms, navigate, cached.get(fix.item.id)));
+          const worked = found.attempts
             .filter((hit) => hit.attempt.outcome === "success" && !fixed.has(hit.attempt.id))
             .slice(0, PER_KIND)
-            .map((hit) => attemptEntry(hit, foundTerms, navigate, "What worked")),
-          ...found.builds
-            .slice(0, PER_KIND)
-            .map((hit) => itemEntry(hit, "Builds", foundTerms, navigate, cached.get(hit.item.id))),
-          ...found.ideas
-            .slice(0, PER_KIND)
-            .map((hit) => itemEntry(hit, "Ideas", foundTerms, navigate, cached.get(hit.item.id))),
-          ...found.attempts
-            .filter((hit) => hit.attempt.outcome !== "success" && !fixed.has(hit.attempt.id))
+            .map((hit) => attemptEntry(hit, foundTerms, navigate, "What worked", cached.get(hit.item.id)));
+          const things = [
+            ...found.builds
+              .slice(0, PER_KIND)
+              .map((hit) => itemEntry(hit, "Builds", foundTerms, navigate, cached.get(hit.item.id))),
+            ...found.ideas
+              .slice(0, PER_KIND)
+              .map((hit) => itemEntry(hit, "Ideas", foundTerms, navigate, cached.get(hit.item.id))),
+          ];
+          const failedOnes = found.attempts.filter(
+            (hit) => !fixed.has(hit.attempt.id) && isFailure(hit.attempt.outcome),
+          );
+          // Under what fixed it, the failures are the times it happened (as on the search page); when the question
+          // asked what went wrong they lead as that. A print still printing or not answered is just an attempt.
+          const failures = failedOnes
             .slice(0, PER_KIND)
             .map((hit) =>
-              // Under what fixed it, the failures are the times it happened (as on the search page).
-              attemptEntry(hit, foundTerms, navigate, fixed.size ? "Times it happened" : "Attempts"),
-            ),
-          ...(found.spools ?? []).slice(0, PER_KIND).map((spool) => spoolEntry(spool, foundTerms, navigate)),
-        ]
+              attemptEntry(
+                hit,
+                foundTerms,
+                navigate,
+                found.intent === "failed" ? "What went wrong" : fixed.size ? "Times it happened" : "Attempts",
+                cached.get(hit.item.id),
+              ),
+            );
+          const unanswered = found.attempts
+            .filter(
+              (hit) =>
+                !fixed.has(hit.attempt.id) && hit.attempt.outcome !== "success" && !isFailure(hit.attempt.outcome),
+            )
+            .slice(0, PER_KIND)
+            .map((hit) => attemptEntry(hit, foundTerms, navigate, "Attempts", cached.get(hit.item.id)));
+          const spools = (found.spools ?? [])
+            .slice(0, PER_KIND)
+            .map((spool) => spoolEntry(spool, foundTerms, navigate));
+          // A problem's words: what fixed it comes first. Then what worked (a settings question is asked to copy the
+          // answer), unless the question asked what went wrong: then the failures lead.
+          return (
+            found.intent === "failed"
+              ? [...failures, ...fixes, ...worked, ...things, ...unanswered, ...spools]
+              : [...fixes, ...worked, ...things, ...failures, ...unanswered, ...spools]
+          ).map((entry) => ({ ...entry, page: true as const }));
+        })()
       : [];
     const unreadMatches = unreadEntries.filter((entry) =>
       terms.every((term) => `${entry.row.label} new comment unread`.toLowerCase().includes(term.text)),
@@ -339,7 +376,7 @@ function PaletteBody({ close, choose }: { close: () => void; choose: (run: () =>
     const index = active ? entries.indexOf(active) : 0;
     setActiveId(entries[(index + by + entries.length) % entries.length]?.id ?? null);
   };
-  const run = (entry: Entry | undefined) => entry && choose(entry.run);
+  const run = (entry: Entry | undefined) => entry && choose(entry.run, entry.page);
 
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (event.nativeEvent.isComposing) return;
@@ -369,6 +406,7 @@ function PaletteBody({ close, choose }: { close: () => void; choose: (run: () =>
       onRun={(id) => run(entries.find((entry) => entry.id === id))}
       pending={waiting}
       stale={waiting && !!found}
+      note={found && answered ? paletteNote(found) : undefined}
       empty={
         failed
           ? { title: "Can't reach the pot", text: "Actions still work. Results come back with the connection." }
@@ -416,6 +454,12 @@ function unreadEntry(item: ItemView, count: number, navigate: Navigate): Entry {
 function rowPicture(cached: ItemView | undefined, photo: { id: string; color: string | null } | null | undefined) {
   if (cached) return coverPhoto(coverOf(cached), "") ?? null;
   return photo ? { src: photoSrc(photo.id, "thumb"), color: photo.color || undefined } : null;
+}
+
+/** An attempt's own photo, else its build's cover by the one rule (a plate render), as the build's rows have. */
+function attemptPicture(photo: { id: string; color: string | null } | null | undefined, cached?: ItemView) {
+  if (photo) return { src: photoSrc(photo.id, "thumb"), color: photo.color || undefined };
+  return cached ? rowPicture(cached, null) : null;
 }
 
 function recentEntry(item: RecentItem, navigate: Navigate, cached?: ItemView): Entry {
@@ -497,6 +541,7 @@ function attemptEntry(
   terms: ReturnType<typeof searchTerms>,
   navigate: Navigate,
   group: string,
+  cached?: ItemView,
 ): Entry {
   const id = `attempt-${hit.attempt.id}`;
   const name = itemName(hit.item, "build");
@@ -520,7 +565,7 @@ function attemptEntry(
           terms={terms}
         />
       ),
-      photo: hit.photo ? { src: photoSrc(hit.photo.id, "thumb"), color: hit.photo.color || undefined } : null,
+      photo: attemptPicture(hit.photo, cached),
       icon: BuildsIcon,
       trailing: <OutcomeChip outcome={hit.attempt.outcome} offTheBed={isOffTheBed(hit.attempt)} />,
     },
@@ -528,7 +573,7 @@ function attemptEntry(
 }
 
 /** What fixed a problem: the build, the failure it came after and what changed since ("dried the filament"). */
-function fixEntry(fix: FixHit, terms: ReturnType<typeof searchTerms>, navigate: Navigate): Entry {
+function fixEntry(fix: FixHit, terms: ReturnType<typeof searchTerms>, navigate: Navigate, cached?: ItemView): Entry {
   const id = `fix-${fix.attempt.id}`;
   const name = itemName(fix.item, "build");
   // The problem is what was typed: the line says when, and what changed.
@@ -541,10 +586,18 @@ function fixEntry(fix: FixHit, terms: ReturnType<typeof searchTerms>, navigate: 
       id,
       label: `${name}, attempt ${fix.number}`,
       title: <Highlight text={name} terms={terms} />,
-      subtitle: [`Attempt ${fix.number}`, after.charAt(0).toLowerCase() + after.slice(1), ...fix.changes].join(" · "),
-      photo: fix.photo ? { src: photoSrc(fix.photo.id, "thumb"), color: fix.photo.color || undefined } : null,
+      // What changed comes before when it came after: the row is one line, and the end is what gets cut.
+      subtitle: [`Attempt ${fix.number}`, ...fix.changes, after.charAt(0).toLowerCase() + after.slice(1)].join(" · "),
+      photo: attemptPicture(fix.photo, cached),
       icon: BuildsIcon,
       trailing: <OutcomeChip outcome={fix.attempt.outcome} offTheBed={isOffTheBed(fix.attempt)} />,
     },
   };
+}
+
+/** The one quiet line above the rows when the answer is not quite what was asked. */
+function paletteNote(found: SearchResponse): string | undefined {
+  if (found.closest)
+    return `${found.closest.length === 2 ? "Nothing has both." : "Nothing has all of them."} Closest first.`;
+  return nothingWentWrong(found) ? NOTHING_WENT_WRONG : undefined;
 }

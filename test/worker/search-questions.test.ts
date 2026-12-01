@@ -355,7 +355,68 @@ describe("a for line is not a name", () => {
     await logAttempt(hook.id, { outcome: "failed", note: "Snapped at the base" });
     await createItem({ title: "Spice rack", forWhom: "the kitchen" });
     const found = await search("what went wrong with the hook");
-    expect((found.terms ?? []).map((term) => term.text)).toEqual(["hook"]);
+    const words = (found.terms ?? []).map((term) => term.text);
+    expect(words).toContain("hook");
+    expect(words).not.toContain("the");
     expect(found.builds.map((hit) => hit.item.id)).toContain(hook.id);
+  });
+});
+
+describe("Swedish forms", () => {
+  it("finds the hook by 'kroken' and 'krokar', and the screws by 'skruvar'", async () => {
+    const hook = await createItem({ title: "Towel hook", stage: "building" });
+    const screws = await createItem({ title: "Screw box", stage: "building" });
+    for (const word of ["kroken", "krokar", "krokarna"]) {
+      expect((await search(word)).builds.map((hit) => hit.item.id)).toContain(hook.id);
+    }
+    expect((await search("skruvar")).builds.map((hit) => hit.item.id)).toContain(screws.id);
+    expect((await search("kroppen")).builds).toHaveLength(0);
+  });
+
+  it("does not read a short stem or a look-alike as a Swedish word", async () => {
+    const pink = await createItem({ title: "Pink gift box", stage: "building" });
+    await logAttempt(pink.id, { outcome: "success", settings: { filaments: [{ type: "PLA", colorName: "Pink" }] } });
+    const plate = await createItem({ title: "Build plate cover", stage: "building" });
+    const purple = await createItem({ title: "Purple lamp", stage: "building" });
+    await logAttempt(purple.id, {
+      outcome: "success",
+      settings: { filaments: [{ type: "PLA", colorName: "Purple" }] },
+    });
+    const lid = await createItem({ title: "Lid for the tub", stage: "building" });
+    const found = async (word: string) =>
+      [...(await search(word)).builds, ...(await search(word)).attempts.map((hit) => ({ item: hit.item }))].map(
+        (hit) => hit.item.id,
+      );
+    for (const word of ["ros", "rost", "rosen", "rosor"]) expect(await found(word), word).not.toContain(pink.id);
+    for (const word of ["lad", "laden"]) expect(await found(word), word).toHaveLength(0);
+    for (const word of ["lil", "lilt"]) expect(await found(word), word).not.toContain(purple.id);
+    expect(await found("platter")).not.toContain(plate.id);
+    // What the list does know still works: plattan is the plate, locket the lid.
+    expect(await found("plattan")).toContain(plate.id);
+    expect(await found("locket")).toContain(lid.id);
+  });
+
+  it("finds a note written in Swedish from the English word", async () => {
+    const holder = await createItem({ title: "Spool holder", stage: "building" });
+    await logAttempt(holder.id, { outcome: "success", note: "Spolarna sitter fast nu" });
+    const printer = await createItem({ title: "Printer shelf", stage: "building" });
+    await logAttempt(printer.id, { outcome: "partial", note: "Hyllan vid skrivarna wobblar" });
+    expect((await search("spool")).attempts.map((hit) => hit.item.id)).toContain(holder.id);
+    expect((await search("printer")).attempts.map((hit) => hit.item.id)).toContain(printer.id);
+  });
+});
+
+describe("did anything go wrong", () => {
+  it("says whether any failure has the words, whatever the listed attempts are", async () => {
+    const gate = await createItem({ title: "Gate hinge", stage: "building" });
+    // More successes than the answer lists, so the one failure is not among them.
+    for (let n = 0; n < 40; n++) await logAttempt(gate.id, { outcome: "success", note: "hinge swings" });
+    expect((await search("what went wrong with the hinge")).failureFound).toBe(false);
+    await logAttempt(gate.id, { outcome: "failed", note: "hinge snapped", failureTags: ["warping"] });
+    const asked = await search("what went wrong with the hinge");
+    expect(asked.failureFound).toBe(true);
+    // With an outcome picked, or for any other question, the server doesn't say.
+    expect((await search("what went wrong with the hinge", { outcome: "success" })).failureFound).toBeUndefined();
+    expect((await search("hinge")).failureFound).toBeUndefined();
   });
 });

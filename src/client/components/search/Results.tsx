@@ -10,7 +10,7 @@ import type { LinkProps } from "@tanstack/react-router";
 import { forwardRef, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { OutcomeChip } from "@/components/builds/Outcome";
 import { SettingsLine } from "@/components/builds/SettingsLine";
-import { summarizeSettings } from "@/components/builds/settings";
+import { filamentNames, summarizeSettings } from "@/components/builds/settings";
 import { ACTION_ROOM, ActionCard } from "@/components/ui/ActionCard";
 import { Chip } from "@/components/ui/Chip";
 import { Highlight } from "@/components/ui/Highlight";
@@ -72,6 +72,16 @@ interface RowProps {
 }
 
 // The viewer (ui/LargePhotos.tsx), loaded when a photo is first pointed at.
+/** A note longer than this starts at its match in a result. */
+export const NOTE_MAX = 120;
+
+/** The plate picture a build's own cover rule gives, for a result with no photo of its own (as item rows have). */
+export function usePlateFallback(photo: unknown, itemId: string) {
+  const queryClient = useQueryClient();
+  const cached = photo ? undefined : cachedItem(queryClient, itemId);
+  const cover = cached ? coverOf(cached) : undefined;
+  return cover?.kind === "plate" ? cover.file : undefined;
+}
 const loadLarge = () => import("@/components/ui/large-photos-load");
 
 /** A result: its photo first, the words that matched beside it. */
@@ -171,6 +181,7 @@ export const AttemptResult = forwardRef<HTMLAnchorElement, AttemptResultProps>(f
   const failureOptions = useTagOptions("failure");
   const successOptions = useTagOptions("success");
   const { attempt, item } = hit;
+  const plate = usePlateFallback(hit.photo, item.id);
   const title = item.title?.trim() || "Untitled build";
   const filaments = attempt.settings.filaments ?? [];
   // The settings the words matched come first ("bed 70 °C" for "bed temp"), then the usual ones.
@@ -198,6 +209,7 @@ export const AttemptResult = forwardRef<HTMLAnchorElement, AttemptResultProps>(f
       ref={ref}
       link={attemptLink(hit)}
       photo={hit.photo}
+      plate={plate}
       attempt={hit}
       name={title}
       fallbackIcon={BuildsIcon}
@@ -229,7 +241,14 @@ export const AttemptResult = forwardRef<HTMLAnchorElement, AttemptResultProps>(f
           </span>
         )}
       </span>
-      {attempt.note && <Highlight text={attempt.note} terms={terms} className="text-body text-ink-soft line-clamp-2" />}
+      {attempt.note && (
+        // A long note starts at the match, so the line that shows why it was found shows it.
+        <Highlight
+          text={excerpt(attempt.note, terms, NOTE_MAX)}
+          terms={terms}
+          className="text-body text-ink-soft line-clamp-2"
+        />
+      )}
       {hit.coachIdea && (
         <span className="text-small text-ink-soft flex items-center gap-1.5">
           <IdeasIcon size={14} aria-hidden className="text-ink-faint shrink-0" />
@@ -254,9 +273,8 @@ export const AttemptResult = forwardRef<HTMLAnchorElement, AttemptResultProps>(f
         <SettingsLine
           filaments={filaments}
           parts={settings}
-          name={(filament) =>
-            [filament.colorName, filament.brand, filament.type].filter(Boolean).join(" ") || "Filament"
-          }
+          names={filamentNames(filaments)}
+          keepEndTogether
           renderText={(text) => <Highlight text={text} terms={terms} />}
           className="text-small text-ink-faint"
           filamentClassName="text-ink-soft"

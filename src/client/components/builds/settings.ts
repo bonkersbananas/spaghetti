@@ -8,6 +8,20 @@ export function filamentLabel(filament: AttemptFilament): string {
   return [filament.colorName, filament.brand, filament.type].filter(Boolean).join(" ") || "Filament";
 }
 
+/**
+ * The names of a line's filaments, a brand and type they share said once, on the last: "Sunflower yellow · Jade white
+ * Bambu PLA" rather than "Sunflower yellow Bambu PLA · Jade white Bambu PLA". Different ones are named in full.
+ */
+export function filamentNames(filaments: readonly AttemptFilament[]): string[] {
+  const kind = (f: AttemptFilament) => [f.brand, f.type].filter(Boolean).join(" ");
+  const shared =
+    filaments.length > 1 &&
+    filaments.every((f) => f.colorName && kind(f) && kind(f) === kind(filaments[0] as AttemptFilament));
+  return filaments.map((f, index) =>
+    shared && index < filaments.length - 1 ? (f.colorName as string) : filamentLabel(f),
+  );
+}
+
 const decimals = (value: number, places: number) => value.toFixed(places);
 
 /**

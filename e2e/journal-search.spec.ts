@@ -288,8 +288,9 @@ test("a problem's word leads with what fixed it, and the times it happened fold 
   const dialog = page.getByRole("dialog", { name: "Command palette" });
   await dialog.getByRole("combobox", { name: "Jump to or run" }).pressSequentially("warping");
   const group = dialog.getByRole("group", { name: "What fixed it" });
-  await expect(group.getByRole("option", { name: /Swatch box Attempt 3 · after Partly/ })).toContainText(
-    "dried the filament",
+  // What changed comes before "after Partly": the row is one line and its end is what gets cut.
+  await expect(group.getByRole("option", { name: /Swatch box/ })).toContainText(
+    /Attempt 3 · .*dried the filament.* · after Partly/,
   );
 });
 

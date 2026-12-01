@@ -1,6 +1,6 @@
 import type { FixHit } from "@shared/api";
 import { tagLabel } from "@shared/attempts";
-import type { SearchTerm } from "@shared/search";
+import { excerpt, type SearchTerm } from "@shared/search";
 import { relativeTime } from "@shared/time";
 import { forwardRef } from "react";
 import { OutcomeChip } from "@/components/builds/Outcome";
@@ -9,7 +9,7 @@ import { ChangeLine } from "@/components/ui/ChangeLine";
 import { Highlight } from "@/components/ui/Highlight";
 import { BuildsIcon } from "@/components/ui/icons";
 import { useTagOptions } from "@/lib/builds";
-import { afterWords, attemptLink, ResultRow } from "./Results";
+import { afterWords, attemptLink, NOTE_MAX, ResultRow, usePlateFallback } from "./Results";
 import { StartAgain } from "./StartAgain";
 
 interface FixResultProps {
@@ -30,6 +30,7 @@ export const FixResult = forwardRef<HTMLAnchorElement, FixResultProps>(function 
 ) {
   const failureOptions = useTagOptions("failure");
   const { attempt, item, after } = fix;
+  const plate = usePlateFallback(fix.photo, item.id);
   const title = item.title?.trim() || "Untitled build";
   const tags = after.tags.map((slug) => tagLabel("failure", slug, failureOptions));
   return (
@@ -45,6 +46,7 @@ export const FixResult = forwardRef<HTMLAnchorElement, FixResultProps>(function 
         ref={ref}
         link={attemptLink(fix)}
         photo={fix.photo}
+        plate={plate}
         attempt={fix}
         name={title}
         fallbackIcon={BuildsIcon}
@@ -86,7 +88,11 @@ export const FixResult = forwardRef<HTMLAnchorElement, FixResultProps>(function 
           <span className="text-small text-ink-faint">Same settings as attempt {after.number}</span>
         )}
         {attempt.note && (
-          <Highlight text={attempt.note} terms={terms} className="text-body text-ink-soft line-clamp-2" />
+          <Highlight
+            text={excerpt(attempt.note, terms, NOTE_MAX)}
+            terms={terms}
+            className="text-body text-ink-soft line-clamp-2"
+          />
         )}
       </ResultRow>
     </ActionCard>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ftsQuery, highlight } from "../../src/shared/search.ts";
+import { ftsQuery, highlight, shortenLinks, snippetSegments } from "../../src/shared/search.ts";
 import {
   correctWord,
   distance,
@@ -39,6 +39,33 @@ describe("parseQuery", () => {
     const read = parseQuery("what went wrong with the hook", NOW);
     expect(read.terms.map((term) => term.text)).toEqual(["hook"]);
     expect(read.intent).toBe("failed");
+  });
+
+  it("reads the definite and plural forms of a Swedish noun on the list", () => {
+    const stands = (word: string, twin: string) => {
+      const term = parseQuery(word, NOW).terms[0];
+      return [...(term?.also ?? []), ...(term?.whole ?? [])].includes(twin);
+    };
+    for (const word of ["krok", "kroken", "krokar", "krokarna"]) expect(stands(word, "hook")).toBe(true);
+    for (const word of ["skruven", "skruvar", "skruvarna"]) expect(stands(word, "screw")).toBe(true);
+    for (const word of ["spolen", "spolar", "spolarna"]) expect(stands(word, "spool")).toBe(true);
+    for (const word of ["plattan", "plattor", "plattorna"]) expect(stands(word, "plate")).toBe(true);
+    expect(stands("locket", "lid")).toBe(true);
+    for (const word of ["kabeln", "kablar", "kablarna"]) expect(stands(word, "cable")).toBe(true);
+    // Not a stemmer: no bare stems of 3 letters, no adjectives, no English words.
+    for (const word of ["ros", "rost", "rosen", "rosor"]) expect(stands(word, "pink")).toBe(false);
+    for (const word of ["lad", "laden"]) expect(stands(word, "box")).toBe(false);
+    for (const word of ["lil", "lilt"]) expect(stands(word, "purple")).toBe(false);
+    expect(stands("platter", "plate")).toBe(false);
+    expect(stands("gran", "grey")).toBe(false);
+    expect(stands("kroppen", "hook")).toBe(false);
+  });
+
+  it("also finds the Swedish twin's forms when a word is typed in English", () => {
+    const whole = (word: string) => parseQuery(word, NOW).terms[0]?.whole ?? [];
+    expect(whole("spool")).toEqual(expect.arrayContaining(["spolen", "spolar", "spolarna"]));
+    expect(whole("printer")).toEqual(expect.arrayContaining(["skrivaren", "skrivarna"]));
+    expect(whole("hook")).toEqual(expect.arrayContaining(["krokar", "krokarna"]));
   });
 
   it("keeps what was typed when only filler is left", () => {
@@ -164,5 +191,53 @@ describe("splitWord", () => {
     expect(splitWord("plantpot", ["plant", "planter"], ["pot"])).toEqual(["plant", "pot"]);
     expect(splitWord("tugboat", vocabulary)).toBeNull(); // known already
     expect(splitWord("qzxvbnm", vocabulary)).toBeNull();
+  });
+});
+
+describe("links in results", () => {
+  const plain = (segments: Array<{ text: string }>) => segments.map((piece) => piece.text).join("");
+
+  it("shortens an address to its site and words, marking only the matched word", () => {
+    const text = "…hull in two halves so it floats upright? https://www.printables.com/model/512340-bath-tugboat";
+    const out = shortenLinks(highlight(text, [{ text: "tugboat", prefix: true }]));
+    expect(plain(out)).toBe("…hull in two halves so it floats upright? printables.com · Bath tugboat");
+    expect(out.filter((piece) => piece.match).map((piece) => piece.text)).toEqual(["tugboat"]);
+  });
+
+  it("finds an address a snippet's marks cut in two", () => {
+    const out = shortenLinks(snippetSegments("see https://makerworld.com/en/models/1-\u{E000}drawer\u{E001}-bins now"));
+    expect(plain(out)).toBe("see makerworld.com · Drawer bins now");
+    expect(out.filter((piece) => piece.match).map((piece) => piece.text)).toEqual(["Drawer"]);
+  });
+
+  it("names the link by the part that names the page, never by files or an id", () => {
+    const short = (url: string) => plain(shortenLinks([{ text: url, match: false }]));
+    expect(short("https://www.printables.com/model/512340-bath-tugboat/files")).toBe("printables.com · Bath tugboat");
+    expect(short("https://example.com/watch/12345678")).toBe("example.com");
+    expect(short("https://example.com/comments")).toBe("example.com");
+    // The part with the matched word names it, even when a later part has words too.
+    expect(
+      plain(shortenLinks(highlight("https://shop.example/hooks/big-tub", [{ text: "hooks", prefix: true }]))),
+    ).toBe("shop.example · Hooks");
+  });
+
+  it("keeps the … a snippet cut an address with, and reads a cut start as a link", () => {
+    expect(
+      plain(shortenLinks([{ text: "see https://www.printables.com/model/512340-bath-tugboat/fi…", match: false }])),
+    ).toBe("see printables.com · Bath tugboat…");
+    expect(plain(shortenLinks([{ text: "…printables.com/model/512340-bath-tugboat and more", match: false }]))).toBe(
+      "…printables.com · Bath tugboat and more",
+    );
+  });
+
+  it("does not read a ratio at the start of a snippet as a link", () => {
+    expect(plain(shortenLinks([{ text: "…0.2/0.4 mm layer", match: false }]))).toBe("…0.2/0.4 mm layer");
+  });
+
+  it("cuts a long name by characters, never inside an emoji", () => {
+    const long = `https://example.com/p/${"😀".repeat(60)}-hook`;
+    const out = plain(shortenLinks([{ text: long, match: false }]));
+    expect(Array.from(out).length).toBeLessThanOrEqual(40);
+    expect(out).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
   });
 });

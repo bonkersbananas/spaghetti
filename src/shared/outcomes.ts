@@ -17,3 +17,22 @@ export const isOutcome = (value: unknown): value is Outcome =>
  */
 export const OUTCOME_FILTERS = ["failures", ...OUTCOMES] as const;
 export type OutcomeFilter = (typeof OUTCOME_FILTERS)[number];
+
+/**
+ * A question that asked for failures ("what went wrong with the hook") when the notebook has none for those words
+ * and no outcome is picked: the server says so (`failureFound`, from one MATCH over every attempt), because the few
+ * attempts it lists could all be successes. Quiet when nothing at all was found: the empty state speaks then.
+ */
+export const nothingWentWrong = (found: {
+  intent?: string | null;
+  failureFound?: boolean;
+  attempts: readonly unknown[];
+  builds: readonly unknown[];
+  ideas: readonly unknown[];
+}) =>
+  found.intent === "failed" &&
+  found.failureFound === false &&
+  found.attempts.length + found.builds.length + found.ideas.length > 0;
+
+/** What the search and the palette say then. */
+export const NOTHING_WENT_WRONG = "Nothing has gone wrong with this yet.";

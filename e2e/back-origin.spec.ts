@@ -132,6 +132,8 @@ test("opened from another idea through the palette, back names that idea and ret
   await page.getByRole("dialog", { name: "Command palette" }).getByRole("option", { name: "Fusilli hook" }).click();
   await expect(page).toHaveURL(new RegExp(`/ideas/${second}$`));
   await expect(backControl(page, "Fusilli drying rack")).toBeVisible();
+  // The page now opens while the palette is still closing, and hotkeys wait for it to be gone.
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(new RegExp(`/ideas/${first}$`));
   // The first idea was opened directly: its way back is still the list.
