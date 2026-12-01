@@ -6,7 +6,6 @@ import { InfoRow } from "@/components/ui/InfoRow";
 import { CheckIcon, CopyIcon, InviteIcon, ShareIcon, TrashIcon } from "@/components/ui/icons";
 import { Overline } from "@/components/ui/Overline";
 import { Sheet } from "@/components/ui/Sheet";
-import { toast } from "@/components/ui/Toast";
 import { api } from "@/lib/api";
 import { couldnt } from "@/lib/couldnt";
 import { invitesQuery } from "@/lib/passkey-lists";

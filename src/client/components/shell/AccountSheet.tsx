@@ -10,7 +10,7 @@ import { RowSkeleton, Skeleton } from "@/components/ui/Skeleton";
 import { peopleQuery, sessionQuery } from "@/lib/queries";
 import { useSignOut } from "@/lib/use-sign-out";
 import { useWhenIdle } from "@/lib/when-idle";
-import { LazyNotificationsSheet } from "./LazyNotificationsSheet";
+import { LazyNotificationsSheet, warmNotificationsSheet } from "./LazyNotificationsSheet";
 import {
   ChangePasswordSheet,
   loadThemeSwitch,
@@ -19,6 +19,7 @@ import {
   SigningInRows,
   SigningInSheets,
   ThemeSwitch,
+  warmSigningInSheets,
 } from "./lazy-account";
 import type { SigningInSheet } from "./SigningInSheets";
 
@@ -27,7 +28,11 @@ export function AccountSheet({ open, onOpenChange }: { open: boolean; onOpenChan
   const { data: user } = useSuspenseQuery(sessionQuery);
   const people = useQuery({ ...peopleQuery, enabled: open });
   const signOut = useSignOut();
-  useWhenIdle(() => void loadThemeSwitch());
+  useWhenIdle(() => {
+    void loadThemeSwitch();
+    void warmNotificationsSheet();
+    void warmSigningInSheets();
+  });
   const [changingPassword, setChangingPassword] = useState(false);
   const [notifying, setNotifying] = useState(false);
   const [cropping, setCropping] = useState<File | null>(null);

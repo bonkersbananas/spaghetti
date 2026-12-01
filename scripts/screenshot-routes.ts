@@ -7656,6 +7656,19 @@ export const shots: Shot[] = [
     },
   },
   {
+    // An agent's "New token": what it may do, with no name to give (the agent has one).
+    name: "agents-token-new",
+    path: "/agents",
+    prepare: async (page) => {
+      await page.getByRole("button", { name: "New token" }).first().click();
+      await page.getByRole("dialog", { name: /^New token for / }).waitFor();
+      await page.waitForTimeout(400);
+    },
+    cleanup: async (page) => {
+      await page.keyboard.press("Escape");
+    },
+  },
+  {
     // The iPhone Shortcut's steps, with the key already in them (a stand-in here: the real one is random).
     name: "agents-share-setup",
     path: "/agents",

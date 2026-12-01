@@ -34,6 +34,29 @@ export async function addToken(queryClient: QueryClient, agentId: string, scopes
   return made;
 }
 
+/** A key unused for this long was shown and never pasted anywhere; a younger one may be in a Shortcut being built. */
+export const ABANDONED_KEY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Ends capture-only keys of `agent` that were never used and are a day old or more (as the server lists them in the answer that made the new key, not from a cached copy that may be
+ * days old and not know a key was used; `keep` is the new one), so setting up again doesn't pile up working keys nobody holds.
+ */
+export async function revokeAbandonedKeys(queryClient: QueryClient, agent: AgentInfo, keep: string, now = Date.now()) {
+  const stale = agent.tokens.filter(
+    (token) =>
+      token.id !== keep &&
+      !token.revokedAt &&
+      token.lastUsedAt === null &&
+      token.scopes.length === 1 &&
+      token.scopes[0] === "capture" &&
+      now - token.createdAt >= ABANDONED_KEY_MS,
+  );
+  await Promise.all(
+    stale.map((token) => api(`/agents/${agent.id}/tokens/${token.id}`, { method: "DELETE" }).catch(() => undefined)),
+  );
+  if (stale.length) void queryClient.invalidateQueries({ queryKey: agentsQuery.queryKey });
+}
+
 // --- revoking: undo first, then it takes effect ---------------------------------------------------
 
 /** How long Undo stays: the token keeps working until this has passed. */

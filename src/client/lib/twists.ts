@@ -181,7 +181,10 @@ export function deleteTwist(queryClient: QueryClient, twist: Twist) {
     description: twist.name,
     onUndo: async () => {
       await deleted;
-      patchTwists(queryClient, (twists) => [twist, ...twists.filter((t) => t.id !== twist.id)]);
+      // Back where it was: the list is newest first by when each was made, as the server sorts it.
+      patchTwists(queryClient, (twists) =>
+        [...twists.filter((t) => t.id !== twist.id), twist].sort((a, b) => b.createdAt - a.createdAt),
+      );
       try {
         await api<TwistResponse>(`/twists/${twist.id}/restore`, { method: "POST" });
       } catch (error) {
