@@ -228,11 +228,13 @@ export function EditAttempt({
       {library.input}
       {slicer.picker.input}
       {/* ⌘/Ctrl+Enter finishes the answer from any field; plain Enter stays the note's (it puts the field away). */}
-      <form
+      {/* A div, not a form: the recipe's own form sits inside, and its name field keeps its own keys. */}
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: a key shortcut for the sheet's fields, not a control */}
+      <div
         className="contents"
-        onSubmit={(event) => event.preventDefault()}
         onKeyDown={(event) => {
           if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey) || event.nativeEvent.isComposing) return;
+          if ((event.target as HTMLElement).closest("form")) return;
           event.preventDefault();
           done();
         }}
@@ -344,7 +346,7 @@ export function EditAttempt({
             </div>
           }
         />
-      </form>
+      </div>
     </>
   );
 }
