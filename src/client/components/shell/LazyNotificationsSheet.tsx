@@ -1,7 +1,10 @@
-import { lazy, Suspense, useState } from "react";
+import { useState } from "react";
+import { preloaded } from "@/lib/preloaded";
 
-// The settings sheet (and the push code behind it) loads when it is first opened, not with every first screen.
-const NotificationsSheet = lazy(() => import("./NotificationsSheet").then((m) => ({ default: m.NotificationsSheet })));
+// The settings sheet (and the push code behind it) loads when the account menu opens, not with every first screen. It
+// renders from the loaded module, not through React.lazy, which held it back ~300 ms after the tap (lib/preloaded.ts).
+const sheet = preloaded(() => import("./NotificationsSheet"));
+export const warmNotificationsSheet = () => sheet.start();
 
 export function LazyNotificationsSheet({
   open,
@@ -12,9 +15,7 @@ export function LazyNotificationsSheet({
 }) {
   const [wanted, setWanted] = useState(open);
   if (open && !wanted) setWanted(true);
-  return wanted ? (
-    <Suspense fallback={null}>
-      <NotificationsSheet open={open} onOpenChange={onOpenChange} />
-    </Suspense>
-  ) : null;
+  const loaded = sheet.use();
+  if (wanted && !loaded) void warmNotificationsSheet();
+  return wanted && loaded ? <loaded.NotificationsSheet open={open} onOpenChange={onOpenChange} /> : null;
 }
