@@ -363,3 +363,17 @@ test("picked filters lead the phone's chip row, and stay put when tapped", { tag
   await expect(row.getByRole("button", { pressed: true })).toHaveCount(3);
   expect(await row.getByRole("button").allTextContents()).toEqual(before);
 });
+
+test("desktop: capturing from the focused search box is Ctrl+I, and plain letters stay in the box", {
+  tag: "@desktop",
+}, async ({ page, isMobile }) => {
+  test.skip(isMobile, "A keyboard shortcut.");
+  await page.goto("/search");
+  const box = page.getByRole("searchbox", { name: "Search" });
+  await expect(box).toBeFocused();
+  await page.keyboard.press("c");
+  await expect(box).toHaveValue("c");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.keyboard.press("Control+i");
+  await expect(page.getByRole("dialog")).toBeVisible();
+});
