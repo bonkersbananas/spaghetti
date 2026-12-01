@@ -225,7 +225,7 @@ export function PrintingCard({
     if (opening) return;
     setOpening(outcome ?? "ask");
     afterPaint(() => {
-      answerHere(attempt.id, outcome);
+      answerHere(attempt.id, outcome, item.id);
       setOpening(null);
     });
   };

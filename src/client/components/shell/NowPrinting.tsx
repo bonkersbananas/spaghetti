@@ -70,7 +70,11 @@ export function NowPrintingCard({ item, attempt }: NowPrintingCardProps) {
   );
   // Off the bed it asks "how did it go?": the sheet opens here (decision 0086); printing, the card leads to its build.
   return offBed ? (
-    <button type="button" onClick={() => answerHere(attempt.id)} className={cn(cardClass, "w-full text-left")}>
+    <button
+      type="button"
+      onClick={() => answerHere(attempt.id, null, item.id)}
+      className={cn(cardClass, "w-full text-left")}
+    >
       {body}
     </button>
   ) : (

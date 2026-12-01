@@ -3,7 +3,7 @@ import { toast } from "@/components/ui/Toast";
 import { waitingRun } from "@/lib/answer-here";
 import { type AnswerRunState, useAnswerRun } from "@/lib/answer-run";
 import { printingAttempts } from "@/lib/builds";
-import { useBuilds } from "@/lib/items";
+import { useBuilds, useItem } from "@/lib/items";
 import { AttemptSheet } from "./AttemptSheet";
 
 /**
@@ -19,8 +19,11 @@ export function AnswerRun() {
   const shown = useRef<AnswerRunState | null>(null);
   if (run) shown.current = run;
   const current = run ?? shown.current;
+  // The build the card was on, kept for finding the print when the list of builds isn't there (offline, a page opened
+  // straight from a link): its own page has it.
+  const { item: own } = useItem(current?.itemId ?? null);
   const find = (attemptId: string) => {
-    for (const item of items) {
+    for (const item of own ? [own, ...items] : items) {
       const attempt = item.attempts.find((candidate) => candidate.id === attemptId);
       if (attempt) return { item, attempt };
     }
@@ -64,7 +67,7 @@ export function AnswerRun() {
   // next one, or ends, rather than leaving the sheet vanished and the run set for when the print comes back.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only when the print stops being found.
   useEffect(() => {
-    if (run && !found && !isPending) onDone(false);
+    if (run && !found && !isPending && (!current?.itemId || own !== undefined)) onDone(false);
   }, [run, found, isPending]);
   if (!current || !found) return null;
   return (

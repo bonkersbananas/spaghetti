@@ -545,13 +545,14 @@ export function useBuilds() {
 }
 
 /** One item, from the outbox if the server doesn't have it yet. */
-export function useItem(id: string) {
+export function useItem(id: string | null) {
   const queryClient = useQueryClient();
   const state = useOutbox();
   const pendingEntry = state.entries.find((entry) => entry.itemId === id && entry.create);
   const query = useQuery({
-    ...itemQuery(id),
-    enabled: !pendingEntry,
+    ...itemQuery(id ?? ""),
+    // With no id (the answer sheet's, before a print is asked about) nothing is asked.
+    enabled: !pendingEntry && id !== null,
     refetchInterval: (current) => whileReading(current.state.data ? [current.state.data] : []),
     // Opened from a list: show what the list already has, at once, and ask for the build itself straight away. The
     // list's copy is never trusted as fresh: it can be from before an attempt or a photo was added (by the printer,
