@@ -3,7 +3,7 @@
  * read, the engine's own copy, what slicing builds from it), and an iPhone ends a page that takes more than it allows
  * with no warning to the page at all: on December 1, 2026 a 17 MB 3MF of about two million triangles took the idea
  * page down twice in a row, where one a little smaller had sliced. A phone doesn't try a model past this: the card
- * says so, and a laptop or desktop that opens the idea slices it (decision 0048).
+ * says so, and a laptop or desktop that opens the idea slices it (decisions 0048 and 0086).
  */
 export const PHONE_MOST_TRIANGLES = 1_500_000;
 
