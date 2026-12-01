@@ -34,18 +34,24 @@ export async function addToken(queryClient: QueryClient, agentId: string, scopes
   return made;
 }
 
+/** A key unused for this long was shown and never pasted anywhere; a younger one may be in a Shortcut being built. */
+export const ABANDONED_KEY_MS = 24 * 60 * 60 * 1000;
+
 /**
- * Ends the agent's earlier tokens that were never used (a key shown once and never pasted anywhere), so making
- * another doesn't leave working keys behind that nobody holds. A token that has been used stays: it is in a Shortcut.
+ * Ends capture-only keys of `agent` that were never used and are a day old or more (given as they were before the new
+ * one was made, so the new key is never among them), so setting up again doesn't pile up working keys nobody holds.
  */
-export async function revokeUnusedTokens(queryClient: QueryClient, made: NewTokenResponse) {
-  const stale = made.agent.tokens.filter(
-    (token) => token.id !== made.tokenId && !token.revokedAt && token.lastUsedAt === null,
+export async function revokeAbandonedKeys(queryClient: QueryClient, agent: AgentInfo, now = Date.now()) {
+  const stale = agent.tokens.filter(
+    (token) =>
+      !token.revokedAt &&
+      token.lastUsedAt === null &&
+      token.scopes.length === 1 &&
+      token.scopes[0] === "capture" &&
+      now - token.createdAt >= ABANDONED_KEY_MS,
   );
   await Promise.all(
-    stale.map((token) =>
-      api(`/agents/${made.agent.id}/tokens/${token.id}`, { method: "DELETE" }).catch(() => undefined),
-    ),
+    stale.map((token) => api(`/agents/${agent.id}/tokens/${token.id}`, { method: "DELETE" }).catch(() => undefined)),
   );
   if (stale.length) void queryClient.invalidateQueries({ queryKey: agentsQuery.queryKey });
 }
