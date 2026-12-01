@@ -34,31 +34,34 @@ export function OnTheBed() {
   const waiting = onBed.filter(({ attempt }) => isOffTheBed(attempt)).length;
 
   return (
-    <Section id="printer-printing" title="Printing now" size="title">
+    <Section
+      id="printer-printing"
+      title="Printing now"
+      size="title"
+      aside={
+        // Said on the heading's line, not as a row of its own under the card: the page stays one column of things.
+        !isPending && waiting > 0 ? (
+          <Link
+            to={isDesktop ? "/today" : "/journal"}
+            className="focus-ring touch-target text-small text-ink-soft hover:text-ink relative inline-flex items-center rounded-sm"
+          >
+            {waiting} waiting for how {waiting === 1 ? "it" : "they"} went
+          </Link>
+        ) : undefined
+      }
+    >
       {isPending ? (
         <Skeleton className="h-28 rounded-lg" aria-hidden />
+      ) : printing ? (
+        <PrintingCard
+          compact
+          item={printing.item}
+          attempt={printing.attempt}
+          person={byId.get(creditedTo(printing.attempt) ?? "")}
+          via={via(printing.attempt.createdVia)}
+        />
       ) : (
-        <>
-          {printing ? (
-            <PrintingCard
-              compact
-              item={printing.item}
-              attempt={printing.attempt}
-              person={byId.get(creditedTo(printing.attempt) ?? "")}
-              via={via(printing.attempt.createdVia)}
-            />
-          ) : (
-            <p className="text-body text-ink-soft">Nothing printing.</p>
-          )}
-          {waiting > 0 && (
-            <Link
-              to={isDesktop ? "/today" : "/journal"}
-              className="focus-ring text-small text-ink-soft hover:text-ink min-h-11 self-start rounded-sm py-2.5"
-            >
-              {waiting} waiting for how {waiting === 1 ? "it" : "they"} went
-            </Link>
-          )}
-        </>
+        <p className="text-body text-ink-soft">Nothing printing.</p>
       )}
     </Section>
   );

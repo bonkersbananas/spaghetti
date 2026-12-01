@@ -2,6 +2,7 @@ import type { Part } from "@shared/api";
 import type { Outcome } from "@shared/attempts";
 import { type AttemptPart, countsForOutcome } from "@shared/parts";
 import { useRef } from "react";
+import { CheckIcon, PlusIcon } from "@/components/ui/icons";
 import { Stepper } from "@/components/ui/Stepper";
 import { cn } from "@/lib/cn";
 
@@ -37,10 +38,12 @@ export function PlateParts({ parts, value, onChange, outcome }: PlatePartsProps)
     onChange(value.map((entry) => (entry.partId === part.id ? { ...entry, count } : entry)));
   return (
     <fieldset className="flex flex-col gap-2.5" data-testid="plate-parts">
-      <legend className="text-small text-ink-soft mb-2.5 px-0.5 font-semibold">What's on the plate</legend>
-      {/* Each part is one unit: a row on phones (the name toggles it, its stepper sits at the right edge only while it is
-          on the plate, so the steppers line up under the thumb), a capsule on desktop that flows. */}
-      <div className="flex flex-col gap-1.5 md:flex-row md:flex-wrap md:gap-2">
+      <legend className="text-small text-ink-soft mb-2.5 px-0.5 font-semibold">
+        What's on the plate <span className="text-ink-faint font-normal">· tap each part printed</span>
+      </legend>
+      {/* Each part is a capsule that flows, a few to a line on a phone too, so the photos stay near the top: the name
+          toggles it (a check marks one on the plate), its stepper sits at the right edge only while it is. */}
+      <div className="flex flex-wrap gap-1.5 md:gap-2">
         {parts.map((part) => {
           const count = countOf(part.id);
           const picked = count !== undefined;
@@ -48,17 +51,18 @@ export function PlateParts({ parts, value, onChange, outcome }: PlatePartsProps)
             <div
               key={part.id}
               className={cn(
-                "duration-fast md:rounded-pill flex items-center justify-between gap-2 rounded-md pr-1 transition-colors",
-                picked ? "bg-basil-soft text-basil-ink ring-basil/40 ring-1 ring-inset" : "bg-ink/4 text-ink-soft",
+                "duration-fast rounded-pill flex max-w-full items-center gap-1 transition-colors",
+                picked ? "bg-basil-soft text-basil-ink ring-basil/40 pr-1 ring-1 ring-inset" : "bg-ink/4 text-ink-soft",
               )}
             >
               <button
                 type="button"
                 aria-pressed={picked}
                 onClick={() => toggle(part)}
-                className="pressable focus-ring text-body md:text-small md:rounded-pill min-h-11 min-w-0 flex-1 rounded-md px-3.5 text-left font-semibold md:min-h-8 md:pr-2"
+                className="pressable focus-ring text-small rounded-pill flex min-h-11 min-w-0 flex-1 items-center gap-1.5 pr-3.5 pl-3 text-left font-semibold md:min-h-8 md:pr-3"
               >
-                {part.name}
+                {picked ? <CheckIcon size={14} weight="bold" aria-hidden /> : <PlusIcon size={14} aria-hidden />}
+                <span className="truncate">{part.name}</span>
               </button>
               {picked && (
                 <Stepper

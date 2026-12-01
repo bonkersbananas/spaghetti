@@ -204,7 +204,15 @@ export function AttemptFields(props: FieldsProps) {
           value={props.note}
           onChange={(event) => props.onNote(event.target.value.replace(/\n/g, " "))}
           onKeyDown={(event) => {
-            if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+            if (
+              event.key !== "Enter" ||
+              event.shiftKey ||
+              event.metaKey ||
+              event.ctrlKey ||
+              event.nativeEvent.isComposing
+            )
+              return;
+            // (⌘/Ctrl+Enter is the sheet's: it finishes from any field.)
             // Enter logs the attempt on desktop (when it can be logged); on a phone it puts the keyboard away.
             event.preventDefault();
             if (isDesktop && props.onEnter) props.onEnter();
