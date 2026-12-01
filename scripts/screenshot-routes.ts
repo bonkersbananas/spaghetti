@@ -6711,6 +6711,17 @@ export const shots: Shot[] = [
     cleanup: withoutSeedAgents,
   },
   {
+    // A build the printer made for a print: its "Started a build" row says so with the printer's mark, as an attempt row does.
+    name: "journal-started-by-printer",
+    path: "/journal",
+    prepare: async (page) => {
+      const row = page.getByRole("link", { name: /Started a build.*cable-comb-v2/ }).first();
+      await row.scrollIntoViewIfNeeded();
+      await row.evaluate((node) => node.scrollIntoView({ block: "center" }));
+      await page.waitForTimeout(400);
+    },
+  },
+  {
     name: "ideas-via",
     path: "/ideas",
     prepare: async (page) => {
