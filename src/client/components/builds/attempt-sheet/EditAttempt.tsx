@@ -197,6 +197,12 @@ export function EditAttempt({
       {/* On a phone the save status is a line of its own above Done, in the footer's normal flow, so it never covers
           what the sheet shows; on desktop it sits beside the button. */}
       <div className="flex min-w-0 flex-1 flex-col gap-1.5 md:flex-row md:items-center md:justify-end md:gap-3">
+        {/* The run, said quietly: how many prints wait after this one (on a phone a line above the button). */}
+        {goesOn && (
+          <p className="text-small text-ink-soft tabular max-md:text-center md:mr-auto" aria-live="polite">
+            {run.more} more waiting
+          </p>
+        )}
         <SaveStatus
           state={status}
           labels={statusLabels}

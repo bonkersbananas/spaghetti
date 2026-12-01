@@ -645,6 +645,32 @@ const scenarios: Scenario[] = [
     },
   },
   {
+    // Decision 0086: Next in the run moves straight to the next print waiting, in the same sheet.
+    name: "answer a run: Next",
+    run: async (env, _s, run) => {
+      const first = `Tap run a ${env.profile} ${run}`;
+      const second = `Tap run b ${env.profile} ${run}`;
+      const ids = [await printOnTheBed(env, first, { ended: true }), await printOnTheBed(env, second, { ended: true })];
+      try {
+        const card = await openBedCard(env, first);
+        const sheet = dialog(env.page);
+        await env.press(card.getByRole("radio", { name: "Worked" }));
+        await sheet.getByRole("button", { name: "Next" }).waitFor();
+        await env.page.waitForTimeout(800);
+        const next = await tapLatency(
+          env.page,
+          () => env.press(sheet.getByRole("button", { name: "Next" })),
+          `!!document.querySelector('[role=dialog]')?.textContent?.includes(${JSON.stringify(second)})`,
+        );
+        await env.page.waitForTimeout(800);
+        await closeDialog(env.page);
+        return { "run: Next → the next print's answer": next };
+      } finally {
+        await deleteItems(env, ids);
+      }
+    },
+  },
+  {
     name: "printing card: How did it go?",
     run: async (env, _s, run) => {
       const title = `Tap printing ${env.profile} ${run}`;

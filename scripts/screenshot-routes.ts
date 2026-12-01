@@ -2140,21 +2140,26 @@ async function answered(page: Page, outcome: "Partly" | "Spaghetti") {
 const answeredHere: string[] = [];
 async function allOffTheBed(page: Page) {
   await page.route(/\/api\/items\?stage=building/, async (route) => {
-    const response = await route.fetch();
-    const json = (await response.json()) as {
-      items: Array<{ attempts?: Array<{ id: string; outcome: string | null; endedAt?: number | null }> }>;
-    };
-    for (const item of json.items)
-      for (const attempt of item.attempts ?? [])
-        if (attempt.outcome === null) {
-          if (!answeredHere.includes(attempt.id)) answeredHere.push(attempt.id);
-          attempt.endedAt ??= Date.now() - 10 * 60_000;
-        }
-    await route.fulfill({ response, json });
+    try {
+      const response = await route.fetch();
+      const json = (await response.json()) as {
+        items: Array<{ attempts?: Array<{ id: string; outcome: string | null; endedAt?: number | null }> }>;
+      };
+      for (const item of json.items)
+        for (const attempt of item.attempts ?? [])
+          if (attempt.outcome === null) {
+            if (!answeredHere.includes(attempt.id)) answeredHere.push(attempt.id);
+            attempt.endedAt ??= Date.now() - 10 * 60_000;
+          }
+      await route.fulfill({ response, json });
+    } catch {
+      // the shot is over and the page is gone
+    }
   });
   await page.reload();
   await page
-    .getByText(/Off the bed at|to answer/)
+    .getByRole("radio", { name: /^Worked/ })
+    .or(page.getByRole("button", { name: /to answer/ }))
     .first()
     .waitFor();
 }
@@ -8607,10 +8612,32 @@ export const shots: Shot[] = [
   {
     name: "answer-run-today",
     path: "/today",
+    width: 1440,
+    why: "Today is the laptop's screen; the phone's bed is the Journal's (answer-run-journal)",
     prepare: async (page) => {
       await allOffTheBed(page);
       const bed = page.getByRole("region", { name: "On the bed" });
       await bed
+        .getByRole("radio", { name: /^Worked/ })
+        .first()
+        .click();
+      await page
+        .getByRole("dialog")
+        .getByRole("radio", { name: /^Worked/, checked: true })
+        .waitFor();
+      await settleSheet(page);
+    },
+    cleanup: resetAnswers,
+  },
+  {
+    name: "answer-run-journal",
+    path: "/journal",
+    width: 390,
+    why: "the Now row is the phone's; the laptop has Today (answer-run-today)",
+    prepare: async (page) => {
+      await allOffTheBed(page);
+      await page
+        .getByRole("region", { name: "On the bed" })
         .getByRole("radio", { name: /^Worked/ })
         .first()
         .click();

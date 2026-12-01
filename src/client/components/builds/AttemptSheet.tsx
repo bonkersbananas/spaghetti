@@ -100,7 +100,6 @@ export function AttemptSheet({
           [
             item.title,
             printing && attempt.endedAt !== null ? lowerFirst(offTheBedLabel(attempt.endedAt)) : "",
-            run && run.more > 0 ? `${run.more} more waiting` : "",
           ]
             .filter(Boolean)
             .join(" · ") || undefined

@@ -5,7 +5,10 @@ import { useBuilds } from "@/lib/items";
 import { AttemptSheet } from "./AttemptSheet";
 
 const NUMBER_WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
-const countWord = (count: number) => NUMBER_WORDS[count] ?? String(count);
+const countWord = (count: number) => {
+  const word = NUMBER_WORDS[count] ?? String(count);
+  return word.charAt(0).toUpperCase() + word.slice(1);
+};
 
 /**
  * The answer sheet over whatever screen the bed card was on, and the run it walks (lib/answer-run.tsx): Done (or
