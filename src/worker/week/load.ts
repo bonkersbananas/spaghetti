@@ -19,6 +19,7 @@ import {
 import { type Db, getDb } from "../db/index.ts";
 import { attempts, comments, items, photos, spools, weeks } from "../db/schema.ts";
 import { gramsFor } from "../ledger.ts";
+import { linkTitles } from "../link-titles.ts";
 import { printerAgents } from "../prints.ts";
 import { toApiSpool } from "../routes/spools.ts";
 import { loadUpkeep } from "../routes/upkeep.ts";
@@ -31,7 +32,11 @@ const WAITING_SHOWN = 3;
 const OUTCOME_ORDER: Record<Outcome, number> = { success: 0, partial: 1, failed: 2 };
 
 /** What the rest of the app calls an idea or build: its title, else its words, else "Untitled idea". */
-const named = (row: { title: string | null; note: string; stage?: string }) => itemName(row).text;
+const named = (
+  row: { title: string | null; note: string; stage?: string },
+  id: string,
+  linked: ReadonlyMap<string, string>,
+) => itemName({ ...row, linkTitle: linked.get(id) }).text;
 
 const startOfNote = (note: string) => note.trim().replace(/\s+/g, " ").slice(0, 120);
 
@@ -126,12 +131,16 @@ export async function loadWeek(env: Env, monday: string, now = Date.now(), db: D
   }
 
   const printer = await printerAgents(db);
+  const printLinked = await linkTitles(
+    db,
+    rows.map((row) => ({ id: row.itemId, title: row.title, note: row.note })),
+  );
   const prints: WeekPrint[] = rows.map((row) => {
     const fromPrinter = !!row.createdVia && printer.has(row.createdVia);
     return {
       attemptId: row.id,
       itemId: row.itemId,
-      title: named(row),
+      title: named(row, row.itemId, printLinked),
       attempt: numbering.get(row.id) ?? 1,
       outcome: row.outcome,
       at: row.printedAt.getTime(),
@@ -216,6 +225,13 @@ export async function loadWeek(env: Env, monday: string, now = Date.now(), db: D
       ),
   ]);
 
+  const [talkLinked, finishedLinked] = await Promise.all([
+    linkTitles(
+      db,
+      talk.map((row) => ({ id: row.itemId, title: row.title, note: row.note })),
+    ),
+    linkTitles(db, finished),
+  ]);
   const byPerson: Record<string, number> = {};
   const threads = new Map<string, WeekThread>();
   for (const comment of talk) {
@@ -223,7 +239,7 @@ export async function loadWeek(env: Env, monday: string, now = Date.now(), db: D
     const thread = threads.get(comment.itemId) ?? {
       itemId: comment.itemId,
       stage: comment.stage,
-      title: named(comment),
+      title: named(comment, comment.itemId, talkLinked),
       count: 0,
     };
     thread.count += 1;
@@ -246,7 +262,11 @@ export async function loadWeek(env: Env, monday: string, now = Date.now(), db: D
     },
     made,
     onTheBed,
-    buildsFinished: finished.map((row) => ({ id: row.id, title: named(row), at: row.at?.getTime() ?? 0 })),
+    buildsFinished: finished.map((row) => ({
+      id: row.id,
+      title: named(row, row.id, finishedLinked),
+      at: row.at?.getTime() ?? 0,
+    })),
     ideas: captured.map((row) => ({
       id: row.id,
       stage: row.stage,
@@ -293,6 +313,7 @@ async function loadWaiting(env: Env, db: Db, now: number): Promise<WeekWaiting> 
     db.select().from(spools).where(isNull(spools.deletedAt)),
     loadUpkeep(db, now),
   ]);
+  const waitingLinked = await linkTitles(db, [...upNext, ...failedLast.results]);
   const ledger = await gramsFor(db, env.DB, spoolRows);
   const low = spoolRows
     .map((row) => toApiSpool(row, null, ledger.get(row.id)))
@@ -301,8 +322,8 @@ async function loadWaiting(env: Env, db: Db, now: number): Promise<WeekWaiting> 
     .slice(0, WAITING_SHOWN)
     .map((spool) => ({ id: spool.id, name: spoolName(spool).title, gramsLeft: spool.gramsLeft }));
   return {
-    upNext: upNext.map((row) => ({ id: row.id, title: named(row) })),
-    failedLast: failedLast.results.map((row) => ({ id: row.id, title: named(row) })),
+    upNext: upNext.map((row) => ({ id: row.id, title: named(row, row.id, waitingLinked) })),
+    failedLast: failedLast.results.map((row) => ({ id: row.id, title: named(row, row.id, waitingLinked) })),
     low,
     upkeep: upkeep.tasks
       .filter((task) => task.due)
