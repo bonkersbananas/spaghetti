@@ -423,10 +423,10 @@ export function platesProject(count = 3, tall: number[] = [120, 96, 57.6, 80, 40
 
 /**
  * A plain 3MF of a ball of about `triangles` triangles (two a quad of `around` × rings), as a model site's file is:
- * one mesh in 3D/3dmodel.model, coordinates to six places. Written a ring at a time into a streamed zip, so a big one
+ * one mesh in 3D/3dmodel.model, coordinates to six places (`picture`: with a plate picture, as a slicer's project has). Written a ring at a time into a streamed zip, so a big one
  * (tens of MB, over a hundred unpacked) is never one string here either.
  */
-export function bigBallModel(triangles: number, around = 1000): Uint8Array {
+export function bigBallModel(triangles: number, { around = 1000, picture = false } = {}): Uint8Array {
   const rings = Math.max(2, Math.ceil(triangles / (2 * around)));
   const out: Uint8Array[] = [];
   const zip = new Zip((error, chunk) => {
@@ -471,6 +471,12 @@ export function bigBallModel(triangles: number, around = 1000): Uint8Array {
     model.push(strToU8(ring));
   }
   model.push(strToU8(`</triangles></mesh></object></resources><build><item objectid="1"/></build></model>`), true);
+  // The picture a slicer leaves of the plate, which the card shows where it doesn't slice the model.
+  if (picture) {
+    const plate = new ZipDeflate("Metadata/plate_1.png", { level: 0 });
+    zip.add(plate);
+    plate.push(PLATE_PICTURE, true);
+  }
   zip.end();
   const bytes = new Uint8Array(out.reduce((total, chunk) => total + chunk.length, 0));
   let at = 0;

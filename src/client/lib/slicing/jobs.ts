@@ -333,7 +333,13 @@ export function startSlice(
     let release: (() => void) | undefined;
     try {
       // This model took a page here down before (a replay of a file whose page died, say): not again.
-      if (job.died || (await diedSlicing(job.fileId))) throw new DiedHere();
+      if (job.died || (await diedSlicing(job.fileId))) {
+        // Said once: the mark goes with it. Quiet, so it never takes the place of a slice another device made
+        // (this page may have opened from the copy kept on the device, older than that slice).
+        unmark(job.fileId);
+        entry.saveEngineFailure = true;
+        throw new DiedHere();
+      }
       const blob = await (typeof job.source === "function"
         ? job.source().catch((error: unknown) => {
             deviceTrouble = true;

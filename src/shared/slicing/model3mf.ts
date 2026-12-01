@@ -100,8 +100,9 @@ export interface ReadOptions {
   /** The plate to read (a `ModelPlate.index`); the first when absent or not one of them. */
   plate?: number;
   /**
-   * The most triangles to read, in all the file's meshes: past it, reading stops with "too-detailed" before it has
-   * taken more memory than that many hold (a phone's limit, shared/slicing/model-weight.ts).
+   * The most triangles the plate asked for may have (a phone's limit, shared/slicing/model-weight.ts): past it, the
+   * read ends with "too-detailed". The other plates' meshes are read too, up to four times as many in all, past which
+   * reading stops before it holds more.
    */
   most?: number;
 }
@@ -109,7 +110,10 @@ export interface ReadOptions {
 /** "too-detailed": more triangles than `ReadOptions.most`. */
 export type Model3mfProblem = "not-3mf" | "no-objects" | "too-detailed";
 
-/** Thrown inside the reading when the triangles go past `ReadOptions.most`. */
+/** How many times `ReadOptions.most` the whole file's meshes may hold, all plates together. */
+const READ_ALL_FACTOR = 4;
+
+/** Thrown inside the reading when the whole file's triangles go past READ_ALL_FACTOR × `ReadOptions.most`. */
 class TooDetailed extends Error {}
 
 const UNITS: Record<string, number> = {
@@ -439,7 +443,9 @@ export function readModel3mf(input: Uint8Array, options: ReadOptions = {}): Mode
   const models = new Map<string, { text: string; meshes: Mesh[] }>();
   const files: Record<string, Uint8Array> = {};
   let sliced = false;
-  const left = { triangles: options.most ?? Number.POSITIVE_INFINITY };
+  // Every plate's meshes are read (the others for their heights), up to a few times the limit in all: past that, a
+  // phone would hold more than it slices whatever the plate.
+  const left = { triangles: options.most === undefined ? Number.POSITIVE_INFINITY : options.most * READ_ALL_FACTOR };
   try {
     for (const entry of entries) {
       if (/^Metadata\/plate_\d+\.gcode$/.test(entry.name)) sliced = true;
@@ -554,6 +560,8 @@ export function readModel3mf(input: Uint8Array, options: ReadOptions = {}): Mode
   const chosen = plateList.find((plate) => plate.index === options.plate) ?? plateList[0];
   const out: ModelObject[] = [];
   const instances = new Map<string, number>();
+  // The triangles of the plate asked for so far, against `options.most`.
+  let chosenTriangles = 0;
   for (const item of items) {
     const id = item.objectid ?? "";
     const instance = instances.get(id) ?? 0;
@@ -594,6 +602,12 @@ export function readModel3mf(input: Uint8Array, options: ReadOptions = {}): Mode
     walk(def, matrix(item.transform), 0, null, undefined, (mesh) => {
       most += (mesh.triangles.length / 3) * 9;
     });
+    // The limit is on what is read for: the plate asked for (the other plates' objects are only measured).
+    const onPlate = plateList.length === 0 || plateList.find((candidate) => candidate.index === plateIndex) === chosen;
+    if (onPlate && options.most !== undefined) {
+      chosenTriangles += most / 9;
+      if (chosenTriangles > options.most) return "too-detailed";
+    }
     const triangles = new Grow((size) => new Float32Array(size), most);
     walk(def, matrix(item.transform), 0, null, undefined, (mesh, transform, part, colour) => {
       const from = triangles.length / 9;
@@ -784,4 +798,41 @@ function appendMesh(
       );
     }
   }
+}
+
+/** The biggest own picture taken from a model (the server keeps plate pictures up to 4 MB). */
+const OWN_PICTURE_BYTES = 4 * 1024 * 1024;
+
+/**
+ * The picture a 3MF carries of itself, without reading its meshes: a project's first plate (Metadata/plate_1.png),
+ * else the package's thumbnail (named in _rels/.rels, as the 3MF core has it). Undefined when it has none, or it
+ * isn't a PNG or JPEG. For a card whose model isn't sliced here (too detailed for a phone): photos first.
+ */
+export function readOwnPicture(input: Uint8Array): { bytes: Uint8Array; type: "image/png" | "image/jpeg" } | undefined {
+  try {
+    const entries = listZip(input);
+    if (!entries) return undefined;
+    const byName = new Map(entries.map((entry) => [entry.name.toLowerCase(), entry]));
+    const names = ["metadata/plate_1.png"];
+    const rels = byName.get("_rels/.rels");
+    const relsBytes = rels && inflateWhole(input, rels, 256 * 1024);
+    if (relsBytes) {
+      for (const match of new TextDecoder().decode(relsBytes).matchAll(/<Relationship\b[^>]*>/g)) {
+        const attrs = attributes(match[0]);
+        if (/\/thumbnail$/i.test(attrs.Type ?? "") && attrs.Target)
+          names.push(attrs.Target.replace(/^\/+/, "").toLowerCase());
+      }
+    }
+    names.push("metadata/thumbnail.png");
+    for (const name of names) {
+      const entry = byName.get(name);
+      const type = /\.png$/.test(name) ? "image/png" : /\.jpe?g$/.test(name) ? "image/jpeg" : undefined;
+      if (!entry || !type) continue;
+      const bytes = inflateWhole(input, entry, OWN_PICTURE_BYTES);
+      if (bytes?.length) return { bytes, type };
+    }
+  } catch {
+    // A picture it can't give: the card's blank tile.
+  }
+  return undefined;
 }

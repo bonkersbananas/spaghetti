@@ -27,7 +27,7 @@ import { finiteTriangles, fitPercent, sizeOf } from "@shared/slicing/fit.ts";
 import type { Config } from "@shared/slicing/gcode3mf.ts";
 import { packGcode3mf, summarizeGcode } from "@shared/slicing/gcode3mf.ts";
 import { stlTriangles } from "@shared/slicing/model-weight.ts";
-import { colourHex, type ModelColourRun, readModel3mf } from "@shared/slicing/model3mf.ts";
+import { colourHex, type ModelColourRun, readModel3mf, readOwnPicture } from "@shared/slicing/model3mf.ts";
 import { presetRecord, STAND_IN_COLOURS } from "@shared/slicing/orca.ts";
 import { type ModelPaint, paintBetween, paintLeaves, paintParts, paintWithin } from "@shared/slicing/paint.ts";
 import { renderPlate } from "@shared/slicing/render.ts";
@@ -203,7 +203,17 @@ async function run(request: SliceRequest) {
     progress("reading", 0);
     // Let go of once read: the triangles are what is sliced.
     let bytes: Uint8Array | null = new Uint8Array(await request.file.arrayBuffer());
-    const read = readModel(bytes, request.name, chosen.modelPlate, request.most);
+    let read: ReturnType<typeof readModel>;
+    try {
+      read = readModel(bytes, request.name, chosen.modelPlate, request.most);
+    } catch (error) {
+      // Too detailed to slice here: the card shows the picture the file has of itself, if it has one.
+      if (error instanceof Problem && error.extra.skipped) {
+        const own = readOwnPicture(bytes);
+        if (own) png = new Blob([own.bytes as BlobPart], { type: own.type });
+      }
+      throw error;
+    }
     bytes = null;
     // A model with colours of its own prints each in the filament matched to it.
     // A project in several filaments prints each in the spool matched to it, its numbers kept.

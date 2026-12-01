@@ -1,8 +1,9 @@
 import { strToU8, unzipSync, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
+import { platesProject } from "../../../e2e/fixtures/model-3mf.ts";
 import { boundsOf } from "../../../src/shared/slicing/arrange.ts";
 import { PHONE_MOST_TRIANGLES, phoneLimit, stlTriangles } from "../../../src/shared/slicing/model-weight.ts";
-import { readModel3mf } from "../../../src/shared/slicing/model3mf.ts";
+import { readModel3mf, readOwnPicture } from "../../../src/shared/slicing/model3mf.ts";
 import { inflateEntry, inflateWhole, listZip, listZipBlob } from "../../../src/shared/slicing/zip-stream.ts";
 
 /**
@@ -119,6 +120,41 @@ describe("a big model's geometry", () => {
   });
 });
 
+describe("a project's plates", () => {
+  it("holds the limit to the plate asked for, not to every plate together", () => {
+    // Three plates of one 12-triangle bin each: 36 in the file.
+    const bytes = platesProject(3);
+    for (const plate of [1, 2, 3]) {
+      const read = readModel3mf(bytes, { plate, most: 12 });
+      if (typeof read === "string") throw new Error(read);
+      expect(read.plate).toBe(plate);
+      expect(read.plates.map((each) => each.height > 0)).toEqual([true, true, true]);
+    }
+    expect(readModel3mf(bytes, { plate: 2, most: 11 })).toBe("too-detailed");
+    // Past four times the limit in the whole file, reading stops whatever the plate.
+    expect(readModel3mf(bytes, { plate: 1, most: 8 })).toBe("too-detailed");
+  });
+});
+
+describe("a model's own picture", () => {
+  const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
+  const withFiles = (files: Record<string, Uint8Array>) =>
+    zipSync({ "3D/3dmodel.model": strToU8(sphere(4, 6).xml), ...files });
+
+  it("is a project's first plate, else the thumbnail its package names, else none", () => {
+    expect(readOwnPicture(withFiles({ "Metadata/plate_1.png": png }))).toEqual({ bytes: png, type: "image/png" });
+    const rels = strToU8(
+      `<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/><Relationship Target="/Thumbnails/cover.jpg" Id="rel1" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/thumbnail"/></Relationships>`,
+    );
+    expect(readOwnPicture(withFiles({ "_rels/.rels": rels, "Thumbnails/cover.jpg": png }))).toEqual({
+      bytes: png,
+      type: "image/jpeg",
+    });
+    expect(readOwnPicture(withFiles({}))).toBeUndefined();
+    expect(readOwnPicture(strToU8("not a zip"))).toBeUndefined();
+  });
+});
+
 describe("what a phone slices", () => {
   it("leaves models past its limit to a laptop or desktop", () => {
     expect(phoneLimit(true)).toEqual({ most: PHONE_MOST_TRIANGLES });
@@ -136,6 +172,10 @@ describe("what a phone slices", () => {
     expect(stlTriangles(head, 84 + 2_000_000 * 50)).toBe(2_000_000);
     const ascii = strToU8("solid ball\n  facet normal 0 0 1\n    outer loop\n      vertex 0 0 0\n".padEnd(84, " "));
     expect(stlTriangles(ascii, 400_000_000)).toBe(2_000_000);
+    // A binary one whose header starts "solid" (SolidWorks writes that), a few bytes left after its last triangle.
+    const solid = strToU8("solid part exported".padEnd(84, " "));
+    new DataView(solid.buffer).setUint32(80, 1_000_000, true);
+    expect(stlTriangles(solid, 84 + 1_000_000 * 50 + 2)).toBe(1_000_000);
     // A header whose count doesn't agree with the size: the size says.
     expect(stlTriangles(new Uint8Array(84), 84 + 500 * 50)).toBe(500);
   });

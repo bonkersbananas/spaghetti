@@ -9,10 +9,11 @@ import { clearIdeas, signIn } from "./helpers";
 // next visit, never deleted.
 
 /** 1.6 million triangles, 16 MB: past a phone's limit (shared/slicing/model-weight.ts), about the size of hers. */
-let ball: Buffer | undefined;
-const bigBall = () => {
-  ball ??= Buffer.from(bigBallModel(1_600_000));
-  return ball;
+const balls = new Map<boolean, Buffer>();
+const bigBall = (picture = false) => {
+  const made = balls.get(picture) ?? Buffer.from(bigBallModel(1_600_000, { picture }));
+  balls.set(picture, made);
+  return made;
 };
 
 const TOO_DETAILED = "Too detailed for a phone to slice. It will slice on a laptop or desktop.";
@@ -67,7 +68,9 @@ test("a phone leaves a model too detailed for it to a laptop, says so, and stays
   // Said at once, with nothing to tap that would try it here.
   await expect(files.getByText(TOO_DETAILED)).toBeVisible({ timeout: 60_000 });
   await expect(files.getByRole("button", { name: "Slice it" })).toHaveCount(0);
-  await expect(files.getByRole("button", { name: "Try again" })).toHaveCount(0);
+  await expect(files.getByRole("button", { name: /^Try again/ })).toHaveCount(0);
+  // With no picture of its own, the blank tile.
+  await expect(files.locator("img")).toHaveCount(0);
   // The model is kept whole, and the server knows why it isn't sliced: any device that shows it reads the same.
   await expect
     .poll(async () => {
@@ -136,6 +139,94 @@ test("a slice that takes a phone's page down isn't tried again: the next visit s
     .toMatchObject({ status: "failed", problem: "memory", device: "phone" });
   await again.reload();
   await expect(shown.getByText(RAN_OUT)).toBeVisible();
+  // One more go here when asked (an evicted tab leaves the same mark): it slices again.
+  await shown.getByRole("button", { name: "Try again on this phone" }).click();
+  await expect(shown.getByRole("progressbar", { name: "Slicing" })).toBeVisible({ timeout: 30_000 });
+  await clearIdeas(again);
+});
+
+test("a too-detailed model's card shows the picture its file has of itself", { tag: "@phone" }, async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "what a phone slices");
+  test.setTimeout(120_000);
+  await signIn(page);
+  const id = await ideaWith(page, "Ball");
+  await page
+    .getByTestId("idea-file-input")
+    .setInputFiles({ name: "ball.3mf", mimeType: "model/3mf", buffer: bigBall(true) });
+  const files = page.getByRole("region", { name: /^Files/ });
+  await expect(files.getByText(TOO_DETAILED)).toBeVisible({ timeout: 60_000 });
+  await expect(files.locator("img").first()).toBeVisible();
+  // Kept with the file, so every device shows it.
+  await expect.poll(async () => (await fileOf(page.request, id))?.hasThumb ?? false).toBe(true);
+  await page.reload();
+  await expect(files.getByText(TOO_DETAILED)).toBeVisible();
+  await expect(files.locator("img").first()).toBeVisible();
+  await clearIdeas(page);
+});
+
+test("a phone that reopens from its own copy after dying mid-slice keeps the slice a laptop made meanwhile", {
+  tag: "@phone",
+}, async ({ page, context, browser, isMobile }) => {
+  test.skip(!isMobile, "what a phone slices");
+  test.setTimeout(180_000);
+  await context.route("**/slicer/*/engine-st.wasm", () => undefined);
+  await signIn(page);
+  const id = await ideaWith(page, "Pi case");
+  await page
+    .getByTestId("idea-file-input")
+    .setInputFiles({ name: "case.stl", mimeType: "model/stl", buffer: Buffer.from(boxStl(30)) });
+  const files = page.getByRole("region", { name: /^Files/ });
+  await expect(files.getByRole("progressbar", { name: "Slicing" })).toBeVisible({ timeout: 30_000 });
+  await expect.poll(async () => (await fileOf(page.request, id))?.stored ?? false).toBe(true);
+  // Let the device's copy of the idea (with the model not sliced) be written before the page dies.
+  await page.waitForTimeout(2500);
+  await crash(page);
+
+  // Meanwhile a laptop slices it.
+  const laptop = await browser.newContext({
+    ...devices["Desktop Chrome"],
+    viewport: { width: 1440, height: 900 },
+    baseURL: test.info().project.use.baseURL,
+  });
+  try {
+    const desk = await laptop.newPage();
+    await signIn(desk);
+    await desk.goto(`/ideas/${id}`);
+    const deskFiles = desk.getByRole("region", { name: /^Files/ });
+    await deskFiles.getByRole("button", { name: "Slice it" }).click();
+    await expect(deskFiles.getByText(/Sliced by/)).toBeVisible({ timeout: 90_000 });
+    await expect.poll(async () => (await fileOf(desk.request, id))?.slice?.status ?? null).toBe("sliced");
+  } finally {
+    await laptop.close();
+  }
+
+  // The phone opens again from the copy it kept, the server's answer held back: the card mounts unsliced, finds the
+  // mark, and says so quietly, which the server answers with the laptop's slice.
+  const again = await context.newPage();
+  let release: () => void = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await again.route(`**/api/items/${id}`, async (route) => {
+    if (route.request().method() === "GET") await held;
+    await route.fallback();
+  });
+  await again.goto(`/ideas/${id}`);
+  const shown = again.getByRole("region", { name: /^Files/ });
+  await expect(shown.getByText("case.stl")).toBeVisible({ timeout: 30_000 });
+  await expect(shown.getByText(/Sliced by/)).toBeVisible({ timeout: 30_000 });
+  release();
+  await expect(shown.getByText(/Sliced by/)).toBeVisible();
+  await expect(shown.getByText(RAN_OUT)).toHaveCount(0);
+  const file = await fileOf(again.request, id);
+  expect(file?.slice?.status).toBe("sliced");
+  // The mark went with it: a reload says nothing more either.
+  await again.reload();
+  await expect(shown.getByText(/Sliced by/)).toBeVisible();
+  expect((await fileOf(again.request, id))?.slice?.status).toBe("sliced");
   await clearIdeas(again);
 });
 

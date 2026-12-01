@@ -163,6 +163,9 @@ export function modelState(
   return file.pending ? { kind: "saving" } : { kind: "unsliced" };
 }
 
+/** Out of memory on a phone, not left there for being too detailed: worth one more go on it, if asked. */
+const memoryHere = (slice: FileSlice) => slice.problem === "memory" && slice.device === "phone" && !slice.skipped;
+
 /** The one thing that helps a slice that failed, if there is one: a change of settings, or none to try again. */
 export function remedy(slice: FileSlice, phone: boolean): { label: string; change: SliceOptions } | null {
   if (slice.fitCopies && slice.problem === "too-many") {
@@ -423,12 +426,14 @@ function statusOf(
     onClick: () => void,
     icon?: typeof UndoIcon,
     variant: "primary" | "quiet" = "primary",
+    name?: string,
   ) => (
     <Button
       variant={variant}
       size="sm"
       icon={icon}
       onClick={onClick}
+      aria-label={name}
       className={variant === "quiet" ? "shrink-0" : undefined}
     >
       {label}
@@ -557,7 +562,15 @@ function statusOf(
       return {
         lines: <Caution className="px-0">{problemSentence(state.slice, { phone })}</Caution>,
         primary: onSlice && help ? button(help.label, () => onSlice(help.change)) : null,
-        quiet: state.change?.failed && onUndo ? button("Back to the last slice", onUndo, UndoIcon, "quiet") : null,
+        quiet:
+          state.change?.failed && onUndo
+            ? button("Back to the last slice", onUndo, UndoIcon, "quiet")
+            : // A phone that ran out of memory (or lost the page) may have had a bad moment, an evicted tab: one more
+              // go here, quietly, for a household with no laptop. Not for one too detailed for any phone.
+              onSlice && phone && memoryHere(state.slice)
+              ? // Short beside the settings row; the caution above says where.
+                button("Try again", () => onSlice({}), undefined, "quiet", "Try again on this phone")
+              : null,
       };
     }
     case "unsliced":

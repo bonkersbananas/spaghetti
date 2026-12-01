@@ -744,7 +744,7 @@ async function ideaWithModel(
  * A new idea with a model a phone added that was too detailed for it to slice (1.6 million triangles): the server
  * says so (as the phone saved it), and a laptop that opens the idea slices it by itself.
  */
-async function ideaWithTooDetailedModel(page: Page) {
+async function ideaWithTooDetailedModel(page: Page, picture = false, skipped = true) {
   const headers = { Origin: new URL(page.url()).origin };
   const id = crypto.randomUUID();
   modelItems.push(id);
@@ -769,7 +769,7 @@ async function ideaWithTooDetailedModel(page: Page) {
     status: "failed",
     problem: "memory",
     device: "phone",
-    skipped: true,
+    ...(skipped ? { skipped: true } : {}),
     settings: {
       machine: "Bambu Lab X2D 0.4 nozzle",
       process: "0.20mm Standard @BBL X2D",
@@ -784,10 +784,18 @@ async function ideaWithTooDetailedModel(page: Page) {
     },
     at: Date.now(),
   };
-  const saved = await page.request.put(`/api/files/${fileId}/sliced`, {
-    headers,
-    multipart: { slice: JSON.stringify(slice) },
-  });
+  // The phone keeps the picture the file has of itself, when it has one, as the plate's picture.
+  const multipart: Record<string, string | { name: string; mimeType: string; buffer: Buffer }> = {
+    slice: JSON.stringify(slice),
+  };
+  if (picture) {
+    multipart.thumb = {
+      name: "plate_1.png",
+      mimeType: "image/png",
+      buffer: readFileSync("e2e/fixtures/plate-hook.png"),
+    };
+  }
+  const saved = await page.request.put(`/api/files/${fileId}/sliced`, { headers, multipart });
   if (!saved.ok()) throw new Error(`The too-detailed slice wasn't kept: ${saved.status()} ${await saved.text()}`);
   await openIdea(page, id);
 }
@@ -5124,6 +5132,39 @@ export const shots: Shot[] = [
       await page.unrouteAll({ behavior: "ignoreErrors" });
       await removeModelItems(page);
     },
+  },
+  {
+    // The same, its file carrying a picture of its plate: the card shows that (photos first). On a phone only: a laptop
+    // slices it and draws its own.
+    name: "idea-model-too-detailed-picture",
+    path: "/ideas",
+    width: 390,
+    why: "a laptop slices the model and shows its own picture (idea-model-too-detailed-1440)",
+    prepare: async (page) => {
+      await ideaWithTooDetailedModel(page, true);
+      const files = page.getByRole("region", { name: /^Files/ });
+      await files
+        .getByText(/^Too detailed for a phone/)
+        .first()
+        .waitFor({ timeout: 60_000 });
+      await files.locator("img").first().waitFor();
+    },
+    beforeShot: modelInView,
+    cleanup: removeModelItems,
+  },
+  {
+    // A model whose slice ran out of memory on this phone (or took its page down): a laptop finishes it, and a quiet
+    // "Try again on this phone" gives it one more go here (a tab iOS put away mid-slice leaves the same mark).
+    name: "idea-model-ran-out-phone",
+    path: "/ideas",
+    width: 390,
+    why: "a laptop slices the model by itself (idea-model-too-detailed-1440)",
+    prepare: async (page) => {
+      await ideaWithTooDetailedModel(page, false, false);
+      await page.getByRole("button", { name: "Try again on this phone" }).waitFor({ timeout: 60_000 });
+    },
+    beforeShot: modelInView,
+    cleanup: removeModelItems,
   },
   {
     // A big model (48 MB, over what one request carries) on its way in parts, held after the first (decision 0048).
