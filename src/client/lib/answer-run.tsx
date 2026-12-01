@@ -11,8 +11,8 @@ export interface AnswerRunState {
   attemptId: string;
   /** Picked on the card, taken as the sheet opens. */
   outcome: Outcome | null;
-  /** Prints still to come, in print order, from when the run began: the ones answered elsewhere meanwhile are skipped. */
-  rest: string[];
+  /** Prints still to come, in print order, from when the run began (null until the list of builds has come, when the sheet was opened before it): the ones answered elsewhere meanwhile are skipped. */
+  rest: string[] | null;
   /** How many of the run were answered here, for the closing moment. */
   answered: number;
   /** How many times the sheet went on to another print (a press right after one is ignored, see EditAttempt). */
@@ -24,7 +24,7 @@ export interface AnswerRunState {
 interface AnswerRunValue {
   run: AnswerRunState | null;
   /** Opens the sheet for this print; `others` are the prints off the bed that wait too (the run, in print order). */
-  answer: (attemptId: string, outcome: Outcome | null | undefined, others: string[]) => void;
+  answer: (attemptId: string, outcome: Outcome | null | undefined, others: string[] | null) => void;
   setRun: (next: AnswerRunState | null) => void;
 }
 

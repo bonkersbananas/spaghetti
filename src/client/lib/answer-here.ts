@@ -19,10 +19,10 @@ export function waitingRun(
 /** What a bed card's tap calls: opens the sheet for this print, with the other prints waiting as the run after it. */
 export function useAnswerHere() {
   const { answer } = useAnswerRun();
-  const { items } = useBuilds();
+  const { items, isPending } = useBuilds();
   return useCallback(
     (attemptId: string, outcome?: Outcome | null) =>
-      answer(attemptId, outcome, waitingRun(printingAttempts(items), attemptId)),
-    [answer, items],
+      answer(attemptId, outcome, isPending ? null : waitingRun(printingAttempts(items), attemptId)),
+    [answer, items, isPending],
   );
 }

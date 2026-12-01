@@ -1,6 +1,8 @@
 import { useEffect, useRef } from "react";
 import { toast } from "@/components/ui/Toast";
+import { waitingRun } from "@/lib/answer-here";
 import { type AnswerRunState, useAnswerRun } from "@/lib/answer-run";
+import { printingAttempts } from "@/lib/builds";
 import { useBuilds } from "@/lib/items";
 import { AttemptSheet } from "./AttemptSheet";
 
@@ -27,11 +29,12 @@ export function AnswerRun() {
   // The print may have moved to another build (the sheet's own question): it is found by its id wherever it is.
   const found = current ? find(current.attemptId) : undefined;
   const waiting = (attemptId: string) => find(attemptId)?.attempt.outcome === null;
-  const more = run ? run.rest.filter(waiting).length : 0;
+  const more = run ? (run.rest ?? []).filter(waiting).length : 0;
   const onDone = (answered: boolean) => {
     if (!run) return;
     const count = run.answered + (answered ? 1 : 0);
-    const next = run.rest.findIndex(waiting);
+    const rest = run.rest ?? [];
+    const next = rest.findIndex(waiting);
     if (next < 0) {
       setRun(null);
       if (count > 1) {
@@ -49,9 +52,9 @@ export function AnswerRun() {
     }
     setRun({
       ...run,
-      attemptId: run.rest[next] as string,
+      attemptId: rest[next] as string,
       outcome: null,
-      rest: run.rest.slice(next + 1),
+      rest: rest.slice(next + 1),
       answered: count,
       steps: run.steps + 1,
     });
@@ -62,6 +65,13 @@ export function AnswerRun() {
   useEffect(() => {
     if (run && !found && !isPending) onDone(false);
   }, [run, found, isPending]);
+  // Opened before the list of builds had come (a build page opened straight from a link): the run is filled in when it does.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the list arrives.
+  useEffect(() => {
+    if (run && run.rest === null && !isPending) {
+      setRun({ ...run, rest: waitingRun(printingAttempts(items), run.attemptId) });
+    }
+  }, [run, isPending]);
   if (!current || !found) return null;
   return (
     <AttemptSheet
