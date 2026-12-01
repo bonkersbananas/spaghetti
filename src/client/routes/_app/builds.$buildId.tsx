@@ -1125,7 +1125,7 @@ function Build({ item }: { item: ItemView }) {
                 size="lg"
                 icon={printing ? undefined : PlusIcon}
                 fullWidth
-                onClick={printing ? () => answerHere(printing.id) : primary}
+                onClick={printing ? () => answerHere(printing.id, null, item.id) : primary}
               >
                 {printing ? "How did it go?" : "Log attempt"}
               </Button>

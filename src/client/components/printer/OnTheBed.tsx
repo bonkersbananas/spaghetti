@@ -32,7 +32,8 @@ export function OnTheBed() {
   const waitingPrints = onBed.filter(({ attempt }) => isOffTheBed(attempt));
   const waiting = waitingPrints.length;
   // "N to answer" opens the one that came off the printer first, here, and the sheet walks the rest in that order.
-  const firstWaiting = waitingRun(waitingPrints, [])[0];
+  const firstId = waitingRun(waitingPrints, [])[0];
+  const firstWaiting = waitingPrints.find(({ attempt }) => attempt.id === firstId);
   const answerHere = useAnswerHere();
 
   return (
@@ -45,7 +46,7 @@ export function OnTheBed() {
         !isPending && waiting > 0 ? (
           <button
             type="button"
-            onClick={() => firstWaiting && answerHere(firstWaiting)}
+            onClick={() => firstWaiting && answerHere(firstWaiting.attempt.id, null, firstWaiting.item.id)}
             className="focus-ring touch-target text-small text-ink-soft hover:text-ink relative inline-flex items-center gap-1.5 rounded-sm font-semibold"
           >
             {waiting} to answer

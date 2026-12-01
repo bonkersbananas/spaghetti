@@ -1,4 +1,3 @@
-import type { Outcome } from "@shared/attempts";
 import { isOffTheBed } from "@shared/print-progress";
 import { useAnswerRun } from "@/lib/answer-run";
 
@@ -15,5 +14,5 @@ export function waitingRun(
 
 /** What a bed card's tap calls: opens the sheet for this print; the other prints waiting follow it as a run. */
 export function useAnswerHere() {
-  return useAnswerRun().answer as (attemptId: string, outcome?: Outcome | null) => void;
+  return useAnswerRun().answer;
 }

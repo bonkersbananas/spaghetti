@@ -9,6 +9,8 @@ import { createContext, type ReactNode, useCallback, useContext, useMemo, useRef
 export interface AnswerRunState {
   /** The print being answered. */
   attemptId: string;
+  /** The build the card was on: where the print is found when the list of builds is not there (offline, or not asked for yet). */
+  itemId?: string;
   /** Picked on the card, taken as the sheet opens. */
   outcome: Outcome | null;
   /** The prints the run has been on (and left, answered or skipped): the waiting prints not in it are still to come. */
@@ -24,7 +26,7 @@ export interface AnswerRunState {
 interface AnswerRunValue {
   run: AnswerRunState | null;
   /** Opens the sheet for this print; the prints waiting for their answer follow it as a run. */
-  answer: (attemptId: string, outcome?: Outcome | null) => void;
+  answer: (attemptId: string, outcome?: Outcome | null, itemId?: string) => void;
   setRun: (next: AnswerRunState | null) => void;
 }
 
@@ -33,10 +35,11 @@ const AnswerRunContext = createContext<AnswerRunValue | null>(null);
 export function AnswerRunProvider({ children }: { children: ReactNode }) {
   const [run, setRun] = useState<AnswerRunState | null>(null);
   const sessions = useRef(0);
-  const answer = useCallback<AnswerRunValue["answer"]>((attemptId, outcome) => {
+  const answer = useCallback<AnswerRunValue["answer"]>((attemptId, outcome, itemId) => {
     sessions.current += 1;
     setRun({
       attemptId,
+      itemId,
       outcome: outcome ?? null,
       visited: [attemptId],
       answered: 0,
