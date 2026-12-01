@@ -3,6 +3,7 @@ import { conflictKind, editBase, isUnread, rebasedOn } from "@shared/comments";
 import { type QueryClient, queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { toast } from "@/components/ui/Toast";
+import { couldnt } from "@/lib/couldnt";
 import { ApiError, api, wasAnswered } from "./api";
 import { boxes, withoutWords } from "./box";
 import { isOnline, subscribeConnection } from "./connection";
@@ -293,10 +294,8 @@ function startSend(queryClient: QueryClient, itemId: string, id: string, body: s
           what: what(itemId, words),
           edited: kept.edited || words !== body,
         });
-        toast.error(
-          "Couldn't send that",
-          inBox ? "Your message is back in the box." : "It'll be back in the box when you leave it.",
-        );
+        const wherever = inBox ? "Your message is back in the box." : "It'll be back in the box when you leave it.";
+        couldnt(error, "Couldn't send that", wherever, wherever);
         return;
       }
     }
@@ -393,7 +392,7 @@ async function sendEdit(queryClient: QueryClient, comment: Comment) {
     else if (status !== undefined && status < 500 && status !== 429) {
       keepEdit(comment.id, undefined);
       void queryClient.invalidateQueries({ queryKey: commentsQuery(comment.itemId).queryKey });
-      toast.error("Couldn't change that comment", "It's back as it was.");
+      couldnt(error, "Couldn't change that comment", "It's back as it was.");
     } else setTimeout(() => void sendEdit(queryClient, comment), 15_000);
   } finally {
     editsSending.delete(comment.id);
@@ -506,7 +505,7 @@ export function deleteComment(queryClient: QueryClient, comment: Comment) {
       // Gone already: an earlier delete of it landed while its answer was lost.
       if (error instanceof ApiError && error.status === 404) return;
       put();
-      toast.error("Couldn't delete that comment", "It's back where it was.");
+      couldnt(error, "Couldn't delete that comment", "It's back where it was.");
       throw error;
     });
   deleted.catch(() => undefined).finally(() => deletingHere.delete(comment.id));
@@ -535,9 +534,9 @@ export function deleteComment(queryClient: QueryClient, comment: Comment) {
           method: "POST",
         });
         withComments(queryClient, comment.itemId, (list) => list.map((c) => (c.id === comment.id ? restored : c)));
-      } catch {
+      } catch (error) {
         withComments(queryClient, comment.itemId, (list) => list.filter((c) => c.id !== comment.id));
-        toast.error("Couldn't bring it back", "Try again in a moment.");
+        couldnt(error, "Couldn't bring it back", "Try again in a moment.");
       }
     },
   });

@@ -142,6 +142,8 @@ test("the build page asks which build a print is in one line: Yes puts it there,
 
   // The printer's build went with it, and the page follows the print into the herb planter.
   await expect(page.getByText("Moved to Herb planter")).toBeVisible();
+  // The toast names the build that went, as the Builds list showed it.
+  await expect(page.getByText("planter-v2(2) was empty, so it's gone from Builds.")).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`/builds/${planter}`));
   await expect(page.getByRole("heading", { level: 1, name: "Herb planter" })).toBeVisible();
   await expect

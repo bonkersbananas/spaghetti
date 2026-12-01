@@ -3,6 +3,7 @@ import { modelMarkOf, modelPlace } from "@shared/model-mark";
 import type { TwistChange } from "@shared/twists";
 import { type QueryClient, useQuery } from "@tanstack/react-query";
 import { toast } from "@/components/ui/Toast";
+import { couldnt } from "@/lib/couldnt";
 import { ApiError, api } from "./api";
 import { patchCachedItem } from "./items";
 import { twistsQuery } from "./twists-query";
@@ -112,7 +113,7 @@ export function makeTwist(queryClient: QueryClient, input: NewTwist, userId: str
     },
     (error) => {
       patchTwists(queryClient, (twists) => twists.filter((t) => t.id !== id));
-      toast.error("Couldn't make the twist", error instanceof ApiError ? error.message : "Try again in a moment.");
+      couldnt(error, "Couldn't make the twist", error instanceof ApiError ? error.message : "Try again in a moment.");
     },
   );
   making.set(id, made);
@@ -174,7 +175,7 @@ export function deleteTwist(queryClient: QueryClient, twist: Twist) {
   const deleted = api(`/twists/${twist.id}`, { method: "DELETE" }).catch((error) => {
     if (error instanceof ApiError && error.status === 404) return;
     if (before) queryClient.setQueryData(twistsQuery.queryKey, before);
-    toast.error("Couldn't delete that twist", "It's back where it was.");
+    couldnt(error, "Couldn't delete that twist", "It's back where it was.");
   });
   toast.undo("Twist deleted", {
     description: twist.name,
@@ -183,8 +184,8 @@ export function deleteTwist(queryClient: QueryClient, twist: Twist) {
       patchTwists(queryClient, (twists) => [twist, ...twists.filter((t) => t.id !== twist.id)]);
       try {
         await api<TwistResponse>(`/twists/${twist.id}/restore`, { method: "POST" });
-      } catch {
-        toast.error("Couldn't bring the twist back", "Try again in a moment.");
+      } catch (error) {
+        couldnt(error, "Couldn't bring the twist back", "Try again in a moment.");
       }
     },
   });

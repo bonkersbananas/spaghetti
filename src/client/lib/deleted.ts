@@ -1,6 +1,7 @@
 import type { DeletedAttempt, DeletedItem, DeletedResponse, ItemResponse } from "@shared/api";
 import { type QueryClient, queryOptions } from "@tanstack/react-query";
 import { toast } from "@/components/ui/Toast";
+import { couldnt } from "@/lib/couldnt";
 import { api } from "./api";
 import { itemKeys } from "./items";
 
@@ -34,8 +35,8 @@ export async function restoreDeletedItem(queryClient: QueryClient, entry: Delete
       { label: "View", onClick: view },
       entry.title ?? undefined,
     );
-  } catch {
-    toast.error("Couldn't bring it back", "It may be gone for good.");
+  } catch (error) {
+    couldnt(error, "Couldn't bring it back", "It may be gone for good.");
     void queryClient.invalidateQueries({ queryKey: deletedQuery.queryKey });
   }
 }
@@ -47,8 +48,8 @@ export async function restoreDeletedAttempt(queryClient: QueryClient, entry: Del
     await api(`/attempts/${entry.id}/restore`, { method: "POST" });
     void queryClient.invalidateQueries({ queryKey: itemKeys.all });
     toast.action("Attempt restored", { label: "View", onClick: view }, entry.itemTitle ?? undefined);
-  } catch {
-    toast.error("Couldn't bring it back", "It may be gone for good.");
+  } catch (error) {
+    couldnt(error, "Couldn't bring it back", "It may be gone for good.");
     void queryClient.invalidateQueries({ queryKey: deletedQuery.queryKey });
   }
 }

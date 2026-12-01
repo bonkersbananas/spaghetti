@@ -76,14 +76,37 @@ function write(kept: Store) {
   const now = Date.now();
   for (const [id, entry] of Object.entries(kept)) if (!lasting(entry) && now - entry.at > KEEP_MS) delete kept[id];
   memory = kept;
-  if (!stored) return;
-  try {
-    if (Object.keys(kept).length) localStorage.setItem(STORE, JSON.stringify(kept));
-    else localStorage.removeItem(STORE);
-  } catch {
-    // Private mode or storage full: from now on the sends live as long as the page.
-    stored = false;
+  if (stored) {
+    try {
+      if (Object.keys(kept).length) localStorage.setItem(STORE, JSON.stringify(kept));
+      else localStorage.removeItem(STORE);
+    } catch {
+      // Private mode or storage full: from now on the sends live as long as the page.
+      stored = false;
+    }
   }
+  for (const listener of listeners) listener();
+}
+
+const listeners = new Set<() => void>();
+/** Calls `listener` whenever what is kept changes, here or (as the browser says so) in another tab. */
+export function subscribeKept(listener: () => void) {
+  listeners.add(listener);
+  const onStorage = (event: StorageEvent) => event.key === STORE && listener();
+  window.addEventListener("storage", onStorage);
+  return () => {
+    listeners.delete(listener);
+    window.removeEventListener("storage", onStorage);
+  };
+}
+
+/** The words of the oldest send of this person's whose `what` starts with `prefix` that wait for their box to be free. */
+export function waitingWords(prefix: string, me: string | undefined): string {
+  if (!me) return "";
+  const [next] = Object.values(read())
+    .filter((send) => send.what.startsWith(prefix) && send.waiting && send.words !== undefined && send.by === me)
+    .sort((a, b) => a.at - b.at);
+  return next?.words ?? "";
 }
 
 /** Ids being sent from this page right now. */

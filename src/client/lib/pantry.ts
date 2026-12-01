@@ -2,6 +2,7 @@ import type { Spool, SpoolResponse, UpdateSpoolRequest } from "@shared/api";
 import { gramsFromScale, levelOf } from "@shared/ledger";
 import type { QueryClient } from "@tanstack/react-query";
 import { toast } from "@/components/ui/Toast";
+import { couldnt } from "@/lib/couldnt";
 import { ApiError, api, wasAnswered } from "./api";
 import { processPhoto } from "./images";
 import { keptId, sentId } from "./kept-ids";
@@ -143,10 +144,10 @@ export function addSpool(
         afterPhoto?.(uploaded, spool.id);
       }
       return true;
-    } catch {
+    } catch (error) {
       patchSpools(queryClient, (spools) => spools.filter((s) => s.id !== spool.id));
       if (keptPhoto) settleSpoolPhoto(keptPhoto);
-      toast.error("Couldn't add that spool", "Check the connection and add it again.");
+      couldnt(error, "Couldn't add that spool", "Check the connection and add it again.");
       return false;
     }
   })();
@@ -218,9 +219,9 @@ export async function setSpoolWeight(
     });
     replaceSpool(queryClient, stored);
     void queryClient.invalidateQueries({ queryKey: ["spools", spool.id, "usage"] });
-  } catch {
+  } catch (error) {
     restoreWeight(queryClient, spool);
-    toast.error("Couldn't save the weight", "It's back the way it was.");
+    couldnt(error, "Couldn't save the weight", "It's back the way it was.");
   }
 }
 
@@ -264,7 +265,7 @@ export async function weighSpool(
   } catch (error) {
     sentId(id, wasAnswered(error));
     restoreWeight(queryClient, spool);
-    toast.error("Couldn't save the weighing", "It's back the way it was.");
+    couldnt(error, "Couldn't save the weighing", "It's back the way it was.");
     return;
   }
   toast.undo(`Weighed: about ${left} g`, {
@@ -275,8 +276,8 @@ export async function weighSpool(
         const { spool: stored } = await api<SpoolResponse>(`/spools/${spool.id}/weighings/${id}`, { method: "DELETE" });
         replaceSpool(queryClient, stored);
         void queryClient.invalidateQueries({ queryKey: ["spools", spool.id, "usage"] });
-      } catch {
-        toast.error("Couldn't undo the weighing", "Try again in a moment.");
+      } catch (error) {
+        couldnt(error, "Couldn't undo the weighing", "Try again in a moment.");
       }
     },
   });
@@ -338,7 +339,7 @@ export async function setSpoolPhoto(
     // A refusal won't change by sending it again; anything else is tried again at the next visit to the pantry.
     if (error instanceof ApiError && error.status < 500 && error.status !== 429) dropSpoolPhoto(keptId);
     else settleSpoolPhoto(keptId);
-    toast.error("Couldn't save the photo", error instanceof Error ? error.message : undefined);
+    couldnt(error, "Couldn't save the photo", error instanceof Error ? error.message : undefined);
     return false;
   }
 }
@@ -395,7 +396,7 @@ export function deleteSpool(queryClient: QueryClient, spool: Spool) {
       const slot = spool.slot;
       patchSlots(queryClient, (slots) => ({ ...slots, [slot]: spool.id }));
     }
-    toast.error("Couldn't take that spool out", "It's back in the pantry.");
+    couldnt(error, "Couldn't take that spool out", "It's back in the pantry.");
   });
   toast.undo("Spool taken out", {
     description: [spool.colorName, spool.material].filter(Boolean).join(" "),
@@ -408,8 +409,8 @@ export function deleteSpool(queryClient: QueryClient, spool: Spool) {
       }
       try {
         await api<SpoolResponse>(`/spools/${spool.id}/restore`, { method: "POST" });
-      } catch {
-        toast.error("Couldn't bring the spool back", "Try again in a moment.");
+      } catch (error) {
+        couldnt(error, "Couldn't bring the spool back", "Try again in a moment.");
       }
       void queryClient.invalidateQueries({ queryKey: printerQuery.queryKey });
     },

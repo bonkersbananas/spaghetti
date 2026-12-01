@@ -3,6 +3,7 @@ import type { AttemptSettings } from "@shared/attempts";
 import { recipeSettings, settingsMaterial } from "@shared/recipes";
 import { type QueryClient, useQuery } from "@tanstack/react-query";
 import { toast } from "@/components/ui/Toast";
+import { couldnt } from "@/lib/couldnt";
 import { ApiError, api } from "./api";
 import { spoolsQuery } from "./pantry-queries";
 import { recipesQuery } from "./recipes-query";
@@ -89,7 +90,7 @@ export async function saveRecipe(
     return true;
   } catch (error) {
     patchRecipes(queryClient, (recipes) => recipes.filter((r) => r.id !== id));
-    toast.error("Couldn't save the recipe", error instanceof ApiError ? error.message : "Try again in a moment.");
+    couldnt(error, "Couldn't save the recipe", error instanceof ApiError ? error.message : "Try again in a moment.");
     return false;
   }
 }
@@ -116,7 +117,7 @@ export function deleteRecipe(queryClient: QueryClient, recipe: Recipe) {
     (error) => {
       if (error instanceof ApiError && error.status === 404) return;
       if (before) queryClient.setQueryData(recipesQuery.queryKey, before);
-      toast.error("Couldn't delete that recipe", "It's back where it was.");
+      couldnt(error, "Couldn't delete that recipe", "It's back where it was.");
     },
   );
   toast.undo("Recipe deleted", {
@@ -127,8 +128,8 @@ export function deleteRecipe(queryClient: QueryClient, recipe: Recipe) {
       try {
         await api<RecipeResponse>(`/recipes/${recipe.id}/restore`, { method: "POST" });
         refreshElsewhere(queryClient);
-      } catch {
-        toast.error("Couldn't bring the recipe back", "Try again in a moment.");
+      } catch (error) {
+        couldnt(error, "Couldn't bring the recipe back", "Try again in a moment.");
       }
     },
   });

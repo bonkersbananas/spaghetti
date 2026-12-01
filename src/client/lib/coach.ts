@@ -1,6 +1,7 @@
 import type { AttemptResponse } from "@shared/api";
 import type { QueryClient } from "@tanstack/react-query";
 import { toast } from "@/components/ui/Toast";
+import { couldnt } from "@/lib/couldnt";
 import { api } from "./api";
 import { patchCachedItem } from "./items";
 import { canEdit } from "./read-only";
@@ -43,8 +44,8 @@ export async function setCoachDismissed(
       json: { dismissed },
       keepalive: true,
     });
-  } catch {
+  } catch (error) {
     mark(!dismissed);
-    toast.error("Couldn't save that", "It's back the way it was. Try again in a moment.");
+    couldnt(error, "Couldn't save that", "It's back the way it was. Try again in a moment.");
   }
 }

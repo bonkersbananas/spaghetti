@@ -2,6 +2,7 @@ import type { PrinterResponse } from "@shared/api";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "@/components/ui/Toast";
+import { couldnt } from "@/lib/couldnt";
 import { api } from "./api";
 import { printerQuery } from "./pantry-queries";
 
@@ -19,7 +20,7 @@ export function useDisconnectBridge() {
         queryClient.setQueryData(printerQuery.queryKey, printer);
         toast.message("Bridge disconnected", "Its token is ended. Connect it again whenever you like.");
       })
-      .catch(() => toast.error("Couldn't disconnect", "Try again in a moment."))
+      .catch((error) => couldnt(error, "Couldn't disconnect", "Try again in a moment."))
       .finally(() => setPending(false));
   };
   return { mutate, isPending };

@@ -53,7 +53,7 @@ test("a failed weighing puts back only the weight, and a note typed meanwhile st
   await page.getByRole("textbox", { name: "Note" }).fill("Typed while weighing");
   await expect.poll(async () => (await spoolOf(page, id)).note).toBe("Typed while weighing");
   release();
-  await expect(page.getByText("Couldn't save the weighing")).toBeVisible();
+  await expect(page.getByText("That may not have gone through").first()).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Note" })).toHaveValue("Typed while weighing");
   expect((await spoolOf(page, id)).gramsLeft).toBe(900);
   await expect(page.getByText("Weighed: about 250 g")).toHaveCount(0);
@@ -102,7 +102,7 @@ test("a spool that fails to be taken out comes back with its weight", async ({ p
   await page.goto(`/pantry/${gone}`);
   await page.getByRole("button", { name: "Take out of the pantry" }).click();
   await expect(page).toHaveURL(/\/pantry$/);
-  await expect(page.getByText("Couldn't take that spool out")).toBeVisible();
+  await expect(page.getByText("That may not have gone through").first()).toBeVisible();
   await expect(page.getByRole("link", { name: /Stays/ })).toBeVisible();
   await expect(page.getByRole("link", { name: /Other/ })).toBeVisible();
   expect((await spoolOf(page, gone)).gramsLeft).toBe(800);
@@ -131,7 +131,7 @@ test("a failed AMS slot change goes back alone, a slot loaded meanwhile stays", 
   await page.getByRole("dialog", { name: "Slot A1" }).getByRole("button", { name: /Teal/ }).click();
   await expect(page.getByRole("button", { name: /^A1 Teal/ })).toBeVisible();
   release();
-  await expect(page.getByText("Couldn't change the AMS")).toBeVisible();
+  await expect(page.getByText("That may not have gone through").first()).toBeVisible();
   await expect(page.getByRole("button", { name: /^A3 empty/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /^A1 Teal/ })).toBeVisible();
   await expect

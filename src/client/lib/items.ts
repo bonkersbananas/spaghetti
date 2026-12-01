@@ -15,6 +15,7 @@ import { byPrintTime, changesSince, isOutcome, mergeNote, unionTags } from "@sha
 import { type InfiniteData, type QueryClient, queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { toast } from "@/components/ui/Toast";
+import { couldnt } from "@/lib/couldnt";
 import { ApiError, api, wasAnswered } from "./api";
 import { type ItemList, itemKeys } from "./item-keys";
 import {
@@ -781,7 +782,7 @@ export function deleteItem(queryClient: QueryClient, item: ItemView, { silent = 
     ? api(`/items/${item.id}`, { method: "DELETE" }).catch((error) => {
         if (error instanceof ApiError && error.status === 404) return;
         if (silent) return;
-        toast.error(`Couldn't delete that ${noun}`, "It's back where it was.");
+        couldnt(error, `Couldn't delete that ${noun}`, "It's back where it was.");
         if (cached) insertCachedItem(queryClient, cached);
         if (pendingEntry) outbox.restore(pendingEntry);
         throw error;
@@ -804,8 +805,8 @@ export function deleteItem(queryClient: QueryClient, item: ItemView, { silent = 
       try {
         const { item: restored } = await api<ItemResponse>(`/items/${item.id}/restore`, { method: "POST" });
         insertCachedItem(queryClient, restored);
-      } catch {
-        toast.error("Couldn't bring it back", "Try again in a moment.");
+      } catch (error) {
+        couldnt(error, "Couldn't bring it back", "Try again in a moment.");
       }
       void queryClient.invalidateQueries({ queryKey: itemKeys.list(listOf(item.stage)) });
     },
@@ -841,8 +842,8 @@ export function scrapBuild(queryClient: QueryClient, item: ItemView) {
     // An Ideas list that was asked for while the scrap was on its way answers without the idea: ask again.
     void queryClient.invalidateQueries({ queryKey: itemKeys.all });
   });
-  scrapped.catch(() => {
-    toast.error("Couldn't move that build back to Ideas", "It's back where it was.");
+  scrapped.catch((error) => {
+    couldnt(error, "Couldn't move that build back to Ideas", "It's back where it was.");
     if (before) insertCachedItem(queryClient, before);
     void queryClient.invalidateQueries({ queryKey: itemKeys.all });
   });
@@ -857,8 +858,8 @@ export function scrapBuild(queryClient: QueryClient, item: ItemView) {
           json: snapshot,
         });
         insertCachedItem(queryClient, restored);
-      } catch {
-        toast.error("Couldn't bring it back", "Try again in a moment.");
+      } catch (error) {
+        couldnt(error, "Couldn't bring it back", "Try again in a moment.");
       }
       void queryClient.invalidateQueries({ queryKey: itemKeys.all });
     },
@@ -888,8 +889,8 @@ export function removePhoto(queryClient: QueryClient, photo: PhotoView) {
         photos: sortPhotos([...item.photos.filter((p) => p.id !== restore.id), restore]),
       }));
       await deleted;
-      await api<PhotoResponse>(`/photos/${photo.id}/restore`, { method: "POST" }).catch(() =>
-        toast.error("Couldn't bring the photo back"),
+      await api<PhotoResponse>(`/photos/${photo.id}/restore`, { method: "POST" }).catch((error) =>
+        couldnt(error, "Couldn't bring the photo back"),
       );
     },
   });
@@ -916,8 +917,8 @@ export async function reorderPhotos(queryClient: QueryClient, itemId: string, ph
       updatedAt: item.updatedAt,
       photos: sortPhotos(cached.photos.map((photo) => ({ ...photo, position: place.get(photo.id) ?? photo.position }))),
     }));
-  } catch {
-    toast.error("Couldn't save the new order");
+  } catch (error) {
+    couldnt(error, "Couldn't save the new order");
     void queryClient.invalidateQueries({ queryKey: itemKeys.all });
   }
 }

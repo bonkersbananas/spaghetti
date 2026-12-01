@@ -7,6 +7,7 @@ import { Sheet } from "@/components/ui/Sheet";
 import { toast } from "@/components/ui/Toast";
 import { Toggle } from "@/components/ui/Toggle";
 import { ApiError } from "@/lib/api";
+import { couldnt } from "@/lib/couldnt";
 import { notificationPlatform } from "@/lib/push";
 import { type PushStatus, usePushDevice } from "@/lib/push-device";
 import { peopleQuery, sessionQuery } from "@/lib/queries";
@@ -69,11 +70,13 @@ export function NotificationsSheet({ open, onOpenChange }: { open: boolean; onOp
               if (next) {
                 device.turnOn.mutate(undefined, {
                   onSuccess: (made) => made && toast.success("Notifications are on"),
-                  onError: () => toast.error("Couldn't turn notifications on", "Check the connection and try again."),
+                  onError: (error) =>
+                    couldnt(error, "Couldn't turn notifications on", "Check the connection and try again."),
                 });
               } else {
                 device.turnOff.mutate(undefined, {
-                  onError: () => toast.error("Couldn't turn notifications off", "Check the connection and try again."),
+                  onError: (error) =>
+                    couldnt(error, "Couldn't turn notifications off", "Check the connection and try again."),
                 });
               }
             }}
@@ -109,7 +112,8 @@ export function NotificationsSheet({ open, onOpenChange }: { open: boolean; onOp
                 device.sendTest.mutate(undefined, {
                   onSuccess: () => toast.success("Sent", "It should arrive in a moment."),
                   onError: (error) =>
-                    toast.error(
+                    couldnt(
+                      error,
                       "Couldn't send it",
                       error instanceof ApiError ? error.message : "Check the connection and try again.",
                     ),

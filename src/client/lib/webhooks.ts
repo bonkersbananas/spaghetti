@@ -9,6 +9,7 @@ import type {
 } from "@shared/webhooks";
 import { type QueryClient, queryOptions } from "@tanstack/react-query";
 import { toast } from "@/components/ui/Toast";
+import { couldnt } from "@/lib/couldnt";
 import { api } from "./api";
 import { canEdit } from "./read-only";
 
@@ -54,8 +55,8 @@ export async function sendTestEvent(queryClient: QueryClient, webhook: WebhookIn
     if (delivery.status === "delivered")
       toast.success("Test event arrived", `${hostOf(webhook.url)} answered ${delivery.httpStatus}.`);
     else toast.error("Test event didn't arrive", delivery.error ?? "No answer.");
-  } catch {
-    toast.error("Couldn't send the test event", "Try again in a moment.");
+  } catch (error) {
+    couldnt(error, "Couldn't send the test event", "Try again in a moment.");
   } finally {
     void queryClient.invalidateQueries({ queryKey: webhooksQuery.queryKey });
   }
@@ -70,8 +71,8 @@ export async function retryDelivery(queryClient: QueryClient, webhook: WebhookIn
     putDelivery(queryClient, answer.delivery);
     if (answer.delivery.status !== "delivered")
       toast.error("Still not arriving", answer.delivery.error ?? "No answer.");
-  } catch {
-    toast.error("Couldn't retry that", "Try again in a moment.");
+  } catch (error) {
+    couldnt(error, "Couldn't retry that", "Try again in a moment.");
   } finally {
     void queryClient.invalidateQueries({ queryKey: webhooksQuery.queryKey });
   }
@@ -85,8 +86,8 @@ export async function removeWebhook(queryClient: QueryClient, webhook: WebhookIn
   queryClient.setQueryData<WebhookInfo[]>(webhooksQuery.queryKey, (list) => list?.filter((w) => w.id !== webhook.id));
   try {
     await api(`/webhooks/${webhook.id}`, { method: "DELETE" });
-  } catch {
-    toast.error("Couldn't remove that webhook", "It's still there.");
+  } catch (error) {
+    couldnt(error, "Couldn't remove that webhook", "It's still there.");
     void queryClient.invalidateQueries({ queryKey: webhooksQuery.queryKey });
     return;
   }

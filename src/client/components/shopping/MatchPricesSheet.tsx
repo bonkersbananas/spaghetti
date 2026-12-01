@@ -7,6 +7,7 @@ import { ClaudeLine } from "@/components/ui/ClaudeLine";
 import { Sheet } from "@/components/ui/Sheet";
 import { MatchRow } from "@/components/ui/Suggestion";
 import { toast } from "@/components/ui/Toast";
+import { couldnt } from "@/lib/couldnt";
 import { useReadOnly } from "@/lib/read-only";
 import { dismissSuggestion, shoppingQuery, updateShopping } from "@/lib/shopping";
 import { useShoppingName } from "./ShoppingRow";
@@ -93,14 +94,14 @@ function Match({
       disabled={readOnly}
       onUse={() => {
         onAnswer("used");
-        void updateShopping(queryClient, item.id, { priceLink: suggestion.url }).catch(() =>
-          toast.error("Couldn't use that page", "Try again in a moment."),
+        void updateShopping(queryClient, item.id, { priceLink: suggestion.url }).catch((error) =>
+          couldnt(error, "Couldn't use that page", "Try again in a moment."),
         );
       }}
       onDismiss={() => {
         onAnswer("dismissed");
-        void dismissSuggestion(queryClient, item.id).catch(() =>
-          toast.error("Couldn't do that", "Try again in a moment."),
+        void dismissSuggestion(queryClient, item.id).catch((error) =>
+          couldnt(error, "Couldn't do that", "Try again in a moment."),
         );
       }}
     />

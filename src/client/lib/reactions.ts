@@ -1,6 +1,7 @@
 import { type EmojiUse, hasReacted, quickEmoji, type Reaction, toggleReaction } from "@shared/reactions";
 import { type QueryClient, queryOptions, useQuery } from "@tanstack/react-query";
 import { toast } from "@/components/ui/Toast";
+import { couldnt } from "@/lib/couldnt";
 import { api } from "./api";
 import { cachedItem, patchCachedItem } from "./items";
 import { canEdit } from "./read-only";
@@ -38,11 +39,11 @@ export function reactTo({ path, read, write }: ReactionTarget, kind: string, me:
       // The quick row and "recently used" follow what you give.
       if (on) void queryClient?.invalidateQueries({ queryKey: emojiUseQuery.queryKey });
     })
-    .catch(() => {
+    .catch((error) => {
       settle();
       // Only this one goes back: anything tapped since stays.
       if (hasReacted(read(), kind, me) === on) write(toggleReaction(read(), kind, me, Date.now()));
-      toast.error("Couldn't save that reaction", "Try again in a moment.");
+      couldnt(error, "Couldn't save that reaction", "Try again in a moment.");
     });
 }
 

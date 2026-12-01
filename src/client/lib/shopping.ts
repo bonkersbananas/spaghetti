@@ -1,7 +1,9 @@
 import type { ShoppingItem, ShoppingItemResponse, ShoppingItemsResponse } from "@shared/api";
 import { parseEntry, shoppingName, splitShopping, tidyPageTitle } from "@shared/shopping";
 import { type QueryClient, queryOptions, useQuery } from "@tanstack/react-query";
+import { useSyncExternalStore } from "react";
 import { toast } from "@/components/ui/Toast";
+import { couldnt } from "@/lib/couldnt";
 import { ApiError, api, wasAnswered } from "./api";
 import { boxes } from "./box";
 import { featuresQuery } from "./drafts";
@@ -14,8 +16,10 @@ import {
   keptId,
   keptSend,
   sentId,
+  subscribeKept,
   unsettled,
   updateKept,
+  waitingWords,
 } from "./kept-ids";
 import { putBack, takeWaiting } from "./put-back";
 import { linkPreviewQuery, sessionQuery } from "./queries";
@@ -132,6 +136,15 @@ export const useAddField = () => field.use(FIELD);
 export function addFieldFocus(focused: boolean, me: string | undefined) {
   field.focus(FIELD, focused);
   if (!focused) takeWaitingLine(me);
+}
+
+/** The words of a line that couldn't be added and waits for the field (it is busy): shown beside it, so they aren't lost to sight. */
+export function useWaitingLine(me: string | undefined): string {
+  return useSyncExternalStore(
+    subscribeKept,
+    () => waitingWords("shopping:", me),
+    () => "",
+  );
 }
 
 /** A line that waits for the field goes into it, if it is empty and not focused: when it opens, or is left. */
@@ -414,7 +427,7 @@ export async function setBought(
     // Done before: the answer is as of then, and the other person may have changed it since. The list is fetched.
     if (replayed) void queryClient.invalidateQueries({ queryKey: shoppingQuery.queryKey });
     else keepServer(queryClient, shoppingItem, edit);
-  } catch {
+  } catch (error) {
     forgetTick(item.id, call);
     // Only this tick is undone: other things changed meanwhile stay as they are.
     const was = before?.find((i) => i.id === item.id);
@@ -425,7 +438,7 @@ export async function setBought(
         boughtBy: was.boughtBy,
         position: was.position,
       }));
-    toast.error("Couldn't save that", "It's back the way it was. Try again in a moment.");
+    couldnt(error, "Couldn't save that", "It's back the way it was. Try again in a moment.");
   }
 }
 
@@ -453,10 +466,10 @@ export async function reorderShopping(queryClient: QueryClient, ids: string[]) {
         item.boughtAt === null && server.has(item.id) ? { ...item, position: server.get(item.id) as number } : item,
       ),
     );
-  } catch {
+  } catch (error) {
     // Not a copy from before (it would undo what happened since): the server's list, fetched again.
     void queryClient.invalidateQueries({ queryKey: shoppingQuery.queryKey });
-    toast.error("Couldn't save the new order", "It's back the way it was. Try again in a moment.");
+    couldnt(error, "Couldn't save the new order", "It's back the way it was. Try again in a moment.");
   }
 }
 
@@ -497,7 +510,7 @@ export function removeShopping(queryClient: QueryClient, gone: ShoppingItem[], p
           // Back on the list: an add still unsettled is an add again.
           updateKept(item.id, { deleted: false });
           patchList(queryClient, (items) => [...items.filter((i) => i.id !== item.id), item]);
-          toast.error("Couldn't take that off the list", "It's back where it was.");
+          couldnt(error, "Couldn't take that off the list", "It's back where it was.");
         })
         .finally(() => deletingHere.delete(item.id)),
     ),
@@ -511,8 +524,8 @@ export function removeShopping(queryClient: QueryClient, gone: ShoppingItem[], p
       patchList(queryClient, (items) => [...items.filter((item) => !ids.has(item.id)), ...gone]);
       try {
         await Promise.all(gone.map((item) => api(`/shopping-items/${item.id}/restore`, { method: "POST" })));
-      } catch {
-        toast.error("Couldn't bring that back", "Try again in a moment.");
+      } catch (error) {
+        couldnt(error, "Couldn't bring that back", "Try again in a moment.");
       }
       void queryClient.invalidateQueries({ queryKey: shoppingQuery.queryKey });
     },

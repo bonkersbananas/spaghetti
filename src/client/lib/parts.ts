@@ -2,6 +2,7 @@ import type { ItemResponse, Part } from "@shared/api";
 import { cleanPartName, MAX_PART_QUANTITY, MAX_PARTS } from "@shared/parts";
 import type { QueryClient } from "@tanstack/react-query";
 import { toast } from "@/components/ui/Toast";
+import { couldnt } from "@/lib/couldnt";
 import { api } from "./api";
 import { cachedItem, patchCachedItem } from "./items";
 import { canEdit } from "./read-only";
@@ -65,7 +66,7 @@ export async function saveParts(queryClient: QueryClient, itemId: string, drafts
     }));
   } catch (error) {
     patchCachedItem(queryClient, itemId, (item) => ({ ...item, parts: before }));
-    toast.error("Couldn't save that part", "It's back the way it was. Try again in a moment.");
+    couldnt(error, "Couldn't save that part", "It's back the way it was. Try again in a moment.");
     throw error;
   }
 }
@@ -76,9 +77,9 @@ export function removePart(queryClient: QueryClient, itemId: string, part: Part)
   patchCachedItem(queryClient, itemId, (item) => ({ ...item, parts: item.parts.filter((p) => p.id !== part.id) }));
   const removed = api(`/items/${itemId}/parts/${part.id}`, { method: "DELETE" }).then(
     () => true,
-    () => {
+    (error) => {
       patchCachedItem(queryClient, itemId, (item) => ({ ...item, parts: sorted([...item.parts, part]) }));
-      toast.error(`Couldn't remove ${part.name}`, "It's back where it was.");
+      couldnt(error, `Couldn't remove ${part.name}`, "It's back where it was.");
       return false;
     },
   );
@@ -102,8 +103,8 @@ export function removePart(queryClient: QueryClient, itemId: string, part: Part)
             ],
           },
         });
-      } catch {
-        toast.error("Couldn't bring the part back", "Try again in a moment.");
+      } catch (error) {
+        couldnt(error, "Couldn't bring the part back", "Try again in a moment.");
         patchCachedItem(queryClient, itemId, (item) => ({
           ...item,
           parts: item.parts.filter((p) => p.id !== part.id),

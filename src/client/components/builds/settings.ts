@@ -52,6 +52,19 @@ export function summarizeSettings(settings: AttemptSettings): string[] {
   return parts;
 }
 
+/**
+ * The words a lone setting says when nothing sits beside it: "brim" among other settings reads as one of a list, but
+ * on a line of its own it is a bare tag word. Anything else is left as it is.
+ */
+const LONE_PHRASES: Record<string, string> = {
+  brim: "Added a brim",
+  supports: "Added supports",
+  "tree supports": "Added tree supports",
+  dried: "Dried the filament",
+  "aux nozzle": "Used the aux nozzle",
+};
+export const lonePhrase = (part: string) => LONE_PHRASES[part] ?? part;
+
 /** What happened, in short pieces: "took 2 h 25 min", "38 g", "failed at 40%". */
 export function summarizeResults(settings: AttemptSettings): string[] {
   const parts: string[] = [];

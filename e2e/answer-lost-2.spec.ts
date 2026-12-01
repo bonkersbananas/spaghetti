@@ -54,7 +54,7 @@ test("a comment whose every answer was lost, sent again from the box, is there o
   await field.fill("Glue stick on the plate");
   await field.press("Enter");
   // The send and its retries all land; no answer comes back.
-  await expect(page.getByText("Couldn't send that")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("That may not have gone through").first()).toBeVisible({ timeout: 20_000 });
   await expect(field).toHaveValue("Glue stick on the plate");
   expect(await comments()).toHaveLength(1);
   await lost.stop();
@@ -123,7 +123,7 @@ test("a weighing whose answer was lost, saved again, is one weighing", async ({ 
   };
   const lost = await loseAnswer(page, `**/api/spools/${id}/weighings`, { method: "POST" });
   await weigh();
-  await expect(page.getByText("Couldn't save the weighing")).toBeVisible();
+  await expect(page.getByText("That may not have gone through").first()).toBeVisible();
   expect(await weighings()).toHaveLength(2);
   await lost.stop();
   await backOnline(page);
@@ -163,7 +163,7 @@ test("a print moved to a new build whose answer was lost, moved again, makes one
   };
   const lost = await loseAnswer(page, /\/api\/attempts\/[^/]+\/move$/, { method: "POST" });
   await move();
-  await expect(page.getByText("Couldn't move that")).toBeVisible();
+  await expect(page.getByText("That may not have gone through").first()).toBeVisible();
   expect(await builds()).toHaveLength(2);
   await lost.stop();
   await backOnline(page);
@@ -189,7 +189,7 @@ test("Undo of a delete whose answers were all lost brings it back on the server"
   await page.getByRole("button", { name: "Delete idea" }).click();
   await page.getByRole("button", { name: "Delete", exact: true }).click();
   await lost.landed();
-  await expect(page.getByText("Couldn't delete that idea")).toBeVisible();
+  await expect(page.getByText("That may not have gone through").first()).toBeVisible();
   // The delete landed, though the screen couldn't tell.
   expect((await page.request.get(`/api/items/${id}`)).status()).toBe(404);
   await lost.stop();

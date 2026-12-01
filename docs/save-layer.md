@@ -86,6 +86,7 @@ A phone can still be sending for something the other phone moved. The server rec
 14. **Offline is read-only**, except captures, finishing a print, and a field that was focused when the connection dropped. A screen that edits saved data uses `useReadOnly`/`canEdit`.
 15. **Removing a field must not lose words.** A field that is removed while focused fires no blur: use `useSaveOnLeave`. The hotkey handler (`client/lib/hotkeys.ts`) swallows a key for 1 s after a field vanishes under a typing person, so letters do not fall through to shortcuts.
 16. **A failed send puts back only what it changed** (a weighing puts back only the weight; a note typed meanwhile stays), and never joins words being typed.
+17. **A notice says only what the layer knows.** A failed write's toast goes through `couldnt(error, title, description)` (`client/lib/couldnt.ts`): "Couldn't …" only when the server answered with a refusal (4xx); with no answer, or a 5xx, it says "That may not have gone through" and asks the person to look again, since the request may have landed. A parked capture's photo says "Kept here, sends when it can", never "not saved". A notice that is not about a write (a file the browser can't read, the clipboard) keeps its own words with `toast.error`.
 
 ## The cases every write path's tests must cover
 

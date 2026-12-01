@@ -209,7 +209,7 @@ test("words that couldn't be sent while a new message is being typed wait, and n
   // While it is tried again the person writes the next message.
   await expect.poll(() => failing.failed).toBe(2);
   await messageBox(page).fill("with the brim");
-  await expect(page.getByText("Couldn't send that")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("That may not have gone through").first()).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText("It'll be back in the box when you leave it.")).toBeVisible();
   await expect(messageBox(page)).toHaveValue("with the brim");
   failing.failing = false;

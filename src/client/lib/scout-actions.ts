@@ -1,6 +1,7 @@
 import type { ScoutPick } from "@shared/scout";
 import type { QueryClient } from "@tanstack/react-query";
 import { toast } from "@/components/ui/Toast";
+import { couldnt } from "@/lib/couldnt";
 import { api } from "./api";
 import { itemKeys } from "./items";
 import { canEdit } from "./read-only";
@@ -30,9 +31,9 @@ async function write(
 ) {
   try {
     await inOrder(pick.id, send);
-  } catch {
+  } catch (error) {
     patchPick(queryClient, pick.id, back);
-    toast.error("Couldn't save that", "It's back the way it was. Try again in a moment.");
+    couldnt(error, "Couldn't save that", "It's back the way it was. Try again in a moment.");
   }
 }
 

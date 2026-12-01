@@ -1,6 +1,7 @@
 import type { CreateUpkeepRequest, UpdateUpkeepRequest, UpkeepLog, UpkeepResponse, UpkeepTask } from "@shared/api";
 import type { QueryClient } from "@tanstack/react-query";
 import { toast } from "@/components/ui/Toast";
+import { couldnt } from "@/lib/couldnt";
 import { ApiError, api } from "./api";
 import { processPhoto } from "./images";
 import { setPreview } from "./previews";
@@ -57,7 +58,7 @@ export async function logUpkeep(
     queryClient.setQueryData(upkeepQuery.queryKey, saved);
   } catch (error) {
     if (before) queryClient.setQueryData(upkeepQuery.queryKey, before);
-    toast.error("Couldn't save that", error instanceof ApiError ? error.message : "Try again in a moment.");
+    couldnt(error, "Couldn't save that", error instanceof ApiError ? error.message : "Try again in a moment.");
     return;
   }
   if (options.photo) await addLogPhoto(queryClient, logId, options.photo);
@@ -65,8 +66,8 @@ export async function logUpkeep(
     onUndo: async () => {
       try {
         await api(`/printer/upkeep/logs/${logId}`, { method: "DELETE" });
-      } catch {
-        toast.error("Couldn't take that back", "Try again in a moment.");
+      } catch (error) {
+        couldnt(error, "Couldn't take that back", "Try again in a moment.");
       }
       void queryClient.invalidateQueries({ queryKey: upkeepQuery.queryKey });
     },
@@ -90,7 +91,7 @@ async function addLogPhoto(queryClient: QueryClient, logId: string, file: File) 
     });
     queryClient.setQueryData(upkeepQuery.queryKey, saved);
   } catch (error) {
-    toast.error("Couldn't save the photo", error instanceof Error ? error.message : undefined);
+    couldnt(error, "Couldn't save the photo", error instanceof Error ? error.message : undefined);
   }
 }
 
@@ -108,7 +109,7 @@ export async function updateUpkeep(queryClient: QueryClient, taskId: string, cha
     );
   } catch (error) {
     if (before) queryClient.setQueryData(upkeepQuery.queryKey, before);
-    toast.error("Couldn't save that", error instanceof ApiError ? error.message : "Try again in a moment.");
+    couldnt(error, "Couldn't save that", error instanceof ApiError ? error.message : "Try again in a moment.");
   }
 }
 
@@ -120,7 +121,7 @@ export async function addUpkeep(queryClient: QueryClient, request: Omit<CreateUp
       await api<UpkeepResponse>("/printer/upkeep", { method: "POST", json: { id: crypto.randomUUID(), ...request } }),
     );
   } catch (error) {
-    toast.error("Couldn't add that", error instanceof ApiError ? error.message : "Try again in a moment.");
+    couldnt(error, "Couldn't add that", error instanceof ApiError ? error.message : "Try again in a moment.");
   }
 }
 
@@ -131,7 +132,7 @@ export function deleteUpkeep(queryClient: QueryClient, task: UpkeepTask) {
   const deleted = api(`/printer/upkeep/${task.id}`, { method: "DELETE" }).catch((error) => {
     if (error instanceof ApiError && error.status === 404) return;
     if (before) queryClient.setQueryData(upkeepQuery.queryKey, before);
-    toast.error("Couldn't remove that", "It's back on the list.");
+    couldnt(error, "Couldn't remove that", "It's back on the list.");
   });
   toast.undo("Task removed", {
     description: task.name,
@@ -142,8 +143,8 @@ export function deleteUpkeep(queryClient: QueryClient, task: UpkeepTask) {
           upkeepQuery.queryKey,
           await api<UpkeepResponse>(`/printer/upkeep/${task.id}/restore`, { method: "POST" }),
         );
-      } catch {
-        toast.error("Couldn't bring it back", "Try again in a moment.");
+      } catch (error) {
+        couldnt(error, "Couldn't bring it back", "Try again in a moment.");
       }
     },
   });

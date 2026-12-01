@@ -3,6 +3,7 @@ import type { CommentsResponse } from "@shared/comments";
 import { movedText, withMoved, withoutMoved } from "@shared/move";
 import type { QueryClient } from "@tanstack/react-query";
 import { toast } from "@/components/ui/Toast";
+import { couldnt } from "@/lib/couldnt";
 import { ApiError, api } from "./api";
 import { type ItemView, insertCachedItem, patchCachedItem } from "./items";
 import { canEdit } from "./read-only";
@@ -90,7 +91,7 @@ export function moveIntoBuild(
       } else if (error instanceof ApiError && error.code === "too_long") {
         toast.error("Too much for one note", "Shorten the note it would join, then try again.");
       } else {
-        toast.error("Couldn't move that", "It's back where it was.");
+        couldnt(error, "Couldn't move that", "It's back where it was.");
       }
       putBack();
       insertCachedItem(queryClient, buildBefore);
@@ -112,8 +113,8 @@ export function moveIntoBuild(
           json: { targetId: build.id, attemptId, photos: places, note: idea.note },
         });
         insertCachedItem(queryClient, item);
-      } catch {
-        toast.error("Couldn't bring it back", "Try again in a moment.");
+      } catch (error) {
+        couldnt(error, "Couldn't bring it back", "Try again in a moment.");
       }
       void queryClient.invalidateQueries({ queryKey: ["items"] });
     },

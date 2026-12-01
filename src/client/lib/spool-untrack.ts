@@ -1,6 +1,7 @@
 import type { Spool, SpoolResponse, SpoolUsageResponse } from "@shared/api";
 import type { QueryClient } from "@tanstack/react-query";
 import { toast } from "@/components/ui/Toast";
+import { couldnt } from "@/lib/couldnt";
 import { api } from "./api";
 import { setSpoolWeight } from "./pantry";
 
@@ -15,9 +16,9 @@ export async function stopTracking(queryClient: QueryClient, spool: Spool) {
   let weighings: SpoolUsageResponse["weighings"] = [];
   try {
     weighings = (await api<SpoolUsageResponse>(`/spools/${spool.id}/usage`)).weighings;
-  } catch {
+  } catch (error) {
     // Without the weighings in hand the server's drop could not be undone: nothing is changed.
-    toast.error("Couldn't stop counting grams", "The weighings couldn't be read first. Try again in a moment.");
+    couldnt(error, "Couldn't stop counting grams", "The weighings couldn't be read first. Try again in a moment.");
     return;
   }
   await setSpoolWeight(queryClient, spool, { netGrams: null });
@@ -37,8 +38,8 @@ export async function stopTracking(queryClient: QueryClient, spool: Spool) {
             },
           });
         }
-      } catch {
-        toast.error("Couldn't bring the weighings back", "Try again in a moment.");
+      } catch (error) {
+        couldnt(error, "Couldn't bring the weighings back", "Try again in a moment.");
       }
       void queryClient.invalidateQueries({ queryKey: ["spools"] });
     },

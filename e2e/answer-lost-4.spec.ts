@@ -67,7 +67,7 @@ test("a tick whose answers were all lost, ticked again after the other person un
   const box = page.getByRole("checkbox", { name: `Bought: ${name}` });
   const lost = await loseAnswer(page, `**/api/shopping-items/${id}`, { method: "PATCH" });
   await box.click();
-  await expect(page.getByText("Couldn't save that")).toBeVisible();
+  await expect(page.getByText("That may not have gone through").first()).toBeVisible();
   expect(await boughtOnServer(page, id)).toBe(true);
   await lost.stop();
   expect((await theirTick(page, id, false)).ok()).toBe(true);
@@ -224,7 +224,7 @@ test("words that came back after a lost answer, sent again after a reload while 
   const lost = await loseAnswer(page, `**/api/items/${id}/comments`, { method: "POST" });
   await field.fill("Done");
   await field.press("Enter");
-  await expect(page.getByText("Couldn't send that")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("That may not have gone through").first()).toBeVisible({ timeout: 20_000 });
   await expect(field).toHaveValue("Done");
   expect(await commentCount(page, id)).toBe(1);
   await lost.stop();

@@ -9,6 +9,7 @@ import { DEFAULT_PRINTER } from "@shared/spools";
 import type { QueryClient } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 import { toast } from "@/components/ui/Toast";
+import { couldnt } from "@/lib/couldnt";
 import { ApiError, api } from "../api";
 import { tooBigForPhone, uploadInParts } from "../big-upload";
 import { itemKeys } from "../item-keys";
@@ -415,9 +416,9 @@ export async function undoSlice(queryClient: QueryClient, target: SliceTarget, f
   try {
     const { file: saved } = await api<ItemFileResponse>(`/files/${file.id}/sliced/restore`, { method: "POST" });
     showSavedFile(queryClient, target, saved);
-  } catch {
+  } catch (error) {
     showSavedFile(queryClient, target, file);
-    toast.error("Couldn't go back to the last slice", "Check the connection and try again.");
+    couldnt(error, "Couldn't go back to the last slice", "Check the connection and try again.");
   }
 }
 
@@ -448,9 +449,9 @@ export function changeSlicing(
     file.id,
     setTimeout(() => {
       pending.delete(file.id);
-      api<ItemFileResponse>(`/files/${file.id}`, { method: "PATCH", json: { slicing: next } }).catch(() => {
+      api<ItemFileResponse>(`/files/${file.id}`, { method: "PATCH", json: { slicing: next } }).catch((error) => {
         patchFile(queryClient, target, file.id, { slicing: before });
-        toast.error("Couldn't keep those settings", "Check the connection and try again.");
+        couldnt(error, "Couldn't keep those settings", "Check the connection and try again.");
       });
     }, CHANGE_PAUSE_MS),
   );

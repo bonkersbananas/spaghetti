@@ -1,5 +1,6 @@
 import { inlineTime } from "@shared/time";
-import { OfflineIcon } from "@/components/ui/icons";
+import { useState } from "react";
+import { ExpandIcon, OfflineIcon } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
 import { useNow } from "@/lib/use-now";
 
@@ -22,6 +23,7 @@ export function OfflineBanner({
   className?: string;
 }) {
   const now = useNow();
+  const [open, setOpen] = useState(false);
   const queued = [
     waiting > 0 && `${waiting} ${waiting === 1 ? "capture" : "captures"}`,
     finishes > 0 && `${finishes} finished ${finishes === 1 ? "print" : "prints"}`,
@@ -29,23 +31,67 @@ export function OfflineBanner({
   const captures = queued.length
     ? `${queued.join(" and ")} ${waiting + finishes === 1 ? "is" : "are"} waiting on this device.`
     : "Captures wait on this device until you're back.";
+  // A phone has one line for it: what matters now (what waits, else how old the screen is), the rest a tap away.
+  const short = queued.length
+    ? `Offline. ${[
+        waiting > 0 && `${waiting} ${waiting === 1 ? "capture" : "captures"}`,
+        finishes > 0 && `${finishes} ${finishes === 1 ? "print" : "prints"}`,
+      ]
+        .filter(Boolean)
+        .join(", ")} waiting.`
+    : seenAt
+      ? `Offline. Last seen ${inlineTime(seenAt, now)}.`
+      : "Offline. Captures wait here.";
+  const detail = `${seenAt ? `Showing what you saw ${inlineTime(seenAt, now)}. Saved things are read-only. ` : ""}${captures}`;
   return (
     <div
       className={cn(
-        "bg-semolina-soft text-semolina-ink text-small flex w-fit max-w-full items-start gap-2.5 px-3.5 py-2",
-        seenAt ? "rounded-lg" : "rounded-pill items-center",
+        "bg-semolina-soft text-semolina-ink text-small w-fit max-w-full",
+        seenAt ? "md:rounded-lg" : "md:rounded-pill",
         className,
       )}
     >
-      <OfflineIcon size={18} weight="bold" className={cn("shrink-0", !!seenAt && "mt-0.5")} aria-hidden />
-      {seenAt ? (
-        <p>
-          <span className="font-medium">Offline. Showing what you saw {inlineTime(seenAt, now)}.</span>{" "}
-          <span>Saved things are read-only. {captures}</span>
-        </p>
-      ) : (
-        <p className="font-medium">Offline. {captures}</p>
-      )}
+      <div className="md:hidden">
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+          className="pressable focus-ring flex w-full items-center gap-2.5 rounded-lg px-3.5 py-2 text-left"
+        >
+          <OfflineIcon size={18} weight="bold" className="shrink-0" aria-hidden />
+          <span className="min-w-0 flex-1 font-medium">{short}</span>
+          <ExpandIcon
+            size={14}
+            weight="bold"
+            className={cn("duration-fast shrink-0 transition-transform", open && "rotate-180")}
+            aria-hidden
+          />
+        </button>
+        <div
+          className={cn(
+            "duration-base grid transition-[grid-template-rows,opacity] ease-out",
+            open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
+          )}
+        >
+          <div className="overflow-hidden" inert={!open}>
+            <p className="flex gap-2.5 px-3.5 pb-2">
+              <span className="w-4.5 shrink-0" aria-hidden />
+              <span className="min-w-0">{detail}</span>
+            </p>
+          </div>
+        </div>
+      </div>
+      <div className={cn("hidden items-start gap-2.5 px-3.5 py-2 md:flex", !seenAt && "items-center")}>
+        <OfflineIcon size={18} weight="bold" className={cn("shrink-0", !!seenAt && "mt-0.5")} aria-hidden />
+        {seenAt ? (
+          <p>
+            <span className="font-medium">Offline. Showing what you saw {inlineTime(seenAt, now)}.</span>{" "}
+            <span>Saved things are read-only. {captures}</span>
+          </p>
+        ) : (
+          <p className="font-medium">Offline. {captures}</p>
+        )}
+      </div>
     </div>
   );
 }

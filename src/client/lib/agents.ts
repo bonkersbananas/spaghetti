@@ -2,6 +2,7 @@ import type { AgentInfo, AgentScope, AgentsResponse, AgentTokenInfo, NewTokenRes
 import { type QueryClient, useQuery } from "@tanstack/react-query";
 import { useCallback, useSyncExternalStore } from "react";
 import { toast } from "@/components/ui/Toast";
+import { couldnt } from "@/lib/couldnt";
 import { agentsQuery } from "./agents-query";
 import { api } from "./api";
 import { canEdit } from "./read-only";
@@ -91,8 +92,8 @@ export function revokeToken(queryClient: QueryClient, agent: AgentInfo, token: A
     timer: setTimeout(async () => {
       try {
         await send(entry);
-      } catch {
-        toast.error("Couldn't revoke that token", "It still works. Try again in a moment.");
+      } catch (error) {
+        couldnt(error, "Couldn't revoke that token", "It still works. Try again in a moment.");
       } finally {
         pending.delete(token.id);
         publish();
@@ -123,8 +124,8 @@ export function disconnectApp(queryClient: QueryClient, agent: AgentInfo) {
     timer: setTimeout(async () => {
       try {
         await send(entry);
-      } catch {
-        toast.error("Couldn't disconnect that app", "It is still connected. Try again in a moment.");
+      } catch (error) {
+        couldnt(error, "Couldn't disconnect that app", "It is still connected. Try again in a moment.");
       } finally {
         pending.delete(agent.id);
         publish();

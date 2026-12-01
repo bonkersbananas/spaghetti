@@ -1,6 +1,7 @@
 import type { Item, ItemResponse, ItemsResponse } from "@shared/api";
 import type { QueryClient } from "@tanstack/react-query";
 import { toast } from "@/components/ui/Toast";
+import { couldnt } from "@/lib/couldnt";
 import { api } from "./api";
 import { cachedItem, type ItemView, itemKeys, patchCachedItem } from "./items";
 import { canEdit } from "./read-only";
@@ -41,9 +42,9 @@ function sendUpNext(
         upNext: cached.upNext === shown ? item.upNext : cached.upNext,
         updatedAt: item.updatedAt,
       }));
-    } catch {
+    } catch (error) {
       patchCachedItem(queryClient, id, (cached) => ({ ...cached, upNext: before }));
-      toast.error("Couldn't save that change", "It's back the way it was. Try again in a moment.");
+      couldnt(error, "Couldn't save that change", "It's back the way it was. Try again in a moment.");
     }
   })();
   sending.add(job);
@@ -116,9 +117,9 @@ export async function reorderUpNext(queryClient: QueryClient, ids: string[]) {
   try {
     await Promise.all(sending);
     await api<ItemsResponse>("/items/up-next/order", { method: "PUT", json: { ids } });
-  } catch {
+  } catch (error) {
     if (before) queryClient.setQueryData(itemKeys.list("ideas"), before);
-    toast.error("Couldn't save the new order", "It's back the way it was. Try again in a moment.");
+    couldnt(error, "Couldn't save the new order", "It's back the way it was. Try again in a moment.");
   }
 }
 

@@ -27,9 +27,9 @@ export function AppearanceSection() {
             The one quiet place that says there is no connection, in two forms. The strip sits at the top of the page;
             once the page is scrolled so that the strip itself is out of sight, its compact form (above: a label in a
             detail screen's sticky bar on phones, at the sidebar's top on desktop) takes over, so dimmed, read-only
-            things are never unexplained. Captures wait in the outbox on this device. Over data kept from an earlier
-            visit the strip also says how old that is (the last row); saved things are read-only until the connection is
-            back.
+            things are never unexplained. On a phone the strip is one line (what waits, else how old the screen is) with
+            the rest a tap away. Captures wait in the outbox on this device. Over data kept from an earlier visit the
+            strip also says how old that is (the last row); saved things are read-only until the connection is back.
           </p>
         </Panel>
       </div>

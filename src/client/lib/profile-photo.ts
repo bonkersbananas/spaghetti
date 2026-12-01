@@ -2,6 +2,7 @@ import type { Person, SessionResponse } from "@shared/api";
 import { type CropView, cropRect } from "@shared/crop";
 import type { QueryClient } from "@tanstack/react-query";
 import { toast } from "@/components/ui/Toast";
+import { couldnt } from "@/lib/couldnt";
 import { api } from "./api";
 import { encode, pickType, UnreadablePhotoError } from "./images";
 import { peopleQuery, rememberUser, sessionQuery } from "./queries";
@@ -75,7 +76,7 @@ export function changeMyPhoto(queryClient: QueryClient, next: Blob | null) {
     await previous;
     await send(next);
     return true;
-  })().catch(() => {
+  })().catch((error) => {
     showMine(queryClient, before);
     toast.error(next ? "Couldn't save your picture" : "Couldn't remove your picture", "It's back as it was.");
     return false;
@@ -92,9 +93,9 @@ export function changeMyPhoto(queryClient: QueryClient, next: Blob | null) {
       showMine(queryClient, before);
       try {
         await send(old);
-      } catch {
+      } catch (error) {
         void queryClient.invalidateQueries({ queryKey: sessionQuery.queryKey });
-        toast.error("Couldn't put the old picture back", "Try again in a moment.");
+        couldnt(error, "Couldn't put the old picture back", "Try again in a moment.");
       }
     },
   });

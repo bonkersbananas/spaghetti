@@ -1,6 +1,7 @@
 import type { PrinterResponse, Spool, UpdatePrinterRequest } from "@shared/api";
 import type { QueryClient } from "@tanstack/react-query";
 import { toast } from "@/components/ui/Toast";
+import { couldnt } from "@/lib/couldnt";
 import { api } from "./api";
 import { printerQuery, spoolsQuery } from "./pantry-queries";
 
@@ -56,7 +57,7 @@ export async function loadSlot(
       printer ? { ...saved, setup: printer.setup, slots: untouched ? saved.slots : printer.slots } : saved,
     );
     patchSlots(queryClient, (slots) => slots);
-  } catch {
+  } catch (error) {
     // Only this change is undone: the two slots it touched go back, whatever was done to the others meanwhile.
     patchSlots(queryClient, (slots) => {
       const next = { ...slots };
@@ -65,7 +66,7 @@ export async function loadSlot(
       if (spoolId && wasIn) next[wasIn] = spoolId;
       return next;
     });
-    toast.error("Couldn't change the AMS", "It's back the way it was.");
+    couldnt(error, "Couldn't change the AMS", "It's back the way it was.");
   }
 }
 

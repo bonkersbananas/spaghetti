@@ -2,6 +2,7 @@ import { type AttemptFile, type ItemFileResponse, MAX_SLICER_FILE_BYTES, ONE_REQ
 import type { FileKind } from "@shared/slicing/types.ts";
 import type { QueryClient } from "@tanstack/react-query";
 import { toast } from "@/components/ui/Toast";
+import { couldnt } from "@/lib/couldnt";
 import { api } from "./api";
 import { discardUpload, dropUpload, isRefusal, setUpload, uploadInParts } from "./big-upload";
 import { dropItemFile, keepItemFile, settleItemFile, whileSending } from "./item-file-store";
@@ -47,7 +48,7 @@ export function keepFile(
   id: string,
   kind: FileKind,
   form: FormData,
-  after: { saved: (row: AttemptFile) => void; giveUp: () => void },
+  after: { saved: (row: AttemptFile) => void; giveUp: (error: unknown) => void },
 ) {
   // Over the cap a slicer file keeps only what it said: there are no bytes to send.
   const big = file.size > ONE_REQUEST_FILE_BYTES && file.size <= MAX_SLICER_FILE_BYTES;
@@ -80,7 +81,7 @@ export function keepFile(
       setUpload(id, null);
       // The bytes may be whole on the server with no row: take them off.
       if (big) void discardUpload(id);
-      after.giveUp();
+      after.giveUp(error);
     }
   };
   // Every run, a retry too, is recorded: taking the file off waits for the one in flight.
@@ -146,11 +147,11 @@ async function sendRead(queryClient: QueryClient, itemId: string, draft: SlicerF
       noteFileAddedHere(saved.id, "saved");
       withFiles(queryClient, itemId, (files) => files.map((f) => (f.id === saved.id ? saved : f)));
     },
-    giveUp: () => {
+    giveUp: (error) => {
       settleItemFile(kept);
       noteFileAddedHere(draft.id, "gone");
       withFiles(queryClient, itemId, (files) => files.filter((f) => f.id !== draft.id));
-      toast.error("Couldn't keep that file", "Check the connection and try again.");
+      couldnt(error, "Couldn't keep that file", "Check the connection and try again.");
     },
   });
 }
@@ -202,12 +203,12 @@ async function addItemModel(queryClient: QueryClient, itemId: string, draft: Sli
       noteFileAddedHere(saved.id, "saved");
       withFiles(queryClient, itemId, (files) => files.map((f) => (f.id === saved.id ? (f.slice ? f : saved) : f)));
     },
-    giveUp: () => {
+    giveUp: (error) => {
       settleItemFile(kept);
       jobs.cancelSlice(draft.id);
       noteFileAddedHere(draft.id, "gone");
       withFiles(queryClient, itemId, (files) => files.filter((f) => f.id !== draft.id));
-      toast.error("Couldn't keep that model", "Check the connection and try again.");
+      couldnt(error, "Couldn't keep that model", "Check the connection and try again.");
     },
   });
 }
@@ -232,8 +233,8 @@ export function removeItemFile(queryClient: QueryClient, itemId: string, file: A
     onUndo: async () => {
       await deleted;
       withFiles(queryClient, itemId, (files) => [...files, file].sort((a, b) => a.createdAt - b.createdAt));
-      await api(`/items/${itemId}/files/${file.id}/restore`, { method: "POST" }).catch(() =>
-        toast.error("Couldn't bring the file back"),
+      await api(`/items/${itemId}/files/${file.id}/restore`, { method: "POST" }).catch((error) =>
+        couldnt(error, "Couldn't bring the file back"),
       );
     },
   });

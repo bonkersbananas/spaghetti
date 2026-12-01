@@ -6,6 +6,7 @@
 import type { AttemptResponse } from "@shared/api";
 import type { QueryClient } from "@tanstack/react-query";
 import { toast } from "@/components/ui/Toast";
+import { couldnt } from "@/lib/couldnt";
 import { api } from "./api";
 import { patchCachedItem } from "./items";
 import { canEdit } from "./read-only";
@@ -36,9 +37,9 @@ export function sayWhoStarted(queryClient: QueryClient, { itemId, attemptId, bef
   setInCaches(queryClient, itemId, attemptId, who);
   const sent = send(attemptId, who).then(
     () => true,
-    () => {
+    (error) => {
       setInCaches(queryClient, itemId, attemptId, before);
-      toast.error("Couldn't save that", "Try again in a moment.");
+      couldnt(error, "Couldn't save that", "Try again in a moment.");
       return false;
     },
   );
@@ -46,9 +47,9 @@ export function sayWhoStarted(queryClient: QueryClient, { itemId, attemptId, bef
     onUndo: async () => {
       if (!(await sent)) return;
       setInCaches(queryClient, itemId, attemptId, before);
-      await send(attemptId, before).catch(() => {
+      await send(attemptId, before).catch((error) => {
         setInCaches(queryClient, itemId, attemptId, who);
-        toast.error("Couldn't undo that", "Try again in a moment.");
+        couldnt(error, "Couldn't undo that", "Try again in a moment.");
       });
     },
   });

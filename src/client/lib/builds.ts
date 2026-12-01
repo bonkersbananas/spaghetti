@@ -26,6 +26,7 @@ import { bedOrderKey, compareBedOrder, livePrintProgress, printProgress } from "
 import { type QueryClient, queryOptions, useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { toast } from "@/components/ui/Toast";
+import { couldnt } from "@/lib/couldnt";
 import { ApiError, api, wasAnswered } from "./api";
 import type { DraftPhoto } from "./capture";
 import { itemKeys } from "./item-keys";
@@ -85,7 +86,7 @@ async function changeStage(
       upNext: saved.upNext,
       updatedAt: saved.updatedAt,
     }));
-  } catch {
+  } catch (error) {
     if (before) {
       patchCachedItem(queryClient, id, (item) => ({
         ...item,
@@ -96,7 +97,7 @@ async function changeStage(
         upNext: before.upNext,
       }));
     }
-    toast.error("Couldn't save that change", "It's back the way it was. Try again in a moment.");
+    couldnt(error, "Couldn't save that change", "It's back the way it was. Try again in a moment.");
   }
 }
 
@@ -106,9 +107,9 @@ export async function setCover(queryClient: QueryClient, id: string, photoId: st
   patchCachedItem(queryClient, id, (item) => ({ ...item, coverPhotoId: photoId }));
   try {
     await api<ItemResponse>(`/items/${id}`, { method: "PATCH", json: { coverPhotoId: photoId } });
-  } catch {
+  } catch (error) {
     patchCachedItem(queryClient, id, (item) => ({ ...item, coverPhotoId: before }));
-    toast.error("Couldn't save that change", "It's back the way it was. Try again in a moment.");
+    couldnt(error, "Couldn't save that change", "It's back the way it was. Try again in a moment.");
   }
 }
 
@@ -121,7 +122,7 @@ export function startBuild(queryClient: QueryClient, item: ItemView) {
   // Other toasts (another item's undo, a waiting update) stay.
   toast.dismiss(`draft-${item.id}`);
   toast.undo("Started building", {
-    description: wasUpNext !== null ? "Off Up next." : undefined,
+    description: wasUpNext !== null ? "Taken off Up next." : undefined,
     onUndo: () => void changeStage(queryClient, item.id, "idea", wasUpNext !== null ? { upNext: wasUpNext } : {}),
   });
 }
@@ -368,7 +369,7 @@ export function deleteAttempt(queryClient: QueryClient, itemId: string, attempt:
           if (error instanceof ApiError && error.status === 404) return true;
           putBack(toRestore);
           outbox.restorePhotos(itemId, queuedPhotos);
-          toast.error(`Couldn't delete attempt ${attempt.number}`, "It's back where it was.");
+          couldnt(error, `Couldn't delete attempt ${attempt.number}`, "It's back where it was.");
           // Refused: never deleted. With no answer it may have been, and Undo still brings it back on the server.
           return wasAnswered(error) ? false : "unknown";
         },
@@ -387,8 +388,8 @@ export function deleteAttempt(queryClient: QueryClient, itemId: string, attempt:
         void queryClient.invalidateQueries({ queryKey: ["spools"] });
         // Photos still on this device go up once the attempt is back.
         outbox.restorePhotos(itemId, queuedPhotos);
-      } catch {
-        toast.error("Couldn't bring the attempt back", "Try again in a moment.");
+      } catch (error) {
+        couldnt(error, "Couldn't bring the attempt back", "Try again in a moment.");
       }
     },
   });
@@ -490,8 +491,8 @@ export function addTag(queryClient: QueryClient, kind: TagKind, label: string): 
       ? tags
       : [...(tags ?? []), { kind, slug, label: trimmed }],
   );
-  void api<TagResponse>("/tags", { method: "POST", json: { kind, label: trimmed } }).catch(() =>
-    toast.error("Couldn't save that tag", "It's on this attempt, but won't be offered next time."),
+  void api<TagResponse>("/tags", { method: "POST", json: { kind, label: trimmed } }).catch((error) =>
+    couldnt(error, "Couldn't save that tag", "It's on this attempt, but won't be offered next time."),
   );
   return slug;
 }
