@@ -310,8 +310,23 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
     const user = queryClient.getQueryData(sessionQuery.queryKey);
     if ((!note && !current.length) || !user) return null;
 
-    const firstEver = isFirstIdea(queryClient.getQueryData(ideasQuery.queryKey));
     const itemId = crypto.randomUUID();
+    // The ideas may not have answered yet (a capture right after opening the app): ask, before this one is sent.
+    const nothingQueued = outbox.getSnapshot().entries.length === 0;
+    const cachedIdeas = queryClient.getQueryData(ideasQuery.queryKey);
+    const firstEver =
+      cachedIdeas === undefined
+        ? isFirstIdea([], nothingQueued)
+          ? queryClient.fetchQuery(ideasQuery).then(
+              (ideas) =>
+                isFirstIdea(
+                  ideas.filter((idea) => idea.id !== itemId),
+                  nothingQueued,
+                ),
+              () => false,
+            )
+          : false
+        : isFirstIdea(cachedIdeas, nothingQueued);
     const now = Date.now();
     void outbox.add({
       itemId,
@@ -328,12 +343,13 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
     clearPhotos();
     setOpen(false);
     setLanded(itemId);
-    if (firstEver) {
+    void Promise.resolve(firstEver).then((first) => {
+      if (!first) return;
       try {
         localStorage.setItem(FIRST_KEY, "1");
       } catch {}
       toast.delight("First one in the pot", "Every print starts as an idea like this. Add more whenever they come.");
-    }
+    });
     return itemId;
   }, [draft, queryClient, setDraft, photosRef, clearPhotos]);
 
@@ -500,13 +516,13 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
 }
 
 /** The very first idea in the workspace, seen on this device only once. */
-function isFirstIdea(ideas: unknown[] | undefined): boolean {
+function isFirstIdea(ideas: unknown[] | undefined, nothingQueued: boolean): boolean {
   try {
     if (localStorage.getItem(FIRST_KEY)) return false;
   } catch {
     return false;
   }
-  return Array.isArray(ideas) && ideas.length === 0 && outbox.getSnapshot().entries.length === 0;
+  return Array.isArray(ideas) && ideas.length === 0 && nothingQueued;
 }
 
 export function useCapture(): CaptureContextValue {
