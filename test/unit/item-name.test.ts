@@ -92,6 +92,23 @@ describe("noteAfterName", () => {
   });
 });
 
+describe("a name borrowed from words loses one closing full stop", () => {
+  it("drops it from a note's first line and a link's title, keeps ? ! … and an ellipsis of dots", () => {
+    expect(nameOf({ title: null, note: "Bag clips for the coffee, with a spoon holder on the side." })).toBe(
+      "Bag clips for the coffee, with a spoon holder on the side",
+    );
+    expect(nameOf({ title: null, note: "Could it be a hook?" })).toBe("Could it be a hook?");
+    expect(nameOf({ title: null, note: "A hook!" })).toBe("A hook!");
+    expect(nameOf({ title: null, note: "Maybe a hook…" })).toBe("Maybe a hook…");
+    expect(nameOf({ title: null, note: "Maybe a hook..." })).toBe("Maybe a hook...");
+    expect(nameOf({ title: null, note: `${GRIDFINITY}`, linkTitle: "Gridfinity baseplate." })).toBe(
+      "Gridfinity baseplate",
+    );
+    // A title someone typed is theirs, full stop and all.
+    expect(nameOf({ title: "Hook.", note: "x" })).toBe("Hook.");
+  });
+});
+
 describe("linkName (the Worker's reading of a link)", () => {
   it("tidies a page's title of its site's name, else reads the address", () => {
     expect(linkName(GRIDFINITY, "Gridfinity baseplate, 4x4 | MakerWorld")).toBe("Gridfinity baseplate, 4x4");

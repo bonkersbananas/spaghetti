@@ -103,9 +103,11 @@ test("the Journal's one-line upkeep notice cuts the task's words, never the coun
   await expect(page.getByRole("heading", { level: 1, name: "Journal" })).toBeVisible();
   const line = page.getByRole("link", { name: /2 more due/ });
   await expect(line).toBeVisible();
-  const more = line.getByText(". 2 more due");
+  const more = line.getByText("· 2 more due");
   await expect(more).toBeVisible();
   // The count shows whole: nothing of it is clipped by the row's edge.
+  // Shortened words end in the ellipsis, then the separator: never "…. 2 more due".
+  await expect(line).not.toContainText("….");
   expect(await more.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
   const box = await more.boundingBox();
   const parent = await line.boundingBox();

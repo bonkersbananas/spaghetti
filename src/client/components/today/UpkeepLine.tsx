@@ -27,7 +27,7 @@ export default function UpkeepLine({ oneLine = false }: { oneLine?: boolean }) {
         <span className={cn(oneLine && "flex min-w-0")}>
           <span className={cn("text-ink font-semibold", oneLine && "truncate")}>{line.text}</span>
           {line.more && (
-            <span className={cn("text-ink-faint", oneLine && "shrink-0 whitespace-nowrap")}>. {line.more}</span>
+            <span className={cn("text-ink-faint ml-1.5", oneLine && "shrink-0 whitespace-nowrap")}>· {line.more}</span>
           )}
         </span>
       </QuietRowContent>
