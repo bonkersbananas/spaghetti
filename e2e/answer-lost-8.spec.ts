@@ -120,7 +120,10 @@ test("a line the server refuses while the person is in the field says it comes b
   await addField(page).fill(glue);
   await addField(page).press("Enter");
   await expect(page.getByText("The list is full. Take a few things off it first.", { exact: false })).toBeVisible();
-  await expect(page.getByText(/It'll be back in the field when you leave it\./)).toBeVisible();
+  // Said once, under the field (not repeated in the toast).
+  await expect(
+    page.getByRole("status").filter({ hasText: `${glue} goes back in the field when you leave it.` }),
+  ).toBeVisible();
   await addField(page).blur();
   await expect(addField(page)).toHaveValue(glue);
 });
