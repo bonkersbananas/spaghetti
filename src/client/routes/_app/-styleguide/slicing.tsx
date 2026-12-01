@@ -218,6 +218,14 @@ const TOO_BIG: FileSlice = {
   volume: [256, 256, 261],
   fitScale: 78,
 };
+/** A model with more triangles than a phone slices: left to a laptop or desktop, which slices it when it opens it. */
+const TOO_DETAILED: FileSlice = {
+  ...SAMPLE_SLICE,
+  status: "failed",
+  problem: "memory",
+  device: "phone",
+  skipped: true,
+};
 /**
  * Recipes to slice with, as recipesFor offers them: two for the model's filament (one that kept a slice's settings,
  * one from a slicer's own file), then one for another (set apart on a phone).
@@ -482,7 +490,7 @@ export function SlicingSection() {
           <Label>
             A model Spaghetti slices: saving (a big file in parts says how far, or that it stopped, with one tap),
             waiting (a pulse), slicing, sliced (led by the print, the name quieter, and how it was sliced), a caution
-            and its one tap, why it couldn't be, and not sliced yet
+            and its one tap, why it couldn't be (on a phone, one too detailed for it), and not sliced yet
           </Label>
           <ModelCard name="fusilli-knob.stl" state={{ kind: "saving" }} phone={false} />
           <ModelCard name="dragon-scale-armour.stl" state={{ kind: "saving", fraction: 0.42 }} phone={false} />
@@ -512,6 +520,13 @@ export function SlicingSection() {
             onSlice={noop}
             details={{ open: noop, summary: SUMMARY }}
             phone={false}
+          />
+          <ModelCard
+            name="lattice-vase.3mf"
+            state={{ kind: "failed", slice: TOO_DETAILED }}
+            onSlice={noop}
+            details={{ open: noop, summary: SUMMARY }}
+            phone
           />
           <ModelCard
             name="fusilli-knob.stl"

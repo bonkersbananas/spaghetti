@@ -1,4 +1,4 @@
-import { strToU8, zipSync } from "fflate";
+import { strToU8, Zip, ZipDeflate, zipSync } from "fflate";
 
 type Vec = [number, number, number];
 
@@ -419,4 +419,70 @@ export function platesProject(count = 3, tall: number[] = [120, 96, 57.6, 80, 40
     "Metadata/project_settings.config": strToU8(JSON.stringify(project)),
     ...Object.fromEntries(heights.map((_, n) => [`Metadata/plate_${n + 1}.png`, PLATE_PICTURE])),
   });
+}
+
+/**
+ * A plain 3MF of a ball of about `triangles` triangles (two a quad of `around` × rings), as a model site's file is:
+ * one mesh in 3D/3dmodel.model, coordinates to six places (`picture`: with a plate picture, as a slicer's project has). Written a ring at a time into a streamed zip, so a big one
+ * (tens of MB, over a hundred unpacked) is never one string here either.
+ */
+export function bigBallModel(triangles: number, { around = 1000, picture = false } = {}): Uint8Array {
+  const rings = Math.max(2, Math.ceil(triangles / (2 * around)));
+  const out: Uint8Array[] = [];
+  const zip = new Zip((error, chunk) => {
+    if (error) throw error;
+    out.push(chunk);
+  });
+  const types = new ZipDeflate("[Content_Types].xml", { level: 1 });
+  zip.add(types);
+  types.push(
+    strToU8(
+      `<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/></Types>`,
+    ),
+    true,
+  );
+  const model = new ZipDeflate("3D/3dmodel.model", { level: 1 });
+  zip.add(model);
+  model.push(
+    strToU8(
+      `<?xml version="1.0"?>\n<model unit="millimeter" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"><resources><object id="1" type="model" name="Ball"><mesh><vertices>\n`,
+    ),
+  );
+  for (let i = 0; i <= rings; i++) {
+    const theta = (Math.PI * i) / rings;
+    let ring = "";
+    for (let j = 0; j < around; j++) {
+      const phi = (2 * Math.PI * j) / around;
+      const x = 40 * Math.sin(theta) * Math.cos(phi) + 128;
+      const y = 40 * Math.sin(theta) * Math.sin(phi) + 128;
+      const z = 40 * Math.cos(theta) + 40;
+      ring += `<vertex x="${x.toFixed(6)}" y="${y.toFixed(6)}" z="${z.toFixed(6)}"/>\n`;
+    }
+    model.push(strToU8(ring));
+  }
+  model.push(strToU8("</vertices><triangles>\n"));
+  for (let i = 0; i < rings; i++) {
+    let ring = "";
+    for (let j = 0; j < around; j++) {
+      const a = i * around + j;
+      const b = i * around + ((j + 1) % around);
+      ring += `<triangle v1="${a}" v2="${a + around}" v3="${b}"/>\n<triangle v1="${b}" v2="${a + around}" v3="${b + around}"/>\n`;
+    }
+    model.push(strToU8(ring));
+  }
+  model.push(strToU8(`</triangles></mesh></object></resources><build><item objectid="1"/></build></model>`), true);
+  // The picture a slicer leaves of the plate, which the card shows where it doesn't slice the model.
+  if (picture) {
+    const plate = new ZipDeflate("Metadata/plate_1.png", { level: 0 });
+    zip.add(plate);
+    plate.push(PLATE_PICTURE, true);
+  }
+  zip.end();
+  const bytes = new Uint8Array(out.reduce((total, chunk) => total + chunk.length, 0));
+  let at = 0;
+  for (const chunk of out) {
+    bytes.set(chunk, at);
+    at += chunk.length;
+  }
+  return bytes;
 }

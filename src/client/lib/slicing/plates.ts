@@ -1,6 +1,7 @@
+import { phoneLimit } from "@shared/slicing/model-weight.ts";
 import { useEffect, useState } from "react";
 import { tooBigForPhone } from "@/lib/big-upload";
-import { fetchOriginal } from "./jobs";
+import { fetchOriginal, onPhone } from "./jobs";
 import type { PlatesMessage, PlatesRequest } from "./plates-worker";
 
 /**
@@ -78,7 +79,12 @@ function platesOf(fileId: string, colour: string, size: number): Promise<PlatesM
         if (message.final) end(message);
       };
       worker.onerror = () => end(null);
-      worker.postMessage({ file, colour, size } satisfies PlatesRequest);
+      worker.postMessage({
+        file,
+        colour,
+        size,
+        ...phoneLimit(onPhone()),
+      } satisfies PlatesRequest);
     });
   })().catch(() => null);
   found.set(key, job);
