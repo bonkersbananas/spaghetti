@@ -39,16 +39,17 @@ export default function CommentsLine({
   const search = { thread: 1, comment: thread.latestId } as never;
   const row = (
     <QuietRowContent icon={CommentIcon} iconClassName={counted ? undefined : "text-tomato-ink"}>
-      <span className={cn("md:block md:truncate", oneLine && "flex min-w-0 md:flex")}>
-        {oneLine ? (
-          // On one line who and where take at most half of it (the colon stays with them), so what they wrote keeps
-          // the rest.
+      <span className={cn("md:block md:truncate", oneLine && "grid grid-cols-[auto_minmax(0,1fr)] md:block")}>
+        {oneLine && line.quote ? (
+          // On a phone the comment leads its line and the idea's name sits quiet on a line of its own, so at most one
+          // of them is ever cut; from md up it is the one line "Who on Name: what they wrote", cut at its end.
           <>
-            <span className="text-ink flex max-w-1/2 min-w-0 shrink-0 font-semibold">
-              <span className="truncate">{line.lead}</span>
-              {line.quote && ":"}
+            <span className="text-ink font-semibold">{line.who}</span>
+            <span className="text-ink-faint max-md:order-last max-md:col-span-2 max-md:truncate md:text-ink md:font-semibold">
+              {" "}
+              on {line.what}
             </span>
-            {line.quote && <span className="min-w-0 flex-1 truncate pl-1">{line.quote}</span>}
+            <span className="min-w-0 truncate">: {line.quote}</span>
           </>
         ) : (
           <>

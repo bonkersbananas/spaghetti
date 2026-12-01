@@ -132,15 +132,23 @@ export function commentPushText(author: string, itemTitle: string, bodies: strin
 export function unreadLine(
   threads: UnreadCommentsResponse["threads"],
   nameOf: (authorId: string) => string,
-): { lead: string; quote: string; total: number; thread: UnreadCommentsResponse["threads"][number] } | null {
+): {
+  lead: string;
+  who: string;
+  what: string;
+  quote: string;
+  total: number;
+  thread: UnreadCommentsResponse["threads"][number];
+} | null {
   const [latest] = threads;
   if (!latest?.latestId || !latest.latestAuthorId) return null;
   const total = threads.reduce((sum, thread) => sum + thread.count, 0);
   const what = squash(latest.title ?? "") || (latest.stage === "idea" ? "an idea" : "a build");
-  const lead = `${nameOf(latest.latestAuthorId)} on ${what}`;
+  const who = nameOf(latest.latestAuthorId);
+  const lead = `${who} on ${what}`;
   const quote = clip(squash(latest.latestBody ?? ""), 90);
   // The count goes in the line's label on Today ("New comments 3"), so the lead names only the latest.
-  return { lead, quote, total, thread: latest };
+  return { lead, who, what, quote, total, thread: latest };
 }
 
 /** Where a comment's push opens: the thread on the idea's or build's page. */

@@ -3455,6 +3455,14 @@ export const shots: Shot[] = [
     },
   },
   {
+    // Named by the note's first line: the title field invites a title, and the words show once, as the note.
+    name: "idea-named-by-note",
+    path: `/ideas/${SEED_IDS.helmetHook}`,
+    prepare: async (page) => {
+      await page.getByRole("textbox", { name: "Title" }).waitFor();
+    },
+  },
+  {
     name: "idea-named-by-link-long",
     path: `/ideas/${SEED_IDS.amsRoller}`,
     prepare: async (page) => {

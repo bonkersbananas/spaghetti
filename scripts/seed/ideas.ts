@@ -45,6 +45,8 @@ export const SEED_IDS = {
   /** A photo and no words: "Untitled idea". */
   gearSet: "5eed0000-0000-4000-8000-000000000007",
   amsRoller: "5eed0000-0000-4000-8000-000000000017",
+  /** A short note and nothing else: named by its first line. */
+  helmetHook: "5eed0000-0000-4000-8000-000000000015",
 };
 
 export const SEED_IDEAS: SeedIdea[] = [
@@ -173,7 +175,7 @@ export const SEED_IDEAS: SeedIdea[] = [
   },
   {
     // A short note, the way most get jotted next to the printer.
-    id: "5eed0000-0000-4000-8000-000000000015",
+    id: SEED_IDS.helmetHook,
     by: "alex",
     ago: 3 * HOUR,
     note: "Hook for the bike helmet",

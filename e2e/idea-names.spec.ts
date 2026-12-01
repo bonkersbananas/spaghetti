@@ -54,3 +54,28 @@ test("an untitled link idea reads the same on its card, its page and in search",
   await page.goto("/ideas");
   await expect(page.locator(`a[href="/ideas/${id}"]`).first()).toContainText("Baseplate for the drawer");
 });
+
+test("a name borrowed from the note is not said again above it", async ({ page }) => {
+  const id = crypto.randomUUID();
+  const created = await page.request.post("/api/items", {
+    headers: { Origin: origin(page) },
+    data: { id, title: null, note: "Hook for the bike helmet" },
+  });
+  expect(created.ok()).toBe(true);
+
+  // Claude's naming sign ("Naming…") would hold the field's place for a minute: this is about the name without it.
+  await page.route(/\/api\/items\/[\w-]+$/, async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    await route.fulfill({ response, json: { ...body, titleJob: null } });
+  });
+  await page.goto(`/ideas/${id}`);
+  const title = page.getByRole("textbox", { name: "Title" });
+  await expect(title).toHaveValue("");
+  // The field invites a title; the words are on the page once, as the note.
+  await expect(title).toHaveAttribute("placeholder", "Add a title");
+  await expect(page.locator("article :not(h1)").getByText("Hook for the bike helmet", { exact: true })).toHaveCount(1);
+  await expect(page.getByText("Named from its first line")).toHaveCount(0);
+  // The tab and the cards still go by the first line.
+  await expect(page).toHaveTitle("Hook for the bike helmet · Spaghetti");
+});
