@@ -2,7 +2,7 @@
 
 Status: Accepted (a run of 8 prints on Nov 30, 2026 was filed in none of the builds a person had made for it)
 
-**Decision:** the matcher ([0076](0076-the-app-finds-the-build-a-print-belongs-to.md), [0080](0080-claude-second-opinion-on-a-print-s-build.md)) weighs three more things a person could check. All three together still ask rather than file; a print is only filed when a name or file agrees as before.
+**Decision:** the matcher ([0076](0076-the-app-finds-the-build-a-print-belongs-to.md), [0080](0080-claude-second-opinion-on-a-print-s-build.md)) weighs three more things a person could check. `kin` and `run` count toward asking only: a match is decided on the score without them, so a print is only filed when a name or file agrees as before.
 
 - **Made just before** (`fresh`, 10): an idea made (or a build started) in the 2 hours before the print, with nothing printed in it, now counts for ideas too, not only builds. The people had made their ideas minutes before printing and the matcher only looked at builds. It still needs something else going for it.
 - **One word in common** (`kin`, 15): a word of three letters or more (plurals and versions aside, never a number) that the print's name shares with the build's title or one of its files, when no name agrees more and no numbers differ. Parts of one thing have different names ("organizer-lid", "clip-small") but often the thing's name in them.

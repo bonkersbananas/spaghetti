@@ -235,14 +235,12 @@ describe("a print the bridge files", () => {
       .bind(uuid(), cranesFile, cranes, Date.now() - 37 * 60_000)
       .run();
 
-    // The same print again within the hour, named a little differently: its name is attempt 1's, and a person put
-    // that one here minutes ago, so it goes in by itself.
-    const { attempt } = await bridgePrints("BRKT-shelf-peg-v5(2)-print");
-    expect(attempt.itemId).toBe(lamps);
-    expect(attempt.print).toMatchObject({ placed: "matched" });
-    expect(attempt.print?.reasons[0]).toMatchObject({ kind: "printed", name: "BRKT-shelf-peg-v5(2)", attempt: 1 });
-    // The idea whose unrelated file was opened before it is not preferred.
-    expect((await itemOf(cranes)).attempts).toEqual([]);
+    const { attemptId } = await bridgePrints("BRKT-shelf-peg-v5(2)-print");
+    const { suggestions } = await (
+      await request(`/api/attempts/${attemptId}/suggestions`, { cookie })
+    ).json<PrintSuggestionsResponse>();
+    expect(suggestions.map((one) => one.itemId)).toEqual([lamps]);
+    expect(suggestions[0]?.reasons[0]).toMatchObject({ kind: "printed", name: "BRKT-shelf-peg-v5(2)", attempt: 1 });
   });
 
   it("asks again for a reprint while the first print still asks, rather than filing it in the printer's build", async () => {

@@ -533,14 +533,22 @@ export function scorePrint(print: PrintFacts, candidates: readonly MatchCandidat
     );
 }
 
+/** What a build has going for it without a shared word or a run: those only help to ask, never to file. */
+const firmScore = (scored: ScoredCandidate) =>
+  scored.score -
+  scored.reasons.reduce(
+    (sum, reason) => sum + (reason.kind === "kin" || reason.kind === "run" ? reasonWeight(reason) : 0),
+    0,
+  );
+
 /**
  * One build well ahead is a match; a few with something going for them are suggestions; else nothing. A printer's
  * build still asking which build its own print is (`unplaced`) is never matched into: nobody has said what it is.
  */
 export function placePrint(scored: readonly ScoredCandidate[], unplaced: ReadonlySet<string> = new Set()): Placement {
   const [best, ...rest] = scored;
-  const next = Math.max(0, ...rest.map((one) => one.score));
-  if (best && !unplaced.has(best.itemId) && best.score >= MATCH_SCORE && best.score - next >= MATCH_LEAD)
+  const next = Math.max(0, ...rest.map(firmScore));
+  if (best && !unplaced.has(best.itemId) && firmScore(best) >= MATCH_SCORE && firmScore(best) - next >= MATCH_LEAD)
     return { kind: "match", best };
   const suggestions = scored.filter((candidate) => candidate.score >= SUGGEST_SCORE).slice(0, MAX_SUGGESTIONS);
   return suggestions.length ? { kind: "ask", suggestions } : { kind: "none" };

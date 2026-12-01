@@ -559,3 +559,15 @@ describe("two prints of the same name a minute apart", () => {
     if (placed.kind === "ask") expect(placed.suggestions[0]?.itemId).toBe("bracket");
   });
 });
+
+describe("a shared word and a run never file a print", () => {
+  it("asks where a download and the estimate alone were 60, though a word is shared", () => {
+    const hooksSent = {
+      ...hooks,
+      sends: [{ fileId: "hook-file", at: START - 4 * MINUTE, how: "download" as const }],
+    };
+    const scored = scorePrint({ name: "hook", startedAt: START, estimateMinutes: 36 }, [hooksSent]);
+    expect(scored[0]?.score).toBe(75);
+    expect(placePrint(scored).kind).toBe("ask");
+  });
+});
