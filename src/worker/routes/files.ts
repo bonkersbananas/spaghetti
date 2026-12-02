@@ -909,6 +909,35 @@ export async function liveFile(
   return undefined;
 }
 
+/**
+ * A file taken off that is still kept for its undo (it is purged after a month), for its plate's picture on the Deleted
+ * page. Only the picture is served for it, never the bytes.
+ */
+async function removedFile(
+  c: { var: AppEnv["Variables"] },
+  id: string,
+): Promise<AttemptFileRow | ItemFileRow | TwistFileRow | undefined> {
+  const db = c.var.db;
+  const [onAttempt, onItem, onTwist] = await Promise.all([
+    db
+      .select()
+      .from(attemptFiles)
+      .where(and(eq(attemptFiles.id, id), isNotNull(attemptFiles.deletedAt)))
+      .get(),
+    db
+      .select()
+      .from(itemFiles)
+      .where(and(eq(itemFiles.id, id), isNotNull(itemFiles.deletedAt)))
+      .get(),
+    db
+      .select()
+      .from(twistFiles)
+      .where(and(eq(twistFiles.id, id), isNotNull(twistFiles.deletedAt)))
+      .get(),
+  ]);
+  return onAttempt ?? onItem ?? onTwist;
+}
+
 /** Keeps that a person took a live file of an idea or build away to print. False when there is no such file. */
 async function keepDownload(c: { var: AppEnv["Variables"] }, id: string, how: SendHow): Promise<boolean> {
   const found = await liveFile(c, id);
@@ -1004,7 +1033,9 @@ export const fileRoutes = new Hono<AppEnv>()
     if (part !== "file" && part !== "thumb" && part !== "original-thumb" && part !== "sliced") {
       return apiError(c, 404, "not_found", "No such part.");
     }
-    const file = (await liveFile(c, c.req.param("id")))?.row;
+    const file =
+      (await liveFile(c, c.req.param("id")))?.row ??
+      (part === "thumb" ? await removedFile(c, c.req.param("id")) : undefined);
     const kept =
       part === "file"
         ? file?.stored

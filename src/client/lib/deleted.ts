@@ -1,11 +1,11 @@
-import type { DeletedAttempt, DeletedItem, DeletedResponse, ItemResponse } from "@shared/api";
+import type { DeletedAttempt, DeletedItem, DeletedResponse, DeletedThing, ItemResponse } from "@shared/api";
 import { type QueryClient, queryOptions } from "@tanstack/react-query";
 import { toast } from "@/components/ui/Toast";
 import { couldnt } from "@/lib/couldnt";
 import { api } from "./api";
 import { itemKeys } from "./items";
 
-/** Ideas, builds and attempts deleted in the last 30 days, newest first. */
+/** Everything people deleted in the last 30 days that can still come back, newest first. */
 export const deletedQuery = queryOptions({
   queryKey: ["deleted"] as const,
   queryFn: async () => await api<DeletedResponse>("/deleted"),
@@ -48,6 +48,59 @@ export async function restoreDeletedAttempt(queryClient: QueryClient, entry: Del
     await api(`/attempts/${entry.id}/restore`, { method: "POST" });
     void queryClient.invalidateQueries({ queryKey: itemKeys.all });
     toast.action("Attempt restored", { label: "View", onClick: view }, entry.itemTitle ?? undefined);
+  } catch (error) {
+    couldnt(error, "Couldn't bring it back", "It may be gone for good.");
+    void queryClient.invalidateQueries({ queryKey: deletedQuery.queryKey });
+  }
+}
+
+/** Where a deleted thing's restore lives (each kind has its own endpoint). */
+function restorePath(thing: DeletedThing): string {
+  switch (thing.kind) {
+    case "photo":
+      return `/photos/${thing.id}/restore`;
+    case "file":
+      return thing.from === "item"
+        ? `/items/${thing.ownerId}/files/${thing.id}/restore`
+        : thing.from === "attempt"
+          ? `/attempts/${thing.ownerId}/file/restore`
+          : `/twists/${thing.ownerId}/file/${thing.id}/restore`;
+    case "twist":
+      return `/twists/${thing.id}/restore`;
+    case "spool":
+      return `/spools/${thing.id}/restore`;
+    case "recipe":
+      return `/recipes/${thing.id}/restore`;
+    case "comment":
+      return `/comments/${thing.id}/restore`;
+    case "upkeep":
+      return `/printer/upkeep/${thing.id}/restore`;
+  }
+}
+
+const BACK: Record<DeletedThing["kind"], string> = {
+  photo: "Photo back",
+  file: "File back",
+  twist: "Twist back",
+  spool: "Spool back",
+  recipe: "Recipe back",
+  comment: "Comment back",
+  upkeep: "Upkeep task back",
+};
+
+/** Brings back a photo, file, twist, spool, recipe, comment or upkeep task: gone from the list at once, then asked. */
+export async function restoreDeletedThing(
+  queryClient: QueryClient,
+  thing: DeletedThing,
+  where: string | undefined,
+  view: () => void,
+) {
+  without(queryClient, (list) => ({ ...list, things: list.things.filter((entry) => entry.id !== thing.id) }));
+  try {
+    await api(restorePath(thing), { method: "POST" });
+    // Whatever shows it (an idea's photos, the pantry, the twists) fetches again when next looked at.
+    void queryClient.invalidateQueries({ predicate: (query) => query.queryKey[0] !== deletedQuery.queryKey[0] });
+    toast.action(BACK[thing.kind], { label: "View", onClick: view }, where);
   } catch (error) {
     couldnt(error, "Couldn't bring it back", "It may be gone for good.");
     void queryClient.invalidateQueries({ queryKey: deletedQuery.queryKey });

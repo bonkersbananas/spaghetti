@@ -3,13 +3,14 @@ import { Hono } from "hono";
 import type { DeletedAttempt, DeletedItem, DeletedResponse } from "../../shared/api.ts";
 import { PURGE_AFTER_MS } from "../../shared/deleted.ts";
 import { attempts, items, photos } from "../db/schema.ts";
+import { deletedThings } from "../deleted-things.ts";
 import type { AppEnv } from "../env.ts";
 
 /** Most that are listed of each kind: a month of two people's deletes is far fewer. */
 const LIMIT = 200;
 
 /**
- * Recently deleted: ideas, builds and attempts that can still be restored (each has a restore endpoint,
+ * Recently deleted: ideas, builds and attempts (and, as `things`, photos, files, twists, spools, recipes, the person's own comments and upkeep tasks; worker/deleted-things.ts) that can still be restored (each has a restore endpoint,
  * decision 0006). People only. An empty idea or build, deleted untouched (a stray tap on "New build"),
  * is left out: there is nothing in it to bring back. An attempt is listed only while its build is
  * still there: restoring the build brings its attempts back with it. A printer's build merged into another (its
@@ -86,5 +87,6 @@ export const deletedRoutes = new Hono<AppEnv>().get("/", async (c) => {
     printedAt: row.printedAt.getTime(),
     deletedAt: row.deletedAt?.getTime() ?? 0,
   }));
-  return c.json<DeletedResponse>({ items: listed, attempts: listedAttempts });
+  const things = await deletedThings(db, since, c.var.user.id);
+  return c.json<DeletedResponse>({ items: listed, attempts: listedAttempts, things });
 });

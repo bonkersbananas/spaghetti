@@ -4378,7 +4378,7 @@ export const shots: Shot[] = [
       await page.reload();
       await page.getByRole("heading", { level: 1, name: "Deleted" }).waitFor();
       await page
-        .getByRole("button", { name: /^Restore/ })
+        .getByRole("button", { name: /^Bring back/ })
         .first()
         .waitFor();
     },

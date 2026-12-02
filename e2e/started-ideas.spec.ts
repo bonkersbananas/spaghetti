@@ -155,7 +155,7 @@ test("Recently deleted lists what was deleted, and Restore brings it back", asyn
   await expect(page).toHaveURL(/\/deleted$/);
   const row = page.getByRole("listitem").filter({ hasText: title });
   await expect(row).toContainText("goes for good in 30 days");
-  await row.getByRole("button", { name: /^Restore/ }).click();
+  await row.getByRole("button", { name: /^Bring back/ }).click();
   await expect(row).toHaveCount(0);
   await expect.poll(async () => (await getItem(page, id))?.title).toBe(title);
 });

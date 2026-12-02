@@ -1,8 +1,8 @@
 import { outcomeLabel } from "@shared/attempts";
-import { daysLeft } from "@shared/deleted";
 import { inlineTime } from "@shared/time";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { DeletedPhotos, DeletedThingRows, goesFor, thingLabel, useViewThing } from "@/components/deleted/DeletedThings";
 import { EmptyPot } from "@/components/illustrations/EmptyPot";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { Button } from "@/components/ui/Button";
@@ -12,7 +12,7 @@ import { MetaList } from "@/components/ui/MetaList";
 import { Photo } from "@/components/ui/Photo";
 import { Section } from "@/components/ui/Section";
 import { RowSkeleton } from "@/components/ui/Skeleton";
-import { deletedQuery, restoreDeletedAttempt, restoreDeletedItem } from "@/lib/deleted";
+import { deletedQuery, restoreDeletedAttempt, restoreDeletedItem, restoreDeletedThing } from "@/lib/deleted";
 import { itemName } from "@/lib/item-name";
 import { photoSrc } from "@/lib/previews";
 import { canEdit, useReadOnly } from "@/lib/read-only";
@@ -21,17 +21,18 @@ export const Route = createFileRoute("/_app/deleted")({
   component: RecentlyDeleted,
 });
 
-const goesFor = (deletedAt: number) => {
-  const days = daysLeft(deletedAt, Date.now());
-  return days === 1 ? "goes for good tomorrow" : `goes for good in ${days} days`;
-};
-
 function RecentlyDeleted() {
   const { data, isPending, error } = useQuery(deletedQuery);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const readOnly = useReadOnly();
-  const empty = data && !data.items.length && !data.attempts.length;
+  const viewThing = useViewThing();
+  const things = data?.things ?? [];
+  const photos = things.filter((thing) => thing.kind === "photo");
+  const others = things.filter((thing) => thing.kind !== "photo");
+  const empty = data && !data.items.length && !data.attempts.length && !things.length;
+  const bringBack = (thing: (typeof things)[number]) =>
+    canEdit() && void restoreDeletedThing(queryClient, thing, thingLabel(thing), viewThing(thing));
 
   return (
     <>
@@ -47,10 +48,16 @@ function RecentlyDeleted() {
         </EmptyState>
       ) : empty ? (
         <EmptyState illustration={<EmptyPot />} title="Nothing deleted lately">
-          An idea, build or attempt you delete waits here for a month first, so a missed Undo isn't the end.
+          Whatever you delete waits here for a month first (ideas, builds, photos, files and the rest), so a missed Undo
+          isn't the end.
         </EmptyState>
       ) : (
         <div className="flex max-w-2xl flex-col gap-10">
+          {photos.length > 0 && (
+            <Section id="deleted-photos" title="Photos" count={photos.length}>
+              <DeletedPhotos things={photos} readOnly={readOnly} onBack={bringBack} />
+            </Section>
+          )}
           {data && data.items.length > 0 && (
             <Section id="deleted-items" title="Ideas and builds" count={data.items.length}>
               <ul className="flex flex-col">
@@ -78,7 +85,7 @@ function RecentlyDeleted() {
                         size="sm"
                         icon={UndoIcon}
                         disabled={readOnly}
-                        aria-label={`Restore ${name.text}`}
+                        aria-label={`Bring back ${name.text}`}
                         onClick={() =>
                           canEdit() &&
                           void restoreDeletedItem(queryClient, entry, () =>
@@ -88,7 +95,7 @@ function RecentlyDeleted() {
                           )
                         }
                       >
-                        Restore
+                        Bring back
                       </Button>
                     </li>
                   );
@@ -119,7 +126,7 @@ function RecentlyDeleted() {
                         size="sm"
                         icon={UndoIcon}
                         disabled={readOnly}
-                        aria-label={`Restore the attempt of ${of}`}
+                        aria-label={`Bring back the attempt of ${of}`}
                         onClick={() =>
                           canEdit() &&
                           void restoreDeletedAttempt(queryClient, entry, () =>
@@ -127,12 +134,17 @@ function RecentlyDeleted() {
                           )
                         }
                       >
-                        Restore
+                        Bring back
                       </Button>
                     </li>
                   );
                 })}
               </ul>
+            </Section>
+          )}
+          {others.length > 0 && (
+            <Section id="deleted-things" title="Files and the rest" count={others.length}>
+              <DeletedThingRows things={others} readOnly={readOnly} onBack={bringBack} />
             </Section>
           )}
         </div>
