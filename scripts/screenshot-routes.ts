@@ -3529,8 +3529,14 @@ export const shots: Shot[] = [
       const bed = page.locator("section[aria-label='On the bed']");
       await bed.waitFor();
       await page.waitForTimeout(1500);
-      // The titles are on the row's later cards: swipe to the long ones.
-      await bed.evaluate((node) => node.scrollTo({ left: node.scrollWidth * 0.5 }));
+      // The short title first, with a two-line one beside it.
+      await bed.locator("article", { hasText: "Yellow robot head case" }).evaluate((node) => {
+        const row = node.closest("section");
+        if (row)
+          row.scrollTo({
+            left: row.scrollLeft + node.getBoundingClientRect().left - row.getBoundingClientRect().left - 20,
+          });
+      });
       await page.waitForTimeout(600);
     },
     beforeShot: async (page) => {

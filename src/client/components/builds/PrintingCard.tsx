@@ -241,7 +241,14 @@ export function PrintingCard({
         key={swaps.current}
         initial={swaps.current > 0 && !reduce ? { opacity: 0 } : false}
         animate={{ opacity: 1, transition: { duration: duration.base } }}
-        className={cn("grid md:h-full md:grid-cols-5 md:grid-rows-[auto_1fr]", layout.card, wide.card)}
+        className={cn(
+          "grid md:h-full md:grid-cols-5 md:grid-rows-[auto_1fr]",
+          // In Now's row on phones the cards stretch to one height: the name stays with its picture and the state and
+          // buttons sit at the foot, so a short name leaves its spare room between the two, not under itself.
+          inRow && "max-md:h-full max-md:grid-rows-[auto_auto_1fr]",
+          layout.card,
+          wide.card,
+        )}
       >
         <div
           className={cn(
@@ -338,10 +345,7 @@ export function PrintingCard({
             <h3
               className={cn(
                 "font-display text-ink min-w-0 flex-1 break-words",
-                // In Now's row on phones the second line is kept even for a short name, so cards side by side stay one
-                // height and their buttons on one line.
                 "line-clamp-2",
-                inRow && "max-md:min-h-[2lh]",
                 compact ? "text-lead md:text-title" : "text-title",
               )}
             >
@@ -411,7 +415,10 @@ export function PrintingCard({
           )}
           {answered ? (
             // The outcome is in: only which build is left, and the question above says it.
-            <OutcomeChip outcome={attempt.outcome} className={cn("self-start md:mt-auto", lead && "max-md:hidden")} />
+            <OutcomeChip
+              outcome={attempt.outcome}
+              className={cn("self-start md:mt-auto", lead && "max-md:hidden", inRow && "max-md:mt-auto")}
+            />
           ) : offBed && attempt.endedAt !== null ? (
             // The printer says it stopped: no bar to draw, only the calm question and the three answers.
             <OffTheBed
@@ -431,12 +438,16 @@ export function PrintingCard({
                   </>
                 )
               }
-              className={cn("pointer-events-auto", desktop === "row" ? "md:mt-auto" : "md:mt-3")}
+              className={cn(
+                "pointer-events-auto",
+                desktop === "row" ? "md:mt-auto" : "md:mt-3",
+                inRow && "max-md:mt-auto",
+              )}
             />
           ) : (
             <>
               {/* At the card's foot, so cards side by side have their "How did it go?" buttons on one line. */}
-              <div className="flex flex-col gap-1.5 md:mt-auto">
+              <div className={cn("flex flex-col gap-1.5 md:mt-auto", inRow && "max-md:mt-auto")}>
                 <PrintProgress
                   startedAt={attempt.printedAt}
                   estimatedMinutes={attempt.settings.estimatedMinutes}
