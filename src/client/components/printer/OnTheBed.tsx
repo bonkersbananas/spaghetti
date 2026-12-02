@@ -47,7 +47,7 @@ export function OnTheBed() {
           <button
             type="button"
             onClick={() => firstWaiting && answerHere(firstWaiting.attempt.id, null, firstWaiting.item.id)}
-            className="focus-ring touch-target text-small text-ink-soft hover:text-ink relative inline-flex items-center gap-1.5 rounded-sm font-semibold"
+            className="text-small text-ink-faint hover:text-ink focus-ring touch-target relative -my-2 rounded-sm py-2 whitespace-nowrap"
           >
             {waiting} to answer
           </button>

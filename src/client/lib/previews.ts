@@ -61,14 +61,16 @@ export function coverOf(item: Coverable<PhotoView, AttemptFile>, options: { file
 
 /**
  * What a bed card (a print on the bed or waiting for its answer) shows: that print's own newest photo (the printer's
- * camera frame, or one a person took), else what the build shows (`coverOf`, the plate on the bed first).
+ * camera frame, or one a person took), else the plate picture of its own file, else the note card. Never another
+ * attempt's photo or the build's cover: under the "Printing" badge it would read as a picture of what is on the bed.
  */
 export function printCoverOf(
   item: Coverable<PhotoView, AttemptFile>,
   attempt: { id: string; file: AttemptFile | null },
 ): Cover {
   const photo = attemptPhoto(item.photos, attempt.id);
-  return photo ? { kind: "photo", photo } : coverOf(item, { file: attempt.file });
+  if (photo) return { kind: "photo", photo };
+  return pickCover({ photos: [], attempts: [], files: [], title: item.title, note: item.note }, pictured, attempt.file);
 }
 
 /** The newest of a thing's files with a plate picture: its own (an idea's) and its attempts'. */

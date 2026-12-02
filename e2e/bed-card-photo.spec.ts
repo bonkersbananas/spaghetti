@@ -76,3 +76,33 @@ test("a build whose attempt worked leads with that attempt's photo", async ({ pa
   await expect(card.locator(`img[src*="${workedPhoto}"]`).first()).toBeAttached();
   await expect(card.locator(`img[src*="${ownPhoto}"]`)).toHaveCount(0);
 });
+
+test("a print with no frame of its own shows no other attempt's photo", async ({ page }) => {
+  const headers = { Origin: origin(page) };
+  const id = crypto.randomUUID();
+  const earlier = crypto.randomUUID();
+  const printing = crypto.randomUUID();
+  const earlierFrame = crypto.randomUUID();
+  const title = `Clips ${id.slice(0, 8)}`;
+  expect((await page.request.post("/api/items", { headers, data: { id, title, stage: "building" } })).ok()).toBe(true);
+  expect(
+    (
+      await page.request.post(`/api/items/${id}/attempts`, {
+        headers,
+        data: { id: earlier, printedAt: Date.now() - 7_200_000, endedAt: Date.now() - 3_600_000, outcome: "success" },
+      })
+    ).ok(),
+  ).toBe(true);
+  await addPhoto(page, id, earlierFrame, "model-1.jpg", earlier);
+  expect(
+    (
+      await page.request.post(`/api/items/${id}/attempts`, { headers, data: { id: printing, printedAt: Date.now() } })
+    ).ok(),
+  ).toBe(true);
+
+  await page.goto("/builds");
+  const card = page.locator("article", { hasText: title }).first();
+  await expect(card).toBeVisible();
+  await expect(card.getByText("Printing", { exact: false }).first()).toBeVisible();
+  await expect(card.locator(`img[src*="${earlierFrame}"]`)).toHaveCount(0);
+});
