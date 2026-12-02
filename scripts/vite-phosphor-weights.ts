@@ -58,7 +58,7 @@ export function iconWeightsUsed(exported: string, files: Map<string, string>): M
   };
   for (const icon of names.values()) used.set(icon, new Set(["regular"]));
   const weightOf = (attributes: string) =>
-    attributes.match(/\bweight=(?:"(\w+)"|\{\s*"(\w+)"\s*\}|\{[^{}]*\?\s*"(\w+)"\s*:\s*"(\w+)"\s*\})/);
+    attributes.match(/\bweight=(?:"(\w+)"|\{\s*"(\w+)"\s*\}|\{[^{}?]*\?\s*"(\w+)"\s*:\s*"(\w+)"\s*\})/);
   const inTag = (attributes: string): string[] | "all" => {
     const weight = weightOf(attributes);
     if (attributes.includes("...") || (/\bweight=/.test(attributes) && !weight)) return "all";

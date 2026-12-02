@@ -39,6 +39,7 @@ describe("the weights each icon is asked for", () => {
 
   it("keeps every weight where a weight can't be read", () => {
     expect(weights(`<CloseIcon weight={w} />`).get("X")).toBe("all");
+    expect(weights(`<CloseIcon weight={a ? "fill" : b ? "bold" : "regular"} />`).get("X")).toBe("all");
     expect(weights(`<CloseIcon {...props} />`).get("X")).toBe("all");
     expect(
       weights(
