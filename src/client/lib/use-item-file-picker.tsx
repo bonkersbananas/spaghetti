@@ -16,11 +16,15 @@ export function useItemFilePicker(item: { id: string; pending?: boolean }, files
   const queryClient = useQueryClient();
   const picker = useRef<HTMLInputElement>(null);
   const wantsNewFile = useRef<number | null>(null);
+  // How many cards the list had when the file was taken: the new one is the card beyond them.
+  const cardsBefore = useRef(0);
+  const cardsOf = () => document.querySelectorAll<HTMLElement>(`section[aria-labelledby="files-${item.id}"] > ul > li`);
   const keepFile = (file: File) => {
     if (!canEdit(item.pending)) return;
     // The new card can come in below the fold: bring it into view once it is there. Only a longer list counts, and
     // only for a while: a file that can't be read adds nothing, and a later removal or sync must not scroll the page.
     wantsNewFile.current = files.length;
+    cardsBefore.current = cardsOf().length;
     window.setTimeout(() => {
       wantsNewFile.current = null;
     }, 10_000);
@@ -31,11 +35,13 @@ export function useItemFilePicker(item: { id: string; pending?: boolean }, files
     if (wantsNewFile.current === null || files.length <= wantsNewFile.current) return;
     wantsNewFile.current = null;
     let frames = 0;
-    // The file list loads lazily: look for its last card for a few frames.
+    // The file list loads lazily, and its new card is drawn a beat after the file is in the list: look for a card
+    // beyond those it had, for a few frames, rather than scroll to the old last one with the new below the fold.
     const look = () => {
-      const cards = document.querySelectorAll<HTMLElement>(`section[aria-labelledby="files-${item.id}"] > ul > li`);
+      const cards = cardsOf();
       const last = cards[cards.length - 1];
-      if (last) last.scrollIntoView({ block: "center", behavior: scrollBehavior() });
+      if (last && cards.length > cardsBefore.current)
+        last.scrollIntoView({ block: "center", behavior: scrollBehavior() });
       else if (frames++ < 30) requestAnimationFrame(look);
     };
     requestAnimationFrame(look);
