@@ -1,4 +1,4 @@
-import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
+import { Deflate, strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import {
   MOST_SETTINGS_BYTES,
@@ -110,6 +110,48 @@ describe("a sliced file packed before Dec 2, sent to Bambu Studio", () => {
     const lie = record(bomb);
     lie.view.setUint32(lie.at + 24, 100, true);
     expect(await sent(bomb)).toBeNull();
+    // A real bomb: half a GB of spaces in a few hundred kB, its size forged small. Unpacking stops near the limit,
+    // without the half GB ever being held.
+    const pieces: Uint8Array[] = [];
+    const deflate = new Deflate({ level: 9 }, (piece) => pieces.push(piece));
+    deflate.push(strToU8('{"name": "x",'));
+    const spaces = new Uint8Array(1024 * 1024).fill(0x20);
+    for (let i = 0; i < 512; i++) deflate.push(spaces);
+    deflate.push(strToU8('"from": "system"}'), true);
+    const packed = new Uint8Array(pieces.reduce((sum, piece) => sum + piece.length, 0));
+    let filled = 0;
+    for (const piece of pieces) {
+      packed.set(piece, filled);
+      filled += piece.length;
+    }
+    // One deflated entry, by hand: its unpacked size said to be 100 bytes.
+    const name = strToU8(SETTINGS_ENTRY);
+    const zip = new Uint8Array(30 + name.length + packed.length + 46 + name.length + 22);
+    const z = new DataView(zip.buffer);
+    z.setUint32(0, 0x04034b50, true);
+    z.setUint16(8, 8, true);
+    z.setUint32(18, packed.length, true);
+    z.setUint32(22, 100, true);
+    z.setUint16(26, name.length, true);
+    zip.set(name, 30);
+    zip.set(packed, 30 + name.length);
+    const dir = 30 + name.length + packed.length;
+    z.setUint32(dir, 0x02014b50, true);
+    z.setUint16(dir + 10, 8, true);
+    z.setUint32(dir + 20, packed.length, true);
+    z.setUint32(dir + 24, 100, true);
+    z.setUint16(dir + 28, name.length, true);
+    z.setUint32(dir + 42, 0, true);
+    zip.set(name, dir + 46);
+    const eocd = dir + 46 + name.length;
+    z.setUint32(eocd, 0x06054b50, true);
+    z.setUint16(eocd + 8, 1, true);
+    z.setUint16(eocd + 10, 1, true);
+    z.setUint32(eocd + 12, 46 + name.length, true);
+    z.setUint32(eocd + 16, dir, true);
+    const before = process.memoryUsage().rss;
+    expect(await studioFile(zip.length, async (from, to) => zip.slice(from, to))).toBeNull();
+    expect(process.memoryUsage().rss - before).toBeLessThan(200 * 1024 * 1024);
     // A directory larger than a sliced file's ever is.
     const many: Record<string, Uint8Array> = { [SETTINGS_ENTRY]: strToU8('{"name": "x", "from": "system"}') };
     for (let i = 0; i < 16_000; i++) many[`Metadata/entry_${i}.txt`] = new Uint8Array(0);

@@ -167,6 +167,9 @@ export async function studioFile(
   return { pieces, length };
 }
 
+/** How much deflated input is unpacked at a time. */
+const INFLATE_STEP = 1024;
+
 /** Deflated bytes unpacked, or undefined when they are broken or unpack to more than `most` bytes. */
 function inflateAtMost(packed: Uint8Array, most: number): Uint8Array | undefined {
   const pieces: Uint8Array[] = [];
@@ -177,7 +180,12 @@ function inflateAtMost(packed: Uint8Array, most: number): Uint8Array | undefined
       if (total > most) throw new Error("larger than it may be");
       pieces.push(piece.slice());
     });
-    inflate.push(packed, true);
+    // Fed a little at a time: Inflate unpacks all it is given before handing any of it over, and deflate unpacks at
+    // most ~1032 times its size, so no piece passes ~1 MB before the limit is checked (a zip bomb is stopped early).
+    for (let at = 0; at < packed.length || at === 0; at += INFLATE_STEP) {
+      const stop = Math.min(packed.length, at + INFLATE_STEP);
+      inflate.push(packed.subarray(at, stop), stop === packed.length);
+    }
   } catch {
     return undefined;
   }
