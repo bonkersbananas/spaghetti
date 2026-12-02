@@ -82,10 +82,38 @@ const round = (value: number, places: number) => Math.round(value * 10 ** places
  */
 const VARIANT_KEYS = ["extruder_variant_list"];
 
-/** The project settings as the file holds them: Studio's `filament_ids`, and nothing that expects variants. */
+/**
+ * The keys Bambu Studio's reader of a settings file (`ConfigBase::load_from_json`) takes as the file's own name and
+ * origin rather than as settings, each read as one string. A list there (Orca's filament presets carry `filament_id`,
+ * one per filament once merged) throws in the middle of the reading: Studio then keeps only the settings before it
+ * in key order, and loses `filament_settings_id`, `printer_settings_id` and `wipe_tower_x`/`_y` with the rest. It then
+ * asks about a "customized" preset with no name ("-") and puts the prime tower at its own default (15, 220), off
+ * the X2D's plate. Studio's own project files carry only the three it writes itself (`PROJECT_HEADER`).
+ */
+export const PRESET_HEADER_KEYS = [
+  "version",
+  "is_custom_defined",
+  "name",
+  "url",
+  "type",
+  "setting_id",
+  "filament_id",
+  "from",
+  "description",
+  "instantiation",
+] as const;
+
+/** What Bambu Studio writes at the top of a project's settings (`save_to_json(…, "project_settings", "project", …)`). */
+const PROJECT_HEADER: Config = { version: BBL_CLIENT_VERSION, name: "project_settings", from: "project" };
+
+/**
+ * The project settings as the file holds them: Studio's header and `filament_ids`, none of a preset's own name or
+ * origin, and nothing that expects variants.
+ */
 function projectSettings(input: Gcode3mfInput): Config {
-  const out: Config = { ...input.settings };
-  for (const key of VARIANT_KEYS) delete out[key];
+  const left = new Set<string>([...VARIANT_KEYS, ...PRESET_HEADER_KEYS]);
+  const out: Config = { ...PROJECT_HEADER };
+  for (const [key, value] of Object.entries(input.settings)) if (!left.has(key)) out[key] = value;
   const names = [out.filament_settings_id ?? []].flat();
   out.filament_ids = input.filaments.map(
     (filament, index) => filament.trayInfoIdx ?? bambuFilamentId(names[index] ?? ""),

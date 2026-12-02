@@ -1,4 +1,5 @@
 import { strFromU8, unzipSync } from "fflate";
+import { PRESET_HEADER_KEYS } from "../../../src/shared/slicing/gcode3mf.ts";
 import { md5Hex } from "../../../src/shared/slicing/md5.ts";
 
 /**
@@ -7,11 +8,12 @@ import { md5Hex } from "../../../src/shared/slicing/md5.ts";
  * `_handle_start_config_nozzle` and `_extract_filament_sequence_from_archive` in bbs_3mf.cpp, `PartPlateList::load_from_3mf_structure`,
  * `PresetBundle::load_config_file_config` and `validate_presets`, `SelectMachineDialog`). Each rule says why.
  *
- * `model: false` leaves out the rules for the objects' meshes (for a file from a slicer release that doesn't write them yet).
+ * `model: false` leaves out the rules for the objects' meshes, `tower: false` the one for where the prime tower is (for a
+ * file from a slicer release that doesn't write them yet).
  *
  * Returns what is wrong, none when Bambu Studio would open it in its preview, ready to print.
  */
-export function bambuStudioProblems(zip: Uint8Array, options: { model?: boolean } = {}): string[] {
+export function bambuStudioProblems(zip: Uint8Array, options: { model?: boolean; tower?: boolean } = {}): string[] {
   const problems: string[] = [];
   const files = unzipSync(zip);
   const names = Object.keys(files);
@@ -47,6 +49,25 @@ export function bambuStudioProblems(zip: Uint8Array, options: { model?: boolean 
   } catch {
     problems.push("project_settings.config is missing or not JSON");
   }
+  // load_from_json reads the keys in order (nlohmann's object is sorted) and stops at the first it can't take,
+  // keeping only those before it: so a stop before `filament_settings_id`, `printer_settings_id` or `wipe_tower_x`
+  // loses them ("customized preset" "-", the tower at Studio's default). The keys naming a preset itself are read as one
+  // string each (a list throws: Orca's per-filament `filament_id`); a setting is a string or a list of strings (a
+  // list of mixed kinds, or of numbers, stops it too).
+  const header = new Set(PRESET_HEADER_KEYS as readonly string[]);
+  for (const key of Object.keys(settings).sort()) {
+    const value = settings[key];
+    const strings = (items: unknown[]): boolean =>
+      items.every((item) => typeof item === "string") || items.every((item) => Array.isArray(item) && strings(item));
+    const readable = header.has(key)
+      ? typeof value === "string"
+      : typeof value === "string" || (Array.isArray(value) && strings(value));
+    if (!readable) {
+      problems.push(`project_settings.config's ${key} stops Studio's reader (it loses every setting after it)`);
+      break;
+    }
+  }
+
   const list = (key: string): string[] => {
     const value = settings[key];
     return Array.isArray(value) ? value.map(String) : value === undefined ? [] : [String(value)];
@@ -82,6 +103,27 @@ export function bambuStudioProblems(zip: Uint8Array, options: { model?: boolean 
     /(?:^|;)(?:filament_end_gcode|filament_start_gcode|change_filament_gcode|layer_change_gcode|machine_end_gcode|machine_pause_gcode|machine_start_gcode|template_custom_gcode|printing_by_object_gcode|before_layer_change_gcode|time_lapse_gcode|wrapping_detection_gcode)(?:;|$)/;
   if (list("different_settings_to_system").some((value) => gcodeKeys.test(value)))
     problems.push("different_settings_to_system names a G-code setting (Studio asks to confirm modified G-codes)");
+  // The prime tower of a plate in two filaments or more: Studio draws it, and keeps it when the plate is sliced again,
+  // at the plate's `wipe_tower_x`/`_y` (one value per plate, its front left corner, from the plate's origin), and at
+  // its own default (15, 220) when the file says none: off the X2D's plate for any tower deeper than 36 mm.
+  // Studio's rib tower is square, `prime_tower_width` on a side.
+  if (options.tower !== false && filaments > 1 && list("enable_prime_tower")[0] !== "0") {
+    const xs = list("wipe_tower_x").map(Number);
+    const ys = list("wipe_tower_y").map(Number);
+    const width = Number(list("prime_tower_width")[0]) || 35;
+    const corners = list("printable_area").map((point) => point.split("x").map(Number));
+    const edge = (axis: number, pick: (...values: number[]) => number) =>
+      pick(...corners.map((corner) => corner[axis] ?? Number.NaN));
+    const x = xs[0] ?? Number.NaN;
+    const y = ys[0] ?? Number.NaN;
+    if (!Number.isFinite(x) || !Number.isFinite(y))
+      problems.push("project_settings.config doesn't say where the prime tower is (Studio puts it at 15, 220)");
+    else if (
+      corners.length >= 3 &&
+      (x < edge(0, Math.min) || y < edge(1, Math.min) || x + width > edge(0, Math.max) || y + width > edge(1, Math.max))
+    )
+      problems.push(`the prime tower at ${x}, ${y} (${width} mm) isn't on the plate`);
+  }
   // Bambu's own id of each filament ("GFA00"): the AMS mapping and the printer match trays by it.
   for (const id of list("filament_ids")) {
     if (!/^GF[A-Z]\d{2}$/.test(id)) problems.push(`filament_ids has "${id}", not a Bambu filament id`);

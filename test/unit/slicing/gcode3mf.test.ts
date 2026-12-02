@@ -25,8 +25,26 @@ const GCODE = strToU8(
   ].join("\n"),
 );
 
+/**
+ * A plate's settings as `mergedSettings` hands them over: the process preset's own name and origin at the top level
+ * (Orca's presets carry them), each filament preset's `filament_id` merged into a list, and the prime tower where
+ * the slice put it.
+ */
 const settings = {
+  name: "0.20mm Standard @BBL X2D",
+  from: "system",
+  type: "process",
+  version: "2.8.0.16",
+  inherits: "",
+  setting_id: "GP004",
+  instantiation: "true",
+  filament_id: ["OFUanySo", "OFDSrzZ8"],
   printer_model: "Bambu Lab X2D",
+  printable_area: ["0x0", "256x0", "256x256", "0x256"],
+  enable_prime_tower: "1",
+  prime_tower_width: "35",
+  wipe_tower_x: ["211"],
+  wipe_tower_y: ["196"],
   printer_settings_id: "Bambu Lab X2D 0.4 nozzle",
   extruder_type: ["Direct Drive", "Bowden"],
   extruder_variant_list: ["Direct Drive Standard,Direct Drive High Flow", "Bowden Standard,Bowden High Flow"],
@@ -134,6 +152,13 @@ describe("packGcode3mf", () => {
     expect(JSON.parse(strFromU8(files["Metadata/project_settings.config"] ?? new Uint8Array()))).toEqual({
       ...settings,
       extruder_variant_list: undefined,
+      filament_id: undefined,
+      setting_id: undefined,
+      type: undefined,
+      instantiation: undefined,
+      version: "02.08.01.55",
+      name: "project_settings",
+      from: "project",
       filament_ids: ["GFA00", "GFG99"],
     });
     expect(JSON.parse(strFromU8(files["Metadata/plate_1.json"] ?? new Uint8Array()))).toMatchObject({
@@ -150,6 +175,28 @@ describe("packGcode3mf", () => {
     const model = strFromU8(files["3D/3dmodel.model"] ?? new Uint8Array()).replace("BambuStudio-", "OrcaSlicer-");
     files["3D/3dmodel.model"] = strToU8(model);
     expect(bambuStudioProblems(zipSync(files))).toEqual([expect.stringContaining('not "BambuStudio-<version>"')]);
+  });
+
+  it("writes the project settings as Bambu Studio writes its own: its header, none of a preset's, the tower kept", () => {
+    const project = JSON.parse(strFromU8(unzipSync(packed())["Metadata/project_settings.config"] ?? new Uint8Array()));
+    // Studio's reader takes these as the file's own name and origin, each one string: none of the presets' are kept.
+    expect(project).toMatchObject({ version: "02.08.01.55", name: "project_settings", from: "project" });
+    for (const key of ["filament_id", "setting_id", "type", "instantiation"]) expect(project).not.toHaveProperty(key);
+    // The settings it reads by: the presets by their names, and where the slice put the tower.
+    expect(project).toMatchObject({
+      printer_settings_id: "Bambu Lab X2D 0.4 nozzle",
+      filament_settings_id: ["Bambu PLA Basic @BBL X2D 0.4 nozzle", "Generic PETG @BBL X2D 0.4 nozzle"],
+      print_settings_id: "0.20mm Standard @BBL X2D",
+      inherits: "",
+      wipe_tower_x: ["211"],
+      wipe_tower_y: ["196"],
+      filament_ids: ["GFA00", "GFG99"],
+    });
+    // Every value is a string or a list of strings, as Studio reads them.
+    for (const value of Object.values(project))
+      expect(typeof value === "string" || (Array.isArray(value) && value.every((v) => typeof v === "string"))).toBe(
+        true,
+      );
   });
 
   it("breaks each rule of Bambu Studio's reader it was written from, and the rules notice", () => {
@@ -188,6 +235,25 @@ describe("packGcode3mf", () => {
         ),
       ),
     ).toEqual([expect.stringContaining("extruder_variant_list")]);
+    // Orca's per-filament filament_id, a list where Studio reads one string: it stops reading there and loses the
+    // presets' names and the tower after it (xixa, Dec 2: a "customized" preset "-", the tower off the plate).
+    expect(
+      tamper((f) =>
+        edit(f, "Metadata/project_settings.config", (t) =>
+          t.replace(/"filament_ids"/, '"filament_id": ["OFUanySo", "OFDSrzZ8"],\n"filament_ids"'),
+        ),
+      ),
+    ).toEqual([expect.stringContaining("filament_id stops Studio's reader")]);
+    expect(
+      tamper((f) => edit(f, "Metadata/project_settings.config", (t) => t.replace(/"wipe_tower_x": \[[^\]]*\],/, ""))),
+    ).toEqual([expect.stringContaining("doesn't say where the prime tower is")]);
+    expect(
+      tamper((f) =>
+        edit(f, "Metadata/project_settings.config", (t) =>
+          t.replace(/"wipe_tower_y": \[[^\]]*\]/, '"wipe_tower_y": ["230"]'),
+        ),
+      ),
+    ).toEqual([expect.stringContaining("isn't on the plate")]);
     expect(tamper((f) => edit(f, "Metadata/plate_1.gcode.md5", (t) => t.toLowerCase()))).toEqual([
       expect.stringContaining("upper case"),
     ]);

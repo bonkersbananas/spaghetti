@@ -4,6 +4,7 @@
  * Each setting is what was chosen, else what the project says, else the defaults. Pure, so the worker and the tests
  * share it.
  */
+import { type Box, type PlateArea, towerSpot } from "./arrange.ts";
 import { DEFAULT_SLICING } from "./defaults.ts";
 import type { Config, ConfigValue } from "./gcode3mf.ts";
 import {
@@ -336,4 +337,22 @@ export function mergedSettings(setup: Pick<SliceSetup, "machine" | "process" | "
     if (values.length) merged[key] = values;
   }
   return merged;
+}
+
+/**
+ * Puts the prime tower of a plate in two filaments or more where `towerSpot` says (the project's place, else a free
+ * corner), in the process settings the engine slices with and the sliced file keeps (`wipe_tower_x`/`_y`, one value
+ * for the one plate, as Bambu Studio reads them per plate). Returns the spot, null for a plate in one filament.
+ */
+export function placeTower(
+  setup: Pick<SliceSetup, "process" | "filaments" | "tower">,
+  boxes: Box[],
+  plate: PlateArea,
+): { x: number; y: number } | null {
+  if (!boxes.length || setup.filaments.length < 2) return null;
+  const width = Number(first(setup.process.prime_tower_width)) || 35;
+  const spot = towerSpot(boxes, plate, width, setup.tower);
+  setup.process.wipe_tower_x = [String(Math.round(spot.x))];
+  setup.process.wipe_tower_y = [String(Math.round(spot.y))];
+  return spot;
 }

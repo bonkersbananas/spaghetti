@@ -19,6 +19,7 @@ import {
   MissingPreset,
   mergedSettings,
   type PresetSet,
+  placeTower,
   type SliceSetup,
   sliceSetup,
 } from "@shared/slicing/configs.ts";
@@ -312,11 +313,11 @@ async function run(request: SliceRequest) {
         : await originalPicture(objects, setup);
     }
 
-    const tower = objects.length && setup.filaments.length > 1 ? towerSpot(objects, plate, setup) : null;
-    if (tower) {
-      setup.process.wipe_tower_x = [String(Math.round(tower.x))];
-      setup.process.wipe_tower_y = [String(Math.round(tower.y))];
-    }
+    placeTower(
+      setup,
+      objects.map((object) => boundsOf(object.positions)),
+      plate,
+    );
     // Spaghetti's own slicer when it is asked for; OrcaSlicer's engine for what ours can't slice yet (decision 0055).
     const ours = oursSlices ? await withOurs(request, setup, objects, slicing) : null;
     if (ours && !ours.ok) fallback = ours.fallback;
@@ -782,33 +783,6 @@ function boxCorners(box: Box, factor: number): Float32Array {
 }
 
 /**
- * Where the prime tower goes once two filaments print: where the project put it, else the first corner of the
- * plate that no object comes near (the back right first, where Bambu Studio puts it).
- */
-function towerSpot(objects: Placed[], plate: ReturnType<typeof plateArea>, setup: SliceSetup) {
-  if (setup.tower) return setup.tower;
-  const width = Number(first(setup.process.prime_tower_width)) || 35;
-  const depth = 50;
-  const margin = 10;
-  const boxes = objects.map((object) => boundsOf(object.positions));
-  const corners = [
-    { x: plate.maxX - width - margin, y: plate.maxY - depth - margin },
-    { x: plate.minX + margin, y: plate.maxY - depth - margin },
-    { x: plate.maxX - width - margin, y: plate.minY + margin },
-    { x: plate.minX + margin, y: plate.minY + margin },
-  ];
-  const clear = (spot: { x: number; y: number }) =>
-    boxes.every(
-      (box) =>
-        box.max[0] + 5 < spot.x ||
-        box.min[0] - 5 > spot.x + width ||
-        box.max[1] + 5 < spot.y ||
-        box.min[1] - 5 > spot.y + depth,
-    );
-  return corners.find(clear) ?? corners[0];
-}
-
-/**
  * The plate picture as a PNG, in the filaments' colours (with `parts`, an object made of parts in different filaments
  * in theirs; a painted object in its paint); null where the browser can't encode one in a worker.
  */
@@ -941,10 +915,11 @@ async function sliceWithEngineFitted(
     let last: unknown = error;
     for (const width of [60, 90]) {
       setup.process.prime_tower_width = [String(width)];
-      const tower = towerSpot(objects, plate, setup);
-      if (!tower) break;
-      setup.process.wipe_tower_x = [String(Math.round(tower.x))];
-      setup.process.wipe_tower_y = [String(Math.round(tower.y))];
+      placeTower(
+        setup,
+        objects.map((object) => boundsOf(object.positions)),
+        plate,
+      );
       try {
         return await sliceWithEngine(engine, setup, objects);
       } catch (again) {
