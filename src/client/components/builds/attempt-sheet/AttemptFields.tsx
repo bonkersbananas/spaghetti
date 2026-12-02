@@ -318,7 +318,7 @@ export function AttemptFields(props: FieldsProps) {
     </Fragment>
   );
   // Every sheet opens at its top (PR 690) and stays where the person scrolls it: answering a print starts at its photos,
-  // logging a new attempt at its file and settings, with Claude's ideas and the tiles under them.
+  // logging a new attempt at how it went and its photos, with the file, settings and Claude's ideas under them.
 
   // Partly or Spaghetti picked on a laptop: the person's own words come first, so the note takes the focus and typing
   // goes straight in. Not on a phone: its keyboard would cover the tile just tapped and every tag, so the tags come
@@ -364,19 +364,20 @@ export function AttemptFields(props: FieldsProps) {
           settingsBlock,
         ]
     : isNew
-      ? // Logging a new attempt: the file and the settings are the point, so they come first; the photos, the note and
-        // the tiles at the foot, under the thumb, and what an answer adds (the tags) under the tiles.
+      ? // Logging a new attempt: standing at the printer it is how it went and the photos, so those come first (the
+        // tiles, the photos, the note, then what an answer adds); the file, the settings and Claude's ideas for the
+        // next try, which is what starting a print needs, follow.
         [
+          outcomeBlock,
+          photosBlock,
+          noteBlock,
+          tagsBlock,
+          plateBlock,
           fileBlock,
           settingsBlock,
           notEnoughBlock,
           whenBlock,
           coachBlock,
-          plateBlock,
-          photosBlock,
-          noteBlock,
-          outcomeBlock,
-          tagsBlock,
         ]
       : // Answering a print: photos first, then the note, the tiles and the tags under them; the date, the file and the
         // settings are the tail, one scroll away. The same from the first frame, whatever is tapped.
