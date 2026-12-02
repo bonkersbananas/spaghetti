@@ -338,8 +338,10 @@ export function PrintingCard({
             <h3
               className={cn(
                 "font-display text-ink min-w-0 flex-1 break-words",
-                // Beside the small square two lines cost nothing: the square is taller.
-                inRow && lead ? "line-clamp-2 max-md:line-clamp-1" : "line-clamp-2",
+                // In Now's row on phones the second line is kept even for a short name, so cards side by side stay one
+                // height and their buttons on one line.
+                "line-clamp-2",
+                inRow && "max-md:min-h-[2lh]",
                 compact ? "text-lead md:text-title" : "text-title",
               )}
             >
