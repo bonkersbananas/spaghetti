@@ -61,7 +61,7 @@ export function coverOf(item: Coverable<PhotoView, AttemptFile>, options: { file
 
 /**
  * What a bed card (a print on the bed or waiting for its answer) shows: that print's own newest photo (the printer's
- * camera frame, or one a person took), else the plate picture of its own file, else the note card. Never another
+ * camera frame, or one a person took), else the plate picture of its own file, else a note cover, which the card draws as a glyph tile. Never another
  * attempt's photo or the build's cover: under the "Printing" badge it would read as a picture of what is on the bed.
  */
 export function printCoverOf(
