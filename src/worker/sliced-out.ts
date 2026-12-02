@@ -17,9 +17,14 @@ export async function slicedOut(
   const fixedTag = studioEtag(head.httpEtag);
   // A copy sent fixed is still good while the stored file is the same (the fix always makes the same bytes of it).
   if (tags.includes(fixedTag)) return { body: null, length: 0, etag: fixedTag, type };
+  // Every range is of the file head saw: one sliced again meanwhile fails the read (the download is cut off) rather
+  // than mixing two files' bytes under the first one's length and ETag.
   const range = async (from: number, to: number) => {
-    const object = await bucket.get(key, { range: { offset: from, length: to - from } });
-    if (!object) throw new Error("The sliced file went while it was read.");
+    const object = await bucket.get(key, {
+      range: { offset: from, length: to - from },
+      onlyIf: { etagMatches: head.etag },
+    });
+    if (!object || !("body" in object)) throw new Error("The sliced file changed while it was read.");
     return object;
   };
   const fixed = await studioFile(

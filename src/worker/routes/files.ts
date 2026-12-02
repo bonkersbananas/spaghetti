@@ -939,7 +939,6 @@ async function removedFile(
   return onAttempt ?? onItem ?? onTwist;
 }
 
-/** Keeps that a person took a live file of an idea or build away to print. False when there is no such file. */
 /**
  * A model's sliced file for a signed-in person: checked, not kept for long (it changes when sliced again), and one
  * packed before Dec 2 with its project settings fixed for Bambu Studio on the way (sliced-out.ts).
@@ -956,6 +955,7 @@ async function slicedResponse(c: Context<AppEnv>, id: string, name: string) {
   return c.body(object.body);
 }
 
+/** Keeps that a person took a live file of an idea or build away to print. False when there is no such file. */
 async function keepDownload(c: { var: AppEnv["Variables"] }, id: string, how: SendHow): Promise<boolean> {
   const found = await liveFile(c, id);
   if (!found || found.table === "twist") return false;

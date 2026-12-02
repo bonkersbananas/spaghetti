@@ -10,6 +10,7 @@ import type { SlicingSettings } from "../../src/shared/slicing/settings.ts";
 import type { FileSlice } from "../../src/shared/slicing/types.ts";
 import { signOpenLink, verifyOpenLink } from "../../src/worker/open-link.ts";
 import { PURGE_AFTER_MS, purgeDeleted } from "../../src/worker/photos.ts";
+import { slicedOut } from "../../src/worker/sliced-out.ts";
 import { slicedTag } from "../fixtures/models/sliced-before-fix.ts";
 import { bambuStudioProblems } from "../unit/slicing/bambu-rules.ts";
 import { addUser, request, resetDb, signIn } from "./helpers.ts";
@@ -747,6 +748,16 @@ describe("open in Bambu Studio: signed links (decision 0058)", () => {
     });
     expect(old.status).toBe(200);
     expect(new Uint8Array(await old.arrayBuffer())).toEqual(bytes);
+  });
+
+  it("cuts the fixed download off, rather than mixing two files, when the model is sliced again meanwhile", async () => {
+    const key = `files/${uuid()}/sliced`;
+    await env.PHOTOS.put(key, slicedTag());
+    const out = await slicedOut(env.PHOTOS, key);
+    expect(out?.body).toBeTruthy();
+    // Sliced again after the fix was planned from the old file's directory and settings, before its bytes were sent.
+    await env.PHOTOS.put(key, slicedTag("now"));
+    await expect(new Response(out?.body).arrayBuffer()).rejects.toThrow();
   });
 
   it("hands a sliced file packed now as it is stored", async () => {
