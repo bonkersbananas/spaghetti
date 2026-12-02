@@ -527,7 +527,8 @@ export async function fileThePrint(
                 reasons: placement.best.reasons,
                 itemId: target.id,
                 ownItemId: item.id,
-                ownTitle: retitle ?? item.title,
+                // The merged-away build keeps its title as it was: "Not this build?" brings it back by that.
+                ownTitle: item.title,
                 asking: false,
                 // The attempt's insert starts an idea it matched: "Not this build?" makes it an idea again, in its
                 // place in Up next.
