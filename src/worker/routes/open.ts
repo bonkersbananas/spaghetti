@@ -6,6 +6,7 @@ import { getDb } from "../db/index.ts";
 import type { AppEnv } from "../env.ts";
 import { verifyOpenLink } from "../open-link.ts";
 import { fileKey } from "../photos.ts";
+import { slicedOut } from "../sliced-out.ts";
 import { disposition, liveFile } from "./files.ts";
 
 /** What a live file's part is called and whether there is one to open: its own .3mf (or .stl, wrapped), or a model's sliced file. */
@@ -38,15 +39,18 @@ export const openRoutes = new Hono<AppEnv>()
     if (!link) return gone();
     const found = await openable(c, link.id, link.part);
     if (!found) return gone();
-    const object = await c.env.PHOTOS.get(fileKey(link.id, link.part));
-    if (!object) return gone();
+    const key = fileKey(link.id, link.part);
+    // A sliced file packed before Dec 2 goes with its project settings fixed for Bambu Studio's reader (sliced-out.ts).
+    const object = link.part === "sliced" ? await slicedOut(c.env.PHOTOS, key) : await c.env.PHOTOS.get(key);
+    if (!object?.body) return gone();
+    const length = "length" in object ? object.length : object.size;
     c.header("Cache-Control", "no-store");
     c.header("Content-Type", "application/octet-stream");
     c.header("Content-Disposition", disposition(openName(found.name)));
     const wrapped = link.part === "file" && isStlName(found.name);
     // An .stl goes out as a 3MF made as it is read: its length isn't known beforehand.
-    if (!wrapped) c.header("Content-Length", String(object.size));
+    if (!wrapped) c.header("Content-Length", String(length));
     c.header("X-Content-Type-Options", "nosniff");
     c.header("Referrer-Policy", "no-referrer");
-    return c.body(wrapped ? stlTo3mf(object.body, object.size) : object.body);
+    return c.body(wrapped ? stlTo3mf(object.body, length) : object.body);
   });

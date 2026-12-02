@@ -37,6 +37,7 @@ import { apiError, toApiFile } from "../http.ts";
 import { ideaHome, noteFollowed } from "../idea-moves.ts";
 import { canSignLinks, signOpenLink } from "../open-link.ts";
 import { type FilePart, fileKey, fileKeys } from "../photos.ts";
+import { slicedOut } from "../sliced-out.ts";
 import { slicingSettings } from "../slicing-schema.ts";
 import { loadAttempt, settings } from "./attempts.ts";
 import { openable } from "./open.ts";
@@ -939,6 +940,22 @@ async function removedFile(
 }
 
 /** Keeps that a person took a live file of an idea or build away to print. False when there is no such file. */
+/**
+ * A model's sliced file for a signed-in person: checked, not kept for long (it changes when sliced again), and one
+ * packed before Dec 2 with its project settings fixed for Bambu Studio on the way (sliced-out.ts).
+ */
+async function slicedResponse(c: Context<AppEnv>, id: string, name: string) {
+  const object = await slicedOut(c.env.PHOTOS, fileKey(id, "sliced"), c.req.header("if-none-match"));
+  if (!object) return apiError(c, 404, "not_found", "That file isn't here.");
+  c.header("Cache-Control", "private, no-cache");
+  c.header("ETag", object.etag);
+  if (!object.body) return c.body(null, 304);
+  c.header("Content-Type", object.type);
+  c.header("Content-Disposition", disposition(name));
+  c.header("Content-Length", String(object.length));
+  return c.body(object.body);
+}
+
 async function keepDownload(c: { var: AppEnv["Variables"] }, id: string, how: SendHow): Promise<boolean> {
   const found = await liveFile(c, id);
   if (!found || found.table === "twist") return false;
@@ -1045,6 +1062,7 @@ export const fileRoutes = new Hono<AppEnv>()
             ? file?.kind === "model" && file.slice?.originalPicture === true
             : file?.kind === "model" && file.slice?.status === "sliced";
     if (!file || !kept) return apiError(c, 404, "not_found", "That file isn't here.");
+    if (part === "sliced") return slicedResponse(c, file.id, slicedName(file.name));
     const object = await c.env.PHOTOS.get(fileKey(file.id, part), { onlyIf: c.req.raw.headers });
     if (!object) return apiError(c, 404, "not_found", "That file isn't here.");
     // A model's picture and sliced file change when it is sliced again: they are checked, not kept for a year.
@@ -1053,7 +1071,6 @@ export const fileRoutes = new Hono<AppEnv>()
     if (!("body" in object)) return c.body(null, 304);
     c.header("Content-Type", object.httpMetadata?.contentType ?? "application/octet-stream");
     if (part === "file") c.header("Content-Disposition", disposition(file.name));
-    if (part === "sliced") c.header("Content-Disposition", disposition(slicedName(file.name)));
     c.header("Content-Length", String(object.size));
     return c.body(object.body);
   })

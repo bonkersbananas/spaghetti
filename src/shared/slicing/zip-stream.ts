@@ -21,14 +21,14 @@ export interface ZipEntry {
 /** Entries listed at all: a zip of a million empty files is as unwelcome as a zip bomb. */
 export const MAX_ZIP_ENTRIES = 20_000;
 /** The end of the archive read for its directory's place: the end record and the longest comment a zip may have. */
-const TAIL_BYTES = 22 + 0xffff + 20 + 56;
+export const TAIL_BYTES = 22 + 0xffff + 20 + 56;
 
 const u16 = (b: Uint8Array, at: number) => (b[at] as number) | ((b[at + 1] as number) << 8);
 const u32 = (b: Uint8Array, at: number) => (u16(b, at) | (u16(b, at + 2) << 16)) >>> 0;
 const u64 = (b: Uint8Array, at: number) => u32(b, at) + u32(b, at + 4) * 2 ** 32;
 
 /** Where the directory is and how long it is, from the archive's last `tail` bytes (which start at `tailStart`). */
-function directoryPlace(tail: Uint8Array, tailStart: number): { offset: number; size: number } | null {
+export function directoryPlace(tail: Uint8Array, tailStart: number): { offset: number; size: number } | null {
   for (let at = tail.length - 22; at >= 0; at--) {
     if (u32(tail, at) !== 0x06054b50) continue;
     let size = u32(tail, at + 12);

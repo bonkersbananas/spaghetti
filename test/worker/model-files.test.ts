@@ -10,6 +10,8 @@ import type { SlicingSettings } from "../../src/shared/slicing/settings.ts";
 import type { FileSlice } from "../../src/shared/slicing/types.ts";
 import { signOpenLink, verifyOpenLink } from "../../src/worker/open-link.ts";
 import { PURGE_AFTER_MS, purgeDeleted } from "../../src/worker/photos.ts";
+import { slicedTag } from "../fixtures/models/sliced-before-fix.ts";
+import { bambuStudioProblems } from "../unit/slicing/bambu-rules.ts";
 import { addUser, request, resetDb, signIn } from "./helpers.ts";
 
 /** Models: an .stl or plain .3mf kept as it is, sliced in the browser, its .gcode.3mf kept beside it (decision 0046). */
@@ -710,6 +712,56 @@ describe("open in Bambu Studio: signed links (decision 0058)", () => {
     expect(download.headers.get("cache-control")).toBe("no-store");
     expect(download.headers.get("content-disposition")).toContain('filename="Benchy.gcode.3mf"');
     expect(new Uint8Array(await download.arrayBuffer())).toEqual(SLICED);
+  });
+
+  it("hands Bambu Studio a sliced file packed before Dec 2 with its settings fixed, and the download too", async () => {
+    // Stored as the old packer wrote it: Studio stopped reading its settings at Orca's filament_id list.
+    const stored = slicedTag();
+    expect(bambuStudioProblems(stored, { model: false })).not.toEqual([]);
+    const item = await idea();
+    const id = uuid();
+    await putModel(item.id, id, modelForm({ name: "tag.3mf" }));
+    await putSliced(id, slicedForm({}, { bytes: stored }));
+    const made = await (await link(id)).json<OpenLinkResponse>();
+    const opened = await fetchLink(made.url);
+    expect(opened.status).toBe(200);
+    const bytes = new Uint8Array(await opened.arrayBuffer());
+    expect(Number(opened.headers.get("content-length"))).toBe(bytes.length);
+    expect(bambuStudioProblems(bytes, { model: false })).toEqual([]);
+    const settings = JSON.parse(new TextDecoder().decode(unzipSync(bytes)["Metadata/project_settings.config"]));
+    expect(settings).toMatchObject({ name: "project_settings", printer_settings_id: "Bambu Lab X2D 0.4 nozzle" });
+    expect(settings.wipe_tower_x).toEqual(["211"]);
+    expect(unzipSync(bytes)["Metadata/plate_1.gcode"]).toEqual(unzipSync(stored)["Metadata/plate_1.gcode"]);
+
+    // The download is the same fixed file, under its own ETag: a copy kept of the stored bytes is sent again fixed.
+    const download = await request(`/api/files/${id}/sliced`, { cookie });
+    expect(new Uint8Array(await download.arrayBuffer())).toEqual(bytes);
+    const tag = download.headers.get("etag") ?? "";
+    expect(tag).toMatch(/\.studio1"$/);
+    const again = await request(`/api/files/${id}/sliced`, { cookie, headers: { "if-none-match": tag } });
+    expect(again.status).toBe(304);
+    const object = await env.PHOTOS.head(`files/${id}/sliced`);
+    const old = await request(`/api/files/${id}/sliced`, {
+      cookie,
+      headers: { "if-none-match": object?.httpEtag ?? "" },
+    });
+    expect(old.status).toBe(200);
+    expect(new Uint8Array(await old.arrayBuffer())).toEqual(bytes);
+  });
+
+  it("hands a sliced file packed now as it is stored", async () => {
+    const stored = slicedTag("now");
+    const item = await idea();
+    const id = uuid();
+    await putModel(item.id, id, modelForm({ name: "tag.3mf" }));
+    await putSliced(id, slicedForm({}, { bytes: stored }));
+    const made = await (await link(id)).json<OpenLinkResponse>();
+    expect(new Uint8Array(await (await fetchLink(made.url)).arrayBuffer())).toEqual(stored);
+    const download = await request(`/api/files/${id}/sliced`, { cookie });
+    const tag = download.headers.get("etag") ?? "";
+    expect(new Uint8Array(await download.arrayBuffer())).toEqual(stored);
+    expect(tag).not.toContain("studio1");
+    expect((await request(`/api/files/${id}/sliced`, { cookie, headers: { "if-none-match": tag } })).status).toBe(304);
   });
 
   it("opens a plain .3mf's own bytes", async () => {

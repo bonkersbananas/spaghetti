@@ -107,13 +107,25 @@ export const PRESET_HEADER_KEYS = [
 const PROJECT_HEADER: Config = { version: BBL_CLIENT_VERSION, name: "project_settings", from: "project" };
 
 /**
+ * Settings with Bambu Studio's own header in place of a preset's name and origin (`PRESET_HEADER_KEYS`), in the order
+ * Studio writes them: what a sliced file's `project_settings.config` holds, here and for files packed before (studio-file.ts).
+ */
+export function withStudioHeader(
+  settings: Record<string, unknown>,
+  drop: readonly string[] = [],
+): Record<string, unknown> {
+  const left = new Set<string>([...drop, ...PRESET_HEADER_KEYS]);
+  const out: Record<string, unknown> = { ...PROJECT_HEADER };
+  for (const [key, value] of Object.entries(settings)) if (!left.has(key)) out[key] = value;
+  return out;
+}
+
+/**
  * The project settings as the file holds them: Studio's header and `filament_ids`, none of a preset's own name or
  * origin, and nothing that expects variants.
  */
 function projectSettings(input: Gcode3mfInput): Config {
-  const left = new Set<string>([...VARIANT_KEYS, ...PRESET_HEADER_KEYS]);
-  const out: Config = { ...PROJECT_HEADER };
-  for (const [key, value] of Object.entries(input.settings)) if (!left.has(key)) out[key] = value;
+  const out = withStudioHeader(input.settings, VARIANT_KEYS) as Config;
   const names = [out.filament_settings_id ?? []].flat();
   out.filament_ids = input.filaments.map(
     (filament, index) => filament.trayInfoIdx ?? bambuFilamentId(names[index] ?? ""),
