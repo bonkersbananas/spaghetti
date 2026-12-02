@@ -47,8 +47,18 @@ test("from the Journal, back returns to the Journal where it was, by the control
   const scrolled = await page.evaluate(() => window.scrollY);
   expect(scrolled).toBeGreaterThan(300);
 
+  // Where the Journal was scrolled when it was left. Playwright's click scrolls the entry into view first, and moves
+  // the page again when the tab bar or header covers it, so the position is read by the click itself, not before it.
+  let left = scrolled;
   const open = async () => {
+    await page.evaluate(() => {
+      addEventListener("click", () => ((window as unknown as { __left: number }).__left = scrollY), {
+        capture: true,
+        once: true,
+      });
+    });
     await entry.click();
+    left = await page.evaluate(() => (window as unknown as { __left: number }).__left);
     await expect(page).toHaveURL(new RegExp(`/ideas/${target}$`));
     await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("Oldest pasta rack");
     await expect(backControl(page, "Journal")).toBeVisible();
@@ -56,7 +66,7 @@ test("from the Journal, back returns to the Journal where it was, by the control
   const backOnTheJournal = async () => {
     await expect(page).toHaveURL(/\/journal$/);
     await expect(entry).toBeInViewport();
-    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(scrolled - 80);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(left - 80);
   };
 
   // The control: a step back, so the Journal is as it was left.
