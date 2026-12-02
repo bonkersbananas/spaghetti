@@ -27,7 +27,7 @@ interface MoveAttemptSheetProps {
   /** The builds the printer's question offered and someone passed over ("Another build"): not among the guesses. */
   notThis?: readonly string[];
   /** Follows the print to the build it went to (the attempt's sheet). */
-  follow?: (toId: string) => void;
+  follow?: (toId: string, fromGoes: boolean) => void;
 }
 
 const nameOf = (build: ItemView) => itemName(build, build.stage === "idea" ? "idea" : "build");
