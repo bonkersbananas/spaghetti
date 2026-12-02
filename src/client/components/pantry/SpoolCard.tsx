@@ -21,15 +21,18 @@ export function SpoolCard({
   spool,
   draggable = true,
   heading,
+  marked,
 }: {
   spool: Spool;
+  /** Just added: it glows for a moment. */
+  marked?: boolean;
   draggable?: boolean;
   /** The material group's heading: a material word that only repeats it is not written again. */
   heading?: string;
 }) {
   const name = spoolName(spool);
   return (
-    <li className="min-w-0 list-none">
+    <li className="min-w-0 list-none" data-spool={spool.id} data-just-added={marked || undefined}>
       <Link
         to="/pantry/$spoolId"
         params={{ spoolId: spool.id }}
@@ -77,10 +80,10 @@ export function SpoolCard({
  * what is left in grams or a word. The product line is left to the spool's own page. Where it is loaded is a small
  * chip on the disc.
  */
-export function SpoolChip({ spool }: { spool: Spool }) {
+export function SpoolChip({ spool, marked }: { spool: Spool; marked?: boolean }) {
   const name = spoolName(spool);
   return (
-    <li className="min-w-0 list-none">
+    <li className="min-w-0 list-none" data-spool={spool.id} data-just-added={marked || undefined}>
       <Link
         to="/pantry/$spoolId"
         params={{ spoolId: spool.id }}

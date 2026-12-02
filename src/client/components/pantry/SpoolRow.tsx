@@ -16,11 +16,24 @@ import { spoolDragProps } from "./Ams";
  * card. Rows sit in one surface and are told apart by a hairline, the one
  * place the design language draws a line.
  */
-export function SpoolRow({ spool, draggable = true }: { spool: Spool; draggable?: boolean }) {
+export function SpoolRow({
+  spool,
+  draggable = true,
+  marked,
+}: {
+  spool: Spool;
+  draggable?: boolean;
+  /** Just added: it glows for a moment. */
+  marked?: boolean;
+}) {
   const name = spoolName(spool);
   const empty = spool.remaining === "empty";
   return (
-    <li className="after:bg-hairline relative list-none after:absolute after:inset-x-4 after:bottom-0 after:h-px last:after:hidden">
+    <li
+      data-spool={spool.id}
+      data-just-added={marked || undefined}
+      className="after:bg-hairline relative list-none after:absolute after:inset-x-4 after:bottom-0 after:h-px last:after:hidden"
+    >
       <Link
         to="/pantry/$spoolId"
         params={{ spoolId: spool.id }}

@@ -462,6 +462,29 @@
   animation-delay: var(--sg-duration-fast);
 }
 
+/* Something just added to a list (a spool in All spools): a semolina wash and ring that settle back in a couple of
+   seconds. Reduced motion keeps the mark, without the fade. */
+@keyframes sg-just-added {
+  0%,
+  55% {
+    background-color: var(--sg-semolina-soft);
+    box-shadow: 0 0 0 3px var(--sg-semolina);
+  }
+  100% {
+    box-shadow: 0 0 0 3px transparent;
+  }
+}
+[data-just-added] > a {
+  animation: sg-just-added 2.4s var(--sg-ease-out, ease-out) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-just-added] > a {
+    animation: none;
+    background-color: var(--sg-semolina-soft);
+    box-shadow: 0 0 0 3px var(--sg-semolina);
+  }
+}
+
 /* vaul: keep the page behind a sheet from scaling oddly on our paper. */
 [data-vaul-drawer] {
   touch-action: none;
