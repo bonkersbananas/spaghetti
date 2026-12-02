@@ -74,7 +74,7 @@ export default function Now() {
                   className={cn(
                     "flex gap-3",
                     row
-                      ? "no-scrollbar -mx-5 -my-2 snap-x snap-mandatory scroll-px-5 items-start overflow-x-auto overscroll-x-contain px-5 py-2"
+                      ? "no-scrollbar -mx-5 -my-2 snap-x snap-mandatory scroll-px-5 overflow-x-auto overscroll-x-contain px-5 py-2"
                       : "flex-col",
                   )}
                 >
@@ -82,7 +82,10 @@ export default function Now() {
                     {onBed.map(({ item, attempt }) => (
                       <m.div
                         key={attempt.id}
-                        className={cn(row && "w-[85%] shrink-0 snap-start")}
+                        className={cn(
+                          row && "w-[85%] shrink-0 snap-start",
+                          row && attempt.outcome !== null && "self-start",
+                        )}
                         exit={{
                           opacity: 0,
                           height: 0,
@@ -93,8 +96,8 @@ export default function Now() {
                         <PrintingCard
                           compact
                           // In the sideways row every card has the same build (the short picture, each part on one
-                          // line: PrintingCard's `inRow`), so each ends where its own words end and none is left
-                          // floating over a block of blank beside a taller neighbour. Stacked, an answered print
+                          // line: PrintingCard's `inRow`), and the cards stretch to one height with their state and buttons
+                          // at the foot, so none is left floating over a block of blank beside a taller neighbour. Stacked, an answered print
                           // asking which build is a small square: a picture would only push the notebook down.
                           lead={
                             row ? "short" : attempt.outcome !== null ? undefined : onBed.length === 2 ? "short" : "wide"

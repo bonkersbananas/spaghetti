@@ -2305,6 +2305,29 @@ async function printsWithoutPictures(page: Page) {
   }
 }
 
+/** Prints on the bed named as MakerWorld names them: one short, two long, one that needs a third line. */
+async function printsWithLongTitles(page: Page) {
+  const headers = { Origin: new URL(page.url()).origin };
+  for (const [title, startedAgo] of [
+    ["Yellow robot head case", 20],
+    ["Modern Scraper for Bambu Lab P1S / P2S / X1C / X2D", 35],
+    ["Modular ramp for robot vacuum cleaner any length", 50],
+    ["Drain Cleaner – Hair & Clog Removal Tool for Bathroom Sinks, Showers and Kitchen Drains", 65],
+  ] as const) {
+    const itemId = crypto.randomUUID();
+    coverBuilds.push(itemId);
+    await page.request.post("/api/items", { headers, data: { id: itemId, title, stage: "building" } });
+    await page.request.post(`/api/items/${itemId}/attempts`, {
+      headers,
+      data: {
+        id: crypto.randomUUID(),
+        printedAt: Date.now() - startedAgo * 60_000,
+        settings: { estimatedMinutes: 120, filaments: [{ type: "PLA", brand: "Bambu", colorName: "Jade white" }] },
+      },
+    });
+  }
+}
+
 async function removeCoverBuilds(page: Page) {
   const headers = { Origin: new URL(page.url()).origin };
   for (const id of coverBuilds.splice(0)) await page.request.delete(`/api/items/${id}`, { headers });
@@ -3494,6 +3517,36 @@ export const shots: Shot[] = [
     },
     // The router keeps scrolled elements for the entry: put the row back for the next /journal shot.
     cleanup: (page) => page.locator("section[aria-label='On the bed']").evaluate((node) => node.scrollTo({ left: 0 })),
+  },
+  // Now's row with long titles: two lines each, the third cut, every card one height.
+  {
+    name: "journal-now-long-titles",
+    path: "/journal",
+    width: 390,
+    prepare: async (page) => {
+      await printsWithLongTitles(page);
+      await page.reload();
+      const bed = page.locator("section[aria-label='On the bed']");
+      await bed.waitFor();
+      await page.waitForTimeout(1500);
+      // The short title first, with a two-line one beside it.
+      await bed.locator("article", { hasText: "Yellow robot head case" }).evaluate((node) => {
+        const row = node.closest("section");
+        if (row)
+          row.scrollTo({
+            left: row.scrollLeft + node.getBoundingClientRect().left - row.getBoundingClientRect().left - 20,
+          });
+      });
+      await page.waitForTimeout(600);
+    },
+    beforeShot: async (page) => {
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.waitForTimeout(300);
+    },
+    cleanup: async (page) => {
+      await page.locator("section[aria-label='On the bed']").evaluate((node) => node.scrollTo({ left: 0 }));
+      await removeCoverBuilds(page);
+    },
   },
   // Today: full (two prints, one that should be done by now), partly empty, quiet and brand new.
   {
