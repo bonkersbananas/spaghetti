@@ -103,8 +103,11 @@ export type MatchReason =
   | { kind: "estimate"; file: string; minutes: number }
   /** Started (or last touched) just before the print, with nothing printed yet. */
   | { kind: "fresh" }
-  /** A person put an earlier print of the printer's in this build this long before the print began. */
-  | { kind: "run"; minutes: number; after?: boolean }
+  /**
+   * A person put an earlier print of the printer's in this build this long before the print began; `waiting` when
+   * nobody did: it is the printer's own build for another print, still asking which build that is.
+   */
+  | { kind: "run"; minutes: number; after?: boolean; waiting?: boolean }
   /** The build's title (or a file of it) has one word in common with the print's name. */
   | { kind: "kin"; word: string };
 
@@ -217,6 +220,22 @@ function isCopyOf(copy: string, name: string): boolean {
   return once === name || once.replace(/ \d{1,2}$/, "") === name;
 }
 
+/** One-word names of things everyone prints: a model of that name added just before says nothing about a print's. */
+const GENERIC = new Set(["benchy", "3dbenchy", "cube", "cylinder", "sphere", "calibration", "benchmark"]);
+
+/**
+ * A name that says which thing it is: at least two words that are not function words or parts ("robot head base"),
+ * or one long word that is not a common one ("organizer"). "base", "lid", "cube" and "3dbenchy" are in every project.
+ */
+function distinctName(key: string): boolean {
+  const words = coreKey(key)
+    .split(" ")
+    .filter((word) => word && !/^\d+[a-z]*$/.test(word) && !STOPWORDS.has(word));
+  if (words.length >= 2) return true;
+  const only = words[0];
+  return !!only && only.length >= 8 && !GENERIC.has(only);
+}
+
 /** A name that says nothing about the thing: "Untitled", "Model", "Part 2" (a copy of one is no better). */
 const meaningless = (key: string) => MEANINGLESS.has(key) || MEANINGLESS.has(withoutCopyNumber(key));
 
@@ -290,9 +309,14 @@ const STOPWORDS = new Set(
     "och med till for att det den ett som har pa av om fran till pla petg abs asa tpu pet pc nylon pva hips " +
     "mm cm inch inches gram grams plate plates base bases test tests part parts piece pieces set kit model models " +
     "print prints project object new old copy final small large medium big mini tiny top bottom side left right " +
-    "front back one two three four five six seven eight nine ten"
+    "front back one two three four five six seven eight nine ten " +
+    "eller efter mellan about other where which there their after before red blue green yellow black white grey gray " +
+    "orange purple pink brown silver gold"
   ).split(" "),
 );
+
+/** A word of the print's name this long is one written without separators ("letrasbubblecursivaa1"), not a word. */
+const GLUED_LENGTH = 14;
 
 /**
  * The first word (a letter word of three or more letters, in its simplest form) that a print's name has in common
@@ -316,7 +340,7 @@ function sharedWord(printKeyValue: string, names: ReadonlyArray<string | null | 
   for (const theirs of keys) {
     for (const word of theirs) {
       if (word.length < 5 || !/^\p{L}+$/u.test(word) || STOPWORDS.has(word)) continue;
-      if (all.some((glued) => glued.length >= word.length + 3 && glued.includes(word))) return word;
+      if (all.some((glued) => glued.length >= GLUED_LENGTH && glued.includes(word))) return word;
     }
   }
   return null;
@@ -482,6 +506,7 @@ export function scoreCandidate(print: PrintFacts, candidate: MatchCandidate): Sc
       kind: "run",
       minutes: gap,
       ...(candidate.placedAt > print.startedAt + MINUTE ? { after: true } : {}),
+      ...(candidate.unplaced ? { waiting: true } : {}),
     });
     score += POINTS.run;
   }
@@ -536,7 +561,10 @@ export function scoreCandidate(print: PrintFacts, candidate: MatchCandidate): Sc
   // A build (or an idea) made moments before, with nothing printed in it yet, is what someone is about to print.
   // The same goes for a file of the print's name added in those 2 hours (the model was just put in).
   const startedOrMade = candidate.stage === "building" ? candidate.startedAt : (candidate.madeAt ?? null);
-  const fileAdded = namedFileAddedAt !== null && namedFileAddedAt <= print.startedAt + MINUTE ? namedFileAddedAt : 0;
+  const fileAdded =
+    namedFileAddedAt !== null && distinctName(key) && namedFileAddedAt <= print.startedAt + MINUTE
+      ? namedFileAddedAt
+      : 0;
   const madeAt = Math.max(startedOrMade ?? 0, fileAdded) || null;
   if (
     candidate.attempts === 0 &&
@@ -550,7 +578,9 @@ export function scoreCandidate(print: PrintFacts, candidate: MatchCandidate): Sc
     score += POINTS.fresh;
   }
 
-  reasons.sort((a, b) => reasonWeight(b) - reasonWeight(a));
+  // At equal weight a waiting print comes after a word the names share: it is the weaker thing to say.
+  const waiting = (reason: MatchReason) => (reason.kind === "run" && reason.waiting ? 1 : 0);
+  reasons.sort((a, b) => reasonWeight(b) - reasonWeight(a) || waiting(a) - waiting(b));
   return { itemId: candidate.id, score, reasons };
 }
 
@@ -706,9 +736,11 @@ export function filedWords(reasons: readonly MatchReason[]): string {
       lead = "this build was started just before";
       break;
     case "run":
-      lead = first.after
-        ? `a print of the same run was put in this build ${after(first.minutes)}`
-        : `an earlier print was put in this build ${before(first.minutes)}`;
+      lead = first.waiting
+        ? `another print is waiting for its build here, ${before(first.minutes)}`
+        : first.after
+          ? `a print of the same run was put in this build ${after(first.minutes)}`
+          : `an earlier print was put in this build ${before(first.minutes)}`;
       break;
     case "kin":
       lead = `its name has “${first.word}” in it, like this build's`;
@@ -754,6 +786,11 @@ export function rowWords(reasons: readonly MatchReason[]): string {
     case "fresh":
       return "Started just before";
     case "run":
+      if (first.waiting) {
+        return first.after
+          ? `Another print waiting for its build, ${after(first.minutes)}`
+          : `Another print waiting for its build, ${before(first.minutes)}`;
+      }
       return first.after
         ? `A print of the same run went here ${after(first.minutes)}`
         : `An earlier print went here ${before(first.minutes)}`;

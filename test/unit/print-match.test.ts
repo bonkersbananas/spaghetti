@@ -798,3 +798,27 @@ describe("a model added just before the print", () => {
     });
   });
 });
+
+describe("only a print still waiting, and words glued in a name", () => {
+  it("says a waiting build is waiting, never that a print went there", () => {
+    const waiting = build({
+      id: "w",
+      title: "C adaptive C",
+      attempts: 1,
+      unplaced: true,
+      placedAt: START - 20 * MINUTE,
+    });
+    const [scored] = scorePrint({ name: "L_adaptive_L", startedAt: START }, [waiting]);
+    expect(scored?.reasons.map((reason) => reason.kind)).toEqual(["kin", "run"]);
+    const run = scored?.reasons.find((reason) => reason.kind === "run");
+    expect(run).toMatchObject({ waiting: true });
+    expect(rowWords(run ? [run] : [])).toBe("Another print waiting for its build, 20 min before it began");
+  });
+  it.each([
+    ["standard-bracket-holder-mounting", "Stand"],
+    ["flashlight-adapter-for-bikes", "Light kit"],
+    ["propellerbladeguardsmall", "Eller"],
+  ])("does not make a long word kin by a few letters of it (%s)", (name, title) => {
+    expect(scorePrint({ name, startedAt: START }, [build({ id: "x", title })])).toEqual([]);
+  });
+});

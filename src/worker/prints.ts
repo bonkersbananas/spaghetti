@@ -13,6 +13,7 @@ import {
   type MatchCandidate,
   type PrintFacts,
   placePrint,
+  readableTitle,
   type ScoredCandidate,
   scorePrint,
 } from "../shared/print-match.ts";
@@ -473,6 +474,16 @@ export async function fileThePrint(
     estimateMinutes: print?.estimateMinutes ?? null,
     fileId: print?.fileId ?? null,
   };
+  // A bridge before the whole-name rule titled its build from the name cut at its last slash ("X2D" for a title with
+  // " / " in it): the build gets the name's own title, so no bridge release is needed.
+  const retitle = (() => {
+    const name = print?.name;
+    if (!name || item.title?.trim() !== (readableTitle(name.split(/[\\/]/).pop() ?? name)?.slice(0, 120) ?? null)) {
+      return null;
+    }
+    const whole = readableTitle(name)?.slice(0, 120) ?? null;
+    return whole && whole !== item.title ? whole : null;
+  })();
   const candidates = await loadCandidates(db, [item.id], facts.startedAt);
   const unplaced = new Set(candidates.filter((one) => one.unplaced).map((one) => one.id));
   const placement = placePrint(scorePrint(facts, candidates), unplaced);
@@ -497,7 +508,7 @@ export async function fileThePrint(
     /** The matcher couldn't place it: the print asks, and Claude may be asked for a second opinion (decision 0080). */
     unsure: placement.kind !== "match" || !target,
     /** Where the attempt goes: the build it matched, or the printer's own. */
-    target: target ?? item,
+    target: target ?? (retitle ? { ...item, title: retitle } : item),
     /** What goes in the batch after the attempt's insert. */
     statements: (attemptId: string, actor: ChangeActor) =>
       target && placement.kind === "match"
@@ -516,7 +527,7 @@ export async function fileThePrint(
                 reasons: placement.best.reasons,
                 itemId: target.id,
                 ownItemId: item.id,
-                ownTitle: item.title,
+                ownTitle: retitle ?? item.title,
                 asking: false,
                 // The attempt's insert starts an idea it matched: "Not this build?" makes it an idea again, in its
                 // place in Up next.
@@ -526,6 +537,14 @@ export async function fileThePrint(
               .onConflictDoNothing(),
           ]
         : [
+            ...(retitle
+              ? [
+                  db
+                    .update(items)
+                    .set({ title: retitle })
+                    .where(and(eq(items.id, item.id), eq(items.title, item.title ?? ""))),
+                ]
+              : []),
             db
               .insert(printJobs)
               .values({
@@ -534,7 +553,7 @@ export async function fileThePrint(
                 placed: "new",
                 reasons: [],
                 itemId: item.id,
-                ownTitle: item.title,
+                ownTitle: retitle ?? item.title,
                 asking: true,
               })
               .onConflictDoNothing(),
