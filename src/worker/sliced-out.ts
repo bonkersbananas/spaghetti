@@ -27,12 +27,18 @@ export async function slicedOut(
     if (!object || !("body" in object)) throw new Error("The sliced file changed while it was read.");
     return object;
   };
+  // Anything going wrong while deciding (the model sliced again meanwhile, a zip that isn't what it says) sends the
+  // stored file whole, as before the fix: never an error.
+  let failed = false;
   const fixed = await studioFile(
     head.size,
     async (from, to) => new Uint8Array(await (await range(from, to)).arrayBuffer()),
-  );
+  ).catch(() => {
+    failed = true;
+    return null;
+  });
   // A copy of the stored bytes is good only when they needed no fix: one sent before the fix gets the fixed file.
-  if (!fixed && tags.includes(head.httpEtag)) return { body: null, length: 0, etag: head.httpEtag, type };
+  if (!fixed && !failed && tags.includes(head.httpEtag)) return { body: null, length: 0, etag: head.httpEtag, type };
   if (fixed) {
     const stream = piecesStream(fixed.pieces, async (from, to) => (await range(from, to)).body);
     return {

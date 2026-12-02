@@ -1,6 +1,14 @@
-import { strFromU8, unzipSync } from "fflate";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { type Piece, piecesStream, studioFile, studioSettingsText } from "../../../src/shared/slicing/studio-file.ts";
+import {
+  MOST_SETTINGS_BYTES,
+  type Piece,
+  piecesStream,
+  SETTINGS_ENTRY,
+  studioFile,
+  studioSettingsText,
+} from "../../../src/shared/slicing/studio-file.ts";
+import { directoryPlace } from "../../../src/shared/slicing/zip-stream.ts";
 import { slicedTag } from "../../fixtures/models/sliced-before-fix.ts";
 import { bambuStudioProblems } from "./bambu-rules.ts";
 
@@ -69,5 +77,44 @@ describe("a sliced file packed before Dec 2, sent to Bambu Studio", () => {
     const pieces: Piece[] = [{ from: 0, to: 2 }, new Uint8Array([9]), { from: 4, to: 6 }, new Uint8Array(0)];
     const stream = piecesStream(pieces, async (from, to) => new Blob([stored.slice(from, to)]).stream());
     expect([...new Uint8Array(await new Response(stream).arrayBuffer())]).toEqual([1, 2, 9, 5, 6]);
+  });
+
+  it("leaves alone a zip made to look like one whose entries or sizes can't be (sent as stored)", async () => {
+    // The settings entry's directory record, to change by hand.
+    const record = (zip: Uint8Array) => {
+      const place = directoryPlace(zip, 0);
+      if (!place) throw new Error("not a zip");
+      const view = new DataView(zip.buffer, zip.byteOffset);
+      let at = place.offset;
+      for (;;) {
+        const nameLength = view.getUint16(at + 28, true);
+        const name = strFromU8(zip.subarray(at + 46, at + 46 + nameLength));
+        if (name === SETTINGS_ENTRY) return { view, at, place };
+        at += 46 + nameLength + view.getUint16(at + 30, true) + view.getUint16(at + 32, true);
+      }
+    };
+    // Its entry said to start at the directory, or past it: nothing is read from an empty or backward range.
+    for (const shift of [0, 50]) {
+      const zip = slicedTag().slice();
+      const { view, at, place } = record(zip);
+      view.setUint32(at + 42, place.offset + shift, true);
+      expect(await sent(zip)).toBeNull();
+    }
+    // Saying it unpacks to more than may be held.
+    const big = slicedTag().slice();
+    const claim = record(big);
+    claim.view.setUint32(claim.at + 24, MOST_SETTINGS_BYTES + 1, true);
+    expect(await sent(big)).toBeNull();
+    // Saying it is small and unpacking to more (5 MB of spaces, a few kB packed).
+    const bomb = zipSync({ [SETTINGS_ENTRY]: strToU8(`{"name": "x",${" ".repeat(5 * 1024 * 1024)}"from": "system"}`) });
+    const lie = record(bomb);
+    lie.view.setUint32(lie.at + 24, 100, true);
+    expect(await sent(bomb)).toBeNull();
+    // A directory larger than a sliced file's ever is.
+    const many: Record<string, Uint8Array> = { [SETTINGS_ENTRY]: strToU8('{"name": "x", "from": "system"}') };
+    for (let i = 0; i < 16_000; i++) many[`Metadata/entry_${i}.txt`] = new Uint8Array(0);
+    expect(await sent(zipSync(many))).toBeNull();
+    // Too short to be a zip at all.
+    expect(await sent(new Uint8Array(10))).toBeNull();
   });
 });
