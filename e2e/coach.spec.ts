@@ -1,15 +1,13 @@
-import { expect, type Page, test } from "@playwright/test";
-import { SEED_PASSWORD, SEED_USERS } from "../scripts/lib/local-app.ts";
+import { expect, type Locator, type Page, test } from "@playwright/test";
+import { SEED_USERS } from "../scripts/lib/local-app.ts";
+
+import { signIn } from "./helpers";
 
 const user = SEED_USERS[0];
 const origin = (page: Page) => new URL(page.url()).origin;
 
 test.beforeEach(async ({ page }) => {
-  await page.goto("/sign-in");
-  await page.getByLabel("Name").fill(user.username);
-  await page.getByLabel("Password", { exact: true }).fill(SEED_PASSWORD);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
+  await signIn(page, user);
 });
 
 // Leave nothing behind: other specs expect empty sections.
@@ -102,4 +100,45 @@ test("it says it is thinking, and nothing shows when it has nothing useful to sa
     await expect(page.getByText("Thinking about the next try…")).toHaveCount(0, { timeout: 20_000 });
     await expect(ideas(page)).toHaveCount(0);
   }
+});
+
+test("on a phone the new-attempt sheet opens on how it went and the photos, Claude's ideas after", {
+  tag: "@phone",
+}, async ({ page, isMobile }) => {
+  test.skip(!isMobile, "The phone's order");
+  const { itemId, attemptId } = await printing(page, "Coach comb");
+  await page.request.patch(`/api/attempts/${attemptId}`, {
+    headers: { Origin: origin(page) },
+    data: { outcome: "failed" },
+  });
+  await expect
+    .poll(async () => (await (await page.request.get(`/api/items/${itemId}`)).json()).item.attempts[0].coach?.status, {
+      timeout: 30_000,
+    })
+    .toBe("ready");
+  await page.goto(`/builds/${itemId}`);
+  await page.getByRole("button", { name: "Log attempt" }).first().click();
+  const sheet = page.getByRole("dialog");
+  const chips = sheet.getByRole("region", { name: "Claude's ideas for the next try" });
+  await expect(chips).toBeVisible();
+  const top = async (locator: Locator) => (await locator.boundingBox())?.y ?? Number.NaN;
+  const viewport = page.viewportSize()?.height ?? 0;
+  const tilesY = await top(sheet.getByRole("radiogroup"));
+  const takeY = await top(sheet.getByRole("button", { name: "Take photo" }).first());
+  const noteY = await top(sheet.getByRole("textbox", { name: "Note" }));
+  const chipsY = await top(chips);
+  // How it went, the photo well and the note are on the first screen, in that order; the ideas are further down.
+  expect(tilesY).toBeLessThan(takeY);
+  expect(takeY).toBeLessThan(noteY);
+  expect(noteY).toBeLessThan(viewport);
+  expect(chipsY).toBeGreaterThan(noteY);
+  // One quiet line near the top points at the ideas and scrolls down to them.
+  const pointer = sheet.getByRole("button", { name: /^Claude has (an idea|\d ideas) for this try$/ });
+  await expect(pointer).toBeVisible();
+  expect(await top(pointer)).toBeLessThan(viewport / 2);
+  await pointer.click();
+  await expect(chips.getByRole("button", { name: "Use this" }).first()).toBeInViewport();
+  // Use this still fills in the next attempt.
+  await chips.getByRole("button", { name: "Use this" }).first().click();
+  await expect(chips.getByText("In this attempt")).toBeVisible();
 });

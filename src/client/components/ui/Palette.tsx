@@ -1,5 +1,5 @@
 import * as Dialog from "@radix-ui/react-dialog";
-import { type ReactNode, type Ref, useEffect, useId, useState } from "react";
+import { type ReactNode, type Ref, useEffect, useId, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import { useReturnFocus } from "@/lib/return-focus";
 import { type Icon, SearchIcon } from "./icons";
@@ -87,8 +87,14 @@ export function PaletteSurface({
   const optionId = (id: string) => `${base}-${id}`;
   const rowCount = groups.reduce((n, group) => n + group.rows.length, 0);
 
-  // Keep the pick in view while the arrow keys move it.
+  // Keep the pick in view while the arrow keys move it. Not on opening: the first pick is at the top, and
+  // scrollIntoView there only forces a layout in the middle of the first frame.
+  const opened = useRef(false);
   useEffect(() => {
+    if (!opened.current) {
+      opened.current = true;
+      return;
+    }
     if (activeId) document.getElementById(`${base}-${activeId}`)?.scrollIntoView({ block: "nearest" });
   }, [activeId, base]);
 
