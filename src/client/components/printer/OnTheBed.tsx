@@ -4,6 +4,7 @@ import { isOffTheBed } from "@shared/print-progress";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { PrintingCard } from "@/components/builds/PrintingCard";
+import { ArrowRightIcon } from "@/components/ui/icons";
 import { Section } from "@/components/ui/Section";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useVia } from "@/lib/agents";
@@ -47,9 +48,10 @@ export function OnTheBed() {
           <button
             type="button"
             onClick={() => firstWaiting && answerHere(firstWaiting.attempt.id, null, firstWaiting.item.id)}
-            className="text-small text-ink-faint hover:text-ink focus-ring touch-target relative -my-2 rounded-sm py-2 whitespace-nowrap"
+            className="focus-ring touch-target text-small text-ink hover:text-ink-soft relative inline-flex items-center gap-1 rounded-sm font-semibold whitespace-nowrap"
           >
             {waiting} to answer
+            <ArrowRightIcon size={14} aria-hidden />
           </button>
         ) : undefined
       }
