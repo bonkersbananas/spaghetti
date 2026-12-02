@@ -4386,10 +4386,14 @@ export const shots: Shot[] = [
       await page.reload();
       await page.getByRole("heading", { level: 1, name: "Deleted" }).waitFor();
       await page
-        .getByRole("button", { name: /^Bring back/ })
+        .getByRole("button", { name: /^(Bring back|Restore)/ })
         .first()
         .waitFor();
-      await page.getByRole("heading", { level: 2, name: /^Files and the rest/ }).waitFor();
+      // Only the branch draws the rest (main lists ideas and builds alone).
+      await page
+        .getByRole("heading", { level: 2, name: /^Files and the rest/ })
+        .waitFor({ timeout: 3000 })
+        .catch(() => {});
       await page.waitForTimeout(800);
     },
     cleanup: async (page) => {
