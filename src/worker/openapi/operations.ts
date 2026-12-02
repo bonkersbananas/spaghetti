@@ -411,7 +411,8 @@ export const operations: Record<string, Operation> = {
       "Also takes form data and raw bodies; it answers non-JSON callers with a plain sentence. See docs/share.md.",
   },
   "GET /deleted": {
-    summary: "Ideas, builds and attempts deleted in the last 30 days, and as `things` the photos, model and slicer files, twists, spools, recipes, own comments and upkeep tasks deleted on their own, which can still be restored.",
+    summary:
+      "Ideas, builds and attempts deleted in the last 30 days, and as `things` the photos, model and slicer files, twists, spools, recipes, own comments and upkeep tasks deleted on their own, which can still be restored.",
     response: any("The things that can be restored.", {
       items: z.array(z.looseObject({})),
       attempts: z.array(z.looseObject({})),
