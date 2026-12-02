@@ -4,15 +4,21 @@ import { useIsDesktop } from "@/lib/use-media-query";
 import { CheckCircleIcon, WarningIcon } from "./icons";
 
 /** True while a sheet or dialog is in the page. */
-function useDialogOpen() {
+function useDialogOpen(watch: boolean) {
   const [open, setOpen] = useState(false);
   useEffect(() => {
+    // Only phones move the toasts over a sheet: on a laptop a dialog opening must not re-render the Toaster (its
+    // direction lookup forces a style recalculation in the middle of ⌘K's first frame).
+    if (!watch) return;
     const check = () => setOpen(!!document.querySelector("[role=dialog]"));
     const observer = new MutationObserver(check);
     observer.observe(document.body, { childList: true, subtree: true });
     check();
-    return () => observer.disconnect();
-  }, []);
+    return () => {
+      observer.disconnect();
+      setOpen(false);
+    };
+  }, [watch]);
   return open;
 }
 
@@ -26,7 +32,7 @@ export default function ToastHost({ onReady }: { onReady: () => void }) {
   const isDesktop = useIsDesktop();
   // sonner keeps no toast made before its Toaster is mounted: the toast calls wait for this.
   useEffect(onReady, [onReady]);
-  const overSheet = useDialogOpen() && !isDesktop;
+  const overSheet = useDialogOpen(!isDesktop);
   return (
     <SonnerToaster
       position={isDesktop ? "bottom-right" : overSheet ? "top-center" : "bottom-center"}
