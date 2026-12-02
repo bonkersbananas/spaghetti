@@ -245,7 +245,7 @@ describe("search", () => {
     });
   });
 
-  it("shows an attempt's own photo, else its build's", async () => {
+  it("shows an attempt's own photo, else its build's (the one a worked attempt leads, decision 0088)", async () => {
     const build = await createItem({ title: "Stand", stage: "building" });
     const cover = crypto.randomUUID();
     expect((await uploadPhoto(build.id, cover, cookie)).status).toBe(201);
@@ -257,8 +257,8 @@ describe("search", () => {
     const found = await search({ q: "stand" });
     const photoOf = (id: string) => found.attempts.find((hit) => hit.attempt.id === id)?.photo?.id;
     expect(photoOf(withPhoto.id)).toBe(own);
-    expect(photoOf(without.id)).toBe(cover);
-    expect(found.builds[0]).toMatchObject({ attempts: 2, lastOutcome: "failed", photo: { id: cover } });
+    expect(photoOf(without.id)).toBe(own);
+    expect(found.builds[0]).toMatchObject({ attempts: 2, lastOutcome: "failed", photo: { id: own } });
   });
 });
 

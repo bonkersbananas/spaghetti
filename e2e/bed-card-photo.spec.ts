@@ -1,0 +1,78 @@
+import { readFileSync } from "node:fs";
+import { expect, type Page, test } from "@playwright/test";
+import { clearIdeas, signIn } from "./helpers.ts";
+
+/**
+ * A print's bed card leads with that print's own newest photo (the printer's camera frame, or one a person took), not
+ * the build's own first photo (decision 0088); a build whose latest attempt worked leads with that attempt's photo.
+ */
+
+test.beforeEach(async ({ page }) => signIn(page));
+test.afterEach(async ({ page }) => clearIdeas(page));
+
+const origin = (page: Page) => new URL(page.url()).origin;
+
+async function addPhoto(page: Page, itemId: string, photoId: string, fixture: string, attemptId?: string) {
+  const buffer = readFileSync(`e2e/fixtures/${fixture}`);
+  const made = await page.request.put(`/api/items/${itemId}/photos/${photoId}`, {
+    headers: { Origin: origin(page) },
+    multipart: {
+      width: "1600",
+      height: "1200",
+      color: "#6b5a4a",
+      position: "0",
+      ...(attemptId ? { attemptId } : {}),
+      large: { name: "large.jpg", mimeType: "image/jpeg", buffer },
+      thumb: { name: "thumb.jpg", mimeType: "image/jpeg", buffer },
+    },
+  });
+  expect(made.ok()).toBe(true);
+}
+
+test("a bed card leads with its print's own frame, not the build's first photo", async ({ page }) => {
+  const headers = { Origin: origin(page) };
+  const id = crypto.randomUUID();
+  const attemptId = crypto.randomUUID();
+  const ownPhoto = crypto.randomUUID();
+  const framePhoto = crypto.randomUUID();
+  const title = `Gears ${id.slice(0, 8)}`;
+  expect((await page.request.post("/api/items", { headers, data: { id, title, stage: "building" } })).ok()).toBe(true);
+  await addPhoto(page, id, ownPhoto, "tugboat.jpg");
+  expect(
+    (
+      await page.request.post(`/api/items/${id}/attempts`, { headers, data: { id: attemptId, printedAt: Date.now() } })
+    ).ok(),
+  ).toBe(true);
+  await addPhoto(page, id, framePhoto, "model-1.jpg", attemptId);
+
+  await page.goto("/builds");
+  const card = page.locator("article", { hasText: title }).first();
+  await expect(card).toBeVisible();
+  await expect(card.locator(`img[src*="${framePhoto}"]`).first()).toBeAttached();
+  await expect(card.locator(`img[src*="${ownPhoto}"]`)).toHaveCount(0);
+});
+
+test("a build whose attempt worked leads with that attempt's photo", async ({ page }) => {
+  const headers = { Origin: origin(page) };
+  const id = crypto.randomUUID();
+  const attemptId = crypto.randomUUID();
+  const ownPhoto = crypto.randomUUID();
+  const workedPhoto = crypto.randomUUID();
+  const title = `Hooks ${id.slice(0, 8)}`;
+  expect((await page.request.post("/api/items", { headers, data: { id, title, stage: "building" } })).ok()).toBe(true);
+  await addPhoto(page, id, ownPhoto, "tugboat.jpg");
+  expect(
+    (
+      await page.request.post(`/api/items/${id}/attempts`, {
+        headers,
+        data: { id: attemptId, printedAt: Date.now() - 3_600_000, endedAt: Date.now() - 1_800_000, outcome: "success" },
+      })
+    ).ok(),
+  ).toBe(true);
+  await addPhoto(page, id, workedPhoto, "model-1.jpg", attemptId);
+
+  await page.goto("/builds");
+  const card = page.getByRole("link", { name: new RegExp(title) }).first();
+  await expect(card.locator(`img[src*="${workedPhoto}"]`).first()).toBeAttached();
+  await expect(card.locator(`img[src*="${ownPhoto}"]`)).toHaveCount(0);
+});

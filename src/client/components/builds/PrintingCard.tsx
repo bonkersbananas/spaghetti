@@ -23,7 +23,7 @@ import { itemName } from "@/lib/item-name";
 import { type AttemptView, addPhotosToItem, type ItemView } from "@/lib/items";
 import { duration, ease } from "@/lib/motion";
 import { takePicked } from "@/lib/picked";
-import { coverOf } from "@/lib/previews";
+import { printCoverOf } from "@/lib/previews";
 import { usePrintProgress } from "@/lib/print-progress";
 import { useReadOnly } from "@/lib/read-only";
 import { useIsDesktop } from "@/lib/use-media-query";
@@ -144,7 +144,7 @@ export function PrintingCard({
   unread = 0,
 }: PrintingCardProps) {
   // The build's cover, with the plate on the bed first when there is no photo.
-  const cover = coverOf(item, { file: attempt.file });
+  const cover = printCoverOf(item, attempt);
   // A wide lead needs a picture: a print with none keeps the compact tile instead of a large empty frame.
   const lead = cover.kind === "note" ? undefined : leadAsked;
   const layout = layouts[lead === "wide" ? "lead" : lead === "short" ? "leadShort" : compact ? "compact" : "big"];

@@ -4,8 +4,8 @@
  * (`worker/previews.ts`, what a shared link unfurls with) both pick it here, so they never disagree.
  *
  * 1. the build's final photo (`coverPhotoId`, set when it is done);
- * 2. else its own first photo (an idea's, kept when it was started);
- * 3. else the newest photo of the latest attempt that worked;
+ * 2. else the newest photo of the latest attempt that worked (decision 0088);
+ * 3. else its own first photo (an idea's, kept when it was started);
  * 4. else the newest photo of any attempt.
  *
  * An idea has only its own photos, so this is simply its first one. Without any photo a thing shows its newest plate
@@ -32,9 +32,15 @@ export function bestPhoto<P extends CoverPhoto>(
 ): P | undefined {
   const cover = coverPhotoId ? photos.find((photo) => photo.id === coverPhotoId) : undefined;
   if (cover) return cover;
-  const own = photos.find((photo) => !photo.attemptId);
-  if (own) return own;
-  return finalPhoto(photos, attempts);
+  const worked = attempts.findLast((attempt) => attempt.outcome === "success");
+  const workedPhoto = worked ? newest(photos.filter((photo) => photo.attemptId === worked.id)) : undefined;
+  if (workedPhoto) return workedPhoto;
+  return photos.find((photo) => !photo.attemptId) ?? finalPhoto(photos, attempts);
+}
+
+/** The newest photo of one print (the printer's camera frame, or one a person took): a bed card's own picture. */
+export function attemptPhoto<P extends CoverPhoto>(photos: readonly P[], attemptId: string): P | undefined {
+  return newest(photos.filter((photo) => photo.attemptId === attemptId));
 }
 
 /** The newest photo of the latest attempt that worked, else the newest of any attempt: a done build's final photo. */

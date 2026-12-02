@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bestPhoto, pickCover } from "../../src/shared/cover.ts";
+import { attemptPhoto, bestPhoto, pickCover } from "../../src/shared/cover.ts";
 
 const photo = (id: string, attemptId: string | null, createdAt: number) => ({
   id,
@@ -22,11 +22,22 @@ describe("bestPhoto", () => {
     { id: "a3", outcome: "failed" },
   ];
 
-  it("leads with the final photo, then the build's own, then the latest attempt that worked", () => {
+  it("leads with the final photo, then the latest attempt that worked, then the build's own", () => {
     const photos = [photo("p1", "a1", 1), photo("p2", "a2", 2), photo("p3", "a3", 3)];
     expect(bestPhoto(photos, tries, "p3")?.id).toBe("p3");
-    expect(bestPhoto([...photos, photo("own", null, 0)], tries, null)?.id).toBe("own");
+    expect(bestPhoto([...photos, photo("own", null, 0)], tries, "p3")?.id).toBe("p3");
+    expect(bestPhoto([...photos, photo("own", null, 0)], tries, null)?.id).toBe("p2");
     expect(bestPhoto(photos, tries, null)?.id).toBe("p2");
+  });
+
+  it("takes the newest photo of the attempt that worked", () => {
+    const photos = [photo("old", "a2", 1), photo("new", "a2", 5), photo("own", null, 0)];
+    expect(bestPhoto(photos, tries, null)?.id).toBe("new");
+  });
+
+  it("keeps the build's own photo over failed attempts", () => {
+    const photos = [photo("own", null, 0), photo("p1", "a1", 1), photo("p3", "a3", 3)];
+    expect(bestPhoto(photos, tries, null)?.id).toBe("own");
   });
 
   it("falls back to the newest attempt photo when the one that worked has none", () => {
@@ -87,5 +98,13 @@ describe("pickCover", () => {
       fromTitle: false,
     });
     expect(pickCover(base, thumb)).toEqual({ kind: "note", text: "Towel hook", fromTitle: true });
+  });
+});
+
+describe("attemptPhoto", () => {
+  it("is the newest photo of that print, or nothing", () => {
+    const photos = [photo("a", "a1", 1), photo("b", "a1", 4), photo("c", "a2", 9), photo("own", null, 10)];
+    expect(attemptPhoto(photos, "a1")?.id).toBe("b");
+    expect(attemptPhoto(photos, "a3")).toBeUndefined();
   });
 });

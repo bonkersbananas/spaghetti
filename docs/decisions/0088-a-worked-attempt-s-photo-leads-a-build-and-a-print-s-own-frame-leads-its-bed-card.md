@@ -1,0 +1,11 @@
+# 0088. A worked attempt's photo leads a build, and a print's own photo leads its bed card
+
+Status: Accepted (found in walks on Nov 27 and Nov 30, 2026)
+
+**Decision:** the one cover rule (`bestPhoto` in `shared/cover.ts`, used by the browser and the Worker) now orders a build's photos: 1. its final photo (`coverPhotoId`, chosen when it is done); 2. the newest photo of the latest attempt that worked; 3. its own first photo (an idea's inspiration picture, kept when the build was started); 4. the newest photo of any attempt. An idea has only its own photos and is unchanged. A build with no photo still falls to its plate picture, then its note card.
+
+A bed card (a print on the bed or waiting for its answer: `PrintingCard` on Today, the Printer page and the build page, the answer sheet's header, and the sidebar's `NowPrinting`) leads with that attempt's own newest photo (the printer's camera frame, or one a person took) when it has one (`printCoverOf`), else what it showed before (the build's cover, the plate on the bed first). The answer run shows the same picture for each print.
+
+**Why:** a build whose Attempt 2 worked kept leading with its own first photo, often a picture from the idea or Attempt 1's. And after a print was moved into a build, its card showed the build's photo while Claude's line under it described the print's camera frame. Photos come first, and the photo that matters is the one of the print itself.
+
+**Not changed:** a failed attempt never outranks the build's own photo; "Finish build" still picks the final photo as before (`finalPhoto`).
