@@ -101,6 +101,43 @@ test("shopping: a tick says so in a toast, and its Undo puts the thing back wher
   }
 });
 
+test("shopping: lines added in quick succession keep their order on the server when the first answer is slow", {
+  tag: "@phone",
+}, async ({ page }) => {
+  await signIn(page);
+  await page.goto("/shopping");
+  const [first, second, third] = ["Spare belt", "Spare fan", "Spare gasket"].map((n) => `${n} ${tag()}`);
+  const names = toBuy(page).getByRole("button", { name: new RegExp(`^(${[first, second, third].join("|")})$`) });
+  // The first add's request is held back, as a slow connection would: the others must not overtake it.
+  let held = false;
+  await page.route("**/api/shopping-items", async (route) => {
+    if (route.request().method() === "POST" && !held) {
+      held = true;
+      await new Promise((done) => setTimeout(done, 1500));
+    }
+    await route.continue();
+  });
+  for (const name of [third, second, first]) await add(page, name as string);
+  // Seen at once, in the order asked for (the last added is on top).
+  await expect(names).toHaveText([first, second, third] as string[]);
+  // Wait until all three are on the server, then ask it.
+  await expect
+    .poll(async () => {
+      const { shoppingItems } = await (await page.request.get("/api/shopping-items")).json();
+      return shoppingItems
+        .map((item: { name: string }) => item.name)
+        .filter((n: string) => [first, second, third].includes(n));
+    })
+    .toEqual([first, second, third]);
+  await page.reload();
+  await expect(names).toHaveText([first, second, third] as string[]);
+  for (const name of [first, second, third]) {
+    await toBuy(page).getByRole("button", { name, exact: true }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  }
+});
+
 test("shopping: ticking a thing off again takes its 'bought' toast away", { tag: "@phone" }, async ({ page }) => {
   await signIn(page);
   await page.goto("/shopping");

@@ -88,6 +88,21 @@ test("the title is kept the same way, and a reload with the save blocked loses n
   await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("Cable chain for the desk!");
 });
 
+test("a late part of the app that can't load because the connection dropped never takes the page down", async ({
+  page,
+}) => {
+  const id = await makeIdea(page, "A note.");
+  // The toasts' code loads once the app is idle; the connection drops before it arrives.
+  await page.route(/\/assets\/ToastHost-[\w-]+\.js$/, (route) => route.abort("internetdisconnected"));
+  await page.goto(`/ideas/${id}`);
+  const title = page.getByRole("textbox", { name: "Title" });
+  await title.click();
+  // Idle comes within 4 s (lib/when-idle.ts); give the load that long to fail, and then some.
+  await page.waitForTimeout(5500);
+  await expect(title).toBeFocused();
+  await expect(page.getByText("Something went wrong")).toHaveCount(0);
+});
+
 test("letters typed in a field while offline never open a sheet or move the page", async ({ page, context }) => {
   const id = await makeIdea(page, "Plain.");
   await page.goto(`/ideas/${id}`);

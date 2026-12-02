@@ -190,6 +190,9 @@ async function deleteKept(id: string) {
   }
 }
 
+/** The latest add's answer (or its failure), which the next add waits for before it is sent. */
+let addsInFlight: Promise<void> = Promise.resolve();
+
 /**
  * Sends an add under its id. `byPerson`: the person added it just now (not an add made again for a page that went), so
  * a refusal saying that id's line was taken off the list is a new line asked for.
@@ -219,15 +222,23 @@ async function sendAdd(queryClient: QueryClient, send: KeptSend, position: numbe
   queryClient.setQueryData<ShoppingItem[]>(shoppingQuery.queryKey, (items) =>
     items?.some((item) => item.id === id) ? items : [optimistic, ...(items ?? [])],
   );
-  const sending = api<ShoppingItemResponse>("/shopping-items", {
-    method: "POST",
-    json: {
-      id,
-      ...(entry.name && { name: entry.name }),
-      ...(entry.link && { link: entry.link }),
-      ...(entry.priceLink && { priceLink: entry.priceLink }),
-    },
-  });
+  // One add at a time, in the order they were made: the server puts each new line on top of what it has by then, so
+  // adds that arrive out of order (a slow first one) would show another order after a reload than the person saw.
+  const sending = addsInFlight.then(() =>
+    api<ShoppingItemResponse>("/shopping-items", {
+      method: "POST",
+      json: {
+        id,
+        ...(entry.name && { name: entry.name }),
+        ...(entry.link && { link: entry.link }),
+        ...(entry.priceLink && { priceLink: entry.priceLink }),
+      },
+    }),
+  );
+  addsInFlight = sending.then(
+    () => undefined,
+    () => undefined,
+  );
   const settled = sending.catch(() => undefined);
   adding.set(id, settled);
   void settled.finally(() => {

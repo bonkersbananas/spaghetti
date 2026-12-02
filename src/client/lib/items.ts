@@ -38,16 +38,27 @@ const LISTS: ItemList[] = ["ideas", "builds"];
 
 export { type ItemList, itemKeys };
 
+/**
+ * Items deleted here: until when a list's answer that still has one is not believed. An answer asked for before the
+ * delete reached the server (an idle prefetch, a poll) arrives after it and would draw the idea again beside its Undo
+ * toast, until the next poll. Infinity while the delete is in flight; a while after it is answered, for the answers
+ * still on their way. An Undo (or a delete that failed) lets the item back in.
+ */
+const deletedHere = new Map<string, number>();
+const HOLD_AFTER_DELETE_MS = 30_000;
+const withoutDeletedHere = (items: Item[]) =>
+  deletedHere.size ? items.filter((item) => (deletedHere.get(item.id) ?? 0) <= Date.now()) : items;
+
 /** The ideas inbox, newest first. */
 export const ideasQuery = queryOptions({
   queryKey: itemKeys.list("ideas"),
-  queryFn: async () => (await api<ItemsResponse>("/items?stage=idea")).items,
+  queryFn: async () => withoutDeletedHere((await api<ItemsResponse>("/items?stage=idea")).items),
 });
 
 /** Every build, whatever its stage; the builds screen sorts and groups them. */
 export const buildsQuery = queryOptions({
   queryKey: itemKeys.list("builds"),
-  queryFn: async () => (await api<ItemsResponse>("/items?stage=building,done,shelved")).items,
+  queryFn: async () => withoutDeletedHere((await api<ItemsResponse>("/items?stage=building,done,shelved")).items),
   // Today's print card shows Claude's suggestion too: ask again while it is looking, as the build page does.
   refetchInterval: (current) => whileReading(current.state.data ?? []),
 });
@@ -779,15 +790,22 @@ export function deleteItem(queryClient: QueryClient, item: ItemView, { silent = 
   patchCachedItem(queryClient, item.id, () => null);
   // Gone from the palette's Recent too (it comes back when the item is next opened).
   forgetItem(item.id);
+  if (onServer) deletedHere.set(item.id, Number.POSITIVE_INFINITY);
   const deleted = onServer
-    ? api(`/items/${item.id}`, { method: "DELETE" }).catch((error) => {
-        if (error instanceof ApiError && error.status === 404) return;
-        if (silent) return;
-        couldnt(error, `Couldn't delete that ${noun}`, "It's back where it was.");
-        if (cached) insertCachedItem(queryClient, cached);
-        if (pendingEntry) outbox.restore(pendingEntry);
-        throw error;
-      })
+    ? api(`/items/${item.id}`, { method: "DELETE" })
+        .then(() => void deletedHere.set(item.id, Date.now() + HOLD_AFTER_DELETE_MS))
+        .catch((error) => {
+          if (error instanceof ApiError && error.status === 404) {
+            deletedHere.set(item.id, Date.now() + HOLD_AFTER_DELETE_MS);
+            return;
+          }
+          deletedHere.delete(item.id);
+          if (silent) return;
+          couldnt(error, `Couldn't delete that ${noun}`, "It's back where it was.");
+          if (cached) insertCachedItem(queryClient, cached);
+          if (pendingEntry) outbox.restore(pendingEntry);
+          throw error;
+        })
     : Promise.resolve();
 
   if (silent) return;
@@ -802,6 +820,7 @@ export function deleteItem(queryClient: QueryClient, item: ItemView, { silent = 
         // Refused: it was never deleted. With no answer it may have been: bring it back on the server all the same.
         if (wasAnswered(error)) return;
       }
+      deletedHere.delete(item.id);
       if (cached) insertCachedItem(queryClient, cached);
       try {
         const { item: restored } = await api<ItemResponse>(`/items/${item.id}/restore`, { method: "POST" });
