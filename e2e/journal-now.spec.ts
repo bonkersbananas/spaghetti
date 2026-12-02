@@ -178,7 +178,7 @@ test("phones: Snap this print on the Journal's card opens the sheet aimed at tha
   await expect(sheet.getByText("Towel hook, attempt 1, is printing.")).toBeVisible();
 });
 
-test("phones: each card in the row of prints is as tall as its own words, a long name on one line", {
+test("phones: each card in the row of prints is as tall as its own words, a long name on two lines", {
   tag: "@phone",
 }, async ({ page, isMobile }) => {
   test.skip(!isMobile, "The Now block is the phone's.");
@@ -225,15 +225,18 @@ test("phones: each card in the row of prints is as tall as its own words, a long
   const sizes = await blankUnder(cards);
   // No card stands over blank room it doesn't fill: each ends where its own content ends...
   for (const { blank } of sizes) expect(blank).toBeLessThanOrEqual(12);
-  // ...and the row's cards are built alike, so none sits far shorter than its neighbour (main had 170 px between them).
-  const heights = sizes.map(({ height }) => height);
-  expect(Math.max(...heights) - Math.min(...heights)).toBeLessThanOrEqual(80);
-  // The long name keeps to one line, cut short, rather than making its card the row's tallest.
+  // ...the cards that print or ask are stretched to one height, their buttons on one line (the answered print
+  // asking which build keeps the height of its own words, so it is the shortest).
+  const heights = sizes.map(({ height }) => height).sort((x, y) => y - x);
+  expect(heights[0] - heights[1]).toBeLessThanOrEqual(2);
+  expect(heights[2]).toBeLessThan(heights[1]);
+  // The long name takes two lines and is cut after them, rather than one line or three.
   const title = bed.getByRole("heading", { name: long });
   const lines = await title.evaluate(
     (node) => node.getBoundingClientRect().height / Number.parseFloat(getComputedStyle(node).lineHeight),
   );
-  expect(lines).toBeLessThan(1.5);
+  expect(lines).toBeGreaterThan(1.5);
+  expect(lines).toBeLessThan(2.5);
 });
 
 test("phones: one or two prints stack, each card as tall as its own words", { tag: "@phone" }, async ({
