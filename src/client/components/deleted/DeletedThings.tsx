@@ -1,7 +1,6 @@
 import type { DeletedHome, DeletedThing } from "@shared/api";
 import { fileThumbUrl } from "@shared/api";
 import { daysLeft } from "@shared/deleted";
-import { inlineTime } from "@shared/time";
 import { useNavigate } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/Button";
@@ -67,17 +66,16 @@ function kindLine(thing: DeletedThing): ReactNode[] {
   switch (thing.kind) {
     case "file":
       return [
-        thing.fileKind === "model" ? "Model" : "Slicer file",
-        `${thing.from === "attempt" ? "on an attempt of" : "on"} ${homeName(thing.home)}`,
+        `${thing.fileKind === "model" ? "Model" : "Slicer file"} ${thing.from === "attempt" ? "on an attempt of" : "on"} ${homeName(thing.home)}`,
       ];
     case "comment":
-      return ["Comment", `on ${homeName(thing.home)}`];
+      return [`Comment on ${homeName(thing.home)}`];
     case "twist":
       return ["Twist"];
     case "spool":
-      return ["Spool", thing.detail];
+      return [thing.detail ? `Spool · ${thing.detail}` : "Spool"];
     case "recipe":
-      return ["Recipe", thing.material];
+      return [`Recipe · ${thing.material}`];
     case "upkeep":
       return ["Upkeep task"];
     case "photo":
@@ -151,7 +149,6 @@ export function DeletedThingRows({ things, readOnly, onBack }: Props) {
               {kindLine(thing).map((piece, index) => (
                 <span key={index.toString()}>{piece}</span>
               ))}
-              <span>deleted {inlineTime(thing.deletedAt)}</span>
             </MetaList>
             <span className="text-small text-ink-faint">{goesFor(thing.deletedAt)}</span>
           </span>
@@ -182,7 +179,7 @@ export function DeletedPhotos({ things, readOnly, onBack }: Props) {
               src={photoSrc(thing.id, "thumb")}
               color={thing.color}
               alt={`Photo from ${homeName(thing.home)}`}
-              className="aspect-square w-full rounded-lg"
+              className="aspect-4/3 w-full rounded-lg"
             />
             <span className="flex min-w-0 flex-col">
               <span className="text-small text-ink truncate font-semibold">{homeName(thing.home)}</span>
