@@ -45,9 +45,15 @@ export { type ItemList, itemKeys };
  * still on their way. An Undo (or a delete that failed) lets the item back in.
  */
 const deletedHere = new Map<string, number>();
-const HOLD_AFTER_DELETE_MS = 30_000;
-const withoutDeletedHere = (items: Item[]) =>
-  deletedHere.size ? items.filter((item) => (deletedHere.get(item.id) ?? 0) <= Date.now()) : items;
+const HOLD_AFTER_DELETE_MS = 5000;
+const withoutDeletedHere = (items: Item[]) => {
+  const now = Date.now();
+  for (const [id, until] of deletedHere) if (until <= now) deletedHere.delete(id);
+  return deletedHere.size ? items.filter((item) => !deletedHere.has(item.id)) : items;
+};
+
+/** The item is back (restored from Recently deleted): lists may show it again. */
+export const releaseDeletedHere = (id: string) => void deletedHere.delete(id);
 
 /** The ideas inbox, newest first. */
 export const ideasQuery = queryOptions({

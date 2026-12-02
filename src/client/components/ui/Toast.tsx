@@ -26,7 +26,7 @@ const ready = new Promise<void>((resolve) => {
  * the page down with an error screen, with a person's words in a field: it shows nothing and asks for the code again
  * when the connection is back (React.lazy remembers a failure, so a new lazy component is made for the next try).
  */
-class HostBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+class HostBoundary extends Component<{ render: () => ReactNode }, { failed: boolean }> {
   override state = { failed: false };
   private again: (() => void) | undefined;
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -50,7 +50,7 @@ class HostBoundary extends Component<{ children: ReactNode }, { failed: boolean 
     clearTimeout(this.timer);
   }
   override render() {
-    return this.state.failed ? null : this.props.children;
+    return this.state.failed ? null : this.props.render();
   }
 }
 
@@ -60,11 +60,14 @@ export function Toaster() {
   wantHost = () => setWanted(true);
   useWhenIdle(() => setWanted(true));
   return wanted ? (
-    <HostBoundary>
-      <Suspense fallback={null}>
-        <ToastHost onReady={toasterReady} />
-      </Suspense>
-    </HostBoundary>
+    // A function, so a retry builds its element from the new lazy component, not the one that failed.
+    <HostBoundary
+      render={() => (
+        <Suspense fallback={null}>
+          <ToastHost onReady={toasterReady} />
+        </Suspense>
+      )}
+    />
   ) : null;
 }
 

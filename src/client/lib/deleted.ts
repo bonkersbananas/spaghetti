@@ -3,7 +3,7 @@ import { type QueryClient, queryOptions } from "@tanstack/react-query";
 import { toast } from "@/components/ui/Toast";
 import { couldnt } from "@/lib/couldnt";
 import { ApiError, api } from "./api";
-import { itemKeys } from "./items";
+import { itemKeys, releaseDeletedHere } from "./items";
 import { updateKept } from "./kept-ids";
 
 /** Everything people deleted in the last 30 days that can still come back, newest first. */
@@ -56,6 +56,7 @@ function failed(queryClient: QueryClient, key: Key, entry: Entry, error: unknown
 
 /** Brings a deleted idea or build back (with its photos and attempts), at once in the list. */
 export async function restoreDeletedItem(queryClient: QueryClient, entry: DeletedItem, view: () => void) {
+  releaseDeletedHere(entry.id);
   take(queryClient, "items", entry.id);
   try {
     await api<ItemResponse>(`/items/${entry.id}/restore`, { method: "POST" });
