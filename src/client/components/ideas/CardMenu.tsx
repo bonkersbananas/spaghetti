@@ -15,6 +15,7 @@ import { toast } from "@/components/ui/Toast";
 import { deleteItem, type ItemView } from "@/lib/items";
 import { whyNotMove } from "@/lib/move";
 import { sessionQuery } from "@/lib/queries";
+import { canEdit } from "@/lib/read-only";
 import { useIsDesktop } from "@/lib/use-media-query";
 import { toggleWishlist, useWishlistIds } from "@/lib/wishlist";
 import type { UpNextMenu } from "./IdeaCard";
@@ -99,6 +100,8 @@ export function CardMenu({
           const card = triggerRef.current?.closest("li");
           const next = card?.nextElementSibling ?? card?.previousElementSibling;
           const list = card?.parentElement;
+          // Offline it only says so (and nothing leaves): focus stays where it is.
+          if (!canEdit(item.pending)) return;
           deleteItem(queryClient, item);
           if (isDesktop)
             setTimeout(() => {
