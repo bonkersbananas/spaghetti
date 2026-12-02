@@ -88,6 +88,43 @@ test("deleting an idea with Delete, then Undo, never leaves focus on the page's 
   await expect(page.getByRole("list", { name: "Ideas" }).getByRole("link").first()).toBeFocused();
 });
 
+test("an idea deleted while the list's answer is on its way stays off the list, and focus reaches the page", async ({
+  page,
+}) => {
+  const id = await create(page, "Gone for good");
+  // The list is asked for while the page is open (the app warms it up when idle): its answer is made before the delete
+  // and held back until the delete has been sent, so it still has the idea in it when it arrives.
+  let deleteSent!: () => void;
+  const sent = new Promise<void>((resolve) => {
+    deleteSent = resolve;
+  });
+  let held!: () => void;
+  const heldOne = new Promise<void>((resolve) => {
+    held = resolve;
+  });
+  let first = true;
+  await page.route("**/api/items?stage=idea", async (route) => {
+    if (!first) return route.fallback();
+    first = false;
+    const response = await route.fetch();
+    held();
+    await sent;
+    await route.fulfill({ response });
+  });
+  await page.goto(`/ideas/${id}`);
+  await expect(page.locator("main")).toBeVisible();
+  await heldOne;
+  await focusPage(page);
+  page.on("request", (request) => request.method() === "DELETE" && request.url().endsWith(id) && deleteSent());
+  await page.keyboard.press("Control+Backspace");
+  await page.keyboard.press("Control+Backspace");
+  await expect(page).toHaveURL(/\/ideas$/);
+  // Not on the list for a moment after it was deleted, whatever the list's answer said, nor holding the focus.
+  await expect(page.locator("main")).toBeFocused({ timeout: 2500 });
+  await expect(page.getByRole("list", { name: "Ideas" }).getByRole("link", { name: /Gone for good/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Undo" }).first()).toBeVisible();
+});
+
 test("backing out of 'Delete this idea?' puts focus back on the trash can", async ({ page }) => {
   const id = await create(page, "Kept after all");
   await page.goto(`/ideas/${id}`);

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from "react";
+import { Component, lazy, type ReactNode, Suspense, useState } from "react";
 import { useWhenIdle } from "@/lib/when-idle";
 
 type Sonner = typeof import("sonner");
@@ -8,7 +8,8 @@ type Sonner = typeof import("sonner");
  * before then waits for the Toaster to be mounted (a few ms from the service worker's cache), because sonner forgets
  * toasts made while no Toaster is listening.
  */
-const ToastHost = lazy(() => import("./ToastHost"));
+const loadHost = () => lazy(() => import("./ToastHost"));
+let ToastHost = loadHost();
 let sonner: Promise<Sonner> | undefined;
 const loadSonner = () => {
   sonner ??= import("sonner");
@@ -20,15 +21,53 @@ const ready = new Promise<void>((resolve) => {
   toasterReady = resolve;
 });
 
+/**
+ * The Toaster's code can fail to arrive (the connection dropped while the app was idle-loading it). That must not take
+ * the page down with an error screen, with a person's words in a field: it shows nothing and asks for the code again
+ * when the connection is back (React.lazy remembers a failure, so a new lazy component is made for the next try).
+ */
+class HostBoundary extends Component<{ render: () => ReactNode }, { failed: boolean }> {
+  override state = { failed: false };
+  private again: (() => void) | undefined;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  override componentDidCatch() {
+    ToastHost = loadHost();
+    this.again = () => {
+      this.stop();
+      this.setState({ failed: false });
+    };
+    addEventListener("online", this.again);
+    this.timer = setTimeout(this.again, 10_000);
+  }
+  override componentWillUnmount() {
+    this.stop();
+  }
+  private stop() {
+    if (this.again) removeEventListener("online", this.again);
+    clearTimeout(this.timer);
+  }
+  override render() {
+    return this.state.failed ? null : this.props.render();
+  }
+}
+
 /** Mount once, at the root. */
 export function Toaster() {
   const [wanted, setWanted] = useState(false);
   wantHost = () => setWanted(true);
   useWhenIdle(() => setWanted(true));
   return wanted ? (
-    <Suspense fallback={null}>
-      <ToastHost onReady={toasterReady} />
-    </Suspense>
+    // A function, so a retry builds its element from the new lazy component, not the one that failed.
+    <HostBoundary
+      render={() => (
+        <Suspense fallback={null}>
+          <ToastHost onReady={toasterReady} />
+        </Suspense>
+      )}
+    />
   ) : null;
 }
 
