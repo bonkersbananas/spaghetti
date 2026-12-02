@@ -1,8 +1,15 @@
 import { readFileSync } from "node:fs";
 import { strFromU8, strToU8, unzipSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { arrangeOnPlate, boundsOf, plateArea } from "../../../src/shared/slicing/arrange.ts";
-import { mergedSettings, placeTower, sliceSetup } from "../../../src/shared/slicing/configs.ts";
+import {
+  arrangeOnPlate,
+  boundsOf,
+  plateArea,
+  studioTower,
+  TOWER_EDGE,
+  TOWER_GAP,
+} from "../../../src/shared/slicing/arrange.ts";
+import { mergedSettings, placeTower, sliceSetup, towerSizing } from "../../../src/shared/slicing/configs.ts";
 import { type Config, packGcode3mf } from "../../../src/shared/slicing/gcode3mf.ts";
 import { readModel3mf } from "../../../src/shared/slicing/model3mf.ts";
 import type { PresetSet } from "../../../src/shared/slicing/orca.ts";
@@ -86,7 +93,7 @@ function slicedTag() {
     title: "three-colour-tag.3mf",
   });
   const project = JSON.parse(strFromU8(unzipSync(zip)["Metadata/project_settings.config"] ?? new Uint8Array()));
-  return { zip, settings, project, tower, plate, boxes };
+  return { zip, settings, project, tower, plate, boxes, setup };
 }
 
 describe("a sliced file of a model in three filaments, as Bambu Studio reads it", () => {
@@ -122,16 +129,20 @@ describe("a sliced file of a model in three filaments, as Bambu Studio reads it"
     expect(bambuStudioProblems(zip, { model: false })).toEqual([]);
   });
 
-  it("says where the prime tower is: where the slice put it, on the plate and clear of the model", () => {
-    const { project, tower, plate, boxes } = slicedTag();
-    expect(tower).toEqual({ x: 211, y: 196 });
-    expect(project.wipe_tower_x).toEqual(["211"]);
-    expect(project.wipe_tower_y).toEqual(["196"]);
-    expect(project.prime_tower_width).toBe("35");
-    // On the plate with room for Studio's square rib tower and its brim (Studio drew this file's 40.2 mm on a side).
-    const side = 40.2;
-    expect(211 + side).toBeLessThanOrEqual(plate.maxX);
-    expect(196 + side).toBeLessThanOrEqual(plate.maxY);
-    for (const box of boxes) expect(box.max[0] < 211 || box.max[1] < 196).toBe(true);
+  it("says where the prime tower is: where the slice put it, with room for Studio's own tower and clear of the model", () => {
+    const { project, tower, plate, boxes, setup } = slicedTag();
+    expect(tower).toEqual({ x: 203, y: 203 });
+    expect(project.wipe_tower_x).toEqual(["203"]);
+    expect(project.wipe_tower_y).toEqual(["203"]);
+    // Bambu Studio's own tower for the file (40.2 mm square and a 2.3 mm brim for three filaments, a 29 mm model),
+    // brim included, keeps TOWER_EDGE from the plate's edges and TOWER_GAP from the model.
+    const { side, brim } = studioTower(towerSizing(setup, boxes));
+    expect(side).toBeCloseTo(40.2, 1);
+    expect(203 - brim).toBeGreaterThanOrEqual(plate.minX + TOWER_EDGE);
+    expect(203 + side + brim).toBeLessThanOrEqual(plate.maxX - TOWER_EDGE);
+    expect(203 + side + brim).toBeLessThanOrEqual(plate.maxY - TOWER_EDGE);
+    for (const box of boxes) {
+      expect(box.max[0] + TOWER_GAP + brim < 203 || box.max[1] + TOWER_GAP + brim < 203).toBe(true);
+    }
   });
 });

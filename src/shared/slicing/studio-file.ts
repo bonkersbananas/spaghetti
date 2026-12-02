@@ -1,4 +1,4 @@
-import { inflateSync, strFromU8, strToU8, zipSync } from "fflate";
+import { Inflate, strFromU8, strToU8, zipSync } from "fflate";
 import { PRESET_HEADER_KEYS, withStudioHeader } from "./gcode3mf.ts";
 import { directoryPlace, TAIL_BYTES } from "./zip-stream.ts";
 
@@ -12,8 +12,13 @@ import { directoryPlace, TAIL_BYTES } from "./zip-stream.ts";
 
 export const SETTINGS_ENTRY = "Metadata/project_settings.config";
 
-/** The most a settings entry is read and rewritten at (Orca's whole config is ~100 kB). */
-const MOST_SETTINGS_BYTES = 8 * 1024 * 1024;
+/**
+ * The most a settings entry may be, packed or unpacked, to be read and rewritten (Orca's whole config is ~100 kB),
+ * and the most a directory may be (a sliced file lists about a dozen entries): past them, a file made by hand to
+ * look like one is sent as it is stored rather than held in a Worker's memory.
+ */
+export const MOST_SETTINGS_BYTES = 4 * 1024 * 1024;
+export const MOST_DIRECTORY_BYTES = 1024 * 1024;
 
 /** A piece of the file to send: a range of the stored bytes, or new bytes. */
 export type Piece = { from: number; to: number } | Uint8Array;
@@ -55,10 +60,12 @@ export async function studioFile(
   size: number,
   read: (from: number, to: number) => Promise<Uint8Array>,
 ): Promise<StudioFile | null> {
+  // Smaller than a zip's end record: nothing to read.
+  if (size < 22) return null;
   const tailStart = Math.max(0, size - TAIL_BYTES);
   const tail = await read(tailStart, size);
   const place = directoryPlace(tail, tailStart);
-  if (!place || place.offset + place.size > size || place.size === 0) return null;
+  if (!place || place.offset + place.size > size || place.size === 0 || place.size > MOST_DIRECTORY_BYTES) return null;
   const directory =
     place.offset >= tailStart
       ? tail.slice(place.offset - tailStart, place.offset - tailStart + place.size)
@@ -88,17 +95,23 @@ export async function studioFile(
   if (at !== directory.length || records.length === 0) return null;
   const target = records.find((record) => record.name === SETTINGS_ENTRY);
   if (!target || (target.method !== 0 && target.method !== 8) || target.compressed > MOST_SETTINGS_BYTES) return null;
+  if (u32(directory, target.at + 24) > MOST_SETTINGS_BYTES) return null;
 
   // The entry runs from its local header to the next entry (or the directory): a data descriptor goes with it.
   const start = target.header;
   const end = Math.min(place.offset, ...records.map((r) => r.header).filter((header) => header > start));
+  // An entry said to start at or past the directory, or longer than its data and headers can be, is no sliced file's.
+  if (start >= end || end - start > MOST_SETTINGS_BYTES + 30 + 2 * 0xffff + 16) return null;
   const local = await read(start, end);
-  if (u32(local, 0) !== 0x04034b50) return null;
+  if (local.length < 30 || u32(local, 0) !== 0x04034b50) return null;
   const dataStart = 30 + u16(local, 26) + u16(local, 28);
+  if (dataStart + target.compressed > local.length) return null;
   const packed = local.subarray(dataStart, dataStart + target.compressed);
+  const unpacked = target.method === 8 ? inflateAtMost(packed, MOST_SETTINGS_BYTES) : packed;
+  if (!unpacked) return null;
   let text: string;
   try {
-    text = strFromU8(target.method === 8 ? inflateSync(packed) : packed);
+    text = strFromU8(unpacked);
   } catch {
     return null;
   }
@@ -152,6 +165,37 @@ export async function studioFile(
     0,
   );
   return { pieces, length };
+}
+
+/** How much deflated input is unpacked at a time. */
+const INFLATE_STEP = 1024;
+
+/** Deflated bytes unpacked, or undefined when they are broken or unpack to more than `most` bytes. */
+function inflateAtMost(packed: Uint8Array, most: number): Uint8Array | undefined {
+  const pieces: Uint8Array[] = [];
+  let total = 0;
+  try {
+    const inflate = new Inflate((piece) => {
+      total += piece.length;
+      if (total > most) throw new Error("larger than it may be");
+      pieces.push(piece.slice());
+    });
+    // Fed a little at a time: Inflate unpacks all it is given before handing any of it over, and deflate unpacks at
+    // most ~1032 times its size, so no piece passes ~1 MB before the limit is checked (a zip bomb is stopped early).
+    for (let at = 0; at < packed.length || at === 0; at += INFLATE_STEP) {
+      const stop = Math.min(packed.length, at + INFLATE_STEP);
+      inflate.push(packed.subarray(at, stop), stop === packed.length);
+    }
+  } catch {
+    return undefined;
+  }
+  const out = new Uint8Array(total);
+  let at = 0;
+  for (const piece of pieces) {
+    out.set(piece, at);
+    at += piece.length;
+  }
+  return out;
 }
 
 /** The pieces as one stream, each stored range read when its turn comes (`open` gives that range's stream). */

@@ -1,6 +1,14 @@
-import { strFromU8, unzipSync } from "fflate";
+import { Deflate, strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { type Piece, piecesStream, studioFile, studioSettingsText } from "../../../src/shared/slicing/studio-file.ts";
+import {
+  MOST_SETTINGS_BYTES,
+  type Piece,
+  piecesStream,
+  SETTINGS_ENTRY,
+  studioFile,
+  studioSettingsText,
+} from "../../../src/shared/slicing/studio-file.ts";
+import { directoryPlace } from "../../../src/shared/slicing/zip-stream.ts";
 import { slicedTag } from "../../fixtures/models/sliced-before-fix.ts";
 import { bambuStudioProblems } from "./bambu-rules.ts";
 
@@ -69,5 +77,90 @@ describe("a sliced file packed before Dec 2, sent to Bambu Studio", () => {
     const pieces: Piece[] = [{ from: 0, to: 2 }, new Uint8Array([9]), { from: 4, to: 6 }, new Uint8Array(0)];
     const stream = piecesStream(pieces, async (from, to) => new Blob([stored.slice(from, to)]).stream());
     expect([...new Uint8Array(await new Response(stream).arrayBuffer())]).toEqual([1, 2, 9, 5, 6]);
+  });
+
+  it("leaves alone a zip made to look like one whose entries or sizes can't be (sent as stored)", async () => {
+    // The settings entry's directory record, to change by hand.
+    const record = (zip: Uint8Array) => {
+      const place = directoryPlace(zip, 0);
+      if (!place) throw new Error("not a zip");
+      const view = new DataView(zip.buffer, zip.byteOffset);
+      let at = place.offset;
+      for (;;) {
+        const nameLength = view.getUint16(at + 28, true);
+        const name = strFromU8(zip.subarray(at + 46, at + 46 + nameLength));
+        if (name === SETTINGS_ENTRY) return { view, at, place };
+        at += 46 + nameLength + view.getUint16(at + 30, true) + view.getUint16(at + 32, true);
+      }
+    };
+    // Its entry said to start at the directory, or past it: nothing is read from an empty or backward range.
+    for (const shift of [0, 50]) {
+      const zip = slicedTag().slice();
+      const { view, at, place } = record(zip);
+      view.setUint32(at + 42, place.offset + shift, true);
+      expect(await sent(zip)).toBeNull();
+    }
+    // Saying it unpacks to more than may be held.
+    const big = slicedTag().slice();
+    const claim = record(big);
+    claim.view.setUint32(claim.at + 24, MOST_SETTINGS_BYTES + 1, true);
+    expect(await sent(big)).toBeNull();
+    // Saying it is small and unpacking to more (5 MB of spaces, a few kB packed).
+    const bomb = zipSync({ [SETTINGS_ENTRY]: strToU8(`{"name": "x",${" ".repeat(5 * 1024 * 1024)}"from": "system"}`) });
+    const lie = record(bomb);
+    lie.view.setUint32(lie.at + 24, 100, true);
+    expect(await sent(bomb)).toBeNull();
+    // A directory larger than a sliced file's ever is.
+    const many: Record<string, Uint8Array> = { [SETTINGS_ENTRY]: strToU8('{"name": "x", "from": "system"}') };
+    for (let i = 0; i < 16_000; i++) many[`Metadata/entry_${i}.txt`] = new Uint8Array(0);
+    expect(await sent(zipSync(many))).toBeNull();
+    // Too short to be a zip at all.
+    expect(await sent(new Uint8Array(10))).toBeNull();
+  });
+
+  // Its own test with room to spare: building the bomb takes a moment on a slow runner.
+  it("stops unpacking a zip bomb near the limit, without holding what it unpacks to", { timeout: 30_000 }, async () => {
+    // A real bomb: 128 MB of spaces in a few hundred kB, its size forged small. Unpacking stops near the limit,
+    // without the half GB ever being held.
+    const pieces: Uint8Array[] = [];
+    const deflate = new Deflate({ level: 1 }, (piece) => pieces.push(piece));
+    deflate.push(strToU8('{"name": "x",'));
+    const spaces = new Uint8Array(1024 * 1024).fill(0x20);
+    for (let i = 0; i < 128; i++) deflate.push(spaces);
+    deflate.push(strToU8('"from": "system"}'), true);
+    const packed = new Uint8Array(pieces.reduce((sum, piece) => sum + piece.length, 0));
+    let filled = 0;
+    for (const piece of pieces) {
+      packed.set(piece, filled);
+      filled += piece.length;
+    }
+    // One deflated entry, by hand: its unpacked size said to be 100 bytes.
+    const name = strToU8(SETTINGS_ENTRY);
+    const zip = new Uint8Array(30 + name.length + packed.length + 46 + name.length + 22);
+    const z = new DataView(zip.buffer);
+    z.setUint32(0, 0x04034b50, true);
+    z.setUint16(8, 8, true);
+    z.setUint32(18, packed.length, true);
+    z.setUint32(22, 100, true);
+    z.setUint16(26, name.length, true);
+    zip.set(name, 30);
+    zip.set(packed, 30 + name.length);
+    const dir = 30 + name.length + packed.length;
+    z.setUint32(dir, 0x02014b50, true);
+    z.setUint16(dir + 10, 8, true);
+    z.setUint32(dir + 20, packed.length, true);
+    z.setUint32(dir + 24, 100, true);
+    z.setUint16(dir + 28, name.length, true);
+    z.setUint32(dir + 42, 0, true);
+    zip.set(name, dir + 46);
+    const eocd = dir + 46 + name.length;
+    z.setUint32(eocd, 0x06054b50, true);
+    z.setUint16(eocd + 8, 1, true);
+    z.setUint16(eocd + 10, 1, true);
+    z.setUint32(eocd + 12, 46 + name.length, true);
+    z.setUint32(eocd + 16, dir, true);
+    const before = process.memoryUsage().rss;
+    expect(await studioFile(zip.length, async (from, to) => zip.slice(from, to))).toBeNull();
+    expect(process.memoryUsage().rss - before).toBeLessThan(64 * 1024 * 1024);
   });
 });

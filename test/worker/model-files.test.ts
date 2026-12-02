@@ -760,6 +760,67 @@ describe("open in Bambu Studio: signed links (decision 0058)", () => {
     await expect(new Response(out?.body).arrayBuffer()).rejects.toThrow();
   });
 
+  it("answers a HEAD and a Range request for an old slice with the fixed file's length, the whole of it", async () => {
+    const item = await idea();
+    const id = uuid();
+    await putModel(item.id, id, modelForm({ name: "tag.3mf" }));
+    await putSliced(id, slicedForm({}, { bytes: slicedTag() }));
+    const whole = new Uint8Array(await (await request(`/api/files/${id}/sliced`, { cookie })).arrayBuffer());
+    const head = await request(`/api/files/${id}/sliced`, { cookie, method: "HEAD" });
+    expect(head.status).toBe(200);
+    expect(Number(head.headers.get("content-length"))).toBe(whole.length);
+    expect(head.headers.get("etag")).toMatch(/\.studio1"$/);
+    expect((await head.arrayBuffer()).byteLength).toBe(0);
+    // A range of it isn't served on its own (it would be a range of other bytes than the stored file's): the whole.
+    const ranged = await request(`/api/files/${id}/sliced`, { cookie, headers: { range: "bytes=0-99" } });
+    expect(ranged.status).toBe(200);
+    expect(new Uint8Array(await ranged.arrayBuffer())).toEqual(whole);
+    const made = await (await link(id)).json<OpenLinkResponse>();
+    const openHead = await request(new URL(made.url).pathname, { method: "HEAD" });
+    expect(openHead.status).toBe(200);
+    expect(Number(openHead.headers.get("content-length"))).toBe(whole.length);
+  });
+
+  it("sends the stored file whole when deciding fails or the zip only looks like a slice, never an error", async () => {
+    // A settings entry said to start at the directory: no range of it can be read.
+    const stored = slicedTag().slice();
+    const view = new DataView(stored.buffer);
+    let end = stored.length - 22;
+    while (view.getUint32(end, true) !== 0x06054b50) end--;
+    const directory = view.getUint32(end + 16, true);
+    let at = directory;
+    for (;;) {
+      const nameLength = view.getUint16(at + 28, true);
+      if (
+        new TextDecoder().decode(stored.subarray(at + 46, at + 46 + nameLength)) === "Metadata/project_settings.config"
+      )
+        break;
+      at += 46 + nameLength + view.getUint16(at + 30, true) + view.getUint16(at + 32, true);
+    }
+    view.setUint32(at + 42, directory, true);
+    const item = await idea();
+    const id = uuid();
+    await putModel(item.id, id, modelForm({ name: "odd.3mf" }));
+    await putSliced(id, slicedForm({}, { bytes: stored }));
+    const response = await request(`/api/files/${id}/sliced`, { cookie });
+    expect(response.status).toBe(200);
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(stored);
+
+    // The model sliced again between the look at it and the reads that decide: the file as it now is, whole.
+    const key = `files/${uuid()}/sliced`;
+    await env.PHOTOS.put(key, slicedTag());
+    const now = slicedTag("now");
+    const changing = {
+      head: (k: string) => env.PHOTOS.head(k),
+      get: async (k: string, options?: R2GetOptions) => {
+        if (options?.range) await env.PHOTOS.put(k, now);
+        return env.PHOTOS.get(k, options);
+      },
+    } as unknown as R2Bucket;
+    const out = await slicedOut(changing, key);
+    expect(new Uint8Array(await new Response(out?.body).arrayBuffer())).toEqual(now);
+  });
+
   it("hands a sliced file packed now as it is stored", async () => {
     const stored = slicedTag("now");
     const item = await idea();
