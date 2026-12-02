@@ -29,9 +29,9 @@ interface PhotoStripProps {
    * each marked with its attempt's number. They don't reorder: they stay with their attempt.
    */
   attemptPhotos?: { photo: PhotoView; attempt: number }[];
-  /** Makes an attempt's photo the build's cover (an own photo is moved first instead). */
+  /** Makes an attempt's photo the build's cover (an own photo is also moved first; decision 0088). */
   onCoverAttemptPhoto?: (photoId: string) => void;
-  /** The photo set as the cover (`coverPhotoId`); without one the first own photo leads. Making another the cover replaces it. */
+  /** The photo set as the cover (`coverPhotoId`); without one a build's worked attempt's photo leads, else the first own photo (an idea's always does). Making another the cover replaces it. */
   coverId?: string | null;
   onClearCover?: () => void;
 }
