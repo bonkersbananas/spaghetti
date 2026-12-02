@@ -3940,7 +3940,7 @@
     "/api/deleted": {
       "get": {
         "operationId": "getDeleted",
-        "summary": "Ideas, builds and attempts deleted in the last 30 days, which can still be restored.",
+        "summary": "Ideas, builds and attempts deleted in the last 30 days, and as `things` the photos, model and slicer files, twists, spools, recipes, own comments and upkeep tasks deleted on their own, which can still be restored.",
         "description": "Only a signed-in person, never an agent token.",
         "tags": [
           "deleted"
