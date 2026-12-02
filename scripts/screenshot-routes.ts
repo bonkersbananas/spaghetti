@@ -15,6 +15,8 @@ import {
 import { boxesStl, boxStl, fusilliStl, glassesStl } from "../e2e/fixtures/model-stl.ts";
 import { SLICER_FILE_NAME, slicerFile } from "../e2e/fixtures/slicer-file.ts";
 import { readThreeMf, settingsFromFile } from "../src/shared/threemf/index.ts";
+import { type DeletedKinds, deleteOneOfEach } from "./lib/delete-one-of-each.ts";
+import { executeSql } from "./lib/wrangler.ts";
 import { SEED_AGENTS } from "./seed/agents.ts";
 import { SEED_BUILD_IDS, seedBridge } from "./seed/builds.ts";
 import { commentId } from "./seed/comments.ts";
@@ -561,6 +563,38 @@ async function buildFromIdea(page: Page, attempts: number) {
 async function removeBuildFromIdea(page: Page) {
   await page.request.delete(`/api/items/${BACK_TO_IDEAS_BUILD}`, { headers: { Origin: new URL(page.url()).origin } });
 }
+
+/** The running seeded app's state folder (set by screenshots.ts), for shots that write dates straight to the database. */
+export const shotApp: { stateDir: string } = { stateDir: "" };
+
+/** Spreads what the Deleted shot deleted over the last days, newest the photo of the tugboat, so the days and the order read true. */
+function backdateDeletions(kinds: DeletedKinds) {
+  const day = 24 * 60 * 60 * 1000;
+  const at = (days: number) => Date.now() - days * day - 60_000;
+  const set = (table: string, id: string, days: number) =>
+    `UPDATE ${table} SET deleted_at = ${at(days)} WHERE id = '${id}';`;
+  executeSql(
+    [
+      set("photos", kinds.photoIds[2] as string, 0),
+      set("photos", kinds.photoIds[0] as string, 2),
+      set("photos", kinds.photoIds[1] as string, 2.2),
+      set("items", SEED_BUILD_IDS.headphoneStand, 1),
+      set("items", SEED_IDS.deskTidy, 4),
+      set("attempts", kinds.attemptId, 3),
+      set("upkeep_tasks", kinds.upkeep.id, 0.5),
+      set("recipes", kinds.recipe.id, 1.5),
+      set("spools", kinds.spool.id, 3.5),
+      set("comments", kinds.comment.id, 5),
+      set("twist_files", kinds.files.twist, 6),
+      set("attempt_files", kinds.files.attempt, 8),
+      set("item_files", kinds.files.item, 11),
+    ].join("\n"),
+    { persistTo: shotApp.stateDir },
+  );
+}
+
+/** What the Deleted shot made and deleted, for its cleanup. */
+let deletedKinds: DeletedKinds | undefined;
 
 /** The build the "no attempts yet" shot makes, and removes again. */
 const NO_ATTEMPTS_BUILD = "5eed0000-0000-4000-8000-0000000b0b01";
@@ -4367,25 +4401,52 @@ export const shots: Shot[] = [
     },
   },
   {
-    // Recently deleted: an idea, an idea with a photo, and a build, deleted a moment ago (restored after the shot).
+    // Recently deleted with nothing in it: the words cover every kind (before the shot that deletes things).
+    name: "deleted-empty",
+    path: "/deleted",
+    prepare: async (page) => {
+      await page.getByText("Nothing deleted lately").waitFor();
+      await page.waitForTimeout(400);
+    },
+  },
+  {
+    // Recently deleted: an idea and a build, and one of everything else a person can delete (photos, an idea's model,
+    // an attempt's slicer file, a twist's model, a comment, a spool, a recipe, an upkeep task), deleted a moment ago.
+    // The idea, build and twist they lived on are deleted after the shot (restored ones come back by their ids).
     name: "deleted",
     path: "/deleted",
+    fullPage: true,
     prepare: async (page) => {
       const headers = { Origin: new URL(page.url()).origin };
       for (const id of [SEED_IDS.deskTidy, SEED_BUILD_IDS.headphoneStand]) {
         await page.request.delete(`/api/items/${id}`, { headers });
       }
+      deletedKinds = await deleteOneOfEach(page, "seed");
+      backdateDeletions(deletedKinds);
+      // The server stamped real times: the page counts days from the real clock too, so they read true.
+      await page.clock.setFixedTime(Date.now());
       await page.reload();
       await page.getByRole("heading", { level: 1, name: "Deleted" }).waitFor();
       await page
-        .getByRole("button", { name: /^Restore/ })
+        .getByRole("button", { name: /^(Bring back|Restore)/ })
         .first()
         .waitFor();
+      // Only the branch draws the rest (main lists ideas and builds alone).
+      await page
+        .getByRole("heading", { level: 2, name: /^Files and the rest/ })
+        .waitFor({ timeout: 3000 })
+        .catch(() => {});
+      await page.waitForTimeout(800);
     },
     cleanup: async (page) => {
       const headers = { Origin: new URL(page.url()).origin };
       for (const id of [SEED_IDS.deskTidy, SEED_BUILD_IDS.headphoneStand]) {
         await page.request.post(`/api/items/${id}/restore`, { headers });
+      }
+      if (deletedKinds) {
+        await page.request.delete(`/api/items/${deletedKinds.idea.id}`, { headers });
+        await page.request.delete(`/api/items/${deletedKinds.build.id}`, { headers });
+        await page.request.delete(`/api/twists/${deletedKinds.twist.id}`, { headers });
       }
     },
   },

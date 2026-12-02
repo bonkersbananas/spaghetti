@@ -18,6 +18,7 @@ import {
   twistFiles,
   twists,
   upkeepLogs,
+  upkeepTasks,
 } from "./db/schema.ts";
 
 export function photoKey(photoId: string, variant: PhotoVariant): string {
@@ -169,6 +170,19 @@ export async function purgeDeleted(env: Env, now = Date.now()) {
     .returning({ id: items.id });
   await db.delete(recipes).where(and(isNotNull(recipes.deletedAt), lt(recipes.deletedAt, cutoff)));
   await db.delete(twists).where(and(isNotNull(twists.deletedAt), lt(twists.deletedAt, cutoff)));
+  // Its log goes with it (ON DELETE CASCADE), and the pictures of the log's entries: R2 first, like the rest.
+  const goneTasks = db
+    .select({ id: upkeepTasks.id })
+    .from(upkeepTasks)
+    .where(and(isNotNull(upkeepTasks.deletedAt), lt(upkeepTasks.deletedAt, cutoff)));
+  const logPhotos = await db
+    .select({ photoId: upkeepLogs.photoId })
+    .from(upkeepLogs)
+    .where(inArray(upkeepLogs.taskId, goneTasks));
+  for (const { photoId } of logPhotos) {
+    if (photoId) await env.PHOTOS.delete([photoKey(photoId, "large"), photoKey(photoId, "thumb")]);
+  }
+  await db.delete(upkeepTasks).where(and(isNotNull(upkeepTasks.deletedAt), lt(upkeepTasks.deletedAt, cutoff)));
   await db.delete(comments).where(and(isNotNull(comments.deletedAt), lt(comments.deletedAt, cutoff)));
   // Public links (decision 0075): a stopped one is kept a month for its Undo, and any goes with its thing.
   await db

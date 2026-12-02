@@ -445,9 +445,53 @@ export interface DeletedAttempt {
   deletedAt: number;
 }
 
+/** The idea, build or twist a deleted thing lived on, for its name and its link. */
+export type DeletedHome =
+  | { type: "item"; id: string; stage: ItemStage; title: string | null; note: string }
+  | { type: "twist"; id: string; name: string };
+
+/**
+ * What else a person can delete and miss (decision 0006): each kind has its own restore endpoint. Things that go
+ * with a parent (a deleted build's photos) are not listed: the parent is, and brings them back.
+ */
+export type DeletedThing = { id: string; deletedAt: number } & (
+  | {
+      kind: "photo";
+      home: DeletedHome;
+      /** Its attempt's number in the build (Attempt 2), when it showed an attempt. */
+      attemptNo: number | null;
+      width: number;
+      height: number;
+      color: string;
+    }
+  | {
+      kind: "file";
+      home: DeletedHome;
+      /** Where its restore lives: an idea or build's files, an attempt's file (`ownerId` is the attempt) or a twist's. */
+      from: "item" | "attempt" | "twist";
+      ownerId: string;
+      name: string;
+      fileKind: FileKind;
+      hasThumb: boolean;
+    }
+  | { kind: "twist"; name: string }
+  | {
+      kind: "spool";
+      title: string;
+      detail: string;
+      colorHex: string | null;
+      colors: string[] | null;
+    }
+  | { kind: "recipe"; name: string; material: string; colorHex: string | null }
+  | { kind: "comment"; home: DeletedHome; body: string }
+  | { kind: "upkeep"; name: string }
+);
+
 export interface DeletedResponse {
   items: DeletedItem[];
   attempts: DeletedAttempt[];
+  /** Everything else, newest first. */
+  things: DeletedThing[];
 }
 
 /** POST /api/items/:id/unscrap: what the build was like before it was scrapped back to an idea. */
