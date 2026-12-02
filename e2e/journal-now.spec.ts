@@ -228,8 +228,9 @@ test("phones: each card in the row of prints is as tall as its own words, a long
   // ...the cards that print or ask are stretched to one height, their buttons on one line (the answered print
   // asking which build keeps the height of its own words, so it is the shortest).
   const heights = sizes.map(({ height }) => height).sort((x, y) => y - x);
-  expect(heights[0] - heights[1]).toBeLessThanOrEqual(2);
-  expect(heights[2]).toBeLessThan(heights[1]);
+  const [tallest = 0, second = 0, third = 0] = heights;
+  expect(tallest - second).toBeLessThanOrEqual(2);
+  expect(third).toBeLessThan(second);
   // The long name takes two lines and is cut after them, rather than one line or three.
   const title = bed.getByRole("heading", { name: long });
   const lines = await title.evaluate(
