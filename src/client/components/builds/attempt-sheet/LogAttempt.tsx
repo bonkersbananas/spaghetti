@@ -1,11 +1,12 @@
 import type { AttemptFile } from "@shared/api";
 import { type AttemptSettings, carryOver, type Outcome } from "@shared/attempts";
+import { liveCoachItems } from "@shared/coach";
 import { partsOnPlate } from "@shared/parts";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { type AppliedRecipe, RecipePicker } from "@/components/recipes/RecipePicker";
 import { Button } from "@/components/ui/Button";
-import { CameraIcon, ImageIcon, PlusIcon } from "@/components/ui/icons";
+import { CameraIcon, ImageIcon, MoveDownIcon, PlusIcon } from "@/components/ui/icons";
 import { Kbd } from "@/components/ui/Kbd";
 import { openLarge } from "@/components/ui/OpenLarge";
 import { AddPhotoTile, PhotoThumb, useFilePicker } from "@/components/ui/PhotoTiles";
@@ -225,6 +226,24 @@ export function LogAttempt({
   }
 
   const number = item.attempts.length + 1;
+  const formRef = useRef<HTMLFormElement>(null);
+  // Claude's ideas sit at the foot of a phone's sheet; one quiet line near the top says so and takes you there.
+  const ideaCount = previous?.coach?.status === "ready" ? liveCoachItems(previous.coach).length : 0;
+  const ideasPointer =
+    !isDesktop && ideaCount > 0 ? (
+      <button
+        type="button"
+        onClick={() =>
+          formRef.current
+            ?.querySelector('section[aria-label="Claude\'s ideas for the next try"]')
+            ?.scrollIntoView({ block: "center", behavior: "smooth" })
+        }
+        className="pressable focus-ring touch-target text-small text-ink-soft hover:text-ink rounded-pill relative -mt-1 -ml-2.5 inline-flex h-9 items-center gap-1.5 self-start pr-3 pl-2.5 font-semibold"
+      >
+        <MoveDownIcon size={16} aria-hidden />
+        {ideaCount === 1 ? "Claude has an idea for this try" : `Claude has ${ideaCount} ideas for this try`}
+      </button>
+    ) : undefined;
   return (
     <Sheet
       open={open}
@@ -252,6 +271,7 @@ export function LogAttempt({
       }
     >
       <form
+        ref={formRef}
         onSubmit={(event) => event.preventDefault()}
         onKeyDown={(event) => {
           // The note handles its own Enter (and logs from there): don't log twice.
@@ -280,6 +300,7 @@ export function LogAttempt({
         <AttemptFields
           outcomeLabel="Already printed? How did it go?"
           changeChips
+          ideasPointer={ideasPointer}
           fromFile={slicer.state?.prefill ?? undefined}
           file={
             <SlicerFileSection

@@ -59,6 +59,8 @@ export interface FieldsProps {
   readOnly?: "all" | "finish";
   /** Claude's ideas for the next try, after the photo, the note and the tags: for a new attempt. */
   coach?: ReactNode;
+  /** A phone's new attempt: one quiet line under the outcome that scrolls down to `coach`. */
+  ideasPointer?: ReactNode;
   /**
    * "What worked last time" and "Start from a recipe", for a new attempt: they sit inside the settings row, above the
    * editor, so the row is one line until someone wants them.
@@ -158,6 +160,7 @@ export function AttemptFields(props: FieldsProps) {
           <OutcomePicker value={outcome} onChange={props.onOutcome} suggested={props.suggestedOutcome} />
           {props.outcomeHint}
           {props.estimate}
+          {props.ideasPointer}
         </div>
       </fieldset>
     </Fragment>
