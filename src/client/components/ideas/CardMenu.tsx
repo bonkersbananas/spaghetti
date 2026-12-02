@@ -1,10 +1,18 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { lazy, type ReactNode, Suspense, useState } from "react";
-import { MoreIcon, MoveDownIcon, MoveIntoIcon, MoveUpIcon, UpNextIcon, WishIcon } from "@/components/ui/icons";
+import { lazy, type ReactNode, Suspense, useRef, useState } from "react";
+import {
+  MoreIcon,
+  MoveDownIcon,
+  MoveIntoIcon,
+  MoveUpIcon,
+  TrashIcon,
+  UpNextIcon,
+  WishIcon,
+} from "@/components/ui/icons";
 import { Popover, PopoverClose } from "@/components/ui/Popover";
 import { Sheet } from "@/components/ui/Sheet";
 import { toast } from "@/components/ui/Toast";
-import type { ItemView } from "@/lib/items";
+import { deleteItem, type ItemView } from "@/lib/items";
 import { whyNotMove } from "@/lib/move";
 import { sessionQuery } from "@/lib/queries";
 import { useIsDesktop } from "@/lib/use-media-query";
@@ -38,10 +46,12 @@ export function CardMenu({
   const [moving, setMoving] = useState<"closed" | "open">("closed");
   const [moveAsked, setMoveAsked] = useState(false);
   const queryClient = useQueryClient();
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const me = useQuery(sessionQuery).data?.id;
   const wished = useWishlistIds(me).includes(menu.wish?.id ?? "");
-  const row =
-    "text-body text-ink hover:bg-ink/5 focus-visible:bg-ink/5 flex min-h-12 w-full items-center gap-3 rounded-md px-3 text-left outline-none md:min-h-11";
+  const rowBase =
+    "text-body hover:bg-ink/5 focus-visible:bg-ink/5 flex min-h-12 w-full items-center gap-3 rounded-md px-3 text-left outline-none md:min-h-11";
+  const row = `${rowBase} text-ink`;
   const actions = (
     <div className="flex flex-col">
       <MenuRow onSelect={menu.onToggle} className={row} close={isDesktop ? undefined : () => setOpen(false)}>
@@ -83,6 +93,30 @@ export function CardMenu({
         <MoveIntoIcon size={20} aria-hidden />
         Add to a build…
       </MenuRow>
+      <MenuRow
+        onSelect={() => {
+          // The card leaves, and its ⋯ with it: focus goes to a neighbour's ⋯ (else the list), not to the page's top.
+          const card = triggerRef.current?.closest("li");
+          const next = card?.nextElementSibling ?? card?.previousElementSibling;
+          const list = card?.parentElement;
+          deleteItem(queryClient, item);
+          if (isDesktop)
+            setTimeout(() => {
+              const target = next?.isConnected
+                ? next.querySelector<HTMLElement>("button[title='Options']")
+                : list?.isConnected
+                  ? list
+                  : document.querySelector<HTMLElement>("main [data-picks]");
+              if (target && !target.hasAttribute("tabindex") && target.tagName === "UL") target.tabIndex = -1;
+              target?.focus({ preventScroll: true });
+            }, 50);
+        }}
+        className={`${rowBase} text-tomato-ink`}
+        close={isDesktop ? undefined : () => setOpen(false)}
+      >
+        <TrashIcon size={20} aria-hidden />
+        Delete idea
+      </MenuRow>
     </div>
   );
   const picker = moveAsked && (
@@ -97,6 +131,7 @@ export function CardMenu({
   // Over the card's bottom-right corner, at the end of the avatar's row: the photo and a note's words stay clear.
   const button = (
     <button
+      ref={triggerRef}
       type="button"
       aria-label={`Options for ${name}`}
       title="Options"
