@@ -320,3 +320,51 @@ test("on a phone the idea's chips sit on one line and every chip keeps its 44 px
   await expect(page.getByRole("textbox", { name: "For" })).toHaveValue("the kitchen");
   expect(await taps()).toEqual({ missed: [], lines: 1, scrollsDown: false });
 });
+
+test("deletes an idea from its card's menu, Undo puts it back in place, and a reload keeps it deleted", async ({
+  page,
+  isMobile,
+}) => {
+  for (const note of ["Cable chain", "Hook rack", "Pen tray"]) {
+    const sheet = await openCapture(page, isMobile);
+    await sheet.getByRole("textbox", { name: "Note" }).fill(note);
+    await sheet.getByRole("button", { name: "Save idea" }).click();
+    await expect(sheet).toHaveCount(0);
+    await expect(ideas(page).getByRole("link", { name: new RegExp(note) })).toBeVisible();
+  }
+  const cards = ideas(page).getByRole("link");
+  await expect(cards).toHaveCount(3);
+  const order = async () =>
+    (await cards.allInnerTexts()).map((text) => text.match(/Cable chain|Hook rack|Pen tray/)?.[0]);
+  const before = await order();
+  const middle = before[1] as string;
+
+  const options = page.getByRole("button", { name: new RegExp(`Options for ${middle}`) });
+  await options.click();
+  await page.getByRole("button", { name: "Delete idea" }).click();
+  await expect(page.getByText("Idea deleted")).toBeVisible();
+  await expect(ideas(page).getByRole("link", { name: new RegExp(middle) })).toHaveCount(0);
+  await expect(cards).toHaveCount(2);
+  if (!isMobile) await expect(page.locator(":focus")).toHaveAccessibleName(/Options for/);
+  await expect.poll(async () => (await (await page.request.get("/api/items")).json()).items.length).toBe(2);
+
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(cards).toHaveCount(3);
+  expect(await order()).toEqual(before);
+  // Let the card settle into its place before a tap lands on it.
+  await expect(async () => {
+    const box = await options.boundingBox();
+    await page.waitForTimeout(250);
+    expect(await options.boundingBox()).toEqual(box);
+  }).toPass();
+  await expect.poll(async () => (await (await page.request.get("/api/items")).json()).items.length).toBe(3);
+
+  // Deleted again, and the toast gone: a reload keeps it deleted.
+  await options.click();
+  await page.getByRole("button", { name: "Delete idea" }).click();
+  await expect(page.getByText("Idea deleted")).toBeVisible();
+  await expect(page.getByText("Idea deleted")).toHaveCount(0, { timeout: 15_000 });
+  await page.reload();
+  await expect(cards).toHaveCount(2);
+  await expect(ideas(page).getByRole("link", { name: new RegExp(middle) })).toHaveCount(0);
+});

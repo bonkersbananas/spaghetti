@@ -4597,6 +4597,44 @@ export const shots: Shot[] = [
     },
   },
   {
+    // The card's menu with its last row, "Delete idea" (tomato), on the inbox's first card.
+    name: "ideas-card-menu-delete",
+    path: "/ideas",
+    prepare: async (page) => {
+      const options = page.locator('main [data-picks][aria-label="Ideas"] button[aria-label^="Options for"]').first();
+      await options.waitFor();
+      await page.evaluate(() => {
+        for (const animation of document.getAnimations()) animation.finish();
+      });
+      await options.click();
+      await page.getByRole("button", { name: "Delete idea" }).waitFor();
+      await page.waitForTimeout(900);
+    },
+    cleanup: async (page) => {
+      await page.keyboard.press("Escape");
+    },
+  },
+  {
+    // The grid right after "Delete idea" on a card: the gap closed, the Undo toast up. Undo puts the idea back.
+    name: "ideas-card-deleted-toast",
+    path: "/ideas",
+    prepare: async (page) => {
+      const options = page.locator('main [data-picks][aria-label="Ideas"] button[aria-label^="Options for"]').first();
+      await options.waitFor();
+      await page.evaluate(() => {
+        for (const animation of document.getAnimations()) animation.finish();
+      });
+      await options.click();
+      await page.getByRole("button", { name: "Delete idea" }).click();
+      await page.getByRole("button", { name: "Undo" }).waitFor();
+      await page.waitForTimeout(900);
+    },
+    cleanup: async (page) => {
+      await page.getByRole("button", { name: "Undo" }).click();
+      await page.waitForTimeout(800);
+    },
+  },
+  {
     // The card's menu in the Up next queue: a place up or down, or off the queue.
     name: "ideas-up-next-menu",
     path: "/ideas",
