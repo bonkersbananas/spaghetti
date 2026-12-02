@@ -5,6 +5,7 @@ import { ToggleChip } from "@/components/ui/Chip";
 import { IdeasIcon } from "@/components/ui/icons";
 import { PullHint } from "@/components/ui/PullToGo";
 import { cn } from "@/lib/cn";
+import { justAddedProps } from "@/lib/just-added";
 import { Label, Panel, Section } from "./shared";
 
 export function MotionSection() {
@@ -66,6 +67,14 @@ export function MotionSection() {
             <code>{"<PullToGo back={{ to, label }}>"}</code>; try it on an idea on a phone.
           </span>
         </Panel>
+      </div>
+      <div id="just-added" className="flex flex-col gap-3">
+        <Label>
+          Just added: the row of something a person just made (a spool in All spools) is scrolled into view and washed
+          in semolina with a ring, settling in about 2.4 s; spread <code>justAddedProps(marked)</code> on the row's li
+          (the mark is drawn on the link inside). Reduced motion keeps the mark and drops the fade
+        </Label>
+        <JustAddedPanel />
       </div>
       <div id="pressed">
         <PressedPanel />
@@ -184,6 +193,38 @@ function PressedPanel() {
           </div>
         ))}
       </div>
+    </Panel>
+  );
+}
+
+function JustAddedPanel() {
+  const [turn, setTurn] = useState(0);
+  const row = (name: string, marked: boolean | "still") => (
+    <li
+      key={marked === true ? `play-${turn}` : name}
+      className="list-none"
+      {...(marked === "still" ? { "data-just-added": "still" } : justAddedProps(marked))}
+    >
+      <a
+        href="#just-added"
+        className="bg-cream shadow-soft text-body flex h-16 items-center rounded-lg px-4 font-semibold"
+      >
+        {name}
+      </a>
+    </li>
+  );
+  return (
+    <Panel className="flex flex-col gap-4">
+      <div>
+        <Button size="sm" onClick={() => setTurn((n) => n + 1)}>
+          Add one
+        </Button>
+      </div>
+      <ul className="grid gap-4 md:grid-cols-3">
+        {row("Resting", false)}
+        {turn > 0 ? row("Just added", true) : null}
+        {row("Reduced motion", "still")}
+      </ul>
     </Panel>
   );
 }

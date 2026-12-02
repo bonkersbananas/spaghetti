@@ -7,6 +7,7 @@ import { DriedIcon } from "@/components/ui/icons";
 import { RemainingMeter } from "@/components/ui/RemainingMeter";
 import { SpoolDisc } from "@/components/ui/SpoolDisc";
 import { cn } from "@/lib/cn";
+import { justAddedProps } from "@/lib/just-added";
 import { spoolDragProps } from "./Ams";
 
 /**
@@ -31,7 +32,7 @@ export function SpoolRow({
   return (
     <li
       data-spool={spool.id}
-      data-just-added={marked || undefined}
+      {...justAddedProps(marked)}
       className="after:bg-hairline relative list-none after:absolute after:inset-x-4 after:bottom-0 after:h-px last:after:hidden"
     >
       <Link

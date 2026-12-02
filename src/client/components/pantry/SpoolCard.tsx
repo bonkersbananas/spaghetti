@@ -5,6 +5,7 @@ import { Chip } from "@/components/ui/Chip";
 import { RemainingMeter } from "@/components/ui/RemainingMeter";
 import { SpoolDisc } from "@/components/ui/SpoolDisc";
 import { cn } from "@/lib/cn";
+import { justAddedProps } from "@/lib/just-added";
 import { spoolDragProps } from "./Ams";
 import { ReadingLine } from "./ReadingLine";
 
@@ -32,7 +33,7 @@ export function SpoolCard({
 }) {
   const name = spoolName(spool);
   return (
-    <li className="min-w-0 list-none" data-spool={spool.id} data-just-added={marked || undefined}>
+    <li className="min-w-0 list-none" data-spool={spool.id} {...justAddedProps(marked)}>
       <Link
         to="/pantry/$spoolId"
         params={{ spoolId: spool.id }}
@@ -83,7 +84,7 @@ export function SpoolCard({
 export function SpoolChip({ spool, marked }: { spool: Spool; marked?: boolean }) {
   const name = spoolName(spool);
   return (
-    <li className="min-w-0 list-none" data-spool={spool.id} data-just-added={marked || undefined}>
+    <li className="min-w-0 list-none" data-spool={spool.id} {...justAddedProps(marked)}>
       <Link
         to="/pantry/$spoolId"
         params={{ spoolId: spool.id }}
