@@ -84,7 +84,9 @@ function pickShown(
   const add = (one: MatchCandidate | undefined) => {
     if (one && shown.length < MAX_SHOWN && !shown.includes(one)) shown.push(one);
   };
-  for (const one of scored) add(byId.get(one.itemId));
+  // A build holding only another print that waits for its build (nobody put anything there) is no lead for Claude.
+  const onlyWaiting = (one: ScoredCandidate) => one.reasons.every((reason) => reason.kind === "run" && reason.waiting);
+  for (const one of scored) if (!onlyWaiting(one)) add(byId.get(one.itemId));
   const latest = (list: MatchCandidate[]) =>
     [...list].sort((a, b) => (touched.get(b.id) ?? 0) - (touched.get(a.id) ?? 0));
   for (const one of latest(candidates.filter((one) => one.stage === "building"))) add(one);

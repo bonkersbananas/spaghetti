@@ -268,12 +268,46 @@ describe("a print the bridge files", () => {
     );
   });
 
-  it("files a print in the idea whose model was added just before it, which starts the idea", async () => {
-    const head = await build("Robot head case", "idea");
-    await keepFile(head, "robot-head-base.3mf", 9, 17 * 60_000);
+  /** An idea made 9 days ago, with a model added `minutes` ago. */
+  async function oldIdeaWithModel(title: string, file: string, minutes: number) {
+    const idea = await build(title, "idea");
+    await env.DB.prepare("UPDATE items SET created_at = ? WHERE id = ?")
+      .bind(Date.now() - 9 * 24 * 60 * 60_000, idea)
+      .run();
+    await keepFile(idea, file, 9, minutes * 60_000);
+    return idea;
+  }
+
+  it("files a print in the old idea whose model was added just before it, which starts the idea", async () => {
+    const head = await oldIdeaWithModel("Robot head case", "robot-head-base.3mf", 17);
     const { attempt } = await bridgePrints("robot-head-base");
     expect(attempt.itemId).toBe(head);
     expect(attempt.print?.reasons.map((reason) => reason.kind)).toEqual(["file", "fresh"]);
+  });
+
+  it.each(["base.stl", "lid.stl", "cube.stl", "test.stl", "box.stl", "3dbenchy.stl"])(
+    "asks, and does not file, when a common one-word model (%s) was added just before",
+    async (file) => {
+      const idea = await oldIdeaWithModel("Some other project", file, 60);
+      const { attempt } = await bridgePrints(file.replace(".stl", ""));
+      expect(attempt.itemId).not.toBe(idea);
+      expect(attempt.print).toMatchObject({ placed: "new", asking: true });
+    },
+  );
+
+  it("titles the printer's build with the job's whole name, though the bridge cut it at a slash", async () => {
+    const name = "Modern Scraper for Bambu Lab P1S / P2S / X2D";
+    const ownId = uuid();
+    const attemptId = uuid();
+    expect(
+      (await asBridge("/api/items", { method: "POST", json: { id: ownId, title: "X2D", stage: "building" } })).status,
+    ).toBe(201);
+    const response = await asBridge(`/api/items/${ownId}/attempts`, {
+      method: "POST",
+      json: { id: attemptId, printedAt: Date.now(), print: { name } },
+    });
+    expect(response.status).toBe(201);
+    expect((await itemOf(ownId)).title).toBe(name);
   });
 
   it("leaves a person's attempts and other agents' alone", async () => {
