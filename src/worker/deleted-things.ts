@@ -112,10 +112,15 @@ export async function deletedThings(db: Db, since: Date, me: string): Promise<De
   const buildIds = [...new Set(photoRows.filter((row) => row.photo.attemptId).map((row) => row.item.id))];
   for (let i = 0; i < buildIds.length; i += 90) {
     const rows = await db
-      .select({ id: attempts.id, itemId: attempts.itemId })
+      .select({
+        id: attempts.id,
+        itemId: attempts.itemId,
+        printedAt: attempts.printedAt,
+        createdAt: attempts.createdAt,
+      })
       .from(attempts)
       .where(and(inArray(attempts.itemId, buildIds.slice(i, i + 90)), isNull(attempts.deletedAt)))
-      .orderBy(attempts.printedAt, attempts.id);
+      .orderBy(attempts.printedAt, attempts.createdAt, attempts.id);
     const seen = new Map<string, number>();
     for (const row of rows) {
       const n = (seen.get(row.itemId) ?? 0) + 1;
