@@ -1818,10 +1818,11 @@ async function fourAttemptBuild(page: Page, earlier: boolean | "worked" = false)
 /**
  * Builds for the cover rule (decision 0088): "Gear clip" has its own first photo (the idea's inspiration, a seed
  * photo with no print) and two attempts, the first a failure with a photo, the second one that worked, with its own.
- * With `waiting` the second is a print just off the bed, waiting for its answer, with the printer's own frame.
+ * With `waiting` the second is a print just off the bed, waiting for its answer, with the printer's own frame. With
+ * `unframed` the second is on the bed now with no frame yet, and the first keeps its photo.
  * Photos are copied through the API from the seed's, so the seed stays as it is.
  */
-async function coverRuleBuild(page: Page, mode: "worked" | "waiting" | "moved" = "worked") {
+async function coverRuleBuild(page: Page, mode: "worked" | "waiting" | "moved" | "unframed" = "worked") {
   const headers = { Origin: new URL(page.url()).origin };
   const id = crypto.randomUUID();
   // The printer's own build the print starts in, for "moved": the print is moved into Gear clip after.
@@ -1875,7 +1876,9 @@ async function coverRuleBuild(page: Page, mode: "worked" | "waiting" | "moved" =
     filedIn,
     mode === "worked"
       ? { outcome: "success", printedAt: SEED_NOW - 6 * HOUR, note: "Clean all the way up.", settings }
-      : { printedAt: SEED_NOW - 2 * HOUR, endedAt: SEED_NOW - 20 * 60_000, settings },
+      : mode === "unframed"
+        ? { printedAt: SEED_NOW - 10 * 60_000, settings }
+        : { printedAt: SEED_NOW - 2 * HOUR, endedAt: SEED_NOW - 20 * 60_000, settings },
   ]);
   for (const [attemptId, host, data] of attempts) {
     const created = await page.request.post(`/api/items/${host}/attempts`, {
@@ -1884,9 +1887,9 @@ async function coverRuleBuild(page: Page, mode: "worked" | "waiting" | "moved" =
     });
     if (!created.ok()) throw new Error(`Adding an attempt to the cover-rule build failed: ${created.status()}`);
   }
-  if (made[0] && mode === "worked") await copy(made[0], id, first);
+  if (made[0] && (mode === "worked" || mode === "unframed")) await copy(made[0], id, first);
   const frame = made[1] ?? made[0];
-  if (frame) await copy(frame, filedIn, second);
+  if (frame && mode !== "unframed") await copy(frame, filedIn, second);
   if (mode === "moved") {
     const moved = await page.request.post(`/api/attempts/${second}/move`, { headers, data: { targetId: id } });
     if (!moved.ok()) throw new Error(`Moving the print into Gear clip failed: ${moved.status()}`);
@@ -4975,6 +4978,36 @@ export const shots: Shot[] = [
       await page.getByRole("heading", { name: "Printing now" }).waitFor();
     },
     beforeShot: gearClipCardInView,
+    cleanup: removeModelItems,
+  },
+  // A print on the bed with no frame of its own yet shows nothing of an earlier attempt's.
+  {
+    name: "today-bed-card-no-frame-yet",
+    path: "/today",
+    prepare: (page) => coverRuleBuild(page, "unframed"),
+    beforeShot: gearClipCardInView,
+    cleanup: removeModelItems,
+  },
+  {
+    name: "printer-bed-card-no-frame-yet",
+    path: "/printer",
+    prepare: async (page) => {
+      await coverRuleBuild(page, "unframed");
+      await page.goto("/printer");
+      await page.getByRole("heading", { name: "Printing now" }).waitFor();
+    },
+    beforeShot: gearClipCardInView,
+    cleanup: removeModelItems,
+  },
+  {
+    name: "build-bed-card-no-frame-yet",
+    path: "/today",
+    prepare: async (page) => {
+      await coverRuleBuild(page, "unframed");
+      await page.goto(`/builds/${modelItems[modelItems.length - 1]}`);
+      await page.getByText("Gear clip").first().waitFor();
+      await page.waitForTimeout(800);
+    },
     cleanup: removeModelItems,
   },
   // The gears case: a print moved into a build that has its own photo keeps showing its own frame.

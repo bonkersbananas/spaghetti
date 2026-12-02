@@ -145,8 +145,9 @@ export function PrintingCard({
 }: PrintingCardProps) {
   // The build's cover, with the plate on the bed first when there is no photo.
   const cover = printCoverOf(item, attempt);
-  // A wide lead needs a picture: a print with none keeps the compact tile instead of a large empty frame.
-  const lead = cover.kind === "note" ? undefined : leadAsked;
+  // A wide lead keeps its picture slot when the print has no picture yet (a calm tile with the build's glyph), so
+  // cards side by side in a strip stay the same height.
+  const lead = leadAsked;
   const layout = layouts[lead === "wide" ? "lead" : lead === "short" ? "leadShort" : compact ? "compact" : "big"];
   // A small square on a phone (compact without `lead`): too small for words or the state chip.
   const square = compact && !lead;
@@ -172,8 +173,7 @@ export function PrintingCard({
   const showUnread = unread > 0;
   // Its name is right beside the picture, in Fraunces: a build with only a name shows the glyph, not its name twice.
   // So does a compact card's small square on a phone, too small for words (from md it is the full row).
-  const glyph = cover.kind === "note" ? <BuildsIcon size={square ? 28 : 36} /> : undefined;
-  const nameOnly = cover.kind === "note" && cover.fromTitle;
+  const glyph = cover.kind === "note" ? <BuildsIcon size={square ? 28 : lead ? 44 : 36} /> : undefined;
   const name = itemName(item);
   const partsLabel = attemptPartsLabel(attempt, item.parts);
   const filaments = attempt.settings.filaments ?? [];
@@ -263,29 +263,16 @@ export function PrintingCard({
           {/* From md the picture is laid over the frame, not in it, so a tall picture (a square plate render) never
               sets the card's height: the frame takes it from the text. */}
           <div className="size-full md:absolute md:inset-0">
-            {cover.kind === "note" && !nameOnly ? (
-              // A note: in the phone's 5:2 strip (or, compact, the glyph: its square is too small for words), and in
-              // the desktop row's 4:3, each set by the frame's short side.
-              <>
-                <CoverPicture
-                  cover={cover}
-                  glyph={square ? glyph : undefined}
-                  shape={lead ? "wide" : "strip"}
-                  className="size-full md:hidden"
-                />
-                <CoverPicture cover={cover} shape="wide" className="size-full max-md:hidden" />
-              </>
-            ) : (
-              <CoverPicture
-                cover={cover}
-                // A compact card's square on a phone is too small to carry it; from md it is the full row's picture. An
-                // unread badge takes the corner, as on the grid's cards.
-                label={showUnread ? false : square || lead ? "md" : true}
-                glyph={nameOnly ? glyph : undefined}
-                inset={square ? "p-1 md:p-3" : "p-3"}
-                className="size-full"
-              />
-            )}
+            {/* No picture yet: a calm tile with the build's glyph, never its note (cut off in a frame) or another print's photo. */}
+            <CoverPicture
+              cover={cover}
+              // A compact card's square on a phone is too small to carry it; from md it is the full row's picture. An
+              // unread badge takes the corner, as on the grid's cards.
+              label={showUnread ? false : square || lead ? "md" : true}
+              glyph={glyph}
+              inset={square ? "p-1 md:p-3" : "p-3"}
+              className="size-full"
+            />
           </div>
           {/* The picture and the name lead to the build, each with its own area; the progress below has its own, so
               nothing presses through a button. This one is for the pointer only: the name's link is the stop for the keyboard. */}
