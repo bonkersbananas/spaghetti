@@ -1,4 +1,4 @@
-import type { Person } from "@shared/api";
+import type { Item, Person } from "@shared/api";
 import type { Change, ChangesResponse } from "@shared/changes";
 import { displayName } from "@shared/people";
 import type { QueryClient } from "@tanstack/react-query";
@@ -10,6 +10,8 @@ import { agentsQuery } from "./agents-query";
 import { api, onReplay } from "./api";
 import { isOnline, subscribeConnection } from "./connection";
 import { itemKeys } from "./items";
+import { printerQuery } from "./pantry-queries";
+import { ENDING_POLL_MS, printEndingSoon } from "./print-ending";
 import { peopleQuery, sessionQuery } from "./queries";
 
 /**
@@ -24,6 +26,8 @@ import { peopleQuery, sessionQuery } from "./queries";
  * or offline tab simply stops asking and catches up when it returns.
  */
 export const POLL_MS = 10_000;
+/** Timers drift a little: a tick this early still counts as due. */
+const TICK_SLACK_MS = 200;
 /** How long something the other person made counts as "just arrived" (it lands with the capture bounce when it mounts). */
 const ARRIVED_MS = 6000;
 
@@ -33,6 +37,16 @@ export interface LiveScreen {
   pathname: () => string;
   /** Closes the screen of something that was deleted: back to the list it came from. */
   leave: (to: string) => void;
+}
+
+// --- how often to ask -----------------------------------------------------------------------------
+
+/** How long to wait before the next ask: quick while a print is ending, else POLL_MS. */
+export function pollDelay(queryClient: QueryClient, now = Date.now()): number {
+  const lists = queryClient.getQueriesData<Item[] | { items: Item[] }>({ queryKey: itemKeys.list("builds") });
+  const items = lists.flatMap(([, data]) => (Array.isArray(data) ? data : (data?.items ?? [])));
+  const bridge = queryClient.getQueryData(printerQuery.queryKey)?.bridge?.progress;
+  return printEndingSoon(items, bridge, now) ? ENDING_POLL_MS : POLL_MS;
 }
 
 // --- who just arrived -----------------------------------------------------------------------------
@@ -259,6 +273,7 @@ export function followChanges(queryClient: QueryClient, screen: LiveScreen) {
   let running: Promise<void> | null = null;
   let stopped = false;
   let timer: ReturnType<typeof setInterval> | undefined;
+  let lastAsk = 0;
 
   const visible = () => document.visibilityState !== "hidden";
 
@@ -276,6 +291,7 @@ export function followChanges(queryClient: QueryClient, screen: LiveScreen) {
   /** Asks now, unless hidden, offline or already asking. A failed ask is just tried again later. */
   function poll() {
     if (stopped || running || !visible() || !isOnline()) return;
+    lastAsk = Date.now();
     running = once()
       .catch(() => undefined)
       .finally(() => {
@@ -286,9 +302,13 @@ export function followChanges(queryClient: QueryClient, screen: LiveScreen) {
   function start() {
     clearInterval(timer);
     timer = undefined;
-    if (!visible()) return;
-    timer = setInterval(poll, POLL_MS);
+    if (stopped || !visible()) return;
     poll();
+    // Ticks at the quick pace and asks only when the pace in force (POLL_MS, or ENDING_POLL_MS while a print is about
+    // to end) has passed since the last ask, so a print whose data arrives later still speeds it up at once.
+    timer = setInterval(() => {
+      if (Date.now() - lastAsk >= pollDelay(queryClient) - TICK_SLACK_MS) poll();
+    }, ENDING_POLL_MS);
   }
 
   const onVisibility = () => start();
