@@ -67,7 +67,7 @@ test("a name borrowed from the note is not said again above it", async ({ page }
   await page.route(/\/api\/items\/[\w-]+$/, async (route) => {
     const response = await route.fetch();
     const body = await response.json();
-    await route.fulfill({ response, json: { ...body, titleJob: null } });
+    await route.fulfill({ response, json: { ...body, item: { ...body.item, titleJob: null } } });
   });
   await page.goto(`/ideas/${id}`);
   const title = page.getByRole("textbox", { name: "Title" });
