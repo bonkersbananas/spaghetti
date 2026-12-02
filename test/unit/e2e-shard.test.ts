@@ -4,7 +4,7 @@ import { assignShards, readTimings, specFiles } from "../../scripts/e2e-shard.ts
 describe("e2e shards", () => {
   const files = specFiles();
   const timings = readTimings();
-  const shards = assignShards(files, timings, 2);
+  const shards = assignShards(files, timings, 3);
 
   it("run every spec file in exactly one shard, and leave the timing tests to their own job", () => {
     expect(shards.flat().sort()).toEqual(files);
@@ -15,6 +15,6 @@ describe("e2e shards", () => {
     const load = (shard: string[]) => shard.reduce((sum, file) => sum + (timings[file] ?? 60), 0);
     const loads = shards.map(load);
     expect(Math.max(...loads) / Math.min(...loads)).toBeLessThan(1.2);
-    expect(assignShards([...files, "brand-new.spec.ts"], timings, 2).flat()).toContain("brand-new.spec.ts");
+    expect(assignShards([...files, "brand-new.spec.ts"], timings, 3).flat()).toContain("brand-new.spec.ts");
   });
 });
