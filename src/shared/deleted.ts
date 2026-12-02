@@ -12,7 +12,11 @@ export function beganAsIdea(item: { stage: ItemStage; createdAt: number; started
   return item.stage !== "idea" && item.startedAt !== null && item.startedAt > item.createdAt;
 }
 
-/** Whole days left before something deleted at `deletedAt` goes for good; at least 1 while it is still here. */
+/**
+ * Whole days left before something deleted at `deletedAt` goes for good; at least 1 while it is still here, and never
+ * more than the 30 it is kept (a phone whose clock runs behind would say more).
+ */
 export function daysLeft(deletedAt: number, now: number): number {
-  return Math.max(1, Math.ceil((deletedAt + PURGE_AFTER_MS - now) / (24 * 60 * 60 * 1000)));
+  const days = Math.ceil((deletedAt + PURGE_AFTER_MS - now) / (24 * 60 * 60 * 1000));
+  return Math.min(PURGE_AFTER_MS / (24 * 60 * 60 * 1000), Math.max(1, days));
 }

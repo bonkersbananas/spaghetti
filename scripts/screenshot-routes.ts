@@ -16,6 +16,7 @@ import { boxesStl, boxStl, fusilliStl, glassesStl } from "../e2e/fixtures/model-
 import { SLICER_FILE_NAME, slicerFile } from "../e2e/fixtures/slicer-file.ts";
 import { readThreeMf, settingsFromFile } from "../src/shared/threemf/index.ts";
 import { type DeletedKinds, deleteOneOfEach } from "./lib/delete-one-of-each.ts";
+import { executeSql } from "./lib/wrangler.ts";
 import { SEED_AGENTS } from "./seed/agents.ts";
 import { SEED_BUILD_IDS, seedBridge } from "./seed/builds.ts";
 import { commentId } from "./seed/comments.ts";
@@ -561,6 +562,35 @@ async function buildFromIdea(page: Page, attempts: number) {
 }
 async function removeBuildFromIdea(page: Page) {
   await page.request.delete(`/api/items/${BACK_TO_IDEAS_BUILD}`, { headers: { Origin: new URL(page.url()).origin } });
+}
+
+/** The running seeded app's state folder (set by screenshots.ts), for shots that write dates straight to the database. */
+export const shotApp: { stateDir: string } = { stateDir: "" };
+
+/** Spreads what the Deleted shot deleted over the last days, newest the photo of the tugboat, so the days and the order read true. */
+function backdateDeletions(kinds: DeletedKinds) {
+  const day = 24 * 60 * 60 * 1000;
+  const at = (days: number) => Date.now() - days * day - 60_000;
+  const set = (table: string, id: string, days: number) =>
+    `UPDATE ${table} SET deleted_at = ${at(days)} WHERE id = '${id}';`;
+  executeSql(
+    [
+      set("photos", kinds.photoIds[2] as string, 0),
+      set("photos", kinds.photoIds[0] as string, 2),
+      set("photos", kinds.photoIds[1] as string, 2.2),
+      set("items", SEED_BUILD_IDS.headphoneStand, 1),
+      set("items", SEED_IDS.deskTidy, 4),
+      set("attempts", kinds.attemptId, 3),
+      set("upkeep_tasks", kinds.upkeep.id, 0.5),
+      set("recipes", kinds.recipe.id, 1.5),
+      set("spools", kinds.spool.id, 3.5),
+      set("comments", kinds.comment.id, 5),
+      set("twist_files", kinds.files.twist, 6),
+      set("attempt_files", kinds.files.attempt, 8),
+      set("item_files", kinds.files.item, 11),
+    ].join("\n"),
+    { persistTo: shotApp.stateDir },
+  );
 }
 
 /** What the Deleted shot made and deleted, for its cleanup. */
@@ -4371,6 +4401,15 @@ export const shots: Shot[] = [
     },
   },
   {
+    // Recently deleted with nothing in it: the words cover every kind (before the shot that deletes things).
+    name: "deleted-empty",
+    path: "/deleted",
+    prepare: async (page) => {
+      await page.getByText("Nothing deleted lately").waitFor();
+      await page.waitForTimeout(400);
+    },
+  },
+  {
     // Recently deleted: an idea and a build, and one of everything else a person can delete (photos, an idea's model,
     // an attempt's slicer file, a twist's model, a comment, a spool, a recipe, an upkeep task), deleted a moment ago.
     // The idea, build and twist they lived on are deleted after the shot (restored ones come back by their ids).
@@ -4383,6 +4422,9 @@ export const shots: Shot[] = [
         await page.request.delete(`/api/items/${id}`, { headers });
       }
       deletedKinds = await deleteOneOfEach(page, "seed");
+      backdateDeletions(deletedKinds);
+      // The server stamped real times: the page counts days from the real clock too, so they read true.
+      await page.clock.setFixedTime(Date.now());
       await page.reload();
       await page.getByRole("heading", { level: 1, name: "Deleted" }).waitFor();
       await page

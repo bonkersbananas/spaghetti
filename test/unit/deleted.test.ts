@@ -21,4 +21,7 @@ describe("daysLeft", () => {
     expect(daysLeft(0, PURGE_AFTER_MS - 1000)).toBe(1);
     expect(daysLeft(0, PURGE_AFTER_MS + day)).toBe(1);
   });
+  it("never says more than the 30 it is kept, whatever the clock says", () => {
+    expect(daysLeft(10 * day, 0)).toBe(30);
+  });
 });

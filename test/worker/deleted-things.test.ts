@@ -1,5 +1,7 @@
+import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { DeletedResponse, Item, ItemResponse } from "../../src/shared/api.ts";
+import { PURGE_AFTER_MS, purgeDeleted } from "../../src/worker/photos.ts";
 import { addUser, request, resetDb, signIn, uploadPhoto } from "./helpers.ts";
 
 let cookie: string;
@@ -186,5 +188,39 @@ describe("recently deleted: everything else", () => {
     await remove(`/api/items/${item.id}`);
     expect(await listed()).toEqual([]);
     expect((await (await request("/api/deleted", { cookie })).json<DeletedResponse>()).items).toHaveLength(1);
+  });
+
+  it("lists a deleted build that holds only a file, and its file stays hidden behind it", async () => {
+    const made = await request("/api/items", { method: "POST", cookie, json: { id: uuid(), stage: "building" } });
+    const build = (await made.json<ItemResponse>()).item;
+    const fileId = uuid();
+    expect(
+      (
+        await request(`/api/items/${build.id}/files/${fileId}`, {
+          method: "PUT",
+          body: fileForm("shell.3mf", "model"),
+          cookie,
+        })
+      ).ok,
+    ).toBe(true);
+    await remove(`/api/items/${build.id}`);
+    const body = await (await request("/api/deleted", { cookie })).json<DeletedResponse>();
+    expect(body.items.map((entry) => entry.id)).toEqual([build.id]);
+    expect(body.things).toEqual([]);
+  });
+
+  it("purges upkeep tasks after a month like the rest", async () => {
+    await request("/api/printer/upkeep", {
+      method: "POST",
+      cookie,
+      json: { id: "lid", name: "Wipe the lid", intervalDays: 30 },
+    });
+    await remove("/api/printer/upkeep/lid");
+    await purgeDeleted(env);
+    expect(await env.DB.prepare("SELECT id FROM upkeep_tasks WHERE id = 'lid'").first()).not.toBeNull();
+    await purgeDeleted(env, Date.now() + PURGE_AFTER_MS + 1000);
+    expect(await env.DB.prepare("SELECT id FROM upkeep_tasks WHERE id = 'lid'").first()).toBeNull();
+    expect((await request("/api/printer/upkeep/lid/restore", { method: "POST", cookie })).status).toBe(200);
+    expect((await listed()).length).toBe(0);
   });
 });

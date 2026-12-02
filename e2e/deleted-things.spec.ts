@@ -32,12 +32,15 @@ test("every kind of thing deleted on its own is listed on Deleted, and comes bac
     const row = page.getByRole("listitem").filter({ hasText: text });
     await expect(row).toContainText("goes for good in 30 days");
     await expect(row.locator("img")).toHaveCount(1);
+    // One quiet button, named by its own words.
+    await expect(row.getByRole("button", { name: "Bring back", exact: true })).toHaveCount(1);
   }
   await expect(page.getByRole("listitem").filter({ hasText: made.names.itemFile })).toContainText(made.idea.title);
   await expect(page.getByRole("listitem").filter({ hasText: made.names.attemptFile })).toContainText(made.build.title);
   await expect(page.getByRole("listitem").filter({ hasText: made.names.twistFile })).toContainText(made.twist.name);
 
-  const back = (label: string) => page.getByRole("button", { name: `Bring back ${label}` });
+  const back = (text: string) =>
+    page.getByRole("listitem").filter({ hasText: text }).getByRole("button", { name: "Bring back" });
   const toasts = page.locator("[data-sonner-toast]");
 
   // A photo of the idea.
@@ -68,13 +71,13 @@ test("every kind of thing deleted on its own is listed on Deleted, and comes bac
   await expect(page).toHaveURL(new RegExp(`/builds/${made.build.id}$`));
   await page.goto("/deleted");
   await back(made.names.twistFile).click();
-  await view(page, "File back");
+  await view(page, "Model back, in place of the one before");
   await expect(page).toHaveURL(new RegExp(`/twists/${made.twist.id}$`));
   await expect(page.getByText(made.names.twistFile).first()).toBeVisible();
   await page.goto("/deleted");
 
   // The comment, the spool, the recipe and the upkeep task.
-  await back(`the comment on ${made.idea.title}`).click();
+  await back(made.comment.body).click();
   await view(page, "Comment back");
   await expect(page).toHaveURL(new RegExp(`/ideas/${made.idea.id}$`));
   await expect(page.getByText(made.comment.body).first()).toBeVisible();
@@ -109,5 +112,27 @@ test("with nothing deleted the page says so for every kind", async ({ page }) =>
   await page.goto("/deleted");
   const sure = await (await page.request.get("/api/deleted")).json();
   test.skip(sure.items.length + sure.attempts.length + sure.things.length > 0, "something else was deleted");
-  await expect(page.getByText("Whatever you delete waits here for a month first")).toBeVisible();
+  await expect(page.getByText("waits here for a month first")).toBeVisible();
+});
+
+test("a Bring back that fails puts the row back and says whether it truly didn't happen", async ({ page }) => {
+  const made = await deleteOneOfEach(page, crypto.randomUUID().slice(0, 8));
+  await page.goto("/deleted");
+  const row = page.getByRole("listitem").filter({ hasText: made.spool.name });
+  await expect(row).toBeVisible();
+
+  // Refused: "Couldn't …".
+  await page.route("**/api/spools/*/restore", (route) =>
+    route.fulfill({ status: 404, json: { error: { code: "not_found", message: "Gone." } } }),
+  );
+  await row.getByRole("button", { name: "Bring back" }).click();
+  await expect(page.locator("[data-sonner-toast]").filter({ hasText: "Couldn't bring it back" })).toBeVisible();
+  await expect(row).toBeVisible();
+
+  // No answer: it may have gone through.
+  await page.unroute("**/api/spools/*/restore");
+  await page.route("**/api/spools/*/restore", (route) => route.abort());
+  await row.getByRole("button", { name: "Bring back" }).click();
+  await expect(page.locator("[data-sonner-toast]").filter({ hasText: "That may not have gone through" })).toBeVisible();
+  await expect(row).toBeVisible();
 });

@@ -1,17 +1,21 @@
 import { outcomeLabel } from "@shared/attempts";
-import { inlineTime } from "@shared/time";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { DeletedPhotos, DeletedThingRows, goesFor, thingLabel, useViewThing } from "@/components/deleted/DeletedThings";
+import {
+  DeletedPhotos,
+  DeletedRow,
+  DeletedThingRows,
+  goesFor,
+  thingLabel,
+  useViewThing,
+} from "@/components/deleted/DeletedThings";
 import { EmptyPot } from "@/components/illustrations/EmptyPot";
 import { PageHeader } from "@/components/shell/PageHeader";
-import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { BuildsIcon, UndoIcon } from "@/components/ui/icons";
-import { MetaList } from "@/components/ui/MetaList";
+import { BuildsIcon } from "@/components/ui/icons";
 import { Photo } from "@/components/ui/Photo";
 import { Section } from "@/components/ui/Section";
-import { RowSkeleton } from "@/components/ui/Skeleton";
+import { RowSkeleton, Skeleton } from "@/components/ui/Skeleton";
 import { deletedQuery, restoreDeletedAttempt, restoreDeletedItem, restoreDeletedThing } from "@/lib/deleted";
 import { itemName } from "@/lib/item-name";
 import { photoSrc } from "@/lib/previews";
@@ -38,9 +42,17 @@ function RecentlyDeleted() {
     <>
       <PageHeader title="Deleted" subtitle="Gone for good after 30 days." />
       {isPending ? (
-        <div className="flex max-w-2xl flex-col gap-3" aria-hidden>
-          <RowSkeleton />
-          <RowSkeleton />
+        <div className="max-w-content flex flex-col gap-8" aria-hidden>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <Skeleton className="aspect-4/3 rounded-lg" />
+            <Skeleton className="aspect-4/3 rounded-lg" />
+            <Skeleton className="aspect-4/3 rounded-lg max-sm:hidden" />
+          </div>
+          <div className="flex flex-col gap-3">
+            <RowSkeleton />
+            <RowSkeleton />
+            <RowSkeleton />
+          </div>
         </div>
       ) : error ? (
         <EmptyState illustration={<EmptyPot />} title="The bin is out of reach">
@@ -48,11 +60,11 @@ function RecentlyDeleted() {
         </EmptyState>
       ) : empty ? (
         <EmptyState illustration={<EmptyPot />} title="Nothing deleted lately">
-          Whatever you delete waits here for a month first (ideas, builds, photos, files and the rest), so a missed Undo
-          isn't the end.
+          Whatever you delete (an idea, a build, a photo, a file, a spool and the rest) waits here for a month first, so
+          a missed Undo isn't the end.
         </EmptyState>
       ) : (
-        <div className="flex max-w-2xl flex-col gap-10">
+        <div className="max-w-content flex flex-col gap-12 md:gap-16">
           {photos.length > 0 && (
             <Section id="deleted-photos" title="Photos" count={photos.length}>
               <DeletedPhotos things={photos} readOnly={readOnly} onBack={bringBack} />
@@ -64,40 +76,33 @@ function RecentlyDeleted() {
                 {data.items.map((entry) => {
                   const name = itemName(entry);
                   return (
-                    <li key={entry.id} className="flex items-center gap-3.5 py-2">
-                      {entry.photoId ? (
-                        <Photo src={photoSrc(entry.photoId, "thumb")} alt="" className="size-12 shrink-0 rounded-md" />
-                      ) : (
-                        <span className="bg-ink/5 text-ink-faint flex size-12 shrink-0 items-center justify-center rounded-md">
-                          <BuildsIcon size={22} aria-hidden />
-                        </span>
-                      )}
-                      <span className="flex min-w-0 flex-1 flex-col">
-                        <span className="text-body text-ink truncate font-semibold">{name.text}</span>
-                        <MetaList className="text-small text-ink-faint">
-                          <span>{entry.stage === "idea" ? "Idea" : "Build"}</span>
-                          <span>deleted {inlineTime(entry.deletedAt)}</span>
-                        </MetaList>
-                        <span className="text-small text-ink-faint">{goesFor(entry.deletedAt)}</span>
-                      </span>
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        icon={UndoIcon}
-                        disabled={readOnly}
-                        aria-label={`Bring back ${name.text}`}
-                        onClick={() =>
-                          canEdit() &&
-                          void restoreDeletedItem(queryClient, entry, () =>
-                            entry.stage === "idea"
-                              ? navigate({ to: "/ideas/$ideaId", params: { ideaId: entry.id } })
-                              : navigate({ to: "/builds/$buildId", params: { buildId: entry.id } }),
-                          )
-                        }
-                      >
-                        Bring back
-                      </Button>
-                    </li>
+                    <DeletedRow
+                      key={entry.id}
+                      leading={
+                        entry.photoId ? (
+                          <Photo
+                            src={photoSrc(entry.photoId, "thumb")}
+                            alt=""
+                            className="size-12 shrink-0 rounded-md"
+                          />
+                        ) : (
+                          <span className="bg-ink/5 text-ink-faint flex size-12 shrink-0 items-center justify-center rounded-md">
+                            <BuildsIcon size={22} aria-hidden />
+                          </span>
+                        )
+                      }
+                      name={name.text}
+                      meta={[entry.stage === "idea" ? "Idea" : "Build", goesFor(entry.deletedAt)]}
+                      readOnly={readOnly}
+                      onBack={() =>
+                        canEdit() &&
+                        void restoreDeletedItem(queryClient, entry, () =>
+                          entry.stage === "idea"
+                            ? navigate({ to: "/ideas/$ideaId", params: { ideaId: entry.id } })
+                            : navigate({ to: "/builds/$buildId", params: { buildId: entry.id } }),
+                        )
+                      }
+                    />
                   );
                 })}
               </ul>
@@ -109,34 +114,26 @@ function RecentlyDeleted() {
                 {data.attempts.map((entry) => {
                   const of = entry.itemTitle?.trim() || "a build";
                   return (
-                    <li key={entry.id} className="flex items-center gap-3.5 py-2">
-                      <span className="flex min-w-0 flex-1 flex-col">
-                        <span className="text-body text-ink truncate font-semibold">Attempt of {of}</span>
-                        <MetaList className="text-small text-ink-faint">
-                          <span>
-                            {outcomeLabel(entry.outcome) ??
-                              (entry.endedAt == null ? "Was printing" : "Was off the bed")}
-                          </span>
-                          <span>printed {inlineTime(entry.printedAt)}</span>
-                        </MetaList>
-                        <span className="text-small text-ink-faint">{goesFor(entry.deletedAt)}</span>
-                      </span>
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        icon={UndoIcon}
-                        disabled={readOnly}
-                        aria-label={`Bring back the attempt of ${of}`}
-                        onClick={() =>
-                          canEdit() &&
-                          void restoreDeletedAttempt(queryClient, entry, () =>
-                            navigate({ to: "/builds/$buildId", params: { buildId: entry.itemId } }),
-                          )
-                        }
-                      >
-                        Bring back
-                      </Button>
-                    </li>
+                    <DeletedRow
+                      key={entry.id}
+                      leading={
+                        <span className="bg-ink/5 text-ink-faint flex size-12 shrink-0 items-center justify-center rounded-md">
+                          <BuildsIcon size={22} aria-hidden />
+                        </span>
+                      }
+                      name={`Attempt of ${of}`}
+                      meta={[
+                        outcomeLabel(entry.outcome) ?? (entry.endedAt == null ? "Was printing" : "Was off the bed"),
+                        goesFor(entry.deletedAt),
+                      ]}
+                      readOnly={readOnly}
+                      onBack={() =>
+                        canEdit() &&
+                        void restoreDeletedAttempt(queryClient, entry, () =>
+                          navigate({ to: "/builds/$buildId", params: { buildId: entry.itemId } }),
+                        )
+                      }
+                    />
                   );
                 })}
               </ul>

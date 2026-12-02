@@ -31,7 +31,7 @@ import { simulateIphone } from "./lib/iphone.ts";
 import { SEED_USERS } from "./lib/local-app.ts";
 import { startSeededApp } from "./lib/seeded-app.ts";
 import { root } from "./lib/wrangler.ts";
-import { shots } from "./screenshot-routes.ts";
+import { shotApp, shots } from "./screenshot-routes.ts";
 import { SEED_LOCALE, SEED_NOW } from "./seed/index.ts";
 
 const allViewports = [
@@ -120,6 +120,7 @@ try {
         now: SEED_NOW,
         log: (message) => console.log(`  ${message}`),
       });
+      shotApp.stateDir = app.stateDir;
       try {
         const { width, height, ...device } = viewport;
         const context = await browser.newContext({

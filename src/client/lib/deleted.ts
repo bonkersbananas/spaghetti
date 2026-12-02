@@ -2,8 +2,9 @@ import type { DeletedAttempt, DeletedItem, DeletedResponse, DeletedThing, ItemRe
 import { type QueryClient, queryOptions } from "@tanstack/react-query";
 import { toast } from "@/components/ui/Toast";
 import { couldnt } from "@/lib/couldnt";
-import { api } from "./api";
+import { ApiError, api } from "./api";
 import { itemKeys } from "./items";
+import { updateKept } from "./kept-ids";
 
 /** Everything people deleted in the last 30 days that can still come back, newest first. */
 export const deletedQuery = queryOptions({
@@ -14,43 +15,70 @@ export const deletedQuery = queryOptions({
 });
 
 type Listed = DeletedResponse;
+type Entry = DeletedItem | DeletedAttempt | DeletedThing;
+type Key = "items" | "attempts" | "things";
 
-function without(queryClient: QueryClient, drop: (list: Listed) => Listed) {
-  queryClient.setQueryData<Listed>(deletedQuery.queryKey, (list) => (list ? drop(list) : list));
+/** Takes a row out of the list at once. */
+function take(queryClient: QueryClient, key: Key, id: string) {
+  queryClient.setQueryData<Listed>(deletedQuery.queryKey, (list) =>
+    list ? { ...list, [key]: (list[key] as Entry[]).filter((entry) => entry.id !== id) } : list,
+  );
+}
+
+/** Puts a row back where it was (newest first), when bringing it back didn't go through. */
+function putBack(queryClient: QueryClient, key: Key, entry: Entry) {
+  queryClient.setQueryData<Listed>(deletedQuery.queryKey, (list) => {
+    if (!list || (list[key] as Entry[]).some((row) => row.id === entry.id)) return list;
+    const rows = [...(list[key] as Entry[]), entry].sort((a, b) => b.deletedAt - a.deletedAt);
+    return { ...list, [key]: rows };
+  });
 }
 
 /**
- * Both restores are small POSTs, so api() sends them with keepalive (lib/keepalive.ts): an Undo or Restore tapped
+ * A restore that failed: the row is back in the list, and the words say whether it truly didn't happen (a refusal)
+ * or may have (no answer), as every failed write does (lib/couldnt.ts). A full idea has its own words.
+ */
+function failed(queryClient: QueryClient, key: Key, entry: Entry, error: unknown) {
+  putBack(queryClient, key, entry);
+  if (error instanceof ApiError && error.code === "too_many") {
+    couldnt(error, "Couldn't bring it back", `${error.message} Take one off first.`);
+  } else {
+    couldnt(error, "Couldn't bring it back", "It may be gone for good.", "Open Deleted again to see if it came back.");
+  }
+  // Whatever the answer was, the server knows best what is still deleted.
+  void queryClient.invalidateQueries({ queryKey: deletedQuery.queryKey });
+}
+
+/**
+ * Restores are small POSTs, so api() sends them with keepalive (lib/keepalive.ts): an Undo or Restore tapped
  * right before the app closes still lands.
  */
 
 /** Brings a deleted idea or build back (with its photos and attempts), at once in the list. */
 export async function restoreDeletedItem(queryClient: QueryClient, entry: DeletedItem, view: () => void) {
-  without(queryClient, (list) => ({ ...list, items: list.items.filter((item) => item.id !== entry.id) }));
+  take(queryClient, "items", entry.id);
   try {
     await api<ItemResponse>(`/items/${entry.id}/restore`, { method: "POST" });
-    void queryClient.invalidateQueries({ queryKey: itemKeys.all });
+    void queryClient.invalidateQueries({ predicate: (query) => query.queryKey[0] !== deletedQuery.queryKey[0] });
     toast.action(
       entry.stage === "idea" ? "Idea restored" : "Build restored",
       { label: "View", onClick: view },
       entry.title ?? undefined,
     );
   } catch (error) {
-    couldnt(error, "Couldn't bring it back", "It may be gone for good.");
-    void queryClient.invalidateQueries({ queryKey: deletedQuery.queryKey });
+    failed(queryClient, "items", entry, error);
   }
 }
 
 /** Brings a deleted attempt back onto its build. */
 export async function restoreDeletedAttempt(queryClient: QueryClient, entry: DeletedAttempt, view: () => void) {
-  without(queryClient, (list) => ({ ...list, attempts: list.attempts.filter((attempt) => attempt.id !== entry.id) }));
+  take(queryClient, "attempts", entry.id);
   try {
     await api(`/attempts/${entry.id}/restore`, { method: "POST" });
-    void queryClient.invalidateQueries({ queryKey: itemKeys.all });
+    void queryClient.invalidateQueries({ predicate: (query) => query.queryKey[0] !== deletedQuery.queryKey[0] });
     toast.action("Attempt restored", { label: "View", onClick: view }, entry.itemTitle ?? undefined);
   } catch (error) {
-    couldnt(error, "Couldn't bring it back", "It may be gone for good.");
-    void queryClient.invalidateQueries({ queryKey: deletedQuery.queryKey });
+    failed(queryClient, "attempts", entry, error);
   }
 }
 
@@ -95,14 +123,22 @@ export async function restoreDeletedThing(
   where: string | undefined,
   view: () => void,
 ) {
-  without(queryClient, (list) => ({ ...list, things: list.things.filter((entry) => entry.id !== thing.id) }));
+  take(queryClient, "things", thing.id);
   try {
     await api(restorePath(thing), { method: "POST" });
     // Whatever shows it (an idea's photos, the pantry, the twists) fetches again when next looked at.
     void queryClient.invalidateQueries({ predicate: (query) => query.queryKey[0] !== deletedQuery.queryKey[0] });
-    toast.action(BACK[thing.kind], { label: "View", onClick: view }, where);
+    // A twist keeps one model: bringing one back puts the one it had in its place, which is deleted now.
+    const swaps = thing.kind === "file" && thing.from === "twist";
+    if (swaps) void queryClient.invalidateQueries({ queryKey: deletedQuery.queryKey });
+    // A comment kept on this device as deleted (its delete's answer was lost) isn't sent again to be deleted.
+    if (thing.kind === "comment") updateKept(thing.id, { deleted: false });
+    toast.action(
+      swaps ? "Model back, in place of the one before" : BACK[thing.kind],
+      { label: "View", onClick: view },
+      where,
+    );
   } catch (error) {
-    couldnt(error, "Couldn't bring it back", "It may be gone for good.");
-    void queryClient.invalidateQueries({ queryKey: deletedQuery.queryKey });
+    failed(queryClient, "things", thing, error);
   }
 }

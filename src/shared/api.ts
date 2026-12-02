@@ -455,7 +455,15 @@ export type DeletedHome =
  * with a parent (a deleted build's photos) are not listed: the parent is, and brings them back.
  */
 export type DeletedThing = { id: string; deletedAt: number } & (
-  | { kind: "photo"; home: DeletedHome; width: number; height: number; color: string }
+  | {
+      kind: "photo";
+      home: DeletedHome;
+      /** Its attempt's number in the build (Attempt 2), when it showed an attempt. */
+      attemptNo: number | null;
+      width: number;
+      height: number;
+      color: string;
+    }
   | {
       kind: "file";
       home: DeletedHome;
@@ -474,7 +482,7 @@ export type DeletedThing = { id: string; deletedAt: number } & (
       colorHex: string | null;
       colors: string[] | null;
     }
-  | { kind: "recipe"; name: string; material: string }
+  | { kind: "recipe"; name: string; material: string; colorHex: string | null }
   | { kind: "comment"; home: DeletedHome; body: string }
   | { kind: "upkeep"; name: string }
 );

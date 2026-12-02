@@ -10,6 +10,8 @@ export interface DeletedKinds {
   recipe: { id: string; name: string };
   upkeep: { id: string; name: string };
   photoIds: string[];
+  /** An attempt of the build, deleted by itself. */
+  attemptId: string;
   comment: { id: string; body: string };
   files: { item: string; attempt: string; twist: string };
   names: { itemFile: string; attemptFile: string; twistFile: string };
@@ -62,10 +64,10 @@ export async function deleteOneOfEach(page: Page, tag: string): Promise<DeletedK
   });
 
   const photoIds: string[] = [];
-  for (const [home, name] of [
-    [idea.id, "model-1.jpg"],
-    [idea.id, "model-2.jpg"],
-    [build.id, "tugboat.jpg"],
+  for (const [home, name, onAttempt] of [
+    [idea.id, "model-1.jpg", undefined],
+    [idea.id, "model-2.jpg", undefined],
+    [build.id, "tugboat.jpg", attemptId],
   ] as const) {
     const photoId = id();
     const buffer = picture(name);
@@ -76,6 +78,7 @@ export async function deleteOneOfEach(page: Page, tag: string): Promise<DeletedK
           width: "1200",
           height: "900",
           color: "#6b5a4a",
+          ...(onAttempt ? { attemptId: onAttempt } : {}),
           large: { name: "large.jpg", mimeType: "image/jpeg", buffer },
           thumb: { name: "thumb.jpg", mimeType: "image/jpeg", buffer },
         },
@@ -83,6 +86,10 @@ export async function deleteOneOfEach(page: Page, tag: string): Promise<DeletedK
     );
     photoIds.push(photoId);
   }
+
+  // A second attempt, deleted by itself.
+  const lostAttempt = id();
+  await post(`/items/${build.id}/attempts`, { id: lostAttempt, outcome: "failed" });
 
   const names = { itemFile: "shell.3mf", attemptFile: "hull.gcode.3mf", twistFile: "bin.3mf" };
   const files = { item: id(), attempt: id(), twist: id() };
@@ -122,6 +129,7 @@ export async function deleteOneOfEach(page: Page, tag: string): Promise<DeletedK
   const upkeep = { id: id(), name: `Wipe the lid ${tag}` };
   await post("/printer/upkeep", { id: upkeep.id, name: upkeep.name, intervalDays: 30 });
 
+  await del(`/attempts/${lostAttempt}`);
   for (const photoId of photoIds) await del(`/photos/${photoId}`);
   await del(`/items/${idea.id}/files/${files.item}`);
   await del(`/attempts/${attemptId}/file`);
@@ -130,5 +138,5 @@ export async function deleteOneOfEach(page: Page, tag: string): Promise<DeletedK
   await del(`/spools/${spool.id}`);
   await del(`/recipes/${recipe.id}`);
   await del(`/printer/upkeep/${upkeep.id}`);
-  return { idea, build, twist, spool, recipe, upkeep, photoIds, comment, files, names };
+  return { idea, build, twist, spool, recipe, upkeep, photoIds, attemptId: lostAttempt, comment, files, names };
 }

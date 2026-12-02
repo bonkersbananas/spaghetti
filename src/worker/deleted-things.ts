@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, isNotNull, isNull, or } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 import type { DeletedHome, DeletedThing } from "../shared/api.ts";
 import { spoolName } from "../shared/spools.ts";
@@ -107,6 +107,22 @@ export async function deletedThings(db: Db, since: Date, me: string): Promise<De
     db.select().from(upkeepTasks).where(gone(upkeepTasks.deletedAt)).orderBy(desc(upkeepTasks.deletedAt)).limit(LIMIT),
   ]);
 
+  // An attempt's number in its build: its place among the build's live attempts, oldest first (one query per 90).
+  const numbered = new Map<string, number>();
+  const buildIds = [...new Set(photoRows.filter((row) => row.photo.attemptId).map((row) => row.item.id))];
+  for (let i = 0; i < buildIds.length; i += 90) {
+    const rows = await db
+      .select({ id: attempts.id, itemId: attempts.itemId })
+      .from(attempts)
+      .where(and(inArray(attempts.itemId, buildIds.slice(i, i + 90)), isNull(attempts.deletedAt)))
+      .orderBy(attempts.printedAt, attempts.id);
+    const seen = new Map<string, number>();
+    for (const row of rows) {
+      const n = (seen.get(row.itemId) ?? 0) + 1;
+      seen.set(row.itemId, n);
+      numbered.set(row.id, n);
+    }
+  }
   const things: DeletedThing[] = [];
   for (const { photo, item } of photoRows) {
     things.push({
@@ -114,6 +130,7 @@ export async function deletedThings(db: Db, since: Date, me: string): Promise<De
       id: photo.id,
       deletedAt: at(photo.deletedAt),
       home: itemHome(item),
+      attemptNo: photo.attemptId ? (numbered.get(photo.attemptId) ?? null) : null,
       width: photo.width,
       height: photo.height,
       color: photo.color,
@@ -161,6 +178,7 @@ export async function deletedThings(db: Db, since: Date, me: string): Promise<De
       deletedAt: at(row.deletedAt),
       name: row.name,
       material: row.material,
+      colorHex: row.settings.filaments?.find((filament) => filament.colorHex)?.colorHex ?? null,
     });
   }
   for (const { comment, item } of commentRows) {
