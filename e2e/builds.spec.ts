@@ -505,7 +505,7 @@ test("Enter in the note starts the print when no outcome is picked", async ({ pa
     .toEqual([null]);
 });
 
-test("on a phone the outcome and the photo tiles sit at the foot of the sheet, and the when line says 'Printed … · change'", async ({
+test("on a phone the outcome, the photo tiles and the note come first in the sheet, and the when line says 'Printed … · change'", async ({
   page,
   isMobile,
 }) => {
@@ -522,8 +522,9 @@ test("on a phone the outcome and the photo tiles sit at the foot of the sheet, a
   const start = sheet.getByRole("button", { name: "Start print" });
   await expect(radio).toBeVisible();
   const [r, n, t, s] = await Promise.all([radio, note, take, start].map((l) => l.boundingBox()));
-  // Bottom-up: the photo tiles, then the note, then the outcome, then the button.
-  expect(n && t && r && s && t.y < n.y && n.y < r.y && r.y < s.y).toBe(true);
+  // Top-down: the outcome, then the photo tiles, then the note, all above the button.
+  expect(n && t && r && s && r.y < t.y && t.y < n.y && n.y < s.y).toBe(true);
+  await sheet.getByText("Starting now").scrollIntoViewIfNeeded();
   await expect(sheet.getByText("Starting now")).toBeVisible();
   await radio.click();
   await expect(sheet.getByRole("button", { name: /Printed just now/ })).toBeVisible();
