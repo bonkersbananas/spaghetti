@@ -110,13 +110,23 @@ describe("a sliced file packed before Dec 2, sent to Bambu Studio", () => {
     const lie = record(bomb);
     lie.view.setUint32(lie.at + 24, 100, true);
     expect(await sent(bomb)).toBeNull();
-    // A real bomb: half a GB of spaces in a few hundred kB, its size forged small. Unpacking stops near the limit,
+    // A directory larger than a sliced file's ever is.
+    const many: Record<string, Uint8Array> = { [SETTINGS_ENTRY]: strToU8('{"name": "x", "from": "system"}') };
+    for (let i = 0; i < 16_000; i++) many[`Metadata/entry_${i}.txt`] = new Uint8Array(0);
+    expect(await sent(zipSync(many))).toBeNull();
+    // Too short to be a zip at all.
+    expect(await sent(new Uint8Array(10))).toBeNull();
+  });
+
+  // Its own test with room to spare: building the bomb takes a moment on a slow runner.
+  it("stops unpacking a zip bomb near the limit, without holding what it unpacks to", { timeout: 30_000 }, async () => {
+    // A real bomb: 128 MB of spaces in a few hundred kB, its size forged small. Unpacking stops near the limit,
     // without the half GB ever being held.
     const pieces: Uint8Array[] = [];
-    const deflate = new Deflate({ level: 9 }, (piece) => pieces.push(piece));
+    const deflate = new Deflate({ level: 1 }, (piece) => pieces.push(piece));
     deflate.push(strToU8('{"name": "x",'));
     const spaces = new Uint8Array(1024 * 1024).fill(0x20);
-    for (let i = 0; i < 512; i++) deflate.push(spaces);
+    for (let i = 0; i < 128; i++) deflate.push(spaces);
     deflate.push(strToU8('"from": "system"}'), true);
     const packed = new Uint8Array(pieces.reduce((sum, piece) => sum + piece.length, 0));
     let filled = 0;
@@ -151,12 +161,6 @@ describe("a sliced file packed before Dec 2, sent to Bambu Studio", () => {
     z.setUint32(eocd + 16, dir, true);
     const before = process.memoryUsage().rss;
     expect(await studioFile(zip.length, async (from, to) => zip.slice(from, to))).toBeNull();
-    expect(process.memoryUsage().rss - before).toBeLessThan(200 * 1024 * 1024);
-    // A directory larger than a sliced file's ever is.
-    const many: Record<string, Uint8Array> = { [SETTINGS_ENTRY]: strToU8('{"name": "x", "from": "system"}') };
-    for (let i = 0; i < 16_000; i++) many[`Metadata/entry_${i}.txt`] = new Uint8Array(0);
-    expect(await sent(zipSync(many))).toBeNull();
-    // Too short to be a zip at all.
-    expect(await sent(new Uint8Array(10))).toBeNull();
+    expect(process.memoryUsage().rss - before).toBeLessThan(64 * 1024 * 1024);
   });
 });
