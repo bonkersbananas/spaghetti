@@ -182,5 +182,36 @@ export function withTowerRoom(plate: PlateArea, towerWidth: number): PlateArea {
 /** Space between the tower and the copies beside it, and the tower and the plate's edge, in mm. */
 export const TOWER_ROOM = 16;
 
+/**
+ * Where the prime tower goes once two filaments print (its front left corner, `wipe_tower_x`/`_y`, in mm): where the
+ * project put it, else the first corner of the plate that no object comes near (the back right first, where Bambu
+ * Studio puts it), kept 10 mm in from the edges for a tower `width` wide and up to 50 mm deep.
+ */
+export function towerSpot(
+  boxes: Box[],
+  plate: PlateArea,
+  width: number,
+  project?: { x: number; y: number },
+): { x: number; y: number } {
+  if (project) return project;
+  const depth = 50;
+  const margin = 10;
+  const corners = [
+    { x: plate.maxX - width - margin, y: plate.maxY - depth - margin },
+    { x: plate.minX + margin, y: plate.maxY - depth - margin },
+    { x: plate.maxX - width - margin, y: plate.minY + margin },
+    { x: plate.minX + margin, y: plate.minY + margin },
+  ];
+  const clear = (spot: { x: number; y: number }) =>
+    boxes.every(
+      (box) =>
+        box.max[0] + 5 < spot.x ||
+        box.min[0] - 5 > spot.x + width ||
+        box.max[1] + 5 < spot.y ||
+        box.min[1] - 5 > spot.y + depth,
+    );
+  return corners.find(clear) ?? (corners[0] as { x: number; y: number });
+}
+
 /** The name of copy number `n` (from 1, the first keeps the object's own): "Key tag (2)". */
 export const copyName = (name: string, n: number) => (n <= 1 ? name : `${name} (${n})`);
