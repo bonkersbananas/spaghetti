@@ -131,7 +131,13 @@ export async function loadCandidates(
       .from(items)
       .where(open),
     db
-      .select({ id: itemFiles.id, itemId: itemFiles.itemId, name: itemFiles.name, prefill: itemFiles.prefill })
+      .select({
+        id: itemFiles.id,
+        itemId: itemFiles.itemId,
+        name: itemFiles.name,
+        prefill: itemFiles.prefill,
+        createdAt: itemFiles.createdAt,
+      })
       .from(itemFiles)
       .innerJoin(items, eq(items.id, itemFiles.itemId))
       .where(and(open, isNull(itemFiles.deletedAt)))
@@ -210,9 +216,12 @@ export async function loadCandidates(
     });
   }
   for (const file of kept) {
-    candidates
-      .get(file.itemId)
-      ?.files.push({ id: file.id, name: file.name, estimatedMinutes: estimateOf(file.prefill) });
+    candidates.get(file.itemId)?.files.push({
+      id: file.id,
+      name: file.name,
+      estimatedMinutes: estimateOf(file.prefill),
+      addedAt: file.createdAt.getTime(),
+    });
   }
   const byItem = new Map<string, typeof printed>();
   for (const row of printed) byItem.set(row.itemId, [...(byItem.get(row.itemId) ?? []), row]);
@@ -229,11 +238,17 @@ export async function loadCandidates(
     // The newest attempt's file first: "same file as attempt 3" names the latest print of it.
     const files: CandidateFile[] = [];
     const prints: CandidatePrint[] = [];
+    let askedAt = 0;
     for (const row of ordered) {
       const attempt = numberOf.get(row.id) ?? 0;
       // A print still asking in the printer's own build says nothing yet about what this build is.
       const asking = !!row.jobAsking && row.jobItemId === row.itemId;
-      if (asking) candidate.unplaced = true;
+      if (asking) {
+        candidate.unplaced = true;
+        // A print of the printer's that began lately and still asks is in this build: a print of a run, when its name
+        // has a word in common with the next print's (the matcher asks for both).
+        askedAt = Math.max(askedAt, row.printedAt);
+      }
       // The name the printer gave it (wherever it was filed first), newest first like the files.
       if (row.jobName && !asking && !prints.some((one) => one.attempt === attempt)) {
         prints.unshift({ name: row.jobName, attempt });
@@ -244,6 +259,7 @@ export async function loadCandidates(
     }
     candidate.files.push(...files);
     candidate.prints = prints;
+    if (askedAt) candidate.placedAt = askedAt;
   }
   for (const placed of [...moved, ...answered]) {
     const candidate = candidates.get(placed.itemId);

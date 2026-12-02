@@ -37,7 +37,8 @@ beforeEach(async () => {
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
 /** A file kept with a build, as the app keeps a model it sliced. */
-async function keepFile(itemId: string, name: string, estimatedMinutes = 9) {
+/** A model kept with a build, put there a day ago unless `addedAgoMs` says otherwise (a model added just before a print counts). */
+async function keepFile(itemId: string, name: string, estimatedMinutes = 9, addedAgoMs = 24 * 60 * 60_000) {
   const fileId = uuid();
   const body = new FormData();
   body.set("name", name);
@@ -49,6 +50,9 @@ async function keepFile(itemId: string, name: string, estimatedMinutes = 9) {
   body.set("thumb", new File([PNG], "plate_1.png", { type: "image/png" }));
   const response = await request(`/api/items/${itemId}/files/${fileId}`, { method: "PUT", body, cookie });
   expect(response.status).toBe(201);
+  await env.DB.prepare("UPDATE item_files SET created_at = ? WHERE id = ?")
+    .bind(Date.now() - addedAgoMs, fileId)
+    .run();
   return fileId;
 }
 
@@ -262,6 +266,14 @@ describe("a print the bridge files", () => {
     expect(suggestions.find((one) => one.itemId === first.ownId)?.reasons ?? []).not.toContainEqual(
       expect.objectContaining({ kind: "printed" }),
     );
+  });
+
+  it("files a print in the idea whose model was added just before it, which starts the idea", async () => {
+    const head = await build("Robot head case", "idea");
+    await keepFile(head, "robot-head-base.3mf", 9, 17 * 60_000);
+    const { attempt } = await bridgePrints("robot-head-base");
+    expect(attempt.itemId).toBe(head);
+    expect(attempt.print?.reasons.map((reason) => reason.kind)).toEqual(["file", "fresh"]);
   });
 
   it("leaves a person's attempts and other agents' alone", async () => {

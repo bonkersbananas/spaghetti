@@ -706,3 +706,95 @@ describe("an idea made just before, with its file's name", () => {
     expect(placed).toMatchObject({ kind: "match", best: { itemId: "idea" } });
   });
 });
+
+describe("a job name is not a path", () => {
+  const scraper = "Modern Scraper for Bambu Lab P1S / P2S / X1C / X2D";
+  it("keeps a MakerWorld title with slashes whole", () => {
+    expect(printKey(scraper)).toBe("modern scraper for bambu lab p1s p2s x1c x2d");
+    expect(readableTitle(scraper)).toBe(scraper);
+    expect(shownName(scraper)).toBe(scraper);
+    expect(readableTitle("Lid for A/B boxes")).toBe("Lid for A/B boxes");
+  });
+  it("still cuts real paths", () => {
+    expect(printKey("/cache/bath-boat.gcode.3mf")).toBe("bath boat");
+    expect(printKey("C:\\Users\\sam\\bath-boat.3mf")).toBe("bath boat");
+    expect(printKey("Metadata/shelf-peg.gcode")).toBe("shelf peg");
+    expect(shownName("/cache/bath-boat.gcode.3mf")).toBe("bath-boat");
+    expect(readableTitle("cache/bath-boat.gcode.3mf")).toBe("Bath boat");
+  });
+  it("offers the idea of exactly that title, and not one ending in the same printer name", () => {
+    const idea = build({ id: "scraper", title: scraper, stage: "idea", startedAt: null, attempts: 0 });
+    const other = build({ id: "other", title: "Scraper for Ender / X2D", stage: "idea", startedAt: null, attempts: 0 });
+    const scored = scorePrint({ name: scraper, startedAt: START }, [other, idea]);
+    expect(scored[0]?.itemId).toBe("scraper");
+    expect(scored[0]?.score).toBeGreaterThan(scored[1]?.score ?? 0);
+    expect(placePrint(scored)).toMatchObject({ kind: "ask", suggestions: [{ itemId: "scraper" }] });
+  });
+});
+
+describe("a run of letter prints", () => {
+  const letter = (id: string, ch: string, minutes: number) =>
+    build({
+      id,
+      title: `${ch} adaptive ${ch}`,
+      attempts: 1,
+      startedAt: START - minutes * MINUTE,
+      unplaced: true,
+      placedAt: START - minutes * MINUTE,
+      prints: [],
+    });
+  it("offers the earlier print's build, after any other, and never files into it", () => {
+    const earlier = [letter("c", "C", 40), letter("l", "L", 20)];
+    const scored = scorePrint({ name: "A_adaptive_A", startedAt: START }, earlier);
+    expect(scored.map((one) => one.itemId).sort()).toEqual(["c", "l"]);
+    expect(scored[0]?.reasons.map((reason) => reason.kind)).toEqual(expect.arrayContaining(["run", "kin"]));
+    expect(placePrint(scored, new Set(["c", "l"]))).toMatchObject({ kind: "ask" });
+  });
+  it("offers the run's builds for a name written without separators, never files", () => {
+    const clara = build({
+      id: "clara",
+      title: "Bubble letters spelling CLARA",
+      attempts: 4,
+      placedAt: START - 40 * MINUTE,
+    });
+    const scored = scorePrint({ name: "letrasbubblecursivaa1_mini", startedAt: START }, [clara]);
+    expect(scored[0]?.reasons).toEqual(expect.arrayContaining([{ kind: "kin", word: "bubble" }]));
+    expect(placePrint(scored)).toMatchObject({ kind: "ask", suggestions: [{ itemId: "clara" }] });
+  });
+  it("does not make a word of a long glued name kin when it is no real word of the title", () => {
+    const x = build({ id: "x", title: "Box lid" });
+    expect(scorePrint({ name: "sandboxlidsmall", startedAt: START }, [x])).toEqual([]);
+  });
+});
+
+describe("a model added just before the print", () => {
+  const added = (minutes: number) =>
+    build({
+      id: "robot",
+      title: "Yellow robot head case",
+      stage: "idea",
+      startedAt: null,
+      madeAt: START - 9 * 24 * 60 * MINUTE,
+      attempts: 0,
+      files: [{ id: "f", name: "robot-head-base.3mf", addedAt: START - minutes * MINUTE }],
+    });
+  it("files the print in the idea that holds the model of its name, so it starts", () => {
+    const scored = scorePrint({ name: "robot-head-base", startedAt: START }, [added(17)]);
+    expect(scored[0]).toMatchObject({ score: 70 });
+    expect(placePrint(scored)).toMatchObject({ kind: "match", best: { itemId: "robot" } });
+  });
+  it("asks when the model has been there for hours, or the name is another's", () => {
+    expect(placePrint(scorePrint({ name: "robot-head-base", startedAt: START }, [added(300)]))).toMatchObject({
+      kind: "ask",
+    });
+    expect(
+      scorePrint({ name: "robot-head-lid", startedAt: START }, [added(17)])[0]?.reasons.map((r) => r.kind),
+    ).not.toContain("fresh");
+  });
+  it("asks when a model of the same name was added to two ideas", () => {
+    const other = { ...added(20), id: "other" };
+    expect(placePrint(scorePrint({ name: "robot-head-base", startedAt: START }, [added(17), other]))).toMatchObject({
+      kind: "ask",
+    });
+  });
+});
