@@ -32,6 +32,8 @@ export interface CandidateFile {
   estimatedMinutes?: number | null;
   /** Set for an attempt's file: which attempt printed it. */
   attempt?: number;
+  /** When it was added to the build or idea (kept files only, epoch ms). */
+  addedAt?: number | null;
 }
 
 /** A file of a candidate that someone took away to print: downloaded, or opened in Bambu Studio. */
@@ -157,6 +159,20 @@ export const MAX_SUGGESTIONS = 3;
 /** Names that say nothing about what is printed. */
 const MEANINGLESS = new Set(["", "untitled", "model", "plate", "print", "project", "new project", "object", "part"]);
 
+/** The endings of the files a name may come from. */
+const FILE_ENDING = /\.(gcode\.3mf|3mf|gcode|bgcode|stl|step|stp|obj)$/i;
+
+/**
+ * The last part of a file path, and any other name whole. A print's name is the printer's job name, and MakerWorld
+ * titles often hold " / " ("Scraper for P1S / P2S / X2D"): only a real path is cut, one that starts at a root, a
+ * drive or "./", or that names a file ("cache/bath-boat.gcode.3mf") with no space beside the slash.
+ */
+export function lastPart(name: string): string {
+  const rooted = /^(?:[a-z]:)?[\\/]|^\.{1,2}[\\/]|^~[\\/]/i.test(name);
+  const filePath = FILE_ENDING.test(name.trim()) && /\S[\\/]\S/.test(name);
+  return rooted || filePath ? (name.split(/[\\/]/).pop() ?? name) : name;
+}
+
 /**
  * A print's or a file's name as one comparable key: the last part of a path, no extension (.gcode.3mf, .3mf, .gcode,
  * .stl, .step, .obj), no copy suffix ("(2)", " (1)", " copy"), no "_plate_2", no accents (UÖBF → uobf), lower case,
@@ -166,8 +182,7 @@ const MEANINGLESS = new Set(["", "untitled", "model", "plate", "print", "project
 export function printKey(name: string | null | undefined): string {
   if (!name) return "";
   // A copy's number in parentheses goes wherever it is ("shelf-peg-v5(2)-print" is "shelf-peg-v5-print").
-  let key = name
-    .replace(/^.*[\\/]/, "")
+  let key = lastPart(name)
     .replace(/\s*\(\d{1,3}\)/g, " ")
     .trim();
   for (let round = 0; round < 4; round++) {
@@ -284,16 +299,25 @@ const STOPWORDS = new Set(
  * with any of these names; null when none.
  */
 function sharedWord(printKeyValue: string, names: ReadonlyArray<string | null | undefined>): string | null {
-  const words = coreKey(printKeyValue)
+  const all = coreKey(printKeyValue)
     .split(" ")
-    .filter((word) => word.length >= 3 && /^\p{L}/u.test(word) && !/\d/.test(word) && !STOPWORDS.has(word));
-  if (!words.length) return null;
-  for (const name of names) {
+    .filter((word) => word.length >= 3 && /^\p{L}/u.test(word) && !STOPWORDS.has(word));
+  const words = all.filter((word) => !/\d/.test(word));
+  if (!all.length) return null;
+  const keys = names.flatMap((name) => {
     const key = printKey(name);
-    if (!key || meaningless(key) || numbersDiffer(printKeyValue, key)) continue;
-    const theirs = new Set(coreKey(key).split(" "));
-    const found = words.find((word) => theirs.has(word));
+    return key && !meaningless(key) && !numbersDiffer(printKeyValue, key) ? [coreKey(key).split(" ")] : [];
+  });
+  for (const theirs of keys) {
+    const found = words.find((word) => theirs.includes(word));
     if (found) return found;
+  }
+  // A name written without separators ("letrasbubblecursivaa1") holds a long word of theirs ("bubble") whole.
+  for (const theirs of keys) {
+    for (const word of theirs) {
+      if (word.length < 5 || !/^\p{L}+$/u.test(word) || STOPWORDS.has(word)) continue;
+      if (all.some((glued) => glued.length >= word.length + 3 && glued.includes(word))) return word;
+    }
   }
   return null;
 }
@@ -381,6 +405,8 @@ export function scoreCandidate(print: PrintFacts, candidate: MatchCandidate): Sc
   const reasons: MatchReason[] = [];
   let score = 0;
 
+  // When the file that has the print's name was added: a model added just before the print is what is being printed.
+  let namedFileAddedAt: number | null = null;
   const marked = print.fileId ? candidate.files.find((file) => file.id === print.fileId) : undefined;
   if (marked) {
     reasons.push({ kind: "marker", file: marked.name });
@@ -399,6 +425,7 @@ export function scoreCandidate(print: PrintFacts, candidate: MatchCandidate): Sc
       if (how && (!best || rank[how] > rank[best.how])) best = { file, how };
     }
     if (best?.how === "same" || best?.how === "variant") {
+      namedFileAddedAt = best.file.addedAt ?? null;
       reasons.push({
         kind: "file",
         file: best.file.name,
@@ -507,7 +534,10 @@ export function scoreCandidate(print: PrintFacts, candidate: MatchCandidate): Sc
   }
 
   // A build (or an idea) made moments before, with nothing printed in it yet, is what someone is about to print.
-  const madeAt = candidate.stage === "building" ? candidate.startedAt : (candidate.madeAt ?? null);
+  // The same goes for a file of the print's name added in those 2 hours (the model was just put in).
+  const startedOrMade = candidate.stage === "building" ? candidate.startedAt : (candidate.madeAt ?? null);
+  const fileAdded = namedFileAddedAt !== null && namedFileAddedAt <= print.startedAt + MINUTE ? namedFileAddedAt : 0;
+  const madeAt = Math.max(startedOrMade ?? 0, fileAdded) || null;
   if (
     candidate.attempts === 0 &&
     !candidate.unplaced &&
@@ -602,7 +632,7 @@ const sentWords = (how: SendHow) => (how === "studio" ? "opened in Bambu Studio"
  * is "UOBF-fit-test-ring", "/cache/bath-boat.gcode.3mf" is "bath-boat".
  */
 export function shownName(name: string): string {
-  const last = name.split(/[\\/]/).pop() ?? name;
+  const last = lastPart(name);
   return last.replace(/\.(gcode\.3mf|3mf|gcode|bgcode|stl|step|stp|obj)$/i, "").trim() || last;
 }
 
@@ -615,7 +645,7 @@ export function shownName(name: string): string {
  * title: the print is matched on its name as the printer said it (`printKey`).
  */
 export function readableTitle(name: string): string | null {
-  const last = name.split(/[\\/]/).pop() ?? name;
+  const last = lastPart(name);
   const words = last
     .replace(/\.(gcode\.3mf|3mf|gcode|bgcode|stl|step|stp|obj)$/i, "")
     .replace(/(\s*\(\d+\))+\s*$/, "")
