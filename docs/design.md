@@ -204,7 +204,7 @@ A hairline (`bg-hairline`) is allowed only where a shadow can't work, such as be
 
 ## Icons
 
-One family: [Phosphor](https://phosphoricons.com). Import from `@/components/ui/icons` only (Biome enforces it), which re-exports the icons we use under app names (`IdeasIcon`, `CameraIcon`…). Add new ones there. Regular weight at 20 px by default, `fill` for an active tab or nav item, `bold` inside small buttons.
+One family: [Phosphor](https://phosphoricons.com). Import from `@/components/ui/icons` only (Biome enforces it), which re-exports the icons we use under app names (`IdeasIcon`, `CameraIcon`…). Add new ones there. Regular weight at 20 px by default, `fill` for an active tab or nav item, `bold` inside small buttons. The build ships an icon with only the weights the app asks of it (`scripts/vite-phosphor-weights.ts`): it reads every `<WorkedIcon weight="bold">` in `src/`, and an icon passed as a value (`icon={PlusIcon}`) gets the weights the components that draw such icons use (`bold`, `fill`, `regular`). A weight nobody asks for in a way the plugin can read (`weight={w}`, a spread) keeps all four, so nothing draws blank; `light` is drawn by two icons only.
 
 ## Components
 

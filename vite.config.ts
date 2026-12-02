@@ -1,3 +1,5 @@
+import { createRequire } from "node:module";
+import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { cloudflare } from "@cloudflare/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
@@ -14,6 +16,11 @@ import { slicerEngine } from "./scripts/vite-slicer.ts";
 // SPAGHETTI_STATE_DIR points local D1/R2 state elsewhere (the screenshot
 // harness and e2e tests use a throwaway directory). Default: .wrangler/state,
 // the same place `wrangler d1 ... --local` uses.
+// framer-motion's own files (a dependency of `motion`, so not importable by name): lib/motion-features.ts picks the
+// gestures the app uses from them rather than loading all of motion's `domAnimation`.
+const require = createRequire(import.meta.url);
+const framerMotionEs = `${dirname(createRequire(require.resolve("motion/package.json")).resolve("framer-motion/package.json"))}/dist/es`;
+
 const stateDir = process.env.SPAGHETTI_STATE_DIR;
 const fakeClaude = process.env.SPAGHETTI_FAKE_CLAUDE;
 
@@ -22,6 +29,7 @@ const fakeClaude = process.env.SPAGHETTI_FAKE_CLAUDE;
 const localPasskeys = { WEBAUTHN_RP_ID: "localhost", WEBAUTHN_ORIGINS: "http://localhost:*" };
 
 export default defineConfig(({ command }) => ({
+  build: { modulePreload: { polyfill: false } },
   plugins: [
     tanstackRouter({
       target: "react",
@@ -65,6 +73,7 @@ export default defineConfig(({ command }) => ({
   },
   resolve: {
     alias: {
+      "@framer-motion-es": framerMotionEs,
       "@": fileURLToPath(new URL("./src/client", import.meta.url)),
       "@shared": fileURLToPath(new URL("./src/shared", import.meta.url)),
       "@support-fins": fileURLToPath(new URL("./vendor/support-fins/v1.0.6", import.meta.url)),
