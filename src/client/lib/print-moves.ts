@@ -314,7 +314,7 @@ export function useMoveAttempt(
   item: ItemView,
   attempt: AttemptView,
   /** Follows the print wherever it went, instead (the attempt's sheet, which reopens there). */
-  follow?: (toId: string) => void,
+  follow?: (toId: string, fromGoes: boolean) => void,
 ) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -332,11 +332,11 @@ export function useMoveAttempt(
         to,
         go,
         onGone: (toId) => {
-          if (follow) return follow(toId);
+          if (follow) return follow(toId, true);
           if (window.location.pathname === `/builds/${item.id}`) follows(toId, attempt.id);
         },
         onMoved: ({ toId, fromGoes }) => {
-          if (follow) return follow(toId);
+          if (follow) return follow(toId, fromGoes);
           // Read where the page is when the move goes, not as a hook: the printing card on any screen calls this.
           if (fromGoes && window.location.pathname === `/builds/${item.id}`) follows(toId, attempt.id);
         },
