@@ -215,6 +215,11 @@ test("shopping: the arrow keys on a handle sort the list, and the order is kept"
   const id = tag();
   const [a, b] = [`Nozzle ${id}`, `Silica gel ${id}`];
   await add(page, a);
+  // The first is on the server before the slow route starts (adds are sent one after the other: a first add still on
+  // its way would hold the second back, and the delay would count twice).
+  await expect
+    .poll(async () => JSON.stringify((await (await page.request.get("/api/shopping-items")).json()).shoppingItems))
+    .toContain(a);
   // The second one is still being saved when it's moved: the move waits for it, and the save doesn't undo the move.
   await page.route("**/api/shopping-items", async (route) => {
     if (route.request().method() === "POST") await new Promise((resolve) => setTimeout(resolve, 1000));
