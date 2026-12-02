@@ -52,14 +52,17 @@ test("captures a note, which lands at the top of the inbox and stays", async ({ 
 });
 
 // The first idea gets its moment even when the app is still waiting for the list of ideas.
-test("the first idea's toast shows when the ideas answer after the capture @phone", async ({ page }) => {
+test("the first idea's toast shows when the ideas answer after the capture @phone", async ({ page, isMobile }) => {
   await page.route(/\/api\/items\?stage=idea/, async (route) => {
     const answer = await route.fetch();
     await new Promise((resolve) => setTimeout(resolve, 2500));
     await route.fulfill({ response: answer });
   });
   await page.goto("/");
-  const sheet = await openCapture(page, true);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  // Hotkeys wait for the page to settle.
+  await page.waitForTimeout(500);
+  const sheet = await openCapture(page, isMobile);
   await sheet.getByRole("textbox", { name: "Note" }).fill("A hook for the AMS");
   await sheet.getByRole("button", { name: "Save idea" }).click();
   await expect(page.getByText("First one in the pot")).toBeVisible();
