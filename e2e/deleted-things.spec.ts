@@ -19,9 +19,23 @@ async function view(page: Page, message: string) {
   await toast.getByRole("button", { name: "View" }).click();
 }
 
-test("every kind of thing deleted on its own is listed on Deleted, and comes back where it lived", async ({ page }) => {
-  const tag = crypto.randomUUID().slice(0, 8);
-  const made = await deleteOneOfEach(page, tag);
+/**
+ * Puts away what a test brought back, or the worker's later specs find it: the spool, recipe and task came back to
+ * the pantry and the printer (Add a spool is the empty pantry's button, Add spool the one with spools). The idea, build and
+ * twist stay live on purpose (deleting them would fill Deleted); ideas.spec empties the inbox itself. Runs in a
+ * finally, so a timeout cleans up too.
+ */
+async function putAway(page: Page, made: Awaited<ReturnType<typeof deleteOneOfEach>>) {
+  const headers = { Origin: new URL(page.url()).origin };
+  for (const path of [`/spools/${made.spool.id}`, `/recipes/${made.recipe.id}`, `/printer/upkeep/${made.upkeep.id}`]) {
+    await page.request.delete(`/api${path}`, { headers });
+  }
+}
+
+// One thing at a time: the Deleted page lists them all and each restore walks to where the thing lives, so a single
+// test doing all of them takes ~3.5 s a step and ran into the 30 s limit on a slower runner.
+test("photos deleted on their own are listed on Deleted with where they lived, and come back", async ({ page }) => {
+  const made = await deleteOneOfEach(page, crypto.randomUUID().slice(0, 8));
   try {
     await page.goto("/deleted");
     await expect(page.getByRole("heading", { level: 1, name: "Deleted" })).toBeVisible();
@@ -42,10 +56,6 @@ test("every kind of thing deleted on its own is listed on Deleted, and comes bac
     );
     await expect(page.getByRole("listitem").filter({ hasText: made.names.twistFile })).toContainText(made.twist.name);
 
-    const back = (text: string) =>
-      page.getByRole("listitem").filter({ hasText: text }).getByRole("button", { name: "Bring back" });
-    const toasts = page.locator("[data-sonner-toast]");
-
     // A photo of the idea.
     await page
       .getByRole("button", { name: `Bring back the photo on ${made.idea.title}` })
@@ -61,25 +71,58 @@ test("every kind of thing deleted on its own is listed on Deleted, and comes bac
       )
       .toBe(1);
     await page.goto("/deleted");
-    await expect(toasts).toHaveCount(0);
+    await expect(page.locator("[data-sonner-toast]")).toHaveCount(0);
 
-    // The idea's model file, the attempt's slicer file and the twist's model.
-    await back(made.names.itemFile).click();
+    // The rest of the photos, then nothing of this test's is left.
+    await page.getByRole("button", { name: `Bring back the photo on ${made.idea.title}` }).click();
+    await page.getByRole("button", { name: `Bring back the photo on ${made.build.title}` }).click();
+    await expect(photos.getByRole("button", { name: /^Bring back the photo on/ })).toHaveCount(0);
+    await expect
+      .poll(async () => {
+        const left = await (await page.request.get("/api/deleted")).json();
+        return left.things.filter((thing: { id: string }) => made.photoIds.includes(thing.id)).length;
+      })
+      .toBe(0);
+  } finally {
+    await putAway(page, made);
+  }
+});
+
+test("a deleted model, slicer file and twist model come back where they lived", async ({ page }) => {
+  const made = await deleteOneOfEach(page, crypto.randomUUID().slice(0, 8));
+  try {
+    await page.goto("/deleted");
+    // Other tests' files have the same names: pick this test's by where it lived.
+    const back = (text: string, home: string) =>
+      page.getByRole("listitem").filter({ hasText: text }).filter({ hasText: home }).getByRole("button", {
+        name: "Bring back",
+      });
+
+    await back(made.names.itemFile, made.idea.title).click();
     await view(page, "File back");
     await expect(page).toHaveURL(new RegExp(`/ideas/${made.idea.id}$`));
     await expect(page.getByText(made.names.itemFile).first()).toBeVisible();
     await page.goto("/deleted");
-    await back(made.names.attemptFile).click();
+    await back(made.names.attemptFile, made.build.title).click();
     await view(page, "File back");
     await expect(page).toHaveURL(new RegExp(`/builds/${made.build.id}$`));
     await page.goto("/deleted");
-    await back(made.names.twistFile).click();
+    await back(made.names.twistFile, made.twist.name).click();
     await view(page, "Model back, in place of the one before");
     await expect(page).toHaveURL(new RegExp(`/twists/${made.twist.id}$`));
     await expect(page.getByText(made.names.twistFile).first()).toBeVisible();
-    await page.goto("/deleted");
+  } finally {
+    await putAway(page, made);
+  }
+});
 
-    // The comment, the spool, the recipe and the upkeep task.
+test("a deleted comment, spool, recipe and upkeep task come back where they lived", async ({ page }) => {
+  const made = await deleteOneOfEach(page, crypto.randomUUID().slice(0, 8));
+  try {
+    await page.goto("/deleted");
+    const back = (text: string) =>
+      page.getByRole("listitem").filter({ hasText: text }).getByRole("button", { name: "Bring back" });
+
     await back(made.comment.body).click();
     await view(page, "Comment back");
     await expect(page).toHaveURL(new RegExp(`/ideas/${made.idea.id}$`));
@@ -97,29 +140,8 @@ test("every kind of thing deleted on its own is listed on Deleted, and comes bac
     await view(page, "Upkeep task back");
     await expect(page).toHaveURL(/\/printer$/);
     await expect(page.getByText(made.upkeep.name).first()).toBeVisible();
-
-    // The rest of the photos, then nothing of this test's is left.
-    await page.goto("/deleted");
-    await page.getByRole("button", { name: `Bring back the photo on ${made.idea.title}` }).click();
-    await page.getByRole("button", { name: `Bring back the photo on ${made.build.title}` }).click();
-    await expect(page.getByText(made.idea.title)).toHaveCount(0);
-    await expect
-      .poll(async () => {
-        const left = await (await page.request.get("/api/deleted")).json();
-        return left.things.filter((thing: { id: string }) => made.photoIds.includes(thing.id)).length;
-      })
-      .toBe(0);
   } finally {
-    // The spool, recipe and task came back to the pantry and the printer: put them away again, or the worker's later
-    // specs find a pantry that isn't bare (Add a spool is the empty pantry's button, Add spool the one with spools).
-    const headers = { Origin: new URL(page.url()).origin };
-    for (const path of [
-      `/spools/${made.spool.id}`,
-      `/recipes/${made.recipe.id}`,
-      `/printer/upkeep/${made.upkeep.id}`,
-    ]) {
-      await page.request.delete(`/api${path}`, { headers });
-    }
+    await putAway(page, made);
   }
 });
 
@@ -132,22 +154,28 @@ test("with nothing deleted the page says so for every kind", async ({ page }) =>
 
 test("a Bring back that fails puts the row back and says whether it truly didn't happen", async ({ page }) => {
   const made = await deleteOneOfEach(page, crypto.randomUUID().slice(0, 8));
-  await page.goto("/deleted");
-  const row = page.getByRole("listitem").filter({ hasText: made.spool.name });
-  await expect(row).toBeVisible();
+  try {
+    await page.goto("/deleted");
+    const row = page.getByRole("listitem").filter({ hasText: made.spool.name });
+    await expect(row).toBeVisible();
 
-  // Refused: "Couldn't …".
-  await page.route("**/api/spools/*/restore", (route) =>
-    route.fulfill({ status: 404, json: { error: { code: "not_found", message: "Gone." } } }),
-  );
-  await row.getByRole("button", { name: "Bring back" }).click();
-  await expect(page.locator("[data-sonner-toast]").filter({ hasText: "Couldn't bring it back" })).toBeVisible();
-  await expect(row).toBeVisible();
+    // Refused: "Couldn't …".
+    await page.route("**/api/spools/*/restore", (route) =>
+      route.fulfill({ status: 404, json: { error: { code: "not_found", message: "Gone." } } }),
+    );
+    await row.getByRole("button", { name: "Bring back" }).click();
+    await expect(page.locator("[data-sonner-toast]").filter({ hasText: "Couldn't bring it back" })).toBeVisible();
+    await expect(row).toBeVisible();
 
-  // No answer: it may have gone through.
-  await page.unroute("**/api/spools/*/restore");
-  await page.route("**/api/spools/*/restore", (route) => route.abort());
-  await row.getByRole("button", { name: "Bring back" }).click();
-  await expect(page.locator("[data-sonner-toast]").filter({ hasText: "That may not have gone through" })).toBeVisible();
-  await expect(row).toBeVisible();
+    // No answer: it may have gone through.
+    await page.unroute("**/api/spools/*/restore");
+    await page.route("**/api/spools/*/restore", (route) => route.abort());
+    await row.getByRole("button", { name: "Bring back" }).click();
+    await expect(
+      page.locator("[data-sonner-toast]").filter({ hasText: "That may not have gone through" }),
+    ).toBeVisible();
+    await expect(row).toBeVisible();
+  } finally {
+    await putAway(page, made);
+  }
 });

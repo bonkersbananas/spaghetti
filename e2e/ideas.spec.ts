@@ -13,15 +13,25 @@ async function openCapture(page: Page, isMobile: boolean) {
 
 const ideas = (page: Page) => page.getByRole("list", { name: "Ideas" });
 
+/** Deletes every idea the worker's DB has, as the tests below and the smoke test expect an empty inbox. */
+async function emptyInbox(page: Page) {
+  const origin = new URL(page.url()).origin;
+  const { items } = await (await page.request.get("/api/items")).json();
+  for (const item of items) await page.request.delete(`/api/items/${item.id}`, { headers: { Origin: origin } });
+}
+
+// Start from an empty inbox too: an earlier spec in the worker may have left ideas, and "First one in the pot" is the
+// toast of the first idea only (ideas:27 failed in CI after deleted-things timed out with its ideas still live).
 test.beforeEach(async ({ page }) => {
   await signIn(page);
+  await emptyInbox(page);
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1, name: "Ideas" })).toBeVisible();
 });
 
 // Every test leaves the inbox empty again, as the smoke test expects it.
 test.afterEach(async ({ page }) => {
-  const origin = new URL(page.url()).origin;
-  const { items } = await (await page.request.get("/api/items")).json();
-  for (const item of items) await page.request.delete(`/api/items/${item.id}`, { headers: { Origin: origin } });
+  await emptyInbox(page);
 });
 
 test("captures a note, which lands at the top of the inbox and stays", async ({ page, isMobile }) => {
