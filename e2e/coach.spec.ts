@@ -132,6 +132,12 @@ test("on a phone the new-attempt sheet opens on how it went and the photos, Clau
   expect(takeY).toBeLessThan(noteY);
   expect(noteY).toBeLessThan(viewport);
   expect(chipsY).toBeGreaterThan(noteY);
+  // One quiet line near the top points at the ideas and scrolls down to them.
+  const pointer = sheet.getByRole("button", { name: /^Claude has (an idea|\d ideas) for this try$/ });
+  await expect(pointer).toBeVisible();
+  expect(await top(pointer)).toBeLessThan(viewport / 2);
+  await pointer.click();
+  await expect(chips.getByRole("button", { name: "Use this" }).first()).toBeInViewport();
   // Use this still fills in the next attempt.
   await chips.getByRole("button", { name: "Use this" }).first().click();
   await expect(chips.getByText("In this attempt")).toBeVisible();
