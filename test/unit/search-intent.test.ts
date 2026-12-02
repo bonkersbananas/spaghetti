@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ftsQuery, highlight, shortenLinks, snippetSegments } from "../../src/shared/search.ts";
+import { ftsQuery, highlight, snippetSegments } from "../../src/shared/search.ts";
 import {
   correctWord,
   distance,
@@ -9,6 +9,7 @@ import {
   splitWord,
   whenRange,
 } from "../../src/shared/search-intent.ts";
+import { shortenLinks } from "../../src/shared/search-links.ts";
 
 // Wednesday 11 November 2026, noon UTC.
 const NOW = Date.UTC(2026, 10, 11, 12);

@@ -1,4 +1,5 @@
-import { highlight, type SearchTerm, type Segment, shortenLinks } from "@shared/search";
+import { highlight, type SearchTerm, type Segment } from "@shared/search";
+import { shortenLinks } from "@shared/search-links";
 import { cn } from "@/lib/cn";
 
 interface HighlightProps {
