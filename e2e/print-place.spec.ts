@@ -163,6 +163,33 @@ test("the build page asks which build a print is in one line: Yes puts it there,
   await expect(page.getByRole("region", { name: "Is this Herb planter?" })).toBeVisible();
 });
 
+test("opened from the Builds list, a printer's build that goes with its print leaves no way back to itself: back says Builds and goes there", {
+  tag: "@phone",
+}, async ({ page, isMobile }) => {
+  await buildKeeping(page, "Herb planter", "planter-v2.gcode.3mf");
+  await buildKeeping(page, "Planter v2", "balcony.gcode.3mf", { startedAgo: 3 * DAYS });
+  const { ownId } = await bridgeFiles(page, "planter-v2(2)");
+
+  // The page is opened from the list, as a person does: back would say where from.
+  await page.goto("/builds");
+  const card = page.getByRole("link", { name: /^planter-v2\(2\), attempt 1/ });
+  if (isMobile) await card.tap();
+  else await card.click();
+  await expect(page).toHaveURL(new RegExp(`/builds/${ownId}`));
+  const yes = page.getByRole("region", { name: "Is this Herb planter?" }).getByRole("button", { name: "Yes" });
+  if (isMobile) await yes.tap();
+  else await yes.click();
+  await expect(page.getByRole("heading", { level: 1, name: "Herb planter" })).toBeVisible();
+
+  // The page took the place of the build that went: back is the list it came from, not that build under its old name.
+  const back = page.getByRole("link", { name: /^Builds/ }).first();
+  await expect(back).toBeVisible();
+  await expect(page.getByRole("link", { name: /^planter-v2\(2\)/ })).toHaveCount(0);
+  if (isMobile) await back.tap();
+  else await back.click();
+  await expect(page).toHaveURL(/\/builds$/);
+});
+
 test("the print's card on Today and the Journal asks which build it is, next to How did it go: Yes files it for both people, Undo asks again", {
   tag: "@phone",
 }, async ({ page, browser, isMobile }) => {
