@@ -92,19 +92,22 @@ test("a deleted model, slicer file and twist model come back where they lived", 
   const made = await deleteOneOfEach(page, crypto.randomUUID().slice(0, 8));
   try {
     await page.goto("/deleted");
-    const back = (text: string) =>
-      page.getByRole("listitem").filter({ hasText: text }).getByRole("button", { name: "Bring back" });
+    // Other tests' files have the same names: pick this test's by where it lived.
+    const back = (text: string, home: string) =>
+      page.getByRole("listitem").filter({ hasText: text }).filter({ hasText: home }).getByRole("button", {
+        name: "Bring back",
+      });
 
-    await back(made.names.itemFile).click();
+    await back(made.names.itemFile, made.idea.title).click();
     await view(page, "File back");
     await expect(page).toHaveURL(new RegExp(`/ideas/${made.idea.id}$`));
     await expect(page.getByText(made.names.itemFile).first()).toBeVisible();
     await page.goto("/deleted");
-    await back(made.names.attemptFile).click();
+    await back(made.names.attemptFile, made.build.title).click();
     await view(page, "File back");
     await expect(page).toHaveURL(new RegExp(`/builds/${made.build.id}$`));
     await page.goto("/deleted");
-    await back(made.names.twistFile).click();
+    await back(made.names.twistFile, made.twist.name).click();
     await view(page, "Model back, in place of the one before");
     await expect(page).toHaveURL(new RegExp(`/twists/${made.twist.id}$`));
     await expect(page.getByText(made.names.twistFile).first()).toBeVisible();
