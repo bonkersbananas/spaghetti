@@ -179,11 +179,14 @@ export function AttemptSheet({
                       follow={
                         run
                           ? undefined
-                          : (buildId) =>
+                          : (buildId, fromGoes) =>
                               void navigate({
                                 to: "/builds/$buildId",
                                 params: { buildId },
                                 search: { attempt: attempt.id, finish: "open" },
+                                // Taking the place of the page of a build that went with its print: back must not
+                                // lead to it.
+                                replace: fromGoes && window.location.pathname === `/builds/${item.id}`,
                               })
                       }
                     />

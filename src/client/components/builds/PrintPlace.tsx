@@ -32,7 +32,7 @@ interface PrintPlaceProps {
    */
   where: "card" | "entry" | "sheet";
   /** Follows the print to the build it went to, whichever way it moved (the attempt's sheet reopens there). */
-  follow?: (toId: string) => void;
+  follow?: (toId: string, fromGoes: boolean) => void;
   /**
    * A card in the phone Journal's sideways row: when nothing matched, only the two answers, on one line ("Nothing
    * matched this print." is still the question's name), so the card is no taller than a print on the bed.
@@ -130,7 +130,7 @@ interface WhichBuildProps {
   attempt: AttemptView;
   /** Opens the sheet; the builds the question offered, which someone passed over, don't lead it. */
   onMore: (notThis: readonly string[]) => void;
-  follow?: (toId: string) => void;
+  follow?: (toId: string, fromGoes: boolean) => void;
   readOnly: boolean;
   glyph: boolean;
   brief?: boolean;

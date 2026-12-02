@@ -314,12 +314,16 @@ export function useMoveAttempt(
   item: ItemView,
   attempt: AttemptView,
   /** Follows the print wherever it went, instead (the attempt's sheet, which reopens there). */
-  follow?: (toId: string) => void,
+  follow?: (toId: string, fromGoes: boolean) => void,
 ) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const go = (buildId: string, attemptId: string) =>
     void navigate({ to: "/builds/$buildId", params: { buildId }, search: { attempt: attemptId } });
+  // The page of a build that went with the print takes the place of that page in the history: back from the build the
+  // print went to must not lead to the build that is gone (it would say its old name and open this page again).
+  const follows = (buildId: string, attemptId: string) =>
+    void navigate({ to: "/builds/$buildId", params: { buildId }, search: { attempt: attemptId }, replace: true });
   return {
     move: (to: MoveTarget) =>
       moveAttempt(queryClient, {
@@ -328,13 +332,13 @@ export function useMoveAttempt(
         to,
         go,
         onGone: (toId) => {
-          if (follow) return follow(toId);
-          if (window.location.pathname === `/builds/${item.id}`) go(toId, attempt.id);
+          if (follow) return follow(toId, true);
+          if (window.location.pathname === `/builds/${item.id}`) follows(toId, attempt.id);
         },
         onMoved: ({ toId, fromGoes }) => {
-          if (follow) return follow(toId);
+          if (follow) return follow(toId, fromGoes);
           // Read where the page is when the move goes, not as a hook: the printing card on any screen calls this.
-          if (fromGoes && window.location.pathname === `/builds/${item.id}`) go(toId, attempt.id);
+          if (fromGoes && window.location.pathname === `/builds/${item.id}`) follows(toId, attempt.id);
         },
       }),
     keep: () => keepAsNew(queryClient, item, attempt),
