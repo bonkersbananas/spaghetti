@@ -4,7 +4,7 @@
  * Each setting is what was chosen, else what the project says, else the defaults. Pure, so the worker and the tests
  * share it.
  */
-import { type Box, type PlateArea, towerSpot } from "./arrange.ts";
+import { type Box, type PlateArea, type TowerSizing, towerSpot } from "./arrange.ts";
 import { DEFAULT_SLICING } from "./defaults.ts";
 import type { Config, ConfigValue } from "./gcode3mf.ts";
 import {
@@ -341,18 +341,49 @@ export function mergedSettings(setup: Pick<SliceSetup, "machine" | "process" | "
 
 /**
  * Puts the prime tower of a plate in two filaments or more where `towerSpot` says (the project's place, else a free
- * corner), in the process settings the engine slices with and the sliced file keeps (`wipe_tower_x`/`_y`, one value
- * for the one plate, as Bambu Studio reads them per plate). Returns the spot, null for a plate in one filament.
+ * corner with room for Bambu Studio's own size of it), in the process settings the engine slices with and the sliced
+ * file keeps (`wipe_tower_x`/`_y`, one value for the one plate, as Bambu Studio reads them per plate), whole mm away
+ * from the nearer edges. Returns the spot, null for a plate in one filament.
  */
 export function placeTower(
-  setup: Pick<SliceSetup, "process" | "filaments" | "tower">,
+  setup: Pick<SliceSetup, "machine" | "process" | "filaments" | "tower">,
   boxes: Box[],
   plate: PlateArea,
 ): { x: number; y: number } | null {
   if (!boxes.length || setup.filaments.length < 2) return null;
   const width = Number(first(setup.process.prime_tower_width)) || 35;
-  const spot = towerSpot(boxes, plate, width, setup.tower);
-  setup.process.wipe_tower_x = [String(Math.round(spot.x))];
-  setup.process.wipe_tower_y = [String(Math.round(spot.y))];
-  return spot;
+  const spot = towerSpot(boxes, plate, width, setup.tower, towerSizing(setup, boxes));
+  const away = (value: number, min: number, max: number) =>
+    value > (min + max) / 2 ? Math.floor(value) : Math.ceil(value);
+  const placed = { x: away(spot.x, plate.minX, plate.maxX), y: away(spot.y, plate.minY, plate.maxY) };
+  setup.process.wipe_tower_x = [String(placed.x)];
+  setup.process.wipe_tower_y = [String(placed.y)];
+  return placed;
+}
+
+/** What Bambu Studio sizes the plate's tower by (arrange.ts `studioTower`), from the setup's presets. */
+export function towerSizing(setup: Pick<SliceSetup, "machine" | "process" | "filaments">, boxes: Box[]): TowerSizing {
+  const number = (value: ConfigValue | undefined, fallback: number) => {
+    const n = Number.parseFloat(first(value) ?? "");
+    return Number.isFinite(n) ? n : fallback;
+  };
+  const most = (key: string, fallback: number) => {
+    const values = setup.filaments.flatMap((filament) => list(filament[key]).map(Number).filter(Number.isFinite));
+    return values.length ? Math.max(...values) : fallback;
+  };
+  const { process } = setup;
+  return {
+    filaments: setup.filaments.length,
+    extruders: Math.max(1, list(setup.machine.nozzle_diameter).length),
+    height: Math.max(0, ...boxes.map((box) => box.max[2])),
+    layerHeight: number(process.layer_height, 0.2),
+    // Studio reads the process's prime_volume over the filaments' (its old name for the same setting).
+    primeVolume: number(process.prime_volume, most("filament_prime_volume", 45)),
+    changeLength: most("filament_change_length", 10),
+    diameter: most("filament_diameter", 1.75),
+    infillGap: number(process.prime_tower_infill_gap, 150) / 100,
+    ribWidth: number(process.wipe_tower_rib_width ?? process.prime_tower_rib_width, 8),
+    extraRib: number(process.wipe_tower_extra_rib_length ?? process.prime_tower_extra_rib_length, 0),
+    brimWidth: number(process.prime_tower_brim_width, -1),
+  };
 }

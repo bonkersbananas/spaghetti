@@ -10,6 +10,7 @@ import {
   fitsAsPlaced,
   mostCopies,
   plateArea,
+  studioTower,
   translate,
   withTowerRoom,
 } from "@shared/slicing/arrange.ts";
@@ -22,6 +23,7 @@ import {
   placeTower,
   type SliceSetup,
   sliceSetup,
+  towerSizing,
 } from "@shared/slicing/configs.ts";
 import { withoutStandIns } from "@shared/slicing/filaments.ts";
 import { finiteTriangles, fitPercent, sizeOf } from "@shared/slicing/fit.ts";
@@ -260,7 +262,14 @@ async function run(request: SliceRequest) {
     // Copies of everything on the plate, each its own object, arranged together: with two filaments or more, room is
     // kept for the prime tower, wherever the project had it.
     const several = setup.filaments.length > 1;
-    const towerWidth = Number(first(setup.process.prime_tower_width)) || 35;
+    // As wide as the engine's tower, or Bambu Studio's own (bigger) one with its brim, whichever is wider.
+    const studio = studioTower(
+      towerSizing(
+        setup,
+        objects.map((object) => boundsOf(object.positions)),
+      ),
+    );
+    const towerWidth = Math.max(Number(first(setup.process.prime_tower_width)) || 35, studio.side) + 2 * studio.brim;
     const room = several && chosen.copies !== undefined ? withTowerRoom(plate, towerWidth) : plate;
     const total =
       chosen.copies === "fit"

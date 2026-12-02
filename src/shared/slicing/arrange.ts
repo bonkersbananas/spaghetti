@@ -183,32 +183,104 @@ export function withTowerRoom(plate: PlateArea, towerWidth: number): PlateArea {
 export const TOWER_ROOM = 16;
 
 /**
+ * What Bambu Studio sizes a plate's prime tower by, from the settings the file carries (`PartPlate::
+ * estimate_wipe_tower_size`, a rib-wall tower): how many filaments the plate prints, its tallest object, and the
+ * purge and tower settings.
+ */
+export interface TowerSizing {
+  filaments: number;
+  /** The printer's extruders: the X2D's two each purge a whole filament change. */
+  extruders: number;
+  /** The tallest object, mm. */
+  height: number;
+  layerHeight: number;
+  /** mm³ purged into the tower at each change (`filament_prime_volume`, the process's `prime_volume` read over it). */
+  primeVolume: number;
+  /** mm of filament cut and pushed out at a change on a two-extruder printer (`filament_change_length`). */
+  changeLength: number;
+  diameter: number;
+  /** `prime_tower_infill_gap`, as a fraction (150% → 1.5). */
+  infillGap: number;
+  /** `wipe_tower_rib_width` and `wipe_tower_extra_rib_length`, mm. */
+  ribWidth: number;
+  extraRib: number;
+  /** `prime_tower_brim_width`, mm; below 0, Studio's own by height. */
+  brimWidth: number;
+}
+
+/** The least depth Studio gives a tower as tall as its tallest object (`WipeTower::min_depth_per_height`). */
+function leastTowerDepth(height: number): number {
+  for (const [upTo, depth] of [
+    [5, 5],
+    [100, 20],
+    [250, 40],
+    [350, 60],
+  ] as const) {
+    if (upTo >= height) return depth;
+  }
+  return 60;
+}
+
+/**
+ * Bambu Studio's own size of the tower it draws for a sliced file, and keeps when the plate is sliced again: a square
+ * `side` mm across from the volume purged into it, and its `brim` around it. It is bigger than the tower the engine
+ * prints (Studio 2.09.02.62 drew xixa's four-filament file's 47.0 mm with a 2.3 mm brim, the G-code's is 31 mm), and
+ * it must fit on the plate where the file says the tower is.
+ */
+export function studioTower(sizing: TowerSizing): { side: number; brim: number } {
+  const { filaments, extruders, height } = sizing;
+  const changeVolume = (sizing.changeLength * Math.PI * sizing.diameter * sizing.diameter) / 4;
+  const changes = extruders === 2 ? filaments : filaments - 1;
+  const volume = sizing.primeVolume * changes + (extruders === 2 ? changeVolume * Math.floor(filaments / 2) : 0);
+  const fromVolume = Math.sqrt((volume / sizing.layerHeight) * sizing.infillGap);
+  const depth = Math.max(leastTowerDepth(height), fromVolume);
+  const rib = Math.min(sizing.ribWidth, depth / 2);
+  const side = rib / Math.SQRT2 + Math.max(depth + sizing.extraRib, fromVolume);
+  const brim = sizing.brimWidth >= 0 ? sizing.brimWidth : height < 100 ? (height / 100) * 8 : 8;
+  return { side, brim };
+}
+
+/** Space kept between the tower's brim (as Studio sizes it) and the plate's edges, in mm. */
+export const TOWER_EDGE = 10;
+/** Space kept between the tower's brim and the objects, in mm. */
+export const TOWER_GAP = 5;
+
+/**
  * Where the prime tower goes once two filaments print (its front left corner, `wipe_tower_x`/`_y`, in mm): where the
  * project put it, else the first corner of the plate that no object comes near (the back right first, where Bambu
- * Studio puts it), kept 10 mm in from the edges for a tower `width` wide and up to 50 mm deep.
+ * Studio puts it). The tower there is the larger of the engine's (`width` wide, up to 50 mm deep without `sizing`)
+ * and Bambu Studio's own (`studioTower`), with its brim kept `TOWER_EDGE` in from every edge and `TOWER_GAP` from
+ * every object.
  */
 export function towerSpot(
   boxes: Box[],
   plate: PlateArea,
   width: number,
   project?: { x: number; y: number },
+  sizing?: TowerSizing,
 ): { x: number; y: number } {
   if (project) return project;
-  const depth = 50;
-  const margin = 10;
+  const studio = sizing ? studioTower(sizing) : { side: 0, brim: 0 };
+  const across = Math.max(width, studio.side);
+  const deep = sizing ? studio.side : 50;
+  const brim = studio.brim;
+  const left = plate.minX + TOWER_EDGE + brim;
+  const right = plate.maxX - TOWER_EDGE - brim - across;
+  const front = plate.minY + TOWER_EDGE + brim;
+  const back = plate.maxY - TOWER_EDGE - brim - deep;
   const corners = [
-    { x: plate.maxX - width - margin, y: plate.maxY - depth - margin },
-    { x: plate.minX + margin, y: plate.maxY - depth - margin },
-    { x: plate.maxX - width - margin, y: plate.minY + margin },
-    { x: plate.minX + margin, y: plate.minY + margin },
+    { x: right, y: back },
+    { x: left, y: back },
+    { x: right, y: front },
+    { x: left, y: front },
   ];
   const clear = (spot: { x: number; y: number }) =>
     boxes.every(
       (box) =>
-        box.max[0] + 5 < spot.x ||
-        box.min[0] - 5 > spot.x + width ||
-        box.max[1] + 5 < spot.y ||
-        box.min[1] - 5 > spot.y + depth,
+        box.max[0] + TOWER_GAP + brim < spot.x ||
+        box.min[0] - TOWER_GAP - brim > spot.x + across ||
+        box.max[1] + TOWER_GAP + brim < spot.y ||
+        box.min[1] - TOWER_GAP - brim > spot.y + deep,
     );
   return corners.find(clear) ?? (corners[0] as { x: number; y: number });
 }
