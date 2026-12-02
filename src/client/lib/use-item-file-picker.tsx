@@ -22,8 +22,13 @@ function keepInView(card: HTMLElement) {
     window.clearTimeout(timer);
     for (const type of TAKING_OVER) removeEventListener(type, stop, true);
   };
+  // The observer reports once as it starts: that is no growth, and must not cut the centring scroll short.
+  let height = list.getBoundingClientRect().height;
   const observer = new ResizeObserver(() => {
     if (!card.isConnected) return stop();
+    const grown = list.getBoundingClientRect().height;
+    if (grown === height) return;
+    height = grown;
     const { top, bottom } = card.getBoundingClientRect();
     if (top >= window.innerHeight || bottom <= 0) card.scrollIntoView({ block: "nearest", behavior: scrollBehavior() });
   });
