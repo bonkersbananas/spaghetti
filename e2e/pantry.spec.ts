@@ -135,6 +135,27 @@ test("a spool added from the pantry says so, with the way to its page", { tag: "
   await expect(page.getByRole("heading", { level: 1, name: /Red/ })).toBeVisible();
 });
 
+test("a spool just added is brought into view in All spools and marked for a moment", { tag: "@phone" }, async ({
+  page,
+}) => {
+  // Enough spools that the new one (Red sorts after Alpine) lands below the fold.
+  for (let n = 10; n < 28; n++)
+    await addSpoolByApi(page, { material: "PLA", colorName: `Alpine ${n}`, colorHex: "#88aacc" });
+  await page.goto("/pantry");
+  await expect(page.getByRole("link", { name: /Alpine 10/ })).toBeVisible();
+  await page.getByRole("button", { name: "Add spool" }).filter({ visible: true }).first().click();
+  const sheet = page.getByRole("dialog", { name: "New spool" });
+  await sheet.getByRole("radio", { name: "Red" }).click();
+  await sheet.getByRole("button", { name: "Add to pantry" }).click();
+  await expect(sheet).toBeHidden();
+  const row = page.locator("main [data-spool][data-just-added]");
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText("Red");
+  await expect(row).toBeInViewport({ ratio: 1 });
+  // The mark is brief.
+  await expect(page.locator("[data-just-added]")).toHaveCount(0, { timeout: 6000 });
+});
+
 test("reads a dropped slicer file onto an attempt and keeps it", async ({ page, isMobile }) => {
   const headers = { Origin: origin(page) };
   const green = await addSpoolByApi(page, {

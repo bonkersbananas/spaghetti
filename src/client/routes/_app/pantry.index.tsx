@@ -3,7 +3,7 @@ import { recipesFor } from "@shared/recipes";
 import { spoolName } from "@shared/spools";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { PantryJar } from "@/components/illustrations/PantryJar";
 import { AmsLoadout } from "@/components/pantry/Ams";
 import { RunningLow } from "@/components/pantry/RunningLow";
@@ -20,6 +20,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { toast } from "@/components/ui/Toast";
 import { shortcutCaps, useHotkeys } from "@/lib/hotkeys";
 import { useListPicker } from "@/lib/list-picker";
+import { scrollBehavior } from "@/lib/motion";
 import { useScreenActions } from "@/lib/palette";
 import { spoolsQuery } from "@/lib/pantry-queries";
 import { loadSlot } from "@/lib/pantry-slots";
@@ -29,6 +30,7 @@ import { canEdit, useReadOnly } from "@/lib/read-only";
 import { recipesQuery } from "@/lib/recipes-query";
 import { useReplaySpoolPhotos } from "@/lib/replay-spool-photos";
 import { useRunningLow } from "@/lib/running-low";
+import { useSpoolJustAdded } from "@/lib/spool-added";
 import { useIsDesktop } from "@/lib/use-media-query";
 import { useWarmSoon } from "@/lib/warm-soon";
 
@@ -83,9 +85,48 @@ const LIST_ORDER: Record<Spool["remaining"], number> = { low: 0, half: 1, full: 
 const byRemaining = (a: Spool, b: Spool) =>
   LIST_ORDER[a.remaining] - LIST_ORDER[b.remaining] || (a.colorName ?? "").localeCompare(b.colorName ?? "");
 
+/**
+ * Brings the spool just added into view in All spools: smooth, only if it isn't already visible, and not once the person
+ * has scrolled or pressed a key since (the sheet's close takes a beat, so it tries for a second or so).
+ */
+function useBringIntoView(id: string | null) {
+  useEffect(() => {
+    if (!id) return;
+    let stop = false;
+    let timer: number | undefined;
+    const cancel = () => {
+      stop = true;
+      window.clearTimeout(timer);
+    };
+    const events = ["wheel", "touchstart", "keydown"] as const;
+    for (const name of events) window.addEventListener(name, cancel, { passive: true, once: true });
+    const started = Date.now();
+    const attempt = () => {
+      if (stop) return;
+      const row = document.querySelector<HTMLElement>(`main [data-spool="${CSS.escape(id)}"]`);
+      if (!row) {
+        if (Date.now() - started < 1500) timer = window.setTimeout(attempt, 100);
+        return;
+      }
+      const rect = row.getBoundingClientRect();
+      // Clear of the sticky top and the phone's action bar.
+      if (rect.top < 72 || rect.bottom > window.innerHeight - 96) {
+        row.scrollIntoView({ block: "center", behavior: scrollBehavior() });
+      }
+    };
+    timer = window.setTimeout(attempt, 250);
+    return () => {
+      cancel();
+      for (const name of events) window.removeEventListener(name, cancel);
+    };
+  }, [id]);
+}
+
 function Pantry() {
   useListPicker();
   useReplaySpoolPhotos();
+  const justAdded = useSpoolJustAdded();
+  useBringIntoView(justAdded);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const isDesktop = useIsDesktop();
@@ -153,19 +194,25 @@ function Pantry() {
               aria-label={`${group.material} spools`}
             >
               {[...group.spools].sort(byRemaining).map((spool) => (
-                <SpoolRow key={spool.id} spool={spool} draggable={!readOnly} />
+                <SpoolRow key={spool.id} spool={spool} draggable={!readOnly} marked={spool.id === justAdded} />
               ))}
             </ul>
           ) : compact ? (
             <ul data-picks className={compactGrid} aria-label={`${group.material} spools`}>
               {group.spools.map((spool) => (
-                <SpoolChip key={spool.id} spool={spool} />
+                <SpoolChip key={spool.id} spool={spool} marked={spool.id === justAdded} />
               ))}
             </ul>
           ) : (
             <ul data-picks className={grid} aria-label={`${group.material} spools`}>
               {group.spools.map((spool) => (
-                <SpoolCard key={spool.id} spool={spool} draggable={isDesktop && !readOnly} heading={group.material} />
+                <SpoolCard
+                  key={spool.id}
+                  spool={spool}
+                  draggable={isDesktop && !readOnly}
+                  heading={group.material}
+                  marked={spool.id === justAdded}
+                />
               ))}
             </ul>
           )}

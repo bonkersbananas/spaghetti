@@ -21,6 +21,7 @@ import { useKeptDraft } from "@/lib/kept-draft";
 import { labelReadsEnabled, useLabelReadsEnabled } from "@/lib/label-read";
 import { addSpool, type SpoolDraft } from "@/lib/pantry";
 import { sessionQuery } from "@/lib/queries";
+import { markSpoolAdded } from "@/lib/spool-added";
 import { useIsDesktop } from "@/lib/use-media-query";
 import { useObjectUrl } from "@/lib/use-object-url";
 import { WeightPicker } from "./WeightPicker";
@@ -223,6 +224,8 @@ export function AddSpoolSheet({
     kept.clear();
     onOpenChange(false);
     const opens = !!label && !stayPut;
+    // Wherever it was added from, All spools marks it if the pantry is what's on screen.
+    if (!opens) markSpoolAdded(spool.id);
     onAdded?.(spool, saved, opens);
     // On its own page the fields fill in, like the label jumping into the form.
     if (opens) void navigate({ to: "/pantry/$spoolId", params: { spoolId: spool.id } });
