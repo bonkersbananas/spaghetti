@@ -29,9 +29,9 @@ interface PhotoStripProps {
    * each marked with its attempt's number. They don't reorder: they stay with their attempt.
    */
   attemptPhotos?: { photo: PhotoView; attempt: number }[];
-  /** Makes an attempt's photo the build's cover (an own photo is moved first instead). */
+  /** Makes an attempt's photo the build's cover (an own photo is also moved first; decision 0088). */
   onCoverAttemptPhoto?: (photoId: string) => void;
-  /** The photo set as the cover (`coverPhotoId`); without one the first own photo leads. Making another the cover replaces it. */
+  /** The photo set as the cover (`coverPhotoId`); without one a build's worked attempt's photo leads, else the first own photo (an idea's always does). Making another the cover replaces it. */
   coverId?: string | null;
   onClearCover?: () => void;
 }
@@ -100,7 +100,8 @@ export function PhotoStrip({
           ? !!onCoverAttemptPhoto && id !== coverId
           : coverId
             ? id !== coverId
-            : order.indexOf(id) > 0),
+            : // A build's own first photo can be chosen too: a worked attempt's photo leads over it (decision 0088).
+              !!onCoverAttemptPhoto || order.indexOf(id) > 0),
       remove: !offline || !!photo.upload,
     };
   };
@@ -331,7 +332,9 @@ export function PhotoStrip({
               onCoverAttemptPhoto?.(menu.id);
               return;
             }
-            if (coverId) onClearCover?.();
+            // On a build the choice is kept as its cover: its own photo no longer leads by being first (decision 0088).
+            if (onCoverAttemptPhoto) onCoverAttemptPhoto(menu.id);
+            else if (coverId) onClearCover?.();
             const next = [menu.id, ...order.filter((id) => id !== menu.id)];
             setOrder(next);
             commit(next);

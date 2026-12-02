@@ -13,7 +13,7 @@ import { itemName } from "@/lib/item-name";
 import { type AttemptView, type ItemView, useBuilds } from "@/lib/items";
 import { duration, ease } from "@/lib/motion";
 import { printerQuery } from "@/lib/pantry-queries";
-import { coverOf } from "@/lib/previews";
+import { printCoverOf } from "@/lib/previews";
 import { usePrintProgress } from "@/lib/print-progress";
 import { useIsDesktop } from "@/lib/use-media-query";
 import { useNow } from "@/lib/use-now";
@@ -43,7 +43,7 @@ export function NowPrintingCard({ item, attempt }: NowPrintingCardProps) {
       {/* Its cover, small: the photo, else the plate on the bed on the render ground, else the build glyph. */}
       <CoverPicture
         small
-        cover={coverOf(item, { file: attempt.file })}
+        cover={printCoverOf(item, attempt)}
         glyph={<BuildsIcon size={18} aria-hidden />}
         inset="p-0"
         className="size-9 shrink-0 rounded-sm"

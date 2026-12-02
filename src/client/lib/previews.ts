@@ -1,6 +1,6 @@
 import type { AttemptFile, PhotoVariant } from "@shared/api";
 import { fileThumbUrl, photoUrl } from "@shared/api";
-import { type Coverable, newestPictured, pickCover, type Cover as SharedCover } from "@shared/cover";
+import { attemptPhoto, type Coverable, newestPictured, pickCover, type Cover as SharedCover } from "@shared/cover";
 import { itemName, type Nameable } from "@shared/item-name";
 import type { PhotoView } from "./items";
 
@@ -57,6 +57,18 @@ export type Cover = SharedCover<PhotoView, AttemptFile>;
 
 export function coverOf(item: Coverable<PhotoView, AttemptFile>, options: { file?: AttemptFile | null } = {}): Cover {
   return pickCover(item, pictured, options.file);
+}
+
+/**
+ * What a bed card (a print on the bed or waiting for its answer) shows: that print's own newest photo (the printer's
+ * camera frame, or one a person took), else what the build shows (`coverOf`, the plate on the bed first).
+ */
+export function printCoverOf(
+  item: Coverable<PhotoView, AttemptFile>,
+  attempt: { id: string; file: AttemptFile | null },
+): Cover {
+  const photo = attemptPhoto(item.photos, attempt.id);
+  return photo ? { kind: "photo", photo } : coverOf(item, { file: attempt.file });
 }
 
 /** The newest of a thing's files with a plate picture: its own (an idea's) and its attempts'. */

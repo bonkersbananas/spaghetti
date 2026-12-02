@@ -10,7 +10,7 @@ import { Sheet } from "@/components/ui/Sheet";
 import { itemName } from "@/lib/item-name";
 import type { ItemView } from "@/lib/items";
 import { duration, ease } from "@/lib/motion";
-import { coverOf } from "@/lib/previews";
+import { printCoverOf } from "@/lib/previews";
 import { EditAttempt } from "./attempt-sheet/EditAttempt";
 import { LogAttempt } from "./attempt-sheet/LogAttempt";
 
@@ -106,7 +106,7 @@ export function AttemptSheet({
           away ? (
             <CoverPicture
               small
-              cover={coverOf(item, { file: attempt.file })}
+              cover={printCoverOf(item, attempt)}
               glyph={<BuildsIcon size={18} aria-hidden />}
               inset="p-0"
               className="size-11 shrink-0 rounded-md"
