@@ -100,7 +100,8 @@ export function PhotoStrip({
           ? !!onCoverAttemptPhoto && id !== coverId
           : coverId
             ? id !== coverId
-            : order.indexOf(id) > 0),
+            : // A build's own first photo can be chosen too: a worked attempt's photo leads over it (decision 0088).
+              !!onCoverAttemptPhoto || order.indexOf(id) > 0),
       remove: !offline || !!photo.upload,
     };
   };
@@ -331,7 +332,9 @@ export function PhotoStrip({
               onCoverAttemptPhoto?.(menu.id);
               return;
             }
-            if (coverId) onClearCover?.();
+            // On a build the choice is kept as its cover: its own photo no longer leads by being first (decision 0088).
+            if (onCoverAttemptPhoto) onCoverAttemptPhoto(menu.id);
+            else if (coverId) onClearCover?.();
             const next = [menu.id, ...order.filter((id) => id !== menu.id)];
             setOrder(next);
             commit(next);
