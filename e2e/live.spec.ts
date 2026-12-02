@@ -318,3 +318,27 @@ test("the attempt sheet follows the other person's edits and the printer's repor
   await expect(finishing.getByRole("button", { name: "Warping" })).toHaveAttribute("aria-pressed", "true");
   await samContext.close();
 });
+
+test("an open Today page learns within a few seconds that a print about to end has ended", async ({ page }) => {
+  await signInAs(page, alex);
+  const id = crypto.randomUUID();
+  await create(page, { id, title: "Hinge pin", stage: "building" });
+  const attemptId = crypto.randomUUID();
+  // Due in about 30 s by the slicer's estimate: the page asks the feed every 2 s from now on, not every 10.
+  const made = await page.request.post(`/api/items/${id}/attempts`, {
+    headers: { Origin: origin(page) },
+    data: { id: attemptId, printedAt: Date.now() - 89.5 * 60_000, settings: { estimatedMinutes: 90 } },
+  });
+  expect(made.ok()).toBe(true);
+  await page.goto("/");
+  await expect(page.getByText("Hinge pin").first()).toBeVisible();
+  // The printer stops: the card says it is off the bed.
+  const ended = Date.now();
+  const patch = await page.request.patch(`/api/attempts/${attemptId}`, {
+    headers: { Origin: origin(page) },
+    data: { endedAt: ended },
+  });
+  expect(patch.ok()).toBe(true);
+  await expect(page.getByText(/Off the bed/).first()).toBeVisible({ timeout: 5000 });
+  console.log(`print ended to card changed: ${Date.now() - ended} ms`);
+});
