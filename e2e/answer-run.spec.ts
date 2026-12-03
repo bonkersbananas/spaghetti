@@ -92,7 +92,7 @@ test("the Printer page's 'N to answer' opens the sheet in place, and Done walks 
   await sheet.getByRole("button", { name: "Done" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   // One small moment after the last, and nowhere else was gone to.
-  await expect(page.getByText("All plated")).toBeVisible();
+  await expect(page.getByText("All answered")).toBeVisible();
   await expect(page).toHaveURL(/\/printer$/);
   await expect.poll(() => outcomeOf(page, first.id, first.attempt)).toBe("success");
   await expect.poll(() => outcomeOf(page, second.id, second.attempt)).toBe("partial");
@@ -202,7 +202,7 @@ test("away from its build's page the sheet leads with the build's name and its p
   await expect(sheet.getByRole("button", { name: "Next" })).toBeVisible();
 });
 
-test("nothing answered says 'Skip for now'; a run with a skip in it ends with a plain line, not 'All plated'", async ({
+test("nothing answered says 'Skip for now'; a run with a skip in it ends with a plain line, not 'All answered'", async ({
   page,
 }) => {
   await three(page);
@@ -217,7 +217,10 @@ test("nothing answered says 'Skip for now'; a run with a skip in it ends with a 
   // The last: nothing answered, the button is "Done" (nothing comes after it), and the third waits.
   await sheet.getByRole("button", { name: "Done" }).click();
   await expect(page.getByText("2 answers in · the rest are still waiting")).toBeVisible();
-  await expect(page.getByText("All plated")).toHaveCount(0);
+  await expect(page.getByText("All answered")).toHaveCount(0);
+  // Nor the pot: a print still waits.
+  await page.waitForTimeout(500);
+  await expect(page.locator("[data-moment]")).toHaveCount(0);
 });
 
 test("a second tap on Next right after a step does not skip the next print", async ({ page }) => {
@@ -262,4 +265,26 @@ test("a print deleted from elsewhere mid-run: the run goes on, and when it comes
   await page.waitForTimeout(3000);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(second.attempt).toBeTruthy();
+});
+
+test("a single print answered leaves the pot steaming for a second; a tap lets it go", async ({ page }) => {
+  const one = await offTheBed(page, "Lone print", 30 * MINUTE);
+  await page.goto("/printer");
+  // Answering it does, and nothing waits behind it: the page below stays usable and the moment goes by itself.
+  await page.getByRole("button", { name: "1 to answer" }).click();
+  await page.getByRole("dialog").getByRole("radio", { name: "Worked" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Done" }).click();
+  await expect(page.locator("[data-moment]")).toContainText("All answered");
+  await expect.poll(() => outcomeOf(page, one.id, one.attempt)).toBe("success");
+  await expect(page.locator("[data-moment]")).toHaveCount(0, { timeout: 4000 });
+  // And a press lets it go at once.
+  const two = await offTheBed(page, "Second lone print", 20 * MINUTE);
+  await page.reload();
+  await page.getByRole("button", { name: "1 to answer" }).click();
+  await page.getByRole("dialog").getByRole("radio", { name: "Partly" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Done" }).click();
+  await expect(page.locator("[data-moment]")).toBeVisible();
+  await page.mouse.click(5, 300);
+  await expect(page.locator("[data-moment]")).toHaveCount(0, { timeout: 1000 });
+  await expect.poll(() => outcomeOf(page, two.id, two.attempt)).toBe("partial");
 });
