@@ -3945,6 +3945,22 @@ export const shots: Shot[] = [
       await page.getByRole("searchbox", { name: "Search" }).blur();
     },
   },
+  // What worked leads when the words match a material, a failure tag or a question; a build's name finds that build first.
+  ...(
+    [
+      ["search-material", "/search?q=PETG"],
+      ["search-failure-tag", "/search?q=warping"],
+      ["search-build-name", "/search?q=tugboat"],
+      ["search-question", "/search?q=what%20went%20wrong%20with%20the%20hook"],
+    ] as const
+  ).map(([name, path]) => ({
+    name,
+    path,
+    prepare: async (page: Page) => {
+      await page.getByRole("searchbox", { name: "Search" }).blur();
+      await page.getByRole("heading", { level: 2 }).first().waitFor();
+    },
+  })),
   {
     name: "palette-names",
     path: "/ideas",

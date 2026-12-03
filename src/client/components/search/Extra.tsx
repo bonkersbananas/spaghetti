@@ -22,6 +22,7 @@ export type ExtraProps =
   | {
       part: "twist";
       twist: Twist;
+      compact?: boolean;
       terms: readonly SearchTerm[];
       selected: boolean;
       onHover: () => void;

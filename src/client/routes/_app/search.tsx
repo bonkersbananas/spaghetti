@@ -75,6 +75,19 @@ const FAILURES_FOLDED = 3;
 const didWork = (r: Result): r is Extract<Result, { kind: "attempt" }> =>
   r.kind === "attempt" && r.hit.attempt.outcome === "success";
 
+/** Whether the words are a build's or idea's name: they start words of its title and are half of it or more ("PETG" in a long title is a material, not a name), so that thing leads. */
+function namesAThing(hits: ItemHit[], terms: ReadonlyArray<{ text: string }>) {
+  if (!terms.length) return false;
+  return hits.some((hit) => {
+    const title = (hit.item.title ?? "").toLowerCase().split(/[^\p{L}\p{N}]+/u);
+    const words = title.filter(Boolean);
+    return (
+      terms.length * 2 >= words.length &&
+      terms.every((term) => words.some((word) => word.startsWith(term.text.toLowerCase())))
+    );
+  });
+}
+
 function Search() {
   const { q = "", ...filters } = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
@@ -133,15 +146,40 @@ function Search() {
     const failures = fixes.length ? attempts.filter((r) => isFailure(r.hit.attempt.outcome)) : [];
     // A question that asked what went wrong leads with the attempts that did.
     const wrong = shown.intent === "failed" ? attempts.filter((r) => isFailure(r.hit.attempt.outcome)) : [];
-    const rest = (r: (typeof attempts)[number]) => !wrong.includes(r);
+    const wrongRows = [...wrong];
+    // Only failures asked for: what went wrong is the answer, so it leads as such.
+    if (filters.outcome === "failures" || filters.outcome === "failed") {
+      for (const r of attempts) if (isFailure(r.hit.attempt.outcome) && !wrongRows.includes(r)) wrongRows.push(r);
+    }
+    const lead = (r: (typeof attempts)[number]) => !wrongRows.includes(r);
+    const builds: Group = {
+      label: "Builds",
+      rows: shown.builds.map((hit) => ({ kind: "item" as const, hit, link: itemLink(hit) })),
+    };
+    const ideas: Group = {
+      label: "Ideas",
+      rows: shown.ideas.map((hit) => ({ kind: "item" as const, hit, link: itemLink(hit) })),
+    };
+    // A name typed: that build or idea leads. Otherwise the prints answer first (what worked, or what went wrong),
+    // and recipes, twists and the rest follow as quiet rows.
+    const named = namesAThing([...shown.builds, ...shown.ideas], shown.terms ?? searchTerms(shown.q ?? ""));
     const groups: Group[] = [
-      { label: "What went wrong", rows: wrong },
+      ...(named ? [builds, ideas] : []),
+      { label: "What went wrong", rows: wrongRows },
       {
         label: "What fixed it",
         tone: "basil",
         rows: fixes.map((hit) => ({ kind: "fix" as const, hit, link: attemptLink(hit) })),
       },
+      { label: "What worked", tone: "basil", rows: attempts.filter((r) => didWork(r) && lead(r)) },
       { label: "Recipes", rows: shown.recipes.map((hit) => ({ kind: "recipe" as const, hit })) },
+      {
+        label: "Times it happened",
+        rows: allFailures ? failures.filter(lead) : failures.filter(lead).slice(0, FAILURES_FOLDED),
+        total: failures.filter(lead).length,
+      },
+      { label: "Attempts", rows: attempts.filter((r) => !didWork(r) && !failures.includes(r) && lead(r)) },
+      ...(named ? [] : [builds, ideas]),
       {
         label: "Twists",
         rows: (shown.twists ?? []).map((hit) => ({
@@ -150,18 +188,6 @@ function Search() {
           link: { to: "/twists/$twistId", params: { twistId: hit.id } } as LinkProps,
         })),
       },
-      { label: "What worked", tone: "basil", rows: attempts.filter(didWork) },
-      {
-        label: "Builds",
-        rows: shown.builds.map((hit) => ({ kind: "item" as const, hit, link: itemLink(hit) })),
-      },
-      {
-        label: "Times it happened",
-        rows: allFailures ? failures.filter(rest) : failures.filter(rest).slice(0, FAILURES_FOLDED),
-        total: failures.filter(rest).length,
-      },
-      { label: "Attempts", rows: attempts.filter((r) => !didWork(r) && !failures.includes(r) && rest(r)) },
-      { label: "Ideas", rows: shown.ideas.map((hit) => ({ kind: "item" as const, hit, link: itemLink(hit) })) },
       {
         label: "Spools",
         rows: (shown.spools ?? []).map((hit) => ({
@@ -172,7 +198,7 @@ function Search() {
       },
     ];
     return groups;
-  }, [shown, allFailures]);
+  }, [shown, allFailures, filters.outcome]);
   const list = useMemo(() => groups.flatMap((group) => group.rows), [groups]);
 
   // Arrow keys move through the results, from the box or anywhere; Enter opens one.
@@ -287,6 +313,7 @@ function Search() {
               part="twist"
               innerRef={common.ref}
               twist={result.hit}
+              compact
               terms={common.terms}
               selected={common.selected}
               onHover={common.onHover}
@@ -298,6 +325,7 @@ function Search() {
             <RecipeResult
               ref={common.ref}
               recipe={result.hit}
+              compact
               terms={common.terms}
               selected={common.selected}
               onHover={common.onHover}

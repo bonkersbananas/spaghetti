@@ -17,11 +17,13 @@ interface RecipeResultProps {
   selected: boolean;
   onHover: () => void;
   onOpen: () => void;
+  /** One quiet line under the prints that worked: a small picture, the name and its settings. */
+  compact?: boolean;
 }
 
 /** A recipe found: the print it came from, its name and what it is for, its settings. Opens the recipe. */
 export const RecipeResult = forwardRef<HTMLButtonElement, RecipeResultProps>(function RecipeResult(
-  { recipe, terms, selected, onHover, onOpen },
+  { recipe, terms, selected, onHover, onOpen, compact },
   ref,
 ) {
   const photo = recipe.source?.photo;
@@ -34,7 +36,8 @@ export const RecipeResult = forwardRef<HTMLButtonElement, RecipeResultProps>(fun
       onPointerEnter={onHover}
       onClick={onOpen}
       className={cn(
-        "pressable focus-ring flex w-full items-start gap-3.5 rounded-lg p-2 text-left md:gap-4",
+        "pressable focus-ring flex w-full gap-3.5 rounded-lg p-2 text-left md:gap-4",
+        compact ? "items-center" : "items-start",
         selected ? "bg-cream shadow-ring" : "hover:bg-ink/4",
       )}
     >
@@ -43,22 +46,31 @@ export const RecipeResult = forwardRef<HTMLButtonElement, RecipeResultProps>(fun
           src={photoSrc(photo.id, "thumb")}
           alt=""
           color={photo.color || undefined}
-          className="size-20 shrink-0 rounded-md md:size-24"
+          className={cn("shrink-0 rounded-md", compact ? "size-12" : "size-20 md:size-24")}
         />
       ) : (
-        <span className="bg-basil-soft text-basil-ink flex size-20 shrink-0 items-center justify-center rounded-md md:size-24">
-          <RecipeIcon size={26} aria-hidden />
+        <span
+          className={cn(
+            "bg-basil-soft text-basil-ink flex shrink-0 items-center justify-center rounded-md",
+            compact ? "size-12" : "size-20 md:size-24",
+          )}
+        >
+          <RecipeIcon size={compact ? 20 : 26} aria-hidden />
         </span>
       )}
       <span className="flex min-w-0 flex-1 flex-col gap-1.5 py-0.5">
-        <span className="flex items-center gap-2">
-          <Chip icon={RecipeIcon}>Recipe</Chip>
-          <span className="text-small text-ink-faint ml-auto shrink-0">{recipeKind(recipe)}</span>
-        </span>
+        {!compact && (
+          <span className="flex items-center gap-2">
+            <Chip icon={RecipeIcon}>Recipe</Chip>
+            <span className="text-small text-ink-faint ml-auto shrink-0">{recipeKind(recipe)}</span>
+          </span>
+        )}
         <span className="text-body text-ink min-w-0 truncate font-semibold">
           <Highlight text={recipe.name} terms={terms} />
         </span>
-        {recipe.note && <Highlight text={recipe.note} terms={terms} className="text-body text-ink-soft line-clamp-1" />}
+        {!compact && recipe.note && (
+          <Highlight text={recipe.note} terms={terms} className="text-body text-ink-soft line-clamp-1" />
+        )}
         <SettingsLine
           filaments={recipe.settings.filaments ?? []}
           parts={settings}

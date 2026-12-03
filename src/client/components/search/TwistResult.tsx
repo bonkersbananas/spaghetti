@@ -15,11 +15,13 @@ interface TwistResultProps {
   selected: boolean;
   onHover: () => void;
   onOpen: () => void;
+  /** A quieter row (a small picture, its name and where it is from) for a result that is not the answer. */
+  compact?: boolean;
 }
 
 /** A twist found: the model's picture (else its words on an index card), its name, where it is from and what we changed. */
 export const TwistResult = forwardRef<HTMLAnchorElement, TwistResultProps>(function TwistResult(
-  { twist, terms, selected, onHover, onOpen },
+  { twist, terms, selected, onHover, onOpen, compact },
   ref,
 ) {
   const photo = twist.source.photo;
@@ -30,8 +32,8 @@ export const TwistResult = forwardRef<HTMLAnchorElement, TwistResultProps>(funct
       photo={photo ? { src: photoSrc(photo.id, "thumb"), color: photo.color || undefined } : null}
       tile={<NoteFace note={twist.note.trim() || changesLine(twist) || twist.name} compact />}
       tileClassName="bg-note relative overflow-hidden"
-      size="lg"
-      align="start"
+      size={compact ? "sm" : "lg"}
+      align={compact ? "center" : "start"}
       selected={selected}
     >
       <span className="flex min-w-0 flex-1 flex-col gap-1.5 py-0.5">
@@ -42,7 +44,7 @@ export const TwistResult = forwardRef<HTMLAnchorElement, TwistResultProps>(funct
           <Highlight text={twist.name} terms={terms} />
         </span>
         {sourceLine(twist) && <span className="text-small text-ink-faint min-w-0 truncate">{sourceLine(twist)}</span>}
-        {twist.changes.length > 0 && (
+        {!compact && twist.changes.length > 0 && (
           <Highlight text={changesLine(twist)} terms={terms} className="text-small text-ink-soft line-clamp-2" />
         )}
       </span>

@@ -88,6 +88,31 @@ test("a settings question leads with what worked, shows the matching setting and
     .toBe(80);
 });
 
+test("a material leads with the prints that worked; its recipe and twist follow as quiet rows", async ({ page }) => {
+  const { worked } = await seed(page);
+  const recipe = crypto.randomUUID();
+  const twist = crypto.randomUUID();
+  await post(page, "/api/recipes", { id: recipe, name: "Flat PETG", note: "", sourceAttemptId: worked });
+  await post(page, "/api/twists", { id: twist, name: "PETG tugboat hook" });
+  try {
+    await page.goto("/search?q=PETG");
+    const answer = page.getByRole("region", { name: "What worked" });
+    await expect(answer.getByRole("link")).toHaveCount(1);
+    await expect(page.getByRole("region", { name: "Recipes" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Twists" })).toBeVisible();
+    const order = await page.getByRole("region").evaluateAll((els) => els.map((el) => el.getAttribute("aria-label")));
+    const at = (name: string) => order.indexOf(name);
+    expect(at("What worked")).toBeGreaterThanOrEqual(0);
+    expect(at("What worked")).toBeLessThan(at("Recipes"));
+    expect(at("Recipes")).toBeLessThan(at("Twists"));
+    // The recipe is a compact row, not a full card: no "Recipe" chip.
+    await expect(page.getByRole("region", { name: "Recipes" }).getByText("Recipe", { exact: true })).toHaveCount(0);
+  } finally {
+    await page.request.delete(`/api/recipes/${recipe}`, { headers: { Origin: origin(page) } });
+    await page.request.delete(`/api/twists/${twist}`, { headers: { Origin: origin(page) } });
+  }
+});
+
 test("a question in words, a typo and a time are understood", async ({ page }) => {
   await seed(page);
   await page.goto("/search?q=what%20worked%20for%20the%20tugboat");
