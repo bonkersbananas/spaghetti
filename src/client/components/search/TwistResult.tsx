@@ -1,6 +1,7 @@
 import type { Twist } from "@shared/api";
 import type { SearchTerm } from "@shared/search";
 import { forwardRef } from "react";
+import { mentions } from "@/components/search/mentions";
 import { changesLine, sourceLine } from "@/components/twists/TwistCard";
 import { Chip } from "@/components/ui/Chip";
 import { Highlight } from "@/components/ui/Highlight";
@@ -15,11 +16,13 @@ interface TwistResultProps {
   selected: boolean;
   onHover: () => void;
   onOpen: () => void;
+  /** A quieter row (a small picture, its name and where it is from) for a result that is not the answer. */
+  compact?: boolean;
 }
 
 /** A twist found: the model's picture (else its words on an index card), its name, where it is from and what we changed. */
 export const TwistResult = forwardRef<HTMLAnchorElement, TwistResultProps>(function TwistResult(
-  { twist, terms, selected, onHover, onOpen },
+  { twist, terms, selected, onHover, onOpen, compact },
   ref,
 ) {
   const photo = twist.source.photo;
@@ -42,7 +45,7 @@ export const TwistResult = forwardRef<HTMLAnchorElement, TwistResultProps>(funct
           <Highlight text={twist.name} terms={terms} />
         </span>
         {sourceLine(twist) && <span className="text-small text-ink-faint min-w-0 truncate">{sourceLine(twist)}</span>}
-        {twist.changes.length > 0 && (
+        {twist.changes.length > 0 && (!compact || mentions(changesLine(twist), terms)) && (
           <Highlight text={changesLine(twist)} terms={terms} className="text-small text-ink-soft line-clamp-2" />
         )}
       </span>

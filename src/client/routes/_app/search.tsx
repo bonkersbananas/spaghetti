@@ -26,6 +26,7 @@ import { type Filters as FilterValues, facetsQuery, filterParams, hasFilters, re
 import { keyboardProxy } from "@/lib/keyboard-proxy";
 import { peopleQuery } from "@/lib/queries";
 import { forgetSearches, recentSearches, rememberSearch, SEARCH_BOX_ID, searchQuery } from "@/lib/search";
+import { isPrintVocabulary, tagLabelWords } from "@/lib/search-vocabulary";
 
 /** Recipe results are drawn only when the search found one. */
 const RecipeResult = lazy(() => import("@/components/search/RecipeResult").then((m) => ({ default: m.RecipeResult })));
@@ -120,6 +121,13 @@ function Search() {
   const [allFailuresFor, setAllFailuresFor] = useState<string | null>(null);
   const allFailures = allFailuresFor === searchKey;
 
+  const failureOptions = useTagOptions("failure");
+  const successOptions = useTagOptions("success");
+  const tagWords = useMemo(
+    () => tagLabelWords([...failureOptions, ...successOptions].map((tag) => tag.label)),
+    [failureOptions, successOptions],
+  );
+
   // In the order they are drawn, so the arrow keys follow the page.
   const groups = useMemo<Group[]>(() => {
     if (!shown) return [];
@@ -133,15 +141,48 @@ function Search() {
     const failures = fixes.length ? attempts.filter((r) => isFailure(r.hit.attempt.outcome)) : [];
     // A question that asked what went wrong leads with the attempts that did.
     const wrong = shown.intent === "failed" ? attempts.filter((r) => isFailure(r.hit.attempt.outcome)) : [];
-    const rest = (r: (typeof attempts)[number]) => !wrong.includes(r);
+    const wrongRows = [...wrong];
+    // Only failures asked for: what went wrong is the answer, so it leads as such.
+    if (filters.outcome === "failures" || filters.outcome === "failed") {
+      for (const r of attempts) if (isFailure(r.hit.attempt.outcome) && !wrongRows.includes(r)) wrongRows.push(r);
+    }
+    const lead = (r: (typeof attempts)[number]) => !wrongRows.includes(r);
+    const builds: Group = {
+      label: "Builds",
+      rows: shown.builds.map((hit) => ({ kind: "item" as const, hit, link: itemLink(hit) })),
+    };
+    const ideas: Group = {
+      label: "Ideas",
+      rows: shown.ideas.map((hit) => ({ kind: "item" as const, hit, link: itemLink(hit) })),
+    };
+    // Words of a material, setting, tag, outcome or a question: the prints answer first (what worked, or what went
+    // wrong), and recipes, twists and the rest follow as quiet rows. Any other word is a name: that build or idea leads.
+    const named = !(
+      filters.outcome ||
+      filters.tag ||
+      filters.material ||
+      shown.intent ||
+      fixes.length ||
+      (shown.spools ?? []).length ||
+      isPrintVocabulary(shown.terms ?? searchTerms(shown.q ?? ""), tagWords)
+    );
     const groups: Group[] = [
-      { label: "What went wrong", rows: wrong },
+      ...(named ? [builds, ideas] : []),
+      { label: "What went wrong", rows: wrongRows },
       {
         label: "What fixed it",
         tone: "basil",
         rows: fixes.map((hit) => ({ kind: "fix" as const, hit, link: attemptLink(hit) })),
       },
+      { label: "What worked", tone: "basil", rows: attempts.filter((r) => didWork(r) && lead(r)) },
       { label: "Recipes", rows: shown.recipes.map((hit) => ({ kind: "recipe" as const, hit })) },
+      {
+        label: "Times it happened",
+        rows: allFailures ? failures.filter(lead) : failures.filter(lead).slice(0, FAILURES_FOLDED),
+        total: failures.filter(lead).length,
+      },
+      { label: "Attempts", rows: attempts.filter((r) => !didWork(r) && !failures.includes(r) && lead(r)) },
+      ...(named ? [] : [builds, ideas]),
       {
         label: "Twists",
         rows: (shown.twists ?? []).map((hit) => ({
@@ -150,18 +191,6 @@ function Search() {
           link: { to: "/twists/$twistId", params: { twistId: hit.id } } as LinkProps,
         })),
       },
-      { label: "What worked", tone: "basil", rows: attempts.filter(didWork) },
-      {
-        label: "Builds",
-        rows: shown.builds.map((hit) => ({ kind: "item" as const, hit, link: itemLink(hit) })),
-      },
-      {
-        label: "Times it happened",
-        rows: allFailures ? failures.filter(rest) : failures.filter(rest).slice(0, FAILURES_FOLDED),
-        total: failures.filter(rest).length,
-      },
-      { label: "Attempts", rows: attempts.filter((r) => !didWork(r) && !failures.includes(r) && rest(r)) },
-      { label: "Ideas", rows: shown.ideas.map((hit) => ({ kind: "item" as const, hit, link: itemLink(hit) })) },
       {
         label: "Spools",
         rows: (shown.spools ?? []).map((hit) => ({
@@ -172,7 +201,7 @@ function Search() {
       },
     ];
     return groups;
-  }, [shown, allFailures]);
+  }, [shown, allFailures, filters.outcome, filters.tag, filters.material, tagWords]);
   const list = useMemo(() => groups.flatMap((group) => group.rows), [groups]);
 
   // Arrow keys move through the results, from the box or anywhere; Enter opens one.
@@ -287,6 +316,7 @@ function Search() {
               part="twist"
               innerRef={common.ref}
               twist={result.hit}
+              compact
               terms={common.terms}
               selected={common.selected}
               onHover={common.onHover}
@@ -298,6 +328,7 @@ function Search() {
             <RecipeResult
               ref={common.ref}
               recipe={result.hit}
+              compact
               terms={common.terms}
               selected={common.selected}
               onHover={common.onHover}

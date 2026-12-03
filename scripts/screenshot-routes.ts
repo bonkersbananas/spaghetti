@@ -3991,6 +3991,60 @@ export const shots: Shot[] = [
       await page.getByRole("searchbox", { name: "Search" }).blur();
     },
   },
+  // What worked leads when the words match a material, a failure tag or a question; a build's name finds that build first.
+  ...(
+    [
+      ["search-material-rows", "Recipes"],
+      ["search-material-twist", "Twists"],
+    ] as const
+  ).map(([name, region]) => ({
+    // The quiet rows after What worked: a recipe and a twist for the material, as compact rows.
+    name,
+    path: "/search?q=PETG",
+    prepare: async (page: Page) => {
+      // The seed's twists don't say PETG in words: add one for this shot (removed again in cleanup).
+      const headers = { Origin: new URL(page.url()).origin };
+      const made = await page.request.post("/api/twists", {
+        headers,
+        data: {
+          id: "5eed0000-0000-4000-8000-0000000e9001",
+          name: "Spool washer in PETG",
+          note: "Printed in PETG, a looser fit than the original.",
+          designer: "Brightside Studio",
+          changes: [
+            { id: "5eed0000-0000-4000-8000-0000000e9101", kind: "tolerance", value: "+0.2 mm", label: "", note: "" },
+          ],
+        },
+      });
+      if (!made.ok() && made.status() !== 409) throw new Error(`Twist for the shot: ${made.status()}`);
+      await page.reload();
+      await page.getByRole("region", { name: "Twists" }).waitFor();
+      await page.getByRole("region", { name: "Recipes" }).waitFor();
+      await page.getByRole("searchbox", { name: "Search" }).blur();
+      await page.getByRole("region", { name: region }).evaluate((el) => el.scrollIntoView({ block: "start" }));
+    },
+    cleanup: async (page: Page) => {
+      await page.request.delete("/api/twists/5eed0000-0000-4000-8000-0000000e9001", {
+        headers: { Origin: new URL(page.url()).origin },
+      });
+    },
+  })),
+  ...(
+    [
+      ["search-material", "/search?q=PETG"],
+      ["search-failure-tag", "/search?q=warping"],
+      ["search-build-name", "/search?q=tugboat"],
+      ["search-question", "/search?q=what%20went%20wrong%20with%20the%20hook"],
+    ] as const
+  ).map(([name, path]) => ({
+    name,
+    path,
+    prepare: async (page: Page) => {
+      await page.getByRole("searchbox", { name: "Search" }).blur();
+      await page.getByRole("heading", { level: 2 }).first().waitFor();
+      await page.evaluate(() => window.scrollTo(0, 0));
+    },
+  })),
   {
     name: "palette-names",
     path: "/ideas",

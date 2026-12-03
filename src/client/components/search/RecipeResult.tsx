@@ -4,6 +4,7 @@ import { forwardRef } from "react";
 import { SettingsLine } from "@/components/builds/SettingsLine";
 import { summarizeSettings } from "@/components/builds/settings";
 import { recipeKind } from "@/components/recipes/RecipeCard";
+import { mentions } from "@/components/search/mentions";
 import { Chip } from "@/components/ui/Chip";
 import { Highlight } from "@/components/ui/Highlight";
 import { RecipeIcon } from "@/components/ui/icons";
@@ -17,11 +18,13 @@ interface RecipeResultProps {
   selected: boolean;
   onHover: () => void;
   onOpen: () => void;
+  /** One quiet line under the prints that worked: a small picture, the name and its settings. */
+  compact?: boolean;
 }
 
 /** A recipe found: the print it came from, its name and what it is for, its settings. Opens the recipe. */
 export const RecipeResult = forwardRef<HTMLButtonElement, RecipeResultProps>(function RecipeResult(
-  { recipe, terms, selected, onHover, onOpen },
+  { recipe, terms, selected, onHover, onOpen, compact },
   ref,
 ) {
   const photo = recipe.source?.photo;
@@ -51,14 +54,18 @@ export const RecipeResult = forwardRef<HTMLButtonElement, RecipeResultProps>(fun
         </span>
       )}
       <span className="flex min-w-0 flex-1 flex-col gap-1.5 py-0.5">
-        <span className="flex items-center gap-2">
-          <Chip icon={RecipeIcon}>Recipe</Chip>
-          <span className="text-small text-ink-faint ml-auto shrink-0">{recipeKind(recipe)}</span>
-        </span>
+        {!compact && (
+          <span className="flex items-center gap-2">
+            <Chip icon={RecipeIcon}>Recipe</Chip>
+            <span className="text-small text-ink-faint ml-auto shrink-0">{recipeKind(recipe)}</span>
+          </span>
+        )}
         <span className="text-body text-ink min-w-0 truncate font-semibold">
           <Highlight text={recipe.name} terms={terms} />
         </span>
-        {recipe.note && <Highlight text={recipe.note} terms={terms} className="text-body text-ink-soft line-clamp-1" />}
+        {recipe.note && (!compact || mentions(recipe.note, terms)) && (
+          <Highlight text={recipe.note} terms={terms} className="text-body text-ink-soft line-clamp-1" />
+        )}
         <SettingsLine
           filaments={recipe.settings.filaments ?? []}
           parts={settings}
