@@ -2,7 +2,6 @@ import { CoverPicture } from "@/components/ui/CoverPicture";
 import { ArrowRightIcon, BuildsIcon } from "@/components/ui/icons";
 import { useAnswerHere, waitingRun } from "@/lib/answer-here";
 import { cn } from "@/lib/cn";
-import { itemName } from "@/lib/item-name";
 import type { AttemptView, ItemView } from "@/lib/items";
 import { printCoverOf } from "@/lib/previews";
 
@@ -46,24 +45,26 @@ export function ToAnswerRow({ prints, className }: ToAnswerRowProps) {
     >
       <span className="relative flex shrink-0 items-center" aria-hidden>
         {shown.map(({ attempt, cover }, index) => (
-          <CoverPicture
+          <span
             key={attempt.id}
-            small
-            cover={cover}
-            glyph={<BuildsIcon size={18} aria-hidden />}
-            inset="p-0"
-            className={cn("ring-cream size-12 shrink-0 rounded-md ring-2", index > 0 && "-ml-4")}
+            className={cn("relative shrink-0", index > 0 && "-ml-4")}
             style={{ zIndex: STACK - index }}
-          />
+          >
+            <CoverPicture
+              small
+              cover={cover}
+              glyph={<BuildsIcon size={18} aria-hidden />}
+              inset="p-0"
+              className="ring-cream size-12 rounded-md ring-2"
+            />
+          </span>
         ))}
       </span>
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="text-body text-ink font-semibold">
           {count} {count === 1 ? "print" : "prints"} to answer
         </span>
-        <span className="text-caption text-ink-faint truncate">
-          {count === 1 ? `${itemName(first.item).text} · how did it go?` : "How did they go?"}
-        </span>
+        <span className="text-caption text-ink-faint truncate">How did they go?</span>
       </span>
       <ArrowRightIcon size={16} className="text-ink-faint shrink-0" aria-hidden />
     </button>
