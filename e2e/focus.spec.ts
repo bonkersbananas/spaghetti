@@ -5,6 +5,9 @@ test.skip(({ viewport }) => (viewport?.width ?? 0) < 768, "Keyboard focus is a d
 
 test.beforeEach(async ({ page }) => {
   await signIn(page);
+  // The worker's server is shared with the specs that ran before: an idea one of them left with a model puts the
+  // "Has a model" chips in front of the cards, and the next Tab after the skip link is a chip (CI, Dec 3).
+  await clearIdeas(page);
 });
 
 test.afterEach(async ({ page }) => {

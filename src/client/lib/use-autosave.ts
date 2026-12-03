@@ -50,9 +50,13 @@ export function useAutosave<T>(
   // One save at a time: a second request sent while the first is still on its way can reach the server first,
   // and the older text would then win. The next one starts when the one in flight has settled.
   const running = useRef<Promise<void> | null>(null);
+  /** Stops the wait for the connection of a field that has gone. */
+  const wakeOnline = useRef<(() => void) | undefined>(undefined);
 
   const flush = useRef((): Promise<void> => {
     clearTimeout(timer.current);
+    wakeOnline.current?.();
+    wakeOnline.current = undefined;
     if (running.current) return running.current;
     if (!dirty()) return Promise.resolve();
     // Typed during a save that went through, with the screen gone: sent once the save has settled.
@@ -62,6 +66,13 @@ export function useAutosave<T>(
       // No connection: it is kept on this device (see `remember`) and sent when the connection returns.
       if (!isOnline()) {
         if (mounted.current) setState("waiting");
+        // A field that is gone (the person moved on) no longer hears the connection come back: it listens on its own
+        // until then, rather than leave the words for the slowest retry below.
+        if (!mounted.current) {
+          wakeOnline.current = subscribeConnection(() => {
+            if (isOnline()) void flush.current();
+          });
+        }
         timer.current = setTimeout(() => void flush.current(), RETRY_MS[RETRY_MS.length - 1]);
         return;
       }

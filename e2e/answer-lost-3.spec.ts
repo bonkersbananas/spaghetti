@@ -206,3 +206,39 @@ test("a note changed on an attempt while its create's answer was lost reaches th
     .toBe("Let go at 40%, the bed was cold");
   expect(await attempts()).toHaveLength(1);
 });
+
+test("words typed on a pending attempt, with its page gone before the connection was back, go up when it is, not half a minute later", async ({
+  page,
+}) => {
+  const id = crypto.randomUUID();
+  await page.request.post("/api/items", {
+    headers: headers(page),
+    data: { id, title: "Words left behind", note: "", stage: "building" },
+  });
+  await page.goto(`/builds/${id}`);
+  await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("Words left behind");
+  const lost = await loseAnswer(page, `**/api/items/${id}/attempts`, { method: "POST" });
+  // No probe is answered: the app stays without a connection until a send gets through (as with a probe that comes
+  // late, which is what made this flaky).
+  await page.route("**/api/health", (route) => route.abort("connectionreset"));
+  await page.keyboard.press("a");
+  const sheet = page.getByRole("dialog", { name: "Attempt 1" });
+  await sheet.getByRole("radio", { name: "Spaghetti" }).click();
+  await sheet.getByRole("textbox", { name: "Note" }).fill("Let go at 40%");
+  await sheet.getByRole("button", { name: "Log attempt" }).click();
+  await expect(sheet).toBeHidden();
+  await lost.landed();
+  await page.getByRole("button", { name: /^Attempt 1: .*Open/ }).click();
+  const again = page.getByRole("dialog", { name: "Attempt 1" });
+  await again.getByRole("textbox", { name: "Note" }).fill("Let go at 40%, the bed was cold");
+  await page.waitForTimeout(1200);
+  await page.keyboard.press("Escape");
+  await expect(again).toBeHidden();
+  await page.getByRole("link", { name: "Ideas" }).first().click();
+  await lost.stop();
+  const note = async () =>
+    ((await (await page.request.get(`/api/items/${id}`)).json()) as { item: { attempts: Array<{ note: string }> } })
+      .item.attempts[0]?.note;
+  // The create's retry finds the connection again; the words are sent then, not after the longest wait (30 s).
+  await expect.poll(note, { timeout: 15_000 }).toBe("Let go at 40%, the bed was cold");
+});
