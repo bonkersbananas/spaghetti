@@ -6,7 +6,8 @@ import { directoryPlace, TAIL_BYTES } from "./zip-stream.ts";
  * A sliced file as Bambu Studio should get it, for those packed before its project settings were written to Studio's
  * reader (decision 0061, Dec 2): their `project_settings.config` carries a preset's own name and origin, with Orca's
  * per-filament `filament_id` as a list, at which Studio stops reading (and loses the presets' names and the prime
- * tower's place). The fix replaces that one entry on the way out; the G-code and everything else are the stored
+ * tower's place), and for those our own slicer packed before release 43, without `printable_height`,
+ * `filament_is_support` and `enable_prime_tower` (Studio's command line crashes without the first). The fix replaces that one entry on the way out; the G-code and everything else are the stored
  * bytes, read as ranges, so a Worker never holds more than the zip's directory and the settings.
  */
 
@@ -34,7 +35,27 @@ const u32 = (b: Uint8Array, at: number) => (u16(b, at) | (u16(b, at + 2) << 16))
 const put32 = (b: Uint8Array, at: number, value: number) =>
   new DataView(b.buffer, b.byteOffset).setUint32(at, value, true);
 
-/** Project settings with Studio's own header, or null when they have it already (or aren't JSON). */
+/**
+ * The settings Studio's command line crashes or stops on without, or draws a tower by, that a file from our own slicer
+ * before release 43 lacks (decision 0061, issue 795): the X2D's `printable_height` (261 on every nozzle), one
+ * `filament_is_support` for each filament (1 for a support material by its preset's name, else 0) and
+ * `enable_prime_tower` (on for a plate in two filaments or more, which is where ours printed a tower). Only for the
+ * X2D's files that name their filaments; a key a file has is left as it is.
+ */
+export function studioMissingSettings(record: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  const colours = record.filament_colour;
+  if (record.printer_model !== "Bambu Lab X2D" || !Array.isArray(colours) || colours.length === 0) return out;
+  if (!("printable_height" in record)) out.printable_height = "261";
+  if (!("filament_is_support" in record)) {
+    const names = [record.filament_settings_id ?? []].flat().map(String);
+    out.filament_is_support = colours.map((_, index) => (/support|pva|bvoh/i.test(names[index] ?? "") ? "1" : "0"));
+  }
+  if (!("enable_prime_tower" in record)) out.enable_prime_tower = colours.length > 1 ? "1" : "0";
+  return out;
+}
+
+/** Project settings with Studio's own header and the settings it needs, or null when they have them (or aren't JSON). */
 export function studioSettingsText(text: string): string | null {
   let settings: unknown;
   try {
@@ -47,8 +68,10 @@ export function studioSettingsText(text: string): string | null {
   // A preset's header keys, or a list where Studio reads one string: what made it stop reading.
   const foreign = PRESET_HEADER_KEYS.some((key) => key in record && !["version", "name", "from"].includes(key));
   const own = record.name === "project_settings" && record.from === "project" && typeof record.version === "string";
-  if (!foreign && (own || !("name" in record || "from" in record))) return null;
-  return JSON.stringify(withStudioHeader(record), null, 4);
+  const headerFixed = foreign || !(own || !("name" in record || "from" in record));
+  const missing = studioMissingSettings(record);
+  if (!headerFixed && Object.keys(missing).length === 0) return null;
+  return JSON.stringify({ ...(headerFixed ? withStudioHeader(record) : record), ...missing }, null, 4);
 }
 
 /**
