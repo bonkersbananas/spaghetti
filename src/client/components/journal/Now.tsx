@@ -59,7 +59,7 @@ export default function Now() {
         size="overline"
         className="mb-8 [&:not(:has(.now-parts>:not(:empty):not(.now-notices))):not(:has(.now-notices>:not(:empty)))]:hidden"
       >
-        <div className="now-parts flex flex-col gap-3">
+        <div className="now-parts flex flex-col gap-2">
           <AnimatePresence initial={false}>
             {onBed.length > 0 && (
               <m.div
@@ -118,7 +118,7 @@ export default function Now() {
           {/* The notices (what the other person wrote, upkeep that is due, the offer to turn notifications on) sit
               together, one line each: each row already has its own 44 px of room. The picks and the notebook's filters
               come under them. */}
-          <div className="now-notices -my-1 [&:not(:has(>:not(:empty)))]:hidden">
+          <div className="now-notices -my-1.5 [&:not(:has(>:not(:empty)))]:hidden">
             <CommentsLine bare oneLine />
             {hasDueUpkeep && <UpkeepLine oneLine />}
             {/* Under the prints: it never competes with a print waiting for its answer. */}
