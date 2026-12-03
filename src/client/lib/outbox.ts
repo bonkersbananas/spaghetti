@@ -928,7 +928,9 @@ class Outbox {
       } else this.handlers.stageSaved?.(item);
     } catch (error) {
       // Gone (deleted) or refused: nothing to send. Anything else is tried again, the answer not asked twice.
-      if (!(error instanceof ApiError && error.status < 500)) throw new RetryLater(error);
+      // (A sign-out, a timeout or a rate limit is not a refusal: it is tried again.)
+      if (!(error instanceof ApiError && error.status < 500 && !GLOBAL_STATUSES.has(error.status)))
+        throw new RetryLater(error);
     } finally {
       this.sendingBuild.delete(pending.attemptId);
     }
