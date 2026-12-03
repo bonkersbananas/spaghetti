@@ -72,6 +72,38 @@ describe("a sliced file packed before Dec 2, sent to Bambu Studio", () => {
     expect(await sent(new TextEncoder().encode("G28\nG1 X10\n"))).toBeNull();
   });
 
+  it("gives a file from our own slicer before release 43 what Studio's command line needs, and nothing else", async () => {
+    // Our slicer's project settings as release 41 wrote them: no header, and none of the three keys.
+    const files = unzipSync(slicedTag("now"));
+    const project = settingsOf(slicedTag("now"));
+    for (const key of ["printable_height", "filament_is_support", "enable_prime_tower"]) delete project[key];
+    project.filament_settings_id[2] = "Bambu Support W @BBL X2D 0.4 nozzle";
+    files[SETTINGS_ENTRY] = strToU8(JSON.stringify(project, null, 4));
+    const stored = zipSync(files);
+    expect(bambuStudioProblems(stored, { model: false })).toContainEqual(expect.stringContaining("printable_height"));
+    const out = (await sent(stored)) as Uint8Array;
+    expect(bambuStudioProblems(out, { model: false })).toEqual([]);
+    expect(settingsOf(out)).toEqual({
+      ...project,
+      printable_height: "261",
+      filament_is_support: ["0", "0", "1"],
+      enable_prime_tower: "1",
+    });
+    // The G-code and every other entry are the stored bytes.
+    for (const [name, bytes] of Object.entries(unzipSync(stored))) {
+      if (name !== SETTINGS_ENTRY) expect(unzipSync(out)[name]).toEqual(bytes);
+    }
+    // One filament has no tower; keys a file has are left as they are.
+    const one = studioSettingsText(
+      JSON.stringify({ printer_model: "Bambu Lab X2D", filament_colour: ["#fff"], printable_height: "200" }),
+    );
+    expect(JSON.parse(one as string)).toMatchObject({
+      printable_height: "200",
+      filament_is_support: ["0"],
+      enable_prime_tower: "0",
+    });
+  });
+
   it("sends new bytes and stored ranges in order", async () => {
     const stored = new Uint8Array([1, 2, 3, 4, 5, 6]);
     const pieces: Piece[] = [{ from: 0, to: 2 }, new Uint8Array([9]), { from: 4, to: 6 }, new Uint8Array(0)];

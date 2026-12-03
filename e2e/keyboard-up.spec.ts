@@ -120,7 +120,7 @@ test("a photo tile tapped while the sheet rises keeps the note from taking over 
   const sheet = page.getByRole("dialog", { name: "New idea" });
   // Before the sheet settles (600 ms at most), while it is still rising out of reach of a pointer click: the tile's
   // touch is where the person wants to be.
-  const tile = sheet.getByRole("button", { name: "From library" });
+  const tile = sheet.getByRole("button", { name: "Library" });
   await tile.dispatchEvent("pointerdown", { pointerType: "touch", isPrimary: true, bubbles: true });
   await tile.dispatchEvent("click");
   await page.waitForTimeout(800);

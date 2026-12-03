@@ -1,5 +1,5 @@
-import { Button } from "@/components/ui/Button";
 import { CameraIcon, ImageIcon } from "@/components/ui/icons";
+import { PhotoAddPair } from "@/components/ui/PhotoAddPair";
 import { AddPhotoTile, useFilePicker } from "@/components/ui/PhotoTiles";
 import { cn } from "@/lib/cn";
 import { useHasCamera } from "@/lib/has-camera";
@@ -34,15 +34,10 @@ export function AddFirstPhotos({
   if (row) {
     // Two secondary buttons (cream, with their edge), not wells: wells read as fields, and this is an offer to act.
     return (
-      <div className={cn("mt-3 mb-1 grid grid-cols-2 gap-3", className)}>
+      <div className={cn("mt-3 mb-1", className)}>
         {camera.input}
         {library.input}
-        <Button icon={CameraIcon} onClick={camera.open}>
-          Take photo
-        </Button>
-        <Button icon={ImageIcon} onClick={library.open}>
-          From library
-        </Button>
+        <PhotoAddPair onCamera={camera.open} onLibrary={library.open} />
       </div>
     );
   }
@@ -55,7 +50,7 @@ export function AddFirstPhotos({
       <AddPhotoTile
         size={size}
         icon={ImageIcon}
-        label={isDesktop ? "Add photos" : "From library"}
+        label={isDesktop ? "Add photos" : "Library"}
         onClick={library.open}
         className="col-span-1"
       />
