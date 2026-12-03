@@ -18,6 +18,7 @@ export function slicedTag(when: "before" | "now" = "before"): Uint8Array {
     printer_settings_id: "Bambu Lab X2D 0.4 nozzle",
     print_settings_id: "0.20mm Standard @BBL X2D",
     printable_area: ["0x0", "256x0", "256x256", "0x256"],
+    printable_height: "261",
     nozzle_diameter: ["0.4", "0.4"],
     layer_height: "0.2",
     curr_bed_type: "Textured PEI Plate",
@@ -28,6 +29,7 @@ export function slicedTag(when: "before" | "now" = "before"): Uint8Array {
     filament_diameter: ["1.75", "1.75", "1.75"],
     filament_type: ["PLA", "PLA", "PLA"],
     filament_colour: ["#E8231E", "#FFFFFF", "#F2D043"],
+    filament_is_support: ["0", "0", "0"],
     filament_settings_id: [
       "Bambu PLA Silk+ @BBL X2D 0.4 nozzle",
       "Bambu PLA Pure @BBL X2D 0.4 nozzle",

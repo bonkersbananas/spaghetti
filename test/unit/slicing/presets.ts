@@ -11,6 +11,7 @@ function process(layer: string, pattern: string, extra: Record<string, string | 
     sparse_infill_density: "15%",
     sparse_infill_pattern: pattern,
     enable_support: "0",
+    enable_prime_tower: "1",
     support_type: "tree(auto)",
     support_style: "default",
     support_critical_regions_only: "0",
@@ -36,6 +37,7 @@ const hot = (type: string, nozzle: string) => ({
 const filament = (type: string, printers = X2D) => ({
   filament_type: [type],
   filament_colour: ["#FFFFFF"],
+  filament_is_support: ["0"],
   filament_settings_id: [""],
   compatible_printers: printers,
 });
