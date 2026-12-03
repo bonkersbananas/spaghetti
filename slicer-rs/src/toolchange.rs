@@ -129,6 +129,8 @@ pub struct Colours {
     bbx: [f32; 4],
     /// The tower's size: width, depth, brim width and height.
     pub tower: [f64; 4],
+    /// Where the tower's front left corner was printed on the plate, mm (`wipe_tower_x`, `wipe_tower_y`).
+    pub tower_at: [f64; 2],
     /// The points of the tower's first layer on the plate that Orca adds to the first layer's hull, which the bed's
     /// probing covers (`first_layer_wipe_tower_corners`).
     pub first_layer_corners: Vec<[f64; 2]>,
@@ -719,6 +721,7 @@ impl Colours {
             origin,
             bbx: tower.bbx(),
             tower: tower_size,
+            tower_at: [tower.position().x as f64, tower.position().y as f64],
             first_layer_corners,
             flushed,
             changes,
@@ -1566,6 +1569,13 @@ impl Colours {
                 (key, value)
             })
             .collect();
+        // Where the plate's prime tower was printed, for Studio to draw and keep it there (its own default is 15, 220).
+        if self.tower[0] > 0.0 {
+            out.retain(|(k, _)| !matches!(*k, "wipe_tower_x" | "wipe_tower_y" | "prime_tower_width"));
+            out.push(("wipe_tower_x", Value::One(crate::config::trim(self.tower_at[0]))));
+            out.push(("wipe_tower_y", Value::One(crate::config::trim(self.tower_at[1]))));
+            out.push(("prime_tower_width", Value::One(crate::config::trim(self.tower[0]))));
+        }
         out.push(("filament_map", Value::List(self.extruder_of.iter().map(|e| (e + 1).to_string()).collect())));
         out
     }

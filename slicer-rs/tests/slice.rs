@@ -3996,3 +3996,42 @@ fn painted_seams_go_where_paint_enforces_and_not_where_it_blocks() {
     all(corner([Some("4"), None, None, None]), [1, -1]);
     all(corner([None, Some("8"), Some("8"), None]), [-1, -1]);
 }
+
+/// A number a project settings file holds as one string (`"key": "12.5"`).
+fn project_number(project: &str, key: &str) -> Option<f64> {
+    let rest = project.split(&format!("\"{key}\": \"")).nth(1)?;
+    rest.split('"').next()?.parse().ok()
+}
+
+#[test]
+fn the_file_says_where_the_prime_tower_was_printed_for_bambu_studio_to_draw_it_there() {
+    let input = || Input { name: "two-colours.3mf", bytes: TWO_COLOURS };
+    let settings = setup::read(TWO_FILAMENTS).unwrap().settings;
+    let out = slice(&[input()], &settings, &Options::default()).unwrap();
+    let project = String::from_utf8(entry(&out.file, "Metadata/project_settings.config")).unwrap();
+    let (x, y) = (project_number(&project, "wipe_tower_x").unwrap(), project_number(&project, "wipe_tower_y").unwrap());
+    let width = project_number(&project, "prime_tower_width").unwrap();
+    // One string each, as Studio's reader takes them (a list would fail it).
+    assert!(!project.contains("\"wipe_tower_x\": ["), "{project}");
+    // The tower's wall is where the G-code prints it: its width across from its front left corner, which Orca moves
+    // by the width of the ribs (about 2 mm) as it prints, as it does for its own files.
+    let gcode = String::from_utf8(out.gcode).unwrap();
+    let (mut lo, mut hi) = ([f64::MAX; 2], [f64::MIN; 2]);
+    for line in tower_moves(&gcode).concat() {
+        if line.starts_with("G1 ")
+            && word(line, 'E').is_some_and(|e| e > 0.0)
+            && let (Some(px), Some(py)) = (word(line, 'X'), word(line, 'Y'))
+        {
+            lo = [lo[0].min(px), lo[1].min(py)];
+            hi = [hi[0].max(px), hi[1].max(py)];
+        }
+    }
+    assert!(lo[0] >= x - 0.01 && lo[1] >= y - 0.01, "tower at {x},{y}: printed from {lo:?}");
+    assert!(lo[0] < x + 3.0 && lo[1] < y + 3.0, "tower at {x},{y}: printed from {lo:?}");
+    assert!(hi[0] <= x + width + 3.0, "tower at {x} wide {width}: printed to {hi:?}");
+    assert!(hi[0] > x + width - 1.0, "tower at {x} wide {width}: printed to {hi:?}");
+    // A plate in one filament has no tower to place: Studio keeps its own settings.
+    let one = slice(&[input()], &Settings::default(), &Options::default()).unwrap();
+    let project = String::from_utf8(entry(&one.file, "Metadata/project_settings.config")).unwrap();
+    assert!(!project.contains("\"wipe_tower_x\""), "{project}");
+}
