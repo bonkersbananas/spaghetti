@@ -1,4 +1,7 @@
-import { useEffect, useRef } from "react";
+import { isOffTheBed } from "@shared/print-progress";
+import { useEffect, useRef, useState } from "react";
+import { EmptyPot } from "@/components/illustrations/EmptyPot";
+import { Moment } from "@/components/ui/Moment";
 import { toast } from "@/components/ui/Toast";
 import { waitingRun } from "@/lib/answer-here";
 import { type AnswerRunState, useAnswerRun } from "@/lib/answer-run";
@@ -10,7 +13,9 @@ import { AttemptSheet } from "./AttemptSheet";
  * The answer sheet over whatever screen the bed card was on, and the run it walks (lib/answer-run.tsx): Done (or
  * ⌘/Ctrl+Enter) moves straight to the next print waiting for its answer, in the order they came off the printer;
  * answering none leaves one waiting and goes on; closing stops, and nothing is lost (the sheet autosaves). After the
- * last of a run of two or more, one small toast says how many were answered, and then the sheet closes.
+ * last of a run of two or more that leaves something waiting, one small toast says how many were answered. When the
+ * answers leave no print waiting at all (a single print answered from its card too), the sheet closes on the pot
+ * steaming for a second, "All answered" (ui/Moment.tsx): once per run, and never after Skip for now.
  */
 export function AnswerRun() {
   const { run, setRun } = useAnswerRun();
@@ -35,22 +40,23 @@ export function AnswerRun() {
   // came off the printer (one that comes off mid-run joins it; one answered elsewhere leaves it).
   const queue = run ? waitingRun(printingAttempts(items), run.visited) : [];
   const more = queue.length;
+  // The pot that steams after the last answer: it outlives the run (the sheet is gone, the moment is not).
+  const [moment, setMoment] = useState(false);
   const onDone = (answered: boolean) => {
     if (!run) return;
     const count = run.answered + (answered ? 1 : 0);
     const next = queue[0];
     if (next === undefined) {
       setRun(null);
-      if (count > 1) {
-        // What still waits (skipped, came off meanwhile, still printing) decides whether the bed is clear.
+      if (count > 0) {
+        // What still waits for its answer (skipped, came off meanwhile; a print still on the bed does not) decides whether the bed is clear.
         const stillWaiting = items.some(
           (item) =>
             item.stage === "building" &&
-            item.attempts.some((attempt) => attempt.outcome === null && (attempt.id !== run.attemptId || !answered)),
+            item.attempts.some((attempt) => isOffTheBed(attempt) && (attempt.id !== run.attemptId || !answered)),
         );
-        // The sparkle is for a bed that is clear; an everyday run with something left over gets a plain line.
-        if (stillWaiting) toast.message(`${count} answers in · the rest are still waiting`);
-        else toast.delight(`All plated · ${count} answers in`);
+        if (!stillWaiting) setMoment(true);
+        else if (count > 1) toast.message(`${count} answers in · the rest are still waiting`);
       }
       return;
     }
@@ -69,16 +75,24 @@ export function AnswerRun() {
   useEffect(() => {
     if (run && !found && !isPending && (!current?.itemId || !ownPending)) onDone(false);
   }, [run, found, isPending, ownPending]);
-  if (!current || !found) return null;
+  const pot = (
+    <Moment open={moment} onDone={() => setMoment(false)} picture={<EmptyPot quick className="w-28" />}>
+      All answered
+    </Moment>
+  );
+  if (!current || !found) return pot;
   return (
-    <AttemptSheet
-      key={current.session}
-      item={found.item}
-      attemptId={current.attemptId}
-      open={!!run}
-      onOpenChange={(open) => !open && setRun(null)}
-      initialOutcome={current.outcome}
-      run={{ more, stepped: current.steps > 0, onDone }}
-    />
+    <>
+      <AttemptSheet
+        key={current.session}
+        item={found.item}
+        attemptId={current.attemptId}
+        open={!!run}
+        onOpenChange={(open) => !open && setRun(null)}
+        initialOutcome={current.outcome}
+        run={{ more, stepped: current.steps > 0, onDone }}
+      />
+      {pot}
+    </>
   );
 }

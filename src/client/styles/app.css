@@ -388,6 +388,30 @@
   animation: sg-steam 3.2s var(--sg-ease-in-out) infinite;
 }
 
+/* The moment's steam (ui/Moment.tsx): one brisk rise per wisp. Reduced motion draws the wisps still. */
+@keyframes sg-steam-quick {
+  0% {
+    transform: translateY(6px);
+    opacity: 0;
+  }
+  35% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateY(-10px);
+    opacity: 0;
+  }
+}
+.sg-steam-quick {
+  animation: sg-steam-quick 1.1s var(--sg-ease-out) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sg-steam-quick {
+    animation: none;
+    opacity: 0.8;
+  }
+}
+
 /* Toasts (sonner), restyled with tokens. The toaster ancestor outranks sonner's own injected styles. */
 [data-sonner-toaster] {
   /* Above sheets and dialogs (z-50), and pressable while a modal sheet has made the rest of the page inert. */
