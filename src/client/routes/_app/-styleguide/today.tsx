@@ -4,6 +4,7 @@ import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { BuildCard } from "@/components/builds/BuildCard";
 import { PrintingCard } from "@/components/builds/PrintingCard";
+import { ToAnswerRow } from "@/components/builds/ToAnswerRow";
 import { NowPrintingCard } from "@/components/shell/NowPrinting";
 import { BackBurner } from "@/components/today/BackBurner";
 import { InThePrinter } from "@/components/today/InThePrinter";
@@ -58,6 +59,17 @@ const due = withAttempts(item("sample-today-due", { title: "Desk cable clips" })
     },
   }),
 ]);
+
+/** Two prints the printer saw stop that nobody has answered (the oldest first in the row). */
+const offTheBed = [due, running].map((source, index) =>
+  withAttempts(source, [
+    {
+      ...source.attempts[0],
+      id: `${source.attempts[0]?.id}-off`,
+      endedAt: now - (index + 1) * HOUR,
+    } as Item["attempts"][number],
+  ]),
+);
 
 const waiting = [
   withAttempts(
@@ -172,6 +184,23 @@ export function TodaySection() {
             <Label>The sidebar's now-printing card</Label>
             <div className="w-60">
               <NowPrintingCard item={running} attempt={running.attempts[0] as ItemView["attempts"][number]} />
+            </div>
+            <Label>
+              ToAnswerRow: prints off the bed waiting for "how did it go?" as one row on a phone's lists (Builds, the
+              pictures a stack, one tap opens the answer sheet on the oldest), here with one and with two
+            </Label>
+            <div className="flex w-full max-w-sm flex-col gap-3">
+              <ToAnswerRow
+                prints={offTheBed
+                  .slice(0, 1)
+                  .map((entry) => ({ item: entry, attempt: entry.attempts[0] as ItemView["attempts"][number] }))}
+              />
+              <ToAnswerRow
+                prints={offTheBed.map((entry) => ({
+                  item: entry,
+                  attempt: entry.attempts[0] as ItemView["attempts"][number],
+                }))}
+              />
             </div>
             <Label>
               BuildCard: Builds' In progress grid, under On the bed (the same PrintingCards, BedCards): the last outcome
