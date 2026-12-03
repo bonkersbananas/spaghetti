@@ -6,7 +6,6 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { BuildCard, BuildRow, BuildTile } from "@/components/builds/BuildCard";
 import { LazyStartBuildSheet } from "@/components/builds/LazyStartBuildSheet";
-import { ToAnswerRow } from "@/components/builds/ToAnswerRow";
 import { SpoolStrand } from "@/components/illustrations/SpoolStrand";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { RecentlyDeletedLink } from "@/components/shell/RecentlyDeletedLink";
@@ -36,7 +35,7 @@ import { useNow } from "@/lib/use-now";
 // the bed loads it, so the first load stays as light as the grid. They render straight from the loaded module, not
 // through React.lazy: that suspended at each first draw of the page, even with the code in from the Journal or Today,
 // and React held the cards back ~300 ms behind their skeleton (see lib/preloaded.ts).
-const bedCards = preloaded(() => import("@/components/builds/PrintingCard"));
+const bedCards = preloaded(() => import("@/components/builds/BuildsBed"));
 
 export const Route = createFileRoute("/_app/builds/")({
   component: Builds,
@@ -93,11 +92,12 @@ function Builds() {
   const onBed = useMemo(() => printingAttempts(items, now, live), [items, now, live]);
   const BedCards = bedCards.use()?.BedCards;
   const PrintingCard = bedCards.use()?.PrintingCard;
+  const ToAnswerRow = bedCards.use()?.ToAnswerRow;
   const printing = onBed.filter(({ attempt }) => !isOffTheBed(attempt));
   const waiting = onBed.filter(({ attempt }) => isOffTheBed(attempt));
   const bed = isDesktop ? printing : onBed;
   const asRow = !isDesktop && waiting.length > 1;
-  if (onBed.length > 0 && !BedCards && !PrintingCard) void bedCards.start();
+  if (onBed.length > 0 && !BedCards && !PrintingCard && !ToAnswerRow) void bedCards.start();
   const onBedIds = new Set(onBed.map(({ item }) => item.id));
   const inProgress = items.filter((item) => item.stage === "building" && !onBedIds.has(item.id)).sort(byActivity);
   const done = items.filter((item) => item.stage === "done").sort(byFinished);
@@ -136,7 +136,7 @@ function Builds() {
               print that came off hours ago. A phone keeps one (its waiting prints are one row, or a single card). */}
           {bed.length > 0 && (
             <Section title="On the bed" count={bed.length > 1 ? bed.length : undefined}>
-              {!BedCards || !PrintingCard ? (
+              {!BedCards || !PrintingCard || !ToAnswerRow ? (
                 <Skeleton className="h-44 rounded-lg" />
               ) : asRow ? (
                 // A phone with two or more prints off the bed: what is still printing keeps its compact card, and the
