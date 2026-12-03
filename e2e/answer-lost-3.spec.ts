@@ -237,9 +237,8 @@ test("words typed on a pending attempt, with its page gone before the connection
   await page.getByRole("link", { name: "Ideas" }).first().click();
   await lost.stop();
   const note = async () =>
-    (
-      (await (await page.request.get(`/api/items/${id}`)).json()) as { item: { attempts: Array<{ note: string }> } }
-    ).item.attempts[0]?.note;
+    ((await (await page.request.get(`/api/items/${id}`)).json()) as { item: { attempts: Array<{ note: string }> } })
+      .item.attempts[0]?.note;
   // The create's retry finds the connection again; the words are sent then, not after the longest wait (30 s).
   await expect.poll(note, { timeout: 15_000 }).toBe("Let go at 40%, the bed was cold");
 });
