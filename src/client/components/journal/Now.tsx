@@ -15,6 +15,7 @@ import { printerQuery } from "@/lib/pantry-queries";
 import { peopleQuery } from "@/lib/queries";
 import { useScout, waitingPicks } from "@/lib/scout";
 import { useStripStart } from "@/lib/strip-start";
+import { unreadQuery } from "@/lib/unread-comments";
 import { useDueUpkeep } from "@/lib/upkeep";
 import { useNow } from "@/lib/use-now";
 
@@ -35,6 +36,11 @@ export default function Now() {
   const live = useQuery(printerQuery).data?.bridge?.progress;
   const hasDueUpkeep = useDueUpkeep().length > 0;
   const hasScoutPicks = waitingPicks(useScout()).length > 0;
+  const hasComment = useQuery({ ...unreadQuery, select: (unread) => unread.threads.length > 0 }).data === true;
+  // A notice may take a second line where it has the room under the prints. With the picks' row or another notice there
+  // too, each keeps one line, so the notebook still starts on the first screen.
+  const commentLines = hasScoutPicks || hasDueUpkeep ? 1 : 2;
+  const upkeepLines = hasScoutPicks || hasComment ? 1 : 2;
   // The ones asking "how did it go?" lead (printingAttempts' order, the same on every screen).
   // Then the prints already answered that still ask which build they are, until someone places them.
   const onBed = useMemo(
@@ -119,8 +125,8 @@ export default function Now() {
               together, one line each: each row already has its own 44 px of room. The picks and the notebook's filters
               come under them. */}
           <div className="now-notices -my-1 [&:not(:has(>:not(:empty)))]:hidden">
-            <CommentsLine bare oneLine />
-            {hasDueUpkeep && <UpkeepLine oneLine />}
+            <CommentsLine bare oneLine lines={commentLines} />
+            {hasDueUpkeep && <UpkeepLine oneLine lines={upkeepLines} />}
             {/* Under the prints: it never competes with a print waiting for its answer. */}
             <NotificationsOfferGate layout="line" className="empty:hidden" />
           </div>
