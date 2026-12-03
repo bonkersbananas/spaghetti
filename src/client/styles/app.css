@@ -653,6 +653,15 @@ html[data-action-tray] .sg-tabbar {
   background-color: var(--sg-cream);
   box-shadow: none;
 }
+/* One tomato button per screen: while a tray (the page's own primary bar) shows, the tab bar's + draws quiet, a tomato
+ * plus in a ring on the cream, same size, place and tap. Here, not in TabBar's classes (every first load carries those).
+ * `data-quiet` shows it by hand (the styleguide). */
+html[data-action-tray] [data-capture],
+[data-capture][data-quiet] {
+  background-color: transparent;
+  color: var(--sg-tomato-ink);
+  box-shadow: inset 0 0 0 1.5px var(--sg-tomato-ink);
+}
 ::view-transition-group(tabbar) {
   animation-duration: 0s;
 }
