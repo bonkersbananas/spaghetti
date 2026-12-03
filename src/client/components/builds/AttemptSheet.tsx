@@ -162,6 +162,8 @@ export function AttemptSheet({
               initialOutcome={initialOutcome}
               incomingFile={incomingFile}
               run={run}
+              // "Finish build too" is the answer sheet's, over another screen: the build's own page leads with Finish build.
+              offerFinishBuild={away}
               footerHost={footerHost}
               menuHost={menuHost}
               // The printer's question, with the outcome and right above it (the sheet's foot on a phone, in the

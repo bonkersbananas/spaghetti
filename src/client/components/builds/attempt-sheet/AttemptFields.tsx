@@ -37,6 +37,8 @@ export interface FieldsProps {
   outcomeHint?: ReactNode;
   /** A question answered with the outcome, right above it (the printer's "Is this Herb planter?"). */
   ask?: ReactNode;
+  /** Under the outcome and what it adds: a quiet choice that goes with the answer ("Finish build too"). */
+  withOutcome?: ReactNode;
   onFailureTags: (tags: string[]) => void;
   successNotes: string[];
   onSuccessNotes: (tags: string[]) => void;
@@ -161,6 +163,7 @@ export function AttemptFields(props: FieldsProps) {
           {props.outcomeHint}
           {props.estimate}
           {props.ideasPointer}
+          {props.withOutcome}
         </div>
       </fieldset>
     </Fragment>

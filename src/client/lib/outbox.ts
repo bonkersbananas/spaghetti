@@ -93,6 +93,17 @@ export interface PendingFinish {
   note: string;
   failureTags: string[];
   successNotes: string[];
+  /**
+   * "Finish build too" (decision 0090): the build is finished once this answer has landed. Held here so the two are
+   * sent in order, and an Undo before they are sent just takes it away (`cancelBuildFinish`).
+   */
+  finishBuild?: {
+    coverPhotoId?: string;
+    /** What the build's cover was, for an Undo that comes after the send began. */
+    previousCoverPhotoId: string | null;
+  };
+  /** The answer has landed; only the build's finish is left to send. */
+  stageOnly?: boolean;
 }
 
 /** Everything still to send for one item. Kept in IndexedDB until the server has it. */
@@ -153,6 +164,8 @@ export interface OutboxHandlers {
     attempt: Attempt,
     result: { finished: boolean; pending: PendingFinish; photos: number; sentAt: number },
   ) => void;
+  /** A queued "finish build too" landed: the build as the server has it. */
+  stageSaved: (item: Item) => void;
   photoSaved: (photo: Photo) => void;
   /** A slicer file is on the server: the attempt as it now is. */
   fileSaved: (attempt: Attempt) => void;
@@ -862,31 +875,89 @@ class Outbox {
   }
 
   private async sendFinish(entry: OutboxEntry, pending: PendingFinish) {
-    let result: FinishAttemptResponse;
-    const sentAt = Date.now();
-    try {
-      result = await api<FinishAttemptResponse>(`/attempts/${pending.attemptId}/finish`, {
-        method: "POST",
-        json: {
-          outcome: pending.outcome,
-          finishedAt: pending.finishedAt,
-          note: pending.note,
-          failureTags: pending.failureTags,
-          successNotes: pending.successNotes,
-        },
-      });
-    } catch (error) {
-      if (error instanceof ApiError && [400, 404].includes(error.status)) {
-        // Deleted meanwhile (its photos will find that out too), or unreadable: nothing to send.
-        this.dropFinish(entry.itemId, pending.attemptId);
-        return;
+    if (!pending.stageOnly) {
+      let result: FinishAttemptResponse;
+      const sentAt = Date.now();
+      try {
+        result = await api<FinishAttemptResponse>(`/attempts/${pending.attemptId}/finish`, {
+          method: "POST",
+          json: {
+            outcome: pending.outcome,
+            finishedAt: pending.finishedAt,
+            note: pending.note,
+            failureTags: pending.failureTags,
+            successNotes: pending.successNotes,
+          },
+        });
+      } catch (error) {
+        if (error instanceof ApiError && [400, 404].includes(error.status)) {
+          // Deleted meanwhile (its photos will find that out too), or unreadable: nothing to send.
+          this.dropFinish(entry.itemId, pending.attemptId);
+          return;
+        }
+        throw new RetryLater(error);
       }
-      throw new RetryLater(error);
+      const photos =
+        this.entry(entry.itemId)?.photos.filter((photo) => photo.attemptId === pending.attemptId).length ?? 0;
+      this.handlers.attemptFinished?.(result.attempt, { finished: result.finished, pending, photos, sentAt });
+      // What is held now (an Undo may have taken the build's finish away while the answer was on its way).
+      const latest = this.entry(entry.itemId);
+      const held = latest?.finishes?.find((f) => f.attemptId === pending.attemptId);
+      if (!latest || !held?.finishBuild) return this.dropFinish(entry.itemId, pending.attemptId);
+      // The answer is in: a try of the build's finish after this one does not ask it again.
+      await this.save({
+        ...latest,
+        finishes: latest.finishes?.map((f) => (f.attemptId === pending.attemptId ? { ...held, stageOnly: true } : f)),
+      });
     }
-    const photos =
-      this.entry(entry.itemId)?.photos.filter((photo) => photo.attemptId === pending.attemptId).length ?? 0;
-    this.handlers.attemptFinished?.(result.attempt, { finished: result.finished, pending, photos, sentAt });
+    const build = this.entry(entry.itemId)?.finishes?.find((f) => f.attemptId === pending.attemptId)?.finishBuild;
+    if (!build) return this.dropFinish(entry.itemId, pending.attemptId);
+    this.sendingBuild.add(pending.attemptId);
+    try {
+      const { item } = await api<ItemResponse>(`/items/${entry.itemId}`, {
+        method: "PATCH",
+        json: { stage: "done", ...(build.coverPhotoId ? { coverPhotoId: build.coverPhotoId } : {}) },
+      });
+      // An Undo that came while this was on its way: the build goes back as the Undo meant it.
+      if (this.undoneBuild.delete(pending.attemptId)) {
+        const { item: back } = await api<ItemResponse>(`/items/${entry.itemId}`, {
+          method: "PATCH",
+          json: { stage: "building", coverPhotoId: build.previousCoverPhotoId },
+        });
+        this.handlers.stageSaved?.(back);
+      } else this.handlers.stageSaved?.(item);
+    } catch (error) {
+      // Gone (deleted) or refused: nothing to send. Anything else is tried again, the answer not asked twice.
+      if (!(error instanceof ApiError && error.status < 500)) throw new RetryLater(error);
+    } finally {
+      this.sendingBuild.delete(pending.attemptId);
+    }
     this.dropFinish(entry.itemId, pending.attemptId);
+  }
+
+  /** Builds whose finish is on its way (the PATCH is sent, not answered). */
+  private sendingBuild = new Set<string>();
+  /** Of those, the ones an Undo came for. */
+  private undoneBuild = new Set<string>();
+
+  /**
+   * Takes back a queued "finish build too" (Undo): true when it was still to send (or is on its way, and goes back
+   * when answered), false when it is done and the caller sends the build back itself.
+   */
+  cancelBuildFinish(itemId: string, attemptId: string): boolean {
+    if (this.sendingBuild.has(attemptId)) {
+      this.undoneBuild.add(attemptId);
+      return true;
+    }
+    const entry = this.entry(itemId);
+    const finish = entry?.finishes?.find((f) => f.attemptId === attemptId);
+    if (!entry || !finish?.finishBuild) return false;
+    const { finishBuild: _taken, ...rest } = finish;
+    void this.save({
+      ...entry,
+      finishes: entry.finishes?.map((f) => (f.attemptId === attemptId ? rest : f)),
+    });
+    return true;
   }
 
   private dropFinish(itemId: string, attemptId: string) {

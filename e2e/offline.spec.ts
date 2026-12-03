@@ -802,3 +802,70 @@ test("the offline strip is one line on a phone, with its detail a tap away", asy
     .poll(async () => (await notice.locator("> div > div").first().boundingBox())?.height ?? 0)
     .toBeGreaterThan((box?.height ?? 0) + 10);
 });
+
+// "Finish build too" (decision 0090): the answer and the build's finish wait in the outbox together, in order.
+test("a Worked answer with Finish build too, given with no signal, lands first and finishes the build after it", async ({
+  page,
+  context,
+}) => {
+  await signIn(page);
+  await waitForServiceWorker(page);
+  const { buildId, printing, headers } = await printingBuild(page);
+  await page.request.patch(`/api/attempts/${printing}`, { headers, data: { endedAt: Date.now() - 60_000 } });
+  await page.goto("/builds");
+  await expect(page.getByRole("link", { name: /Cable chain/ }).first()).toBeVisible();
+  await expect.poll(() => cacheHolds(page, "Cable chain")).toBe(true);
+
+  await context.setOffline(true);
+  await page.reload();
+  const card = page
+    .getByRole("region", { name: /^(On the bed|Prints to answer)/ })
+    .getByRole("article")
+    .filter({ hasText: "Cable chain" });
+  await card.getByRole("radio", { name: "Worked" }).click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByRole("switch", { name: "Finish build too" }).click();
+  await sheet.getByRole("button", { name: "Finish attempt" }).click();
+  await expect(sheet).toBeHidden();
+  await expect(page.getByText("Build done").or(page.getByText("Al dente")).first()).toBeVisible();
+  expect((await serverAttempt(page, buildId, printing)).outcome).toBeNull();
+
+  // Back online: the answer lands, then the build is finished.
+  await context.setOffline(false);
+  await expect.poll(async () => (await serverAttempt(page, buildId, printing)).outcome).toBe("success");
+  await expect
+    .poll(async () => (await (await page.request.get(`/api/items/${buildId}`)).json()).item.stage)
+    .toBe("done");
+});
+
+test("an Undo of Finish build too, before the connection is back, keeps the build open and still lands the answer", async ({
+  page,
+  context,
+}) => {
+  await signIn(page);
+  await waitForServiceWorker(page);
+  const { buildId, printing, headers } = await printingBuild(page);
+  await page.request.patch(`/api/attempts/${printing}`, { headers, data: { endedAt: Date.now() - 60_000 } });
+  await page.goto("/builds");
+  await expect(page.getByRole("link", { name: /Cable chain/ }).first()).toBeVisible();
+  await expect.poll(() => cacheHolds(page, "Cable chain")).toBe(true);
+
+  await context.setOffline(true);
+  await page.reload();
+  await page
+    .getByRole("region", { name: /^(On the bed|Prints to answer)/ })
+    .getByRole("article")
+    .filter({ hasText: "Cable chain" })
+    .getByRole("radio", { name: "Worked" })
+    .click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByRole("switch", { name: "Finish build too" }).click();
+  await sheet.getByRole("button", { name: "Finish attempt" }).click();
+  await expect(sheet).toBeHidden();
+  await page.getByRole("button", { name: "Undo" }).first().click();
+
+  await context.setOffline(false);
+  await expect.poll(async () => (await serverAttempt(page, buildId, printing)).outcome).toBe("success");
+  await page.waitForTimeout(1500);
+  expect((await (await page.request.get(`/api/items/${buildId}`)).json()).item.stage).toBe("building");
+});

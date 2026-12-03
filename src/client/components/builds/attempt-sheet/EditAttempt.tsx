@@ -1,10 +1,11 @@
 import { fieldsFor, type SheetFields, type SheetValue, toChanges, toFields, toValue } from "@shared/attempt-fields";
 import type { Outcome } from "@shared/attempts";
+import { offersFinishBuild } from "@shared/finish-too";
 import { partsOnPlate } from "@shared/parts";
 import { takenWith } from "@shared/photo-read";
 import { isOffTheBed } from "@shared/print-progress";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { SaveAsRecipe } from "@/components/recipes/SaveAsRecipe";
 import { ActionMenuItem, MoreMenu } from "@/components/ui/ActionMenu";
@@ -14,7 +15,8 @@ import { openLarge } from "@/components/ui/OpenLarge";
 import { PhotoAddPair } from "@/components/ui/PhotoAddPair";
 import { AddPhotoTile, PhotoThumb, useFilePicker } from "@/components/ui/PhotoTiles";
 import { type SaveState, SaveStatus } from "@/components/ui/SaveStatus";
-import { deleteAttempt, queueFinish, saveAttemptChanges } from "@/lib/builds";
+import { Toggle } from "@/components/ui/Toggle";
+import { buildFinishOf, deleteAttempt, finishBuild, queueFinish, saveAttemptChanges } from "@/lib/builds";
 import { cn } from "@/lib/cn";
 import { useHasCamera } from "@/lib/has-camera";
 import { isMac } from "@/lib/hotkeys";
@@ -46,6 +48,7 @@ export function EditAttempt({
   menuHost,
   ask,
   run,
+  offerFinishBuild,
 }: {
   item: ItemView;
   attempt: AttemptView;
@@ -62,6 +65,8 @@ export function EditAttempt({
   ask?: React.ReactNode;
   /** In a run of prints answered in place: Done goes on to the next one instead of closing. */
   run?: { more: number; stepped: boolean; onDone: (answered: boolean) => void };
+  /** The answer sheet over another screen may offer "Finish build too" (decision 0090). */
+  offerFinishBuild?: boolean;
 }) {
   const queryClient = useQueryClient();
   // In a run the keyboard goes on from one print to the next: each one's answer takes the focus as it arrives (the
@@ -144,7 +149,10 @@ export function EditAttempt({
   // Claude's suggestions come along with an answer only while the print is being answered: once it has an outcome, they only
   // stay marked. Set as the sheet opens, so changing the answer in it still takes back what came with the first one.
   const answering = useRef(attempt.outcome === null);
+  // "Finish build too": off by default, only while the answer is Worked, and cleared by any other answer.
+  const [finishToo, setFinishToo] = useState(false);
   const finish = (outcome: Outcome) => {
+    if (outcome !== "success") setFinishToo(false);
     // Finishing a print that was logged as it started: how long it took, if that's believable.
     const actual =
       printing && value.settings.actualMinutes === undefined
@@ -183,14 +191,23 @@ export function EditAttempt({
   // Done, from the button or from ⌘/Ctrl+Enter in any field of the sheet.
   // Print B mounts with its button where A's was: a second tap or a held key meant for A must not skip B (or close the run).
   const arrivedAt = useRef(performance.now());
+  const offersBuild =
+    !!offerFinishBuild && !item.pending && readOnly !== "all" && offersFinishBuild(item, attempt.id, value.outcome);
   const done = () => {
     if (run?.stepped && performance.now() - arrivedAt.current < 300) return;
+    // The build as it will be: this print has worked (its photo may lead), whatever the cache has caught up with.
+    const worked = {
+      ...item,
+      attempts: item.attempts.map((a) => (a.id === attempt.id ? { ...a, outcome: "success" as const } : a)),
+    };
+    const andBuild = finishToo && offersBuild;
     if (readOnly === "finish" && value.outcome) {
       finishQueued.current = true;
-      queueFinish(item.id, attempt, { ...value, outcome: value.outcome });
+      queueFinish(item.id, attempt, { ...value, outcome: value.outcome }, andBuild ? buildFinishOf(worked) : undefined);
       // The finish carries what was typed: kept as well, it would come back later as an old edit.
       keepUnsent(`attempt:${attempt.id}`, undefined);
     }
+    if (andBuild) finishBuild(queryClient, worked, { attemptId: attempt.id, queued: readOnly === "finish" });
     if (run) run.onDone(!!value.outcome);
     else onOpenChange(false);
   };
@@ -318,6 +335,17 @@ export function EditAttempt({
           suggestedOutcome={read?.outcome}
           outcomeHint={reading ? <PhotoReadNote read={reading} /> : null}
           ask={ask}
+          withOutcome={
+            offersBuild && (
+              <Toggle
+                checked={finishToo}
+                onChange={setFinishToo}
+                label="Finish build too"
+                hint="Moves it to Done. Nothing else is waiting."
+                className="min-h-11 py-1"
+              />
+            )
+          }
           onFailureTags={(failureTags) => change({ failureTags })}
           successNotes={value.successNotes}
           onSuccessNotes={(successNotes) => change({ successNotes })}

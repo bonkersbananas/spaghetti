@@ -41,7 +41,7 @@ import {
   useBuilds,
 } from "./items";
 import { scrollBehavior } from "./motion";
-import { outbox, type PendingAttemptChanges } from "./outbox";
+import { outbox, type PendingAttemptChanges, type PendingFinish } from "./outbox";
 import { canEdit } from "./read-only";
 
 /** The fields of a stage change, as the server sets them. */
@@ -164,15 +164,43 @@ export function finalPhotoGuess(item: Pick<ItemView, "photos" | "attempts">): Ph
 /**
  * Marks a build done, with its final photo, in one action. A build that took
  * some spaghetti to get there earns a small moment of delight.
+ *
+ * `answering` is "Finish build too" in the answer sheet (decision 0090): the build page's scroll to the top is left
+ * out (the sheet is over another screen), and when the answer is still in the outbox (`queued`) the finish waits in
+ * it behind the answer instead of being sent now; an Undo takes it back from there while it is still to send.
  */
-export function finishBuild(queryClient: QueryClient, item: ItemView) {
-  if (!canEdit(item.pending)) return;
+export function finishBuild(
+  queryClient: QueryClient,
+  item: ItemView,
+  answering?: { attemptId: string; queued: boolean },
+) {
+  if (!answering && !canEdit(item.pending)) return;
   const previousCover = item.coverPhotoId;
   const final = finalPhotoGuess(item);
-  void changeStage(queryClient, item.id, "done", final && !final.upload ? { coverPhotoId: final.id } : {});
+  const coverPhotoId = final && !final.upload ? final.id : undefined;
+  if (answering?.queued) {
+    patchCachedItem(queryClient, item.id, (cached) => ({
+      ...cached,
+      ...stageFields(cached, "done"),
+      upNext: null,
+      ...(coverPhotoId ? { coverPhotoId } : {}),
+    }));
+  } else void changeStage(queryClient, item.id, "done", coverPhotoId ? { coverPhotoId } : {});
   // "Finish build" sits at the bottom of a long page: show the finished build (its final photo and "Done"), not the foot of it.
-  window.scrollTo({ top: 0, behavior: scrollBehavior() });
-  const undo = () => void changeStage(queryClient, item.id, "building", { coverPhotoId: previousCover });
+  if (!answering) window.scrollTo({ top: 0, behavior: scrollBehavior() });
+  const undo = () => {
+    if (answering?.queued && outbox.cancelBuildFinish(item.id, answering.attemptId)) {
+      patchCachedItem(queryClient, item.id, (cached) => ({
+        ...cached,
+        stage: item.stage,
+        startedAt: item.startedAt,
+        finishedAt: item.finishedAt,
+        coverPhotoId: previousCover,
+      }));
+      return;
+    }
+    void changeStage(queryClient, item.id, "building", { coverPhotoId: previousCover });
+  };
   const failures = item.attempts.filter((attempt) => attempt.outcome === "failed").length;
   if (failures > 0) {
     const tries = item.attempts.length;
@@ -184,6 +212,15 @@ export function finishBuild(queryClient: QueryClient, item: ItemView) {
   } else {
     toast.undo("Build done", { description: item.title ?? undefined, onUndo: undo });
   }
+}
+
+/** What the outbox holds for "Finish build too": the build's final photo, and the cover to put back on an Undo. */
+export function buildFinishOf(item: ItemView): NonNullable<PendingFinish["finishBuild"]> {
+  const final = finalPhotoGuess(item);
+  return {
+    ...(final && !final.upload ? { coverPhotoId: final.id } : {}),
+    previousCoverPhotoId: item.coverPhotoId ?? null,
+  };
 }
 
 export function shelveBuild(queryClient: QueryClient, item: ItemView) {
@@ -268,8 +305,10 @@ export function queueFinish(
   itemId: string,
   attempt: Pick<AttemptView, "id" | "note">,
   draft: { outcome: Outcome; note: string; failureTags: string[]; successNotes: string[] },
+  finishBuild?: PendingFinish["finishBuild"],
 ) {
   void outbox.addFinish(itemId, {
+    ...(finishBuild ? { finishBuild } : {}),
     attemptId: attempt.id,
     outcome: draft.outcome,
     finishedAt: Date.now(),

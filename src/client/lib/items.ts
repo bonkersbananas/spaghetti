@@ -366,6 +366,16 @@ export function connectOutbox(queryClient: QueryClient) {
           : undefined,
       );
     },
+    stageSaved: (saved) =>
+      patchCachedItem(queryClient, saved.id, (item) => ({
+        ...item,
+        stage: saved.stage,
+        startedAt: saved.startedAt,
+        finishedAt: saved.finishedAt,
+        coverPhotoId: saved.coverPhotoId,
+        upNext: saved.upNext,
+        updatedAt: saved.updatedAt,
+      })),
     photoSaved: (photo) => {
       patchCachedItem(queryClient, photo.itemId, (item) => ({
         ...item,
