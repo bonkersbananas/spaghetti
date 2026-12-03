@@ -934,6 +934,96 @@ const scenarios: Scenario[] = [
       return { "pantry: open an AMS slot": tap };
     },
   },
+  // ---- added Dec 3: the taps of what landed since c35b6b9e (the Builds row, the pot, + on a build, a material search) ----
+  {
+    name: "Builds: N prints to answer",
+    profiles: ["phone"],
+    run: async (env, _s, run) => {
+      const ids = [
+        await printOnTheBed(env, `Tap row a ${run}`, { ended: true }),
+        await printOnTheBed(env, `Tap row b ${run}`, { ended: true }),
+      ];
+      try {
+        await goto(env, "/builds", env.page.getByRole("button", { name: /prints? to answer/ }));
+        const tap = await tapLatency(
+          env.page,
+          () => env.press(env.page.getByRole("button", { name: /prints? to answer/ })),
+          onScreen("[role=dialog] [role=radio]"),
+        );
+        await env.page.waitForTimeout(800);
+        await closeDialog(env.page);
+        return { "Builds: open the 'N prints to answer' sheet": tap };
+      } finally {
+        await deleteItems(env, ids);
+      }
+    },
+  },
+  {
+    name: "build page: + capture",
+    run: async (env) => {
+      await goto(
+        env,
+        `/builds/${PARTS_BUILD}`,
+        env.page.getByRole("button", { name: /^Log (attempt|another try)$/ }).first(),
+      );
+      const tap = await tapLatency(
+        env.page,
+        () => env.press(env.page.getByRole("button", { name: "New idea" }).first()),
+        onScreen("[role=dialog]"),
+      );
+      await closeDialog(env.page);
+      return { "build page: + opens capture": tap };
+    },
+  },
+  {
+    name: "search: material word",
+    run: async (env) => {
+      await goto(env, "/search", "#search-box");
+      const box = env.page.locator("#search-box");
+      await box.click();
+      await box.fill("");
+      await env.settle();
+      const out: Record<string, TapResult> = {};
+      let typed = "";
+      for (const key of "petg") {
+        typed += key;
+        out[`search material: letter ${typed.length}`] = await tapLatency(
+          env.page,
+          () => env.page.keyboard.press(key),
+          `document.getElementById('search-box')?.value.length === ${typed.length}`,
+        );
+      }
+      return out;
+    },
+  },
+  {
+    // Last on purpose: it answers every print the seed has waiting, so later scenarios would miss them.
+    name: "answer the last waiting print (the pot)",
+    run: async (env, _s, run) => {
+      const list = await (await env.page.request.get("/api/items", { headers: { Origin: env.origin } })).json();
+      const items: Array<{ attempts?: Array<{ id: string; outcome: unknown; endedAt: number | null }> }> =
+        Array.isArray(list) ? list : (list.items ?? []);
+      for (const item of items)
+        for (const attempt of item.attempts ?? [])
+          if (attempt.outcome === null && attempt.endedAt !== null)
+            await api(env, "patch", `/api/attempts/${attempt.id}`, { outcome: "success" });
+      const title = `Tap pot ${env.profile} ${run}`;
+      const id = await printOnTheBed(env, title, { ended: true });
+      try {
+        const card = await openBedCard(env, title);
+        const sheet = dialog(env.page);
+        await env.press(card.getByRole("radio", { name: "Worked" }));
+        const finish = sheet.getByRole("button", { name: /^(Finish attempt|Done)$/ });
+        await finish.waitFor();
+        await env.page.waitForTimeout(800);
+        const tap = await tapLatency(env.page, () => env.press(finish), closed);
+        await env.page.waitForTimeout(2500);
+        return { "pot: answer the last print": tap };
+      } finally {
+        await deleteItems(env, [id]);
+      }
+    },
+  },
 ];
 
 // ---- run ----
