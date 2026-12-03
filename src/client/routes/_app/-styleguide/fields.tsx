@@ -60,6 +60,12 @@ export function FieldSection() {
         <Panel className="flex flex-col gap-3">
           <Label>Plain, for writing surfaces</Label>
           <TextArea appearance="title" defaultValue="Articulated dragon" aria-label="Title" minRows={1} />
+          <TextArea
+            appearance="title"
+            defaultValue="Modern Scraper for Bambu Lab P1S / P2S / X1C / X2D"
+            aria-label="Long title"
+            minRows={1}
+          />
           <TextArea appearance="plain" aria-label="Note" placeholder="Jot it down…" minRows={3} />
           <Label>
             For field: who it is for, quiet under a title; it reads "for you" when it names the reader, the name as

@@ -153,6 +153,8 @@
   --sg-text-title-lh: 1.625rem;
   --sg-text-headline: 1.75rem;
   --sg-text-headline-lh: 2.125rem;
+  --sg-text-headline-sm: 1.375rem;
+  --sg-text-headline-sm-lh: 1.75rem;
   --sg-text-display: 2.25rem;
   --sg-text-display-lh: 2.5rem;
   --sg-text-figure: 3.5rem;
@@ -212,6 +214,8 @@
     --sg-text-title-lh: 1.75rem;
     --sg-text-headline: 1.875rem;
     --sg-text-headline-lh: 2.25rem;
+    --sg-text-headline-sm: 1.5rem;
+    --sg-text-headline-sm-lh: 2rem;
     --sg-text-display: 2.75rem;
     --sg-text-display-lh: 3rem;
     --sg-text-figure: 6rem;
@@ -380,6 +384,9 @@
   --text-headline: var(--sg-text-headline);
   --text-headline--line-height: var(--sg-text-headline-lh);
   --text-headline--letter-spacing: -0.02em;
+  --text-headline-sm: var(--sg-text-headline-sm);
+  --text-headline-sm--line-height: var(--sg-text-headline-sm-lh);
+  --text-headline-sm--letter-spacing: -0.015em;
   --text-display: var(--sg-text-display);
   --text-display--line-height: var(--sg-text-display-lh);
   --text-display--letter-spacing: -0.025em;

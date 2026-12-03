@@ -16,7 +16,7 @@ export default function ScoutRow() {
     <Link
       to="/week/$monday"
       params={{ monday: round.monday }}
-      className="pressable focus-ring bg-cream shadow-soft flex items-center gap-3.5 rounded-lg py-2.5 pr-3 pl-2.5"
+      className="pressable focus-ring bg-cream shadow-soft flex items-center gap-3.5 rounded-lg py-2 pr-3 pl-2.5"
     >
       <span className="flex shrink-0 pl-2" aria-hidden>
         {waiting.slice(0, 3).map((pick) => {

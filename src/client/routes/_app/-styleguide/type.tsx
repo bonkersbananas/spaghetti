@@ -7,6 +7,7 @@ import { Label, Panel, Section } from "./shared";
 const typeScale: Array<[token: string, className: string, sample: string]> = [
   ["display", "font-display text-display", "Spaghetti"],
   ["headline", "font-display text-headline", "Nothing simmering yet"],
+  ["headline-sm", "font-display text-headline-sm", "Modern Scraper for Bambu Lab P1S / P2S / X1C / X2D"],
   ["title", "font-display text-title font-semibold", "Articulated dragon, attempt 4"],
   ["lead", "text-lead", "Stringing on the wings again; lowered the nozzle 5 °C."],
   ["body", "text-body", "PLA Basic at 0.2 mm, 15% gyroid, AMS slot 3. Came off the plate clean."],

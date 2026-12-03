@@ -258,6 +258,9 @@ export interface TextAreaProps extends ComponentPropsWithRef<"textarea"> {
  */
 const nativeSizing = typeof CSS !== "undefined" && CSS.supports("field-sizing", "content");
 
+/** A title longer than this (over 40 characters) is set a step down (`text-headline-sm`), so a MakerWorld-length name takes two lines on a phone. */
+export const LONG_TITLE = 40;
+
 /** A textarea that grows with its text, so notes never scroll inside a box. */
 export const TextArea = forwardRef<HTMLTextAreaElement, TextAreaProps>(function TextArea(
   {
@@ -271,6 +274,8 @@ export const TextArea = forwardRef<HTMLTextAreaElement, TextAreaProps>(function 
     className,
     id,
     onInput,
+    onFocus,
+    onBlur,
     ...props
   },
   forwardedRef,
@@ -279,6 +284,14 @@ export const TextArea = forwardRef<HTMLTextAreaElement, TextAreaProps>(function 
   const fieldId = id ?? autoId;
   const innerRef = useRef<HTMLTextAreaElement | null>(null);
 
+  const typed = props.value ?? props.defaultValue;
+  const isLong = appearance === "title" && typeof typed === "string" && typed.length > LONG_TITLE;
+  // The size is chosen while the field isn't being edited and held while it has focus, so a name being typed wraps and
+  // only steps down once the person leaves it (never jumping under their cursor).
+  const [focused, setFocused] = useState(false);
+  const [held, setHeld] = useState(isLong);
+  const longTitle = focused ? held : isLong;
+
   const resize = useCallback(() => {
     const el = innerRef.current;
     if (!el || nativeSizing) return;
@@ -286,9 +299,10 @@ export const TextArea = forwardRef<HTMLTextAreaElement, TextAreaProps>(function 
     el.style.height = `${el.scrollHeight}px`;
   }, []);
 
-  // Re-measure when the value changes from outside (a reset, a loaded draft).
-  // biome-ignore lint/correctness/useExhaustiveDependencies: props.value is the trigger, not an input.
-  useLayoutEffect(resize, [resize, props.value]);
+  // Re-measure when the value changes from outside (a reset, a loaded draft), and when a title steps down a size
+  // (its font changes, its value doesn't).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: props.value and longTitle are triggers, not inputs.
+  useLayoutEffect(resize, [resize, props.value, longTitle]);
 
   // Re-measure when the web fonts arrive (Safari measures with the fallback font first and kept a
   // two-line title's height for one line of text) and when the box's width changes (rotation, a sheet).
@@ -332,6 +346,15 @@ export const TextArea = forwardRef<HTMLTextAreaElement, TextAreaProps>(function 
         }
         aria-invalid={error ? true : undefined}
         aria-describedby={error || hint ? `${fieldId}-message` : undefined}
+        onFocus={(event) => {
+          setHeld(isLong);
+          setFocused(true);
+          onFocus?.(event);
+        }}
+        onBlur={(event) => {
+          setFocused(false);
+          onBlur?.(event);
+        }}
         onInput={(event) => {
           resize();
           onInput?.(event);
@@ -343,7 +366,8 @@ export const TextArea = forwardRef<HTMLTextAreaElement, TextAreaProps>(function 
           appearance === "plain" &&
             "text-lead text-ink placeholder:text-ink-faint md:text-body w-full bg-transparent focus:shadow-none",
           appearance === "title" &&
-            "font-display text-headline text-ink placeholder:text-ink-faint w-full bg-transparent font-semibold focus:shadow-none",
+            "font-display text-ink placeholder:text-ink-faint w-full bg-transparent font-semibold focus:shadow-none",
+          appearance === "title" && (longTitle ? "text-headline-sm" : "text-headline"),
           appearance === "title" && borrowedPlaceholder && "max-md:placeholder-shown:text-title",
           error && "shadow-ring-error focus:shadow-ring-error",
         )}
