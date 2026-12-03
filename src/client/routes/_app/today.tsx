@@ -1,5 +1,6 @@
 import type { Item, Person } from "@shared/api";
 import { monthLabel, summaryLine } from "@shared/journal";
+import { isOffTheBed } from "@shared/print-progress";
 import { backBurnerIdea } from "@shared/today";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, redirect, useNavigate } from "@tanstack/react-router";
@@ -143,31 +144,30 @@ function Today() {
 
   const subtitle = new Date(now).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
 
-  // What is on the plate is counted and named on its own; an answered print that only asks which build it is waits
-  // under "Which build?", whether or not something is printing.
+  // What is on the plate is counted and named on its own: what is still printing, then the prints that came off it
+  // and wait for "how did it go?" (the words Builds uses), then an answered print that only asks which build it is,
+  // "Which build?", whether or not something is printing.
+  const printing = onBed.filter(({ attempt }) => !isOffTheBed(attempt));
+  const toAnswer = onBed.filter(({ attempt }) => isOffTheBed(attempt));
+  const sections = [
+    { id: "today-bed", title: "On the bed", prints: printing },
+    { id: "today-to-answer", title: "Prints to answer", prints: toAnswer },
+    { id: "today-which-build", title: "Which build?", prints: asking },
+  ].filter(({ prints }) => prints.length > 0);
   const bedSection =
     cards.length > 0 ? (
       <div className="flex flex-col gap-10">
-        {onBed.length > 0 && (
+        {sections.map(({ id, title, prints }, index) => (
           <Section
-            id="today-bed"
-            title="On the bed"
+            key={id}
+            id={index === 0 ? "today-bed" : id}
+            title={title}
             size="overline"
-            count={onBed.length > 1 ? onBed.length : undefined}
+            count={prints.length > 1 ? prints.length : undefined}
           >
-            <BedCards prints={onBed} people={byId} via={via} />
+            <BedCards prints={prints} people={byId} via={via} />
           </Section>
-        )}
-        {asking.length > 0 && (
-          <Section
-            id={onBed.length > 0 ? "today-which-build" : "today-bed"}
-            title="Which build?"
-            size="overline"
-            count={asking.length > 1 ? asking.length : undefined}
-          >
-            <BedCards prints={asking} people={byId} via={via} />
-          </Section>
-        )}
+        ))}
       </div>
     ) : null;
 

@@ -95,6 +95,7 @@ function Builds() {
   const PrintingCard = bedCards.use()?.PrintingCard;
   const printing = onBed.filter(({ attempt }) => !isOffTheBed(attempt));
   const waiting = onBed.filter(({ attempt }) => isOffTheBed(attempt));
+  const bed = isDesktop ? printing : onBed;
   const asRow = !isDesktop && waiting.length > 1;
   if (onBed.length > 0 && !BedCards && !PrintingCard) void bedCards.start();
   const onBedIds = new Set(onBed.map(({ item }) => item.id));
@@ -130,9 +131,11 @@ function Builds() {
         <BuildsEmpty onNew={newBuild} onScratch={fromScratch} />
       ) : (
         <div className="flex flex-col gap-12 md:gap-16">
-          {/* Only what is physically on the plate; with nothing there the section isn't drawn. */}
-          {onBed.length > 0 && (
-            <Section title="On the bed" count={onBed.length > 1 ? onBed.length : undefined}>
+          {/* Only what is physically on the plate; with nothing there the section isn't drawn. On a laptop the prints
+              still printing and those waiting for "how did it go?" are two sections, so "On the bed" never names a
+              print that came off hours ago. A phone keeps one (its waiting prints are one row, or a single card). */}
+          {bed.length > 0 && (
+            <Section title="On the bed" count={bed.length > 1 ? bed.length : undefined}>
               {!BedCards || !PrintingCard ? (
                 <Skeleton className="h-44 rounded-lg" />
               ) : asRow ? (
@@ -156,8 +159,19 @@ function Builds() {
               ) : (
                 // J and K walk these too, before the In progress grid.
                 <div data-picks>
-                  <BedCards prints={onBed} people={byId} via={via} unread={unread} spread />
+                  <BedCards prints={bed} people={byId} via={via} unread={unread} spread />
                 </div>
+              )}
+            </Section>
+          )}
+          {isDesktop && waiting.length > 0 && (
+            <Section title="Prints to answer" count={waiting.length > 1 ? waiting.length : undefined}>
+              {BedCards ? (
+                <div data-picks>
+                  <BedCards prints={waiting} people={byId} via={via} unread={unread} spread />
+                </div>
+              ) : (
+                <Skeleton className="h-44 rounded-lg" />
               )}
             </Section>
           )}

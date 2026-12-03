@@ -4897,6 +4897,45 @@ export const shots: Shot[] = [
     cleanup: unmockToday,
   },
   {
+    name: "builds-bed-printing-three-waiting",
+    path: "/builds",
+    prepare: async (page) => {
+      await bedMix(page, { printing: true, waiting: 3 });
+      await page
+        .getByText(/^(3 prints to answer|Prints to answer|On the bed)/)
+        .first()
+        .waitFor();
+      await page.waitForTimeout(600);
+    },
+    cleanup: unmockToday,
+  },
+  {
+    name: "builds-bed-three-waiting",
+    path: "/builds",
+    prepare: async (page) => {
+      await bedMix(page, { printing: false, waiting: 3 });
+      await page
+        .getByText(/^(3 prints to answer|Prints to answer|On the bed)/)
+        .first()
+        .waitFor();
+      await page.waitForTimeout(600);
+    },
+    cleanup: unmockToday,
+  },
+  {
+    name: "builds-bed-printing-only",
+    path: "/builds",
+    prepare: async (page) => {
+      await bedMix(page, { printing: true, waiting: 0 });
+      await page
+        .getByText(/^(On the bed)/)
+        .first()
+        .waitFor();
+      await page.waitForTimeout(600);
+    },
+    cleanup: unmockToday,
+  },
+  {
     name: "builds-bed-one-waiting",
     path: "/builds",
     prepare: async (page) => {
