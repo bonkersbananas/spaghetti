@@ -35,7 +35,7 @@ import { useNow } from "@/lib/use-now";
 // the bed loads it, so the first load stays as light as the grid. They render straight from the loaded module, not
 // through React.lazy: that suspended at each first draw of the page, even with the code in from the Journal or Today,
 // and React held the cards back ~300 ms behind their skeleton (see lib/preloaded.ts).
-const bedCards = preloaded(() => import("@/components/builds/PrintingCard"));
+const bedCards = preloaded(() => import("@/components/builds/BuildsBed"));
 
 export const Route = createFileRoute("/_app/builds/")({
   component: Builds,
