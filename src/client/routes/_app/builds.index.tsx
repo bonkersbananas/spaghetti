@@ -153,7 +153,7 @@ function Builds() {
                         {printing.map(({ item, attempt }) => (
                           <PrintingCard
                             key={attempt.id}
-                            compact
+                            compact={onBed.length > 1}
                             item={item}
                             attempt={attempt}
                             unread={unread(item.id)}
