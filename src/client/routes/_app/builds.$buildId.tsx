@@ -917,6 +917,7 @@ function Build({ item }: { item: ItemView }) {
             <div className="flex min-w-0 flex-col gap-12 md:flex-3 md:gap-16 lg:flex-5">
               <Section
                 id="story"
+                size="title"
                 title="Attempts"
                 count={item.attempts.length || undefined}
                 aside={
@@ -939,6 +940,7 @@ function Build({ item }: { item: ItemView }) {
                   {story.length === 0 ? (
                     <EmptyState
                       size="none"
+                      headingSize="title"
                       className="bg-ink/3 max-w-none rounded-xl px-4 py-10"
                       illustration={<SpoolStrand />}
                       title="The water's still heating"

@@ -30,7 +30,7 @@ interface BuildTitleLineProps {
 
 /**
  * What sits under a build's title: the "for Sam" line once someone is named, then one row that says where it stands
- * once: a chip (the print's own when one is on the bed, else the stage), when and how many attempts as quiet text,
+ * once: a chip (the print's own when one is on the bed, else the stage), when as quiet text,
  * and, while it is in progress and nobody is named, the dashed "For Sam" offer. Done and shelved builds offer nothing.
  */
 export function BuildTitleLine({
@@ -49,8 +49,6 @@ export function BuildTitleLine({
   const keep = useKeepEditing(readOnly);
   const locked = readOnly || item.pending;
   const fieldLocked = keep.readOnly || item.pending;
-  const count = item.attempts.length;
-  const attempts = count ? `${count} ${count === 1 ? "attempt" : "attempts"}` : "";
   const ended = item.stage !== "building" && item.finishedAt;
 
   return (
@@ -71,13 +69,8 @@ export function BuildTitleLine({
         <StageChip item={item} printing={printing} celebrate={celebrate} />
         <MetaList className="text-small text-ink-faint">
           {ended ? (
-            // The chip says Done or Shelved: the line says when, and after how many attempts.
+            // The chip says Done or Shelved: the line says when. The attempts are counted by the story under it.
             <span className="whitespace-nowrap">{inlineTime(ended)}</span>
-          ) : (
-            attempts && <span className="whitespace-nowrap">{attempts}</span>
-          )}
-          {ended ? (
-            attempts && <span className="whitespace-nowrap">{attempts}</span>
           ) : (
             <span className="whitespace-nowrap">started {inlineTime(item.startedAt ?? item.createdAt)}</span>
           )}
