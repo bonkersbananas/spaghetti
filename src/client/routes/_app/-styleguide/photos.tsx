@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 import * as Icons from "@/components/ui/icons";
 import { OpenLarge, openLarge } from "@/components/ui/OpenLarge";
 import { Photo } from "@/components/ui/Photo";
+import { PhotoAddPair } from "@/components/ui/PhotoAddPair";
 import { PhotoMenuDot } from "@/components/ui/PhotoMenuDot";
 import { AddPhotoTile, PhotoThumb } from "@/components/ui/PhotoTiles";
 import { ProgressRing } from "@/components/ui/ProgressRing";
@@ -56,21 +57,25 @@ export function PhotoSection() {
             <PhotoThumb src={planterPhoto} alt="Planter" onRemove={() => toast.message("Removed")} />
             <PhotoThumb src={dragonPhoto} alt="Dragon" confirmRemove onRemove={() => toast.message("Removed")} />
             <PhotoThumb src={vasePhoto} alt="Vase" busy />
-            <AddPhotoTile size="md" icon={Icons.CameraIcon} label="Camera" />
+            <AddPhotoTile size="md" icon={Icons.CameraIcon} label="Take photo" />
             <PhotoThumb size="sm" src={dragonPhoto} alt="Dragon" />
             <AddPhotoTile size="sm" icon={Icons.PlusIcon} label="Add photos" />
           </div>
           <Label>A saved photo's menu: tap the one showing again, hold one, or right-click (decision 0054)</Label>
           <StripMenuDemo />
-          <div className="grid grid-cols-2 gap-3">
-            <AddPhotoTile icon={Icons.CameraIcon} label="Take photo" />
-            <AddPhotoTile icon={Icons.ImageIcon} label="From library" />
-          </div>
-          <Label>No photos yet, on a phone, under the title: two secondary buttons, not wells</Label>
-          <div className="mt-1 grid grid-cols-2 gap-3">
-            <Button icon={Icons.CameraIcon}>Take photo</Button>
-            <Button icon={Icons.ImageIcon}>From library</Button>
-          </div>
+          <Label>
+            PhotoAddPair, no photos yet: "Take photo" and "Library", two secondary buttons (idea page, capture sheet)
+          </Label>
+          <PhotoAddPair onCamera={() => {}} onLibrary={() => {}} />
+          <Label>The same with a first action of its own, as the spool page's label</Label>
+          <PhotoAddPair
+            onCamera={() => {}}
+            onLibrary={() => {}}
+            cameraLabel="Read the label"
+            cameraIcon={Icons.CameraIcon}
+          />
+          <Label>size="tile": the answer sheet's, 64 px tall for a thumb at the printer; never smaller</Label>
+          <PhotoAddPair size="tile" onCamera={() => {}} onLibrary={() => {}} />
         </Panel>
         <Panel className="flex min-w-0 flex-col gap-4 md:col-span-2">
           <Label>

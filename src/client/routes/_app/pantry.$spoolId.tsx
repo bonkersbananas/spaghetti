@@ -40,6 +40,7 @@ import { CameraIcon, DriedIcon, ImageIcon, SettingsIcon, SparkleIcon, TrashIcon 
 import { MetaList } from "@/components/ui/MetaList";
 import { NoteField } from "@/components/ui/NoteField";
 import { Photo } from "@/components/ui/Photo";
+import { PhotoAddPair } from "@/components/ui/PhotoAddPair";
 import { useFilePicker } from "@/components/ui/PhotoTiles";
 import { PullToGo } from "@/components/ui/PullToGo";
 import { SaveStatus } from "@/components/ui/SaveStatus";
@@ -370,49 +371,43 @@ function SpoolPage({ spool }: { spool: Spool }) {
                 </div>
               )}
             </div>
-            <div className="flex flex-wrap gap-2">
-              {labelReads ? (
-                <>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    icon={isDesktop ? SparkleIcon : CameraIcon}
-                    disabled={readOnly}
-                    onClick={isDesktop ? library.open : camera.open}
-                  >
-                    Read the label
-                  </Button>
-                  {!isDesktop && (
-                    <Button variant="quiet" size="sm" icon={ImageIcon} disabled={readOnly} onClick={library.open}>
-                      Library
-                    </Button>
-                  )}
-                  {spool.photo && !spool.labelRead && spool.fromLabel.length === 0 && (
-                    <Button
-                      variant="quiet"
-                      size="sm"
-                      icon={SparkleIcon}
-                      disabled={readOnly}
-                      onClick={() => void requestLabelRead(queryClient, spool.id)}
-                    >
-                      {/* Short, so the three buttons share one line on a phone. */}
-                      Read it
-                    </Button>
-                  )}
-                </>
+            {labelReads ? (
+              isDesktop ? (
+                <PhotoAddPair
+                  onLibrary={library.open}
+                  libraryLabel="Read the label"
+                  libraryIcon={SparkleIcon}
+                  disabled={readOnly}
+                />
               ) : (
-                <>
-                  {!isDesktop && (
-                    <Button variant="secondary" size="sm" icon={CameraIcon} disabled={readOnly} onClick={camera.open}>
-                      {spool.photo ? "Retake" : "Snap the label"}
-                    </Button>
-                  )}
-                  <Button variant="quiet" size="sm" icon={ImageIcon} disabled={readOnly} onClick={library.open}>
-                    {spool.photo ? "Another photo" : "Add a photo"}
-                  </Button>
-                </>
-              )}
-            </div>
+                <PhotoAddPair
+                  onCamera={camera.open}
+                  onLibrary={library.open}
+                  cameraLabel="Read the label"
+                  disabled={readOnly}
+                />
+              )
+            ) : (
+              <PhotoAddPair
+                onCamera={isDesktop ? undefined : camera.open}
+                onLibrary={library.open}
+                cameraLabel={spool.photo ? "Retake" : "Snap the label"}
+                libraryLabel={isDesktop ? (spool.photo ? "Another photo" : "Add a photo") : "Library"}
+                disabled={readOnly}
+              />
+            )}
+            {labelReads && spool.photo && !spool.labelRead && spool.fromLabel.length === 0 && (
+              <Button
+                variant="quiet"
+                size="sm"
+                icon={SparkleIcon}
+                disabled={readOnly}
+                className="self-start"
+                onClick={() => void requestLabelRead(queryClient, spool.id)}
+              >
+                Read it
+              </Button>
+            )}
             <LabelReadNote spool={spool} readOnly={readOnly} titled={waiting} className="px-0.5" />
             {isDesktop && details}
           </div>

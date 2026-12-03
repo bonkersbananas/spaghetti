@@ -37,6 +37,11 @@ interface OffTheBedProps {
   reasonHidden?: boolean;
   /** The keys that open the attempt's sheet from the page ("A" on a build), shown after the question on desktop. */
   shortcut?: string[];
+  /**
+   * A card in a grid of cards (Builds, from `lg`): the three outcomes sit last, at the foot of the card, with Claude's
+   * suggestion on its own line above them, so the answer rows of cards side by side line up whatever the lines above.
+   */
+  pinned?: boolean;
   className?: string;
 }
 
@@ -56,6 +61,7 @@ export function OffTheBed({
   brief = false,
   reasonHidden = false,
   shortcut,
+  pinned = false,
   className,
 }: OffTheBedProps) {
   // Its own small input rather than PhotoTiles' picker: the question shows on screens (search, journal) that
@@ -109,14 +115,16 @@ export function OffTheBed({
         )}
       </div>
       {onPick && (
-        <OutcomePicker
-          value={picked}
-          onChange={(outcome) => {
-            onPick(outcome);
-          }}
-          size="md"
-          suggested={photoRead?.outcome ?? null}
-        />
+        <div className={cn(pinned && "lg:order-last lg:mt-auto")}>
+          <OutcomePicker
+            value={picked}
+            onChange={(outcome) => {
+              onPick(outcome);
+            }}
+            size="md"
+            suggested={photoRead?.outcome ?? null}
+          />
+        </div>
       )}
       {photoRead && (
         <PhotoReadNote read={photoRead} withTags={withTags} className={cn(reasonHidden && "max-md:hidden")} />

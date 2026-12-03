@@ -11,6 +11,7 @@ import { ActionMenuItem, MoreMenu } from "@/components/ui/ActionMenu";
 import { Button } from "@/components/ui/Button";
 import { CameraIcon, ImageIcon, PlusIcon, TrashIcon } from "@/components/ui/icons";
 import { openLarge } from "@/components/ui/OpenLarge";
+import { PhotoAddPair } from "@/components/ui/PhotoAddPair";
 import { AddPhotoTile, PhotoThumb, useFilePicker } from "@/components/ui/PhotoTiles";
 import { type SaveState, SaveStatus } from "@/components/ui/SaveStatus";
 import { deleteAttempt, queueFinish, saveAttemptChanges } from "@/lib/builds";
@@ -347,34 +348,39 @@ export function EditAttempt({
             />
           }
           photos={
-            <div className="-mx-5 flex gap-2.5 overflow-x-auto px-5 py-1 md:-mx-6 md:px-6">
-              {photos.map((photo, index) => (
-                <PhotoThumb
-                  key={photo.id}
-                  src={photoSrc(photo.id, "thumb")}
-                  alt={`Attempt photo ${index + 1}`}
-                  color={photo.color || undefined}
-                  busy={!!photo.upload}
-                  onOpen={(event) =>
-                    openLarge(event, {
-                      photos,
-                      start: index,
-                      title: `Attempt ${attempt.number}`,
-                      badge: <OutcomeChip outcome={attempt.outcome} offTheBed={isOffTheBed(attempt)} />,
-                    })
-                  }
-                  confirmRemove
-                  onRemove={offline && !photo.upload ? undefined : () => removePhoto(queryClient, photo)}
+            !isDesktop && photos.length === 0 ? (
+              // The same two wide tiles as logging a print has, for a thumb at the printer.
+              <PhotoAddPair size="tile" onCamera={camera.open} onLibrary={library.open} />
+            ) : (
+              <div className="-mx-5 flex gap-2.5 overflow-x-auto px-5 py-1 md:-mx-6 md:px-6">
+                {photos.map((photo, index) => (
+                  <PhotoThumb
+                    key={photo.id}
+                    src={photoSrc(photo.id, "thumb")}
+                    alt={`Attempt photo ${index + 1}`}
+                    color={photo.color || undefined}
+                    busy={!!photo.upload}
+                    onOpen={(event) =>
+                      openLarge(event, {
+                        photos,
+                        start: index,
+                        title: `Attempt ${attempt.number}`,
+                        badge: <OutcomeChip outcome={attempt.outcome} offTheBed={isOffTheBed(attempt)} />,
+                      })
+                    }
+                    confirmRemove
+                    onRemove={offline && !photo.upload ? undefined : () => removePhoto(queryClient, photo)}
+                  />
+                ))}
+                {hasCamera && <AddPhotoTile size="md" icon={CameraIcon} label="Take photo" onClick={camera.open} />}
+                <AddPhotoTile
+                  size="md"
+                  icon={isDesktop ? PlusIcon : ImageIcon}
+                  label={isDesktop ? "Add photos" : "Library"}
+                  onClick={library.open}
                 />
-              ))}
-              {hasCamera && <AddPhotoTile size="md" icon={CameraIcon} label="Take photo" onClick={camera.open} />}
-              <AddPhotoTile
-                size="md"
-                icon={isDesktop ? PlusIcon : ImageIcon}
-                label={isDesktop ? "Add photos" : "Library"}
-                onClick={library.open}
-              />
-            </div>
+              </div>
+            )
           }
         />
       </div>

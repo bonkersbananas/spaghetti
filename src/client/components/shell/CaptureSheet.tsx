@@ -9,6 +9,7 @@ import { TextArea } from "@/components/ui/Field";
 import { ChipRow } from "@/components/ui/FilterChips";
 import { CameraIcon, ImageIcon, PlusIcon } from "@/components/ui/icons";
 import { Kbd } from "@/components/ui/Kbd";
+import { PhotoAddPair } from "@/components/ui/PhotoAddPair";
 import { AddPhotoTile, PhotoThumb, useFilePicker } from "@/components/ui/PhotoTiles";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Sheet } from "@/components/ui/Sheet";
@@ -136,9 +137,9 @@ export function CaptureSheet() {
   // laptop it autofocuses at once. A control tapped meanwhile keeps the focus. The keyboard is already up by then:
   // the tab bar's + focused a stand-in inside its tap (iOS raises the keyboard only there, lib/keyboard-proxy.ts),
   // and the focus goes from it straight to the note, so the keyboard stays.
-  // Once it is typing, the two photo tiles shrink to a slim row so the note stays in view above a keyboard; it stays
-  // that way until the sheet closes, so a tap on Camera is never moved by the keyboard going down. With the keyboard
-  // coming up with the sheet, it rises already slim.
+  // Once it is typing, the note has fewer rows so it stays in view above a keyboard; it stays that way until the
+  // sheet closes, so a tap on Take photo is never moved by the keyboard going down. With the keyboard coming up with
+  // the sheet, it rises already so.
   const [typing, setTyping] = useState(false);
   useLayoutEffect(() => {
     if (!open) setTyping(false);
@@ -351,7 +352,7 @@ export function CaptureSheet() {
                 onRemove={() => removePhoto(photo.id)}
               />
             ))}
-            {hasCamera && <AddPhotoTile size="md" icon={CameraIcon} label="Camera" onClick={camera.open} />}
+            {hasCamera && <AddPhotoTile size="md" icon={CameraIcon} label="Take photo" onClick={camera.open} />}
             <AddPhotoTile
               size="md"
               icon={isDesktop ? PlusIcon : ImageIcon}
@@ -362,10 +363,7 @@ export function CaptureSheet() {
         ) : isDesktop ? (
           <AddPhotoTile icon={ImageIcon} label="Drop, paste or choose photos" onClick={library.open} />
         ) : (
-          <div className="grid grid-cols-2 gap-3">
-            <AddPhotoTile icon={CameraIcon} label="Take photo" size={typing ? "row" : "lg"} onClick={camera.open} />
-            <AddPhotoTile icon={ImageIcon} label="From library" size={typing ? "row" : "lg"} onClick={library.open} />
-          </div>
+          <PhotoAddPair onCamera={camera.open} onLibrary={library.open} />
         )}
         <TextArea
           appearance="plain"
