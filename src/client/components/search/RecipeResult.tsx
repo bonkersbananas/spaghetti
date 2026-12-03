@@ -4,6 +4,7 @@ import { forwardRef } from "react";
 import { SettingsLine } from "@/components/builds/SettingsLine";
 import { summarizeSettings } from "@/components/builds/settings";
 import { recipeKind } from "@/components/recipes/RecipeCard";
+import { mentions } from "@/components/search/mentions";
 import { Chip } from "@/components/ui/Chip";
 import { Highlight } from "@/components/ui/Highlight";
 import { RecipeIcon } from "@/components/ui/icons";
@@ -68,7 +69,7 @@ export const RecipeResult = forwardRef<HTMLButtonElement, RecipeResultProps>(fun
         <span className="text-body text-ink min-w-0 truncate font-semibold">
           <Highlight text={recipe.name} terms={terms} />
         </span>
-        {!compact && recipe.note && (
+        {recipe.note && (!compact || mentions(recipe.note, terms)) && (
           <Highlight text={recipe.note} terms={terms} className="text-body text-ink-soft line-clamp-1" />
         )}
         <SettingsLine

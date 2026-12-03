@@ -1,6 +1,7 @@
 import type { Twist } from "@shared/api";
 import type { SearchTerm } from "@shared/search";
 import { forwardRef } from "react";
+import { mentions } from "@/components/search/mentions";
 import { changesLine, sourceLine } from "@/components/twists/TwistCard";
 import { Chip } from "@/components/ui/Chip";
 import { Highlight } from "@/components/ui/Highlight";
@@ -44,7 +45,7 @@ export const TwistResult = forwardRef<HTMLAnchorElement, TwistResultProps>(funct
           <Highlight text={twist.name} terms={terms} />
         </span>
         {sourceLine(twist) && <span className="text-small text-ink-faint min-w-0 truncate">{sourceLine(twist)}</span>}
-        {!compact && twist.changes.length > 0 && (
+        {twist.changes.length > 0 && (!compact || mentions(changesLine(twist), terms)) && (
           <Highlight text={changesLine(twist)} terms={terms} className="text-small text-ink-soft line-clamp-2" />
         )}
       </span>
