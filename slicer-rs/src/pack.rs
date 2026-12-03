@@ -140,7 +140,9 @@ fn round(v: f64, places: i32) -> f64 {
 }
 
 /// The printer preset's settings Bambu Studio reads to understand a two-extruder plate.
-const PRINTER_KEYS: [&str; 10] = [
+const PRINTER_KEYS: [&str; 11] = [
+    // Studio's command line reads it without a default and crashes (a null dereference) when the file has none.
+    "printable_height",
     "gcode_flavor",
     "printable_area",
     "master_extruder_id",
@@ -405,6 +407,21 @@ pub fn gcode_3mf(
             _ => settings.push((key, Value::List(values.into_iter().map(String::from).collect()))),
         }
     }
+    // The settings Studio checks or needs to draw the plate as it was sliced, which a file without them gets Studio's
+    // own defaults for: one `filament_is_support` for each filament (its command line stops on a count that isn't
+    // `filament_colour`'s) and `enable_prime_tower`, which defaults to off and so hides the tower.
+    let is_support: Vec<String> = match colours {
+        Some(c) => c
+            .settings
+            .iter()
+            .map(|fs| fs.profile.list("filament_is_support").first().map_or("0", |v| v).to_string())
+            .collect(),
+        None => vec![s.profile.list("filament_is_support").first().map_or("0", |v| v).to_string()],
+    };
+    settings.retain(|(k, _)| !matches!(*k, "filament_is_support" | "enable_prime_tower"));
+    settings.push(("filament_is_support", Value::List(is_support)));
+    let tower = colours.is_some_and(|c| c.tower[0] > 0.0);
+    settings.push(("enable_prime_tower", Value::One(if tower || s.enable_prime_tower { "1" } else { "0" }.into())));
     let setting = |key: &str| settings.iter().find(|(k, _)| *k == key).map(|(_, v)| v.first().to_string());
     let nozzle = setting("nozzle_diameter").unwrap_or_else(|| "0.4".into());
     let bed_type = setting("curr_bed_type").unwrap_or_else(|| "Textured PEI Plate".into());
