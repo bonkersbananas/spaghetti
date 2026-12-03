@@ -103,6 +103,16 @@ export function bambuStudioProblems(zip: Uint8Array, options: { model?: boolean;
     /(?:^|;)(?:filament_end_gcode|filament_start_gcode|change_filament_gcode|layer_change_gcode|machine_end_gcode|machine_pause_gcode|machine_start_gcode|template_custom_gcode|printing_by_object_gcode|before_layer_change_gcode|time_lapse_gcode|wrapping_detection_gcode)(?:;|$)/;
   if (list("different_settings_to_system").some((value) => gcodeKeys.test(value)))
     problems.push("different_settings_to_system names a G-code setting (Studio asks to confirm modified G-codes)");
+  // Studio's command line (`--export-settings`) reads `printable_height` without a default and crashes on a file
+  // without it (a null dereference, `BambuStudio.cpp`), and stops when `filament_is_support` isn't one for each
+  // filament. The app fills what is missing from its defaults, but not quietly: `enable_prime_tower` defaults to off,
+  // so a plate in several filaments without it is drawn and sliced again without its tower.
+  if (list("printable_height").length === 0)
+    problems.push("project_settings.config has no printable_height (Studio's command line crashes)");
+  if (list("filament_is_support").length !== filaments)
+    problems.push(`filament_is_support has ${list("filament_is_support").length} entries, ${filaments} filaments`);
+  if (filaments > 1 && list("enable_prime_tower").length === 0)
+    problems.push("project_settings.config has no enable_prime_tower (Studio draws no tower: its default is off)");
   // The prime tower of a plate in two filaments or more: Studio draws it, and keeps it when the plate is sliced again,
   // at the plate's `wipe_tower_x`/`_y` (one value per plate, its front left corner, from the plate's origin), and at
   // its own default (15, 220) when the file says none: off the X2D's plate for any tower deeper than 36 mm.

@@ -41,6 +41,7 @@ const settings = {
   filament_id: ["OFUanySo", "OFDSrzZ8"],
   printer_model: "Bambu Lab X2D",
   printable_area: ["0x0", "256x0", "256x256", "0x256"],
+  printable_height: "261",
   enable_prime_tower: "1",
   prime_tower_width: "35",
   wipe_tower_x: ["211"],
@@ -58,6 +59,7 @@ const settings = {
   filament_diameter: ["1.75", "1.75"],
   filament_type: ["PLA", "PETG"],
   filament_colour: ["#F2754E", "#4F7FC7"],
+  filament_is_support: ["0", "0"],
   filament_settings_id: ["Bambu PLA Basic @BBL X2D 0.4 nozzle", "Generic PETG @BBL X2D 0.4 nozzle"],
   nozzle_temperature: ["220", "250"],
   textured_plate_temp: ["55", "70"],
@@ -175,6 +177,19 @@ describe("packGcode3mf", () => {
     const model = strFromU8(files["3D/3dmodel.model"] ?? new Uint8Array()).replace("BambuStudio-", "OrcaSlicer-");
     files["3D/3dmodel.model"] = strToU8(model);
     expect(bambuStudioProblems(zipSync(files))).toEqual([expect.stringContaining('not "BambuStudio-<version>"')]);
+  });
+
+  it("fails a file without what Studio's command line crashes on (printable_height) or stops on (filament_is_support), or its tower's switch", () => {
+    // slicer-rs's files carried none of them before release 43: Studio 2.9's `--export-settings` segfaulted on them.
+    const files = unzipSync(packed());
+    const project = JSON.parse(strFromU8(files["Metadata/project_settings.config"] ?? new Uint8Array()));
+    for (const key of ["printable_height", "filament_is_support", "enable_prime_tower"]) delete project[key];
+    files["Metadata/project_settings.config"] = strToU8(JSON.stringify(project));
+    expect(bambuStudioProblems(zipSync(files))).toEqual([
+      expect.stringContaining("no printable_height"),
+      expect.stringContaining("filament_is_support has 0 entries"),
+      expect.stringContaining("no enable_prime_tower"),
+    ]);
   });
 
   it("writes the project settings as Bambu Studio writes its own: its header, none of a preset's, the tower kept", () => {
