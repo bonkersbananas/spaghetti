@@ -114,7 +114,7 @@ function CaptureButton() {
           }
         }}
         aria-label="New idea"
-        data-capture
+        data-tab-capture
         aria-description="Hold to take a photo"
         style={{ WebkitTouchCallout: "none" }}
         className="pressable press-tomato focus-ring bg-tomato text-on-accent shadow-raised flex size-12 items-center justify-center rounded-lg select-none"

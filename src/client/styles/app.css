@@ -656,23 +656,23 @@ html[data-action-tray] .sg-tabbar {
 /* One tomato button per screen: while a tray (the page's own primary bar) shows, the tab bar's + draws quiet, a tomato
  * plus in a ring on the cream, same size, place and tap. Here, not in TabBar's classes (every first load carries those).
  * `data-quiet` shows it by hand (the styleguide). */
-html[data-action-tray] [data-capture],
-[data-capture][data-quiet] {
+html[data-action-tray] [data-tab-capture],
+[data-tab-capture][data-quiet] {
   background-color: transparent;
   color: var(--sg-tomato-ink);
   border: 1.5px solid var(--sg-tomato-ink);
 }
 /* The raised shadow goes, but the keyboard ring (focus-ring's box-shadow) stays; the press tints softly, not deeper. */
-html[data-action-tray] [data-capture]:not(:focus-visible),
-[data-capture][data-quiet]:not(:focus-visible) {
+html[data-action-tray] [data-tab-capture]:not(:focus-visible),
+[data-tab-capture][data-quiet]:not(:focus-visible) {
   box-shadow: none;
 }
-html[data-action-tray] [data-capture][data-pressed],
-[data-capture][data-quiet][data-pressed] {
+html[data-action-tray] [data-tab-capture][data-pressed],
+[data-tab-capture][data-quiet][data-pressed] {
   background-color: var(--sg-tomato-soft);
 }
 @media (pointer: fine) {
-  html[data-action-tray] [data-capture]:active {
+  html[data-action-tray] [data-tab-capture]:active {
     background-color: var(--sg-tomato-soft);
   }
 }

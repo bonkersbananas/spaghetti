@@ -128,7 +128,7 @@ export function ControlSection() {
             </div>
             <div className="bg-cream flex h-16 items-center justify-center pb-2">
               <span
-                data-capture
+                data-tab-capture
                 data-quiet
                 className="flex size-12 items-center justify-center rounded-lg"
                 role="img"
