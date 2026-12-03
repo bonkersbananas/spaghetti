@@ -18,14 +18,11 @@ export default function CommentsLine({
   bare = false,
   counted = false,
   oneLine = false,
-  lines = 2,
 }: {
   bare?: boolean;
   counted?: boolean;
   /** One line on phones too, cut short (the phone's Now block: the thread has the rest). */
   oneLine?: boolean;
-  /** With `oneLine`: how many lines the comment may take. Two where the screen has room, one where it has not. */
-  lines?: 1 | 2;
 }) {
   const { data } = useQuery(unreadQuery);
   const { data: people } = useQuery(peopleQuery);
@@ -49,7 +46,7 @@ export default function CommentsLine({
           // "Who on Name: what they wrote", cut at its end.
           <>
             <span className="md:hidden">
-              <span className={lines === 1 ? "block truncate" : "line-clamp-2 break-words"}>
+              <span className="line-clamp-2 break-words">
                 <span className="text-ink font-semibold">{line.who}</span>: {line.quote}
               </span>
               <span className="text-ink-faint block truncate">{line.what}</span>
