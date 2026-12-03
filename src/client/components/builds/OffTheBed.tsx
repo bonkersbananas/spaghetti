@@ -39,7 +39,7 @@ interface OffTheBedProps {
   shortcut?: string[];
   /**
    * A card in a grid of cards (Builds, from `lg`): the three outcomes sit last, at the foot of the card, with Claude's
-   * suggestion on its own line above them, so the answer rows of cards side by side line up whatever the lines above.
+   * suggestion on its own line under them, as on phones, so the answer rows of cards side by side line up whatever the lines above.
    */
   pinned?: boolean;
   className?: string;
@@ -115,7 +115,7 @@ export function OffTheBed({
         )}
       </div>
       {onPick && (
-        <div className={cn(pinned && "lg:order-last lg:mt-auto")}>
+        <div className={cn(pinned && "flex flex-col gap-2.5 lg:order-last lg:mt-auto")}>
           <OutcomePicker
             value={picked}
             onChange={(outcome) => {
@@ -124,9 +124,22 @@ export function OffTheBed({
             size="md"
             suggested={photoRead?.outcome ?? null}
           />
+          {/* A grid card: Claude's line sits under the buttons, in room kept for two lines on every card, so the rows line up. */}
+          {pinned && (
+            <div className="max-lg:empty:hidden lg:min-h-10">
+              {photoRead && (
+                <PhotoReadNote
+                  read={photoRead}
+                  withTags={withTags}
+                  clamp
+                  className={cn(reasonHidden && "max-md:hidden")}
+                />
+              )}
+            </div>
+          )}
         </div>
       )}
-      {photoRead && (
+      {!pinned && photoRead && (
         <PhotoReadNote read={photoRead} withTags={withTags} className={cn(reasonHidden && "max-md:hidden")} />
       )}
     </div>
