@@ -28,7 +28,13 @@ export function ToAnswerRow({ prints, className }: ToAnswerRowProps) {
   const first = ordered[0];
   if (!first) return null;
   const count = ordered.length;
-  const shown = ordered.slice(0, STACK);
+  // The prints with a picture of their own lead the stack (the sheet still opens on the oldest), so a real photo is
+  // never buried under placeholder tiles.
+  const covers = ordered.map((print) => ({ ...print, cover: printCoverOf(print.item, print.attempt) }));
+  const shown = [
+    ...covers.filter(({ cover }) => cover.kind !== "note"),
+    ...covers.filter(({ cover }) => cover.kind === "note"),
+  ].slice(0, STACK);
   return (
     <button
       type="button"
@@ -38,15 +44,16 @@ export function ToAnswerRow({ prints, className }: ToAnswerRowProps) {
         className,
       )}
     >
-      <span className="flex shrink-0 items-center" aria-hidden>
-        {shown.map(({ item, attempt }, index) => (
+      <span className="relative flex shrink-0 items-center" aria-hidden>
+        {shown.map(({ attempt, cover }, index) => (
           <CoverPicture
             key={attempt.id}
             small
-            cover={printCoverOf(item, attempt)}
+            cover={cover}
             glyph={<BuildsIcon size={18} aria-hidden />}
             inset="p-0"
             className={cn("ring-cream size-12 shrink-0 rounded-md ring-2", index > 0 && "-ml-4")}
+            style={{ zIndex: STACK - index }}
           />
         ))}
       </span>
