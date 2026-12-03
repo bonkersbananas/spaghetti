@@ -258,6 +258,9 @@ export interface TextAreaProps extends ComponentPropsWithRef<"textarea"> {
  */
 const nativeSizing = typeof CSS !== "undefined" && CSS.supports("field-sizing", "content");
 
+/** A title this long or longer is set a step down (`text-headline-sm`), so a MakerWorld-length name takes two lines on a phone. */
+export const LONG_TITLE = 40;
+
 /** A textarea that grows with its text, so notes never scroll inside a box. */
 export const TextArea = forwardRef<HTMLTextAreaElement, TextAreaProps>(function TextArea(
   {
@@ -278,6 +281,9 @@ export const TextArea = forwardRef<HTMLTextAreaElement, TextAreaProps>(function 
   const autoId = useId();
   const fieldId = id ?? autoId;
   const innerRef = useRef<HTMLTextAreaElement | null>(null);
+
+  const typed = props.value ?? props.defaultValue;
+  const longTitle = appearance === "title" && typeof typed === "string" && typed.length > LONG_TITLE;
 
   const resize = useCallback(() => {
     const el = innerRef.current;
@@ -343,7 +349,8 @@ export const TextArea = forwardRef<HTMLTextAreaElement, TextAreaProps>(function 
           appearance === "plain" &&
             "text-lead text-ink placeholder:text-ink-faint md:text-body w-full bg-transparent focus:shadow-none",
           appearance === "title" &&
-            "font-display text-headline text-ink placeholder:text-ink-faint w-full bg-transparent font-semibold focus:shadow-none",
+            "font-display text-ink placeholder:text-ink-faint w-full bg-transparent font-semibold focus:shadow-none",
+          appearance === "title" && (longTitle ? "text-headline-sm" : "text-headline"),
           appearance === "title" && borrowedPlaceholder && "max-md:placeholder-shown:text-title",
           error && "shadow-ring-error focus:shadow-ring-error",
         )}
