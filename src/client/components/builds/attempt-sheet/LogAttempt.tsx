@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/Button";
 import { CameraIcon, ImageIcon, MoveDownIcon, PlusIcon } from "@/components/ui/icons";
 import { Kbd } from "@/components/ui/Kbd";
 import { openLarge } from "@/components/ui/OpenLarge";
+import { PhotoAddPair } from "@/components/ui/PhotoAddPair";
 import { AddPhotoTile, PhotoThumb, useFilePicker } from "@/components/ui/PhotoTiles";
 import { Sheet } from "@/components/ui/Sheet";
 import { toast } from "@/components/ui/Toast";
@@ -401,10 +402,7 @@ export function LogAttempt({
             !isDesktop && photos.length === 0 ? (
               // One-handed at the printer: two wide, short tiles across the sheet, easy to hit with a thumb, and the
               // note comes sooner than under the old pair of squares.
-              <div className="grid grid-cols-2 gap-2.5">
-                <AddPhotoTile size="row" icon={CameraIcon} label="Take photo" onClick={openCamera} />
-                <AddPhotoTile size="row" icon={ImageIcon} label="Library" onClick={library.open} />
-              </div>
+              <PhotoAddPair size="tile" onCamera={openCamera} onLibrary={library.open} />
             ) : (
               <div className="-mx-5 flex gap-2.5 overflow-x-auto px-5 py-1 md:-mx-6 md:px-6">
                 {photos.map((photo, index) => (

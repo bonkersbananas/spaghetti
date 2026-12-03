@@ -738,7 +738,7 @@ describe("open in Bambu Studio: signed links (decision 0058)", () => {
     const download = await request(`/api/files/${id}/sliced`, { cookie });
     expect(new Uint8Array(await download.arrayBuffer())).toEqual(bytes);
     const tag = download.headers.get("etag") ?? "";
-    expect(tag).toMatch(/\.studio1"$/);
+    expect(tag).toMatch(/\.studio2"$/);
     const again = await request(`/api/files/${id}/sliced`, { cookie, headers: { "if-none-match": tag } });
     expect(again.status).toBe(304);
     const object = await env.PHOTOS.head(`files/${id}/sliced`);
@@ -769,7 +769,7 @@ describe("open in Bambu Studio: signed links (decision 0058)", () => {
     const head = await request(`/api/files/${id}/sliced`, { cookie, method: "HEAD" });
     expect(head.status).toBe(200);
     expect(Number(head.headers.get("content-length"))).toBe(whole.length);
-    expect(head.headers.get("etag")).toMatch(/\.studio1"$/);
+    expect(head.headers.get("etag")).toMatch(/\.studio2"$/);
     expect((await head.arrayBuffer()).byteLength).toBe(0);
     // A range of it isn't served on its own (it would be a range of other bytes than the stored file's): the whole.
     const ranged = await request(`/api/files/${id}/sliced`, { cookie, headers: { range: "bytes=0-99" } });
@@ -832,7 +832,7 @@ describe("open in Bambu Studio: signed links (decision 0058)", () => {
     const download = await request(`/api/files/${id}/sliced`, { cookie });
     const tag = download.headers.get("etag") ?? "";
     expect(new Uint8Array(await download.arrayBuffer())).toEqual(stored);
-    expect(tag).not.toContain("studio1");
+    expect(tag).not.toContain("studio2");
     expect((await request(`/api/files/${id}/sliced`, { cookie, headers: { "if-none-match": tag } })).status).toBe(304);
   });
 

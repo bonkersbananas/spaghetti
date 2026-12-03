@@ -429,6 +429,7 @@ export function PrintingCard({
               withTags={false}
               brief={inRow && !!lead}
               reasonHidden={inRow}
+              pinned={desktop === "wide" || desktop === "stack"}
               // Offline a saved build can't be changed (decision 0005), as in the attempt sheet: no photo then.
               snap={
                 readOnly ? undefined : (
@@ -440,7 +441,10 @@ export function PrintingCard({
               }
               className={cn(
                 "pointer-events-auto",
-                desktop === "row" ? "md:mt-auto" : "md:mt-3",
+                // A grid card (`pinned`) takes the room itself: its answer row is the foot, the rest above it.
+                desktop === "row" && "md:mt-auto",
+                desktop === "half" && "md:mt-3",
+                (desktop === "wide" || desktop === "stack") && "md:mt-3 lg:mt-0 lg:flex-1",
                 inRow && "max-md:mt-auto",
               )}
             />
