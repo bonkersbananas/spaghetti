@@ -220,5 +220,5 @@ test("on a phone the capture sheet opens with the note focused once it has settl
   await page.keyboard.type("A kettle handle");
   await expect(note).toHaveValue("A kettle handle");
   await expect(page.getByRole("button", { name: "Take photo" })).toBeInViewport();
-  await expect(page.getByRole("button", { name: "From library" })).toBeInViewport();
+  await expect(page.getByRole("button", { name: "Library" })).toBeInViewport();
 });

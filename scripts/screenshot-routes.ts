@@ -4759,6 +4759,30 @@ export const shots: Shot[] = [
     cleanup: unmockToday,
   },
   {
+    // Several prints off the bed at once, answer rows side by side (titles of one and two lines, Claude's suggestion).
+    name: "builds-several-waiting",
+    path: "/builds",
+    prepare: async (page) => {
+      await page.route(/\/api\/items\?stage=building/, async (route) => {
+        const response = await route.fetch();
+        const json = (await response.json()) as {
+          items: Array<{ attempts?: Array<{ outcome: string | null; endedAt?: number | null }> }>;
+        };
+        for (const item of json.items)
+          for (const attempt of item.attempts ?? [])
+            if (attempt.outcome === null && !attempt.endedAt) attempt.endedAt = Date.now() - 10 * 60_000;
+        await route.fulfill({ response, json });
+      });
+      await page.reload({ waitUntil: "networkidle" });
+      await page
+        .getByRole("heading", { name: /^On the bed/ })
+        .first()
+        .waitFor();
+      await page.waitForTimeout(600);
+    },
+    cleanup: unmockToday,
+  },
+  {
     // Every build in progress is printing: In progress says so in a line.
     name: "builds-all-on-the-bed",
     path: "/builds",
@@ -7720,6 +7744,34 @@ export const shots: Shot[] = [
     },
   },
   {
+    // The capture sheet before anything is added: the pair of photo buttons.
+    name: "capture-empty",
+    path: "/ideas",
+    prepare: async (page) => {
+      await page.getByRole("button", { name: "New idea" }).first().click();
+      await page.getByRole("dialog").waitFor();
+      await page.waitForTimeout(700);
+    },
+  },
+  {
+    // An idea with no photo yet: the way to give it its first ones.
+    name: "idea-no-photos",
+    path: "/ideas",
+    prepare: async (page) => {
+      const id = crypto.randomUUID();
+      await page.request.post("/api/items", {
+        headers: { Origin: new URL(page.url()).origin },
+        data: { id, createdAt: Date.now() - 60_000, title: "Pegboard hook for the soldering iron", note: "" },
+      });
+      await page.goto(`/ideas/${id}`);
+      await page
+        .getByRole("button", { name: /library|Add photos/i })
+        .first()
+        .waitFor();
+      await page.waitForTimeout(500);
+    },
+  },
+  {
     name: "capture",
     path: "/ideas",
     prepare: async (page) => {
@@ -9029,6 +9081,19 @@ export const shots: Shot[] = [
     path: `/builds/${SEED_BUILD_IDS.tugboat}`,
     prepare: async (page) => {
       await page.getByTestId("not-enough").waitFor();
+      await page.getByRole("button", { name: "How did it go?" }).first().click();
+      await page.getByRole("dialog", { name: /^Attempt/ }).waitFor();
+      await page.waitForTimeout(900);
+    },
+    cleanup: async (page) => {
+      await page.keyboard.press("Escape");
+    },
+  },
+  {
+    // The answer sheet of a print with no photo yet: the pair of big photo tiles above the note.
+    name: "answer-sheet-no-photo",
+    path: `/builds/${SEED_BUILD_IDS.towelHook}`,
+    prepare: async (page) => {
       await page.getByRole("button", { name: "How did it go?" }).first().click();
       await page.getByRole("dialog", { name: /^Attempt/ }).waitFor();
       await page.waitForTimeout(900);
