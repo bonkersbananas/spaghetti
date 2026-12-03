@@ -299,9 +299,10 @@ export const TextArea = forwardRef<HTMLTextAreaElement, TextAreaProps>(function 
     el.style.height = `${el.scrollHeight}px`;
   }, []);
 
-  // Re-measure when the value changes from outside (a reset, a loaded draft).
-  // biome-ignore lint/correctness/useExhaustiveDependencies: props.value is the trigger, not an input.
-  useLayoutEffect(resize, [resize, props.value]);
+  // Re-measure when the value changes from outside (a reset, a loaded draft), and when a title steps down a size
+  // (its font changes, its value doesn't).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: props.value and longTitle are triggers, not inputs.
+  useLayoutEffect(resize, [resize, props.value, longTitle]);
 
   // Re-measure when the web fonts arrive (Safari measures with the fallback font first and kept a
   // two-line title's height for one line of text) and when the box's width changes (rotation, a sheet).
