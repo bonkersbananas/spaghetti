@@ -822,3 +822,34 @@ describe("only a print still waiting, and words glued in a name", () => {
     expect(scorePrint({ name, startedAt: START }, [build({ id: "x", title })])).toEqual([]);
   });
 });
+
+describe("a print named exactly like an idea (Dec 3: the flexy ring)", () => {
+  const NAME = "Ultra Satisfying Fidget Flexy Ring! (NO TPU!)";
+  /** Made the day before with a note and a link: no file, nothing printed. */
+  const idea = build({
+    id: "flexy",
+    title: NAME,
+    stage: "idea",
+    startedAt: null,
+    madeAt: START - 33 * 60 * MINUTE,
+    attempts: 0,
+  });
+  const others = [tugboat, hooks];
+
+  it("scores the idea as having the print's name, though the title ends in '!' and a parenthesis", () => {
+    const [scored] = scorePrint({ name: NAME, startedAt: START }, [...others, idea]);
+    expect(scored).toMatchObject({ itemId: "flexy", score: 45, reasons: [{ kind: "title" }] });
+  });
+  it("asks about the idea rather than starting a build of its own unasked", () => {
+    const placement = placePrint(scorePrint({ name: NAME, startedAt: START }, [...others, idea]));
+    expect(placement).toMatchObject({ kind: "ask", suggestions: [{ itemId: "flexy" }] });
+  });
+  it("still scores it when the printer adds a copy number or the idea's title is spelled in plain letters", () => {
+    for (const name of [`${NAME}(2)`, "Ultra-Satisfying-Fidget-Flexy-Ring-NO-TPU"]) {
+      expect(scorePrint({ name, startedAt: START }, [idea])[0]?.reasons[0]).toMatchObject({ kind: "title" });
+    }
+  });
+  it("does not file it on the name alone: a title is not a file (decision 0089)", () => {
+    expect(placePrint(scorePrint({ name: NAME, startedAt: START }, [idea])).kind).toBe("ask");
+  });
+});
