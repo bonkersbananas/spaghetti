@@ -350,7 +350,7 @@ export function EditAttempt({
           photos={
             !isDesktop && photos.length === 0 ? (
               // The same two wide tiles as logging a print has, for a thumb at the printer.
-              <PhotoAddPair size="tile" onCamera={camera.open} onLibrary={library.open} />
+              <PhotoAddPair size="tile" onCamera={hasCamera ? camera.open : undefined} onLibrary={library.open} />
             ) : (
               <div className="-mx-5 flex gap-2.5 overflow-x-auto px-5 py-1 md:-mx-6 md:px-6">
                 {photos.map((photo, index) => (
