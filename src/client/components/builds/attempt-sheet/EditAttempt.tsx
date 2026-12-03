@@ -216,7 +216,7 @@ export function EditAttempt({
     }
     const mine = fresh?.attempts.find((other) => other.id === attempt.id);
     if (!fresh || !mine) return;
-    if (mine.outcome !== "success") {
+    if (mine.outcome === null) {
       toast.message(
         "Build left open",
         "The answer hasn't reached the server yet; it keeps trying. Finish it from its page.",
