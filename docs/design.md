@@ -153,7 +153,7 @@ The scale has one set of names and two sets of sizes: phones read slightly large
 | `text-caption`  | 12    | 12      | Tab labels, overlines (uppercase + `tracking-wider`) |
 | `text-micro`    | 11    | 11      | Two initials in the 24 px avatar (xs); nothing else  |
 
-**Long titles.** An editable title (`TextArea appearance="title"`: build, idea, twist, spool) is `text-headline`; once its text passes 40 characters (`LONG_TITLE`) it steps down to `text-headline-sm`, so a MakerWorld-length name ("Modern Scraper for Bambu Lab P1S / P2S / X1C / X2D") takes two lines at 390 px instead of three. Never clamped or cut: the whole name always shows, and it is the same field being edited.
+**Long titles.** An editable title (`TextArea appearance="title"`: build, idea, twist, spool) is `text-headline`; once its text passes 40 characters (`LONG_TITLE`) it steps down to `text-headline-sm`, so a MakerWorld-length name ("Modern Scraper for Bambu Lab P1S / P2S / X1C / X2D") takes two lines at 390 px instead of three. Never clamped or cut: the whole name always shows, and it is the same field being edited. The size is chosen at rest and held while the field has focus, so typing never makes it jump. The title stays the largest type on its page: on the build page "Attempts" is a `title`-size section heading and the empty attempts state uses `headingSize="title"`, both below the stepped title.
 
 Use `tabular` for numbers that line up (temperatures, durations, weights). Durations are written in full by `formatDuration` ("2 h 10 min"); the compact `formatDurationShort` ("2 h 10") is only for a caption with about 40 px, such as the times under the plates in a sheet's header, and whatever shows it says the full time (and grams) in its accessible label.
 
