@@ -204,9 +204,25 @@ export function EditAttempt({
   // onto the bed, nobody answered it differently. Otherwise the answer stands and the build stays open, said quietly.
   const finishWhenSaved = async () => {
     await flush();
-    const fresh = await freshItemView(queryClient, item.id).catch(() => null);
+    let asked = true;
+    const fresh = await freshItemView(queryClient, item.id).catch(() => {
+      asked = false;
+      return null;
+    });
+    // Gone (deleted): nothing to say. Not asked (no connection): nothing is known, so nothing is claimed.
+    if (!asked) {
+      toast.message("Build left open", "The connection wasn't there to finish it. Finish it from its page.");
+      return;
+    }
     const mine = fresh?.attempts.find((other) => other.id === attempt.id);
     if (!fresh || !mine) return;
+    if (mine.outcome !== "success") {
+      toast.message(
+        "Build left open",
+        "The answer hasn't reached the server yet; it keeps trying. Finish it from its page.",
+      );
+      return;
+    }
     if (!offersFinishBuild(fresh, mine, mine.outcome)) {
       toast.message(
         "Answer saved, build left open",
