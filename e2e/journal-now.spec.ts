@@ -291,6 +291,28 @@ test("phones: the journal's top is the prints, a short line per notice, then the
     await context.close();
   }
 
+  // The picks of the scout stay in this database once any spec has had them: the first screen must hold with them too.
+  await page.route(/\/api\/scout$/, (route) =>
+    route.fulfill({
+      json: {
+        scout: {
+          state: "ready",
+          monday: "2026-11-30",
+          picks: ["a", "b", "c"].map((id) => ({
+            id,
+            url: `https://example.com/${id}`,
+            site: "printables",
+            siteName: "Printables",
+            title: `Pick ${id}`,
+            why: "Fits.",
+            hasPicture: false,
+            status: "suggested",
+            itemId: null,
+          })),
+        },
+      },
+    }),
+  );
   await page.goto("/journal");
   const bed = page.getByRole("region", { name: "On the bed" });
   const comment = page.getByRole("link", { name: /Started it tonight/ });
