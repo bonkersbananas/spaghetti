@@ -259,7 +259,7 @@ test("phones: one or two prints stack, each card as tall as its own words", { ta
   for (const { blank } of await blankUnder(cards)) expect(blank).toBeLessThanOrEqual(12);
 });
 
-test("phones: the journal's top is the prints, one line per notice, then the filters, and the notebook on the first screen", {
+test("phones: the journal's top is the prints, a short line per notice, then the filters, and the notebook on the first screen", {
   tag: "@phone",
 }, async ({ page, isMobile }) => {
   test.skip(!isMobile, "The Now block is the phone's.");
@@ -309,12 +309,12 @@ test("phones: the journal's top is the prints, one line per notice, then the fil
   expect(bedTop).toBeLessThan(commentTop);
   expect(commentTop).toBeLessThan(filtersTop);
   expect(filtersTop).toBeLessThan(entryTop);
-  // The comment leads and is cut short however long it is; the idea's name sits quiet on its own line under it, whole,
-  // so at most one thing is cut.
+  // The comment leads and is cut at two lines however long it is; the idea's name sits quiet on its own line under it,
+  // whole, so at most one thing is cut.
   const name = comment.getByText("on Bath tugboat");
   await expect(name).toBeVisible();
   expect(await name.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-  expect((await comment.boundingBox())?.height).toBeLessThanOrEqual(72);
+  expect((await comment.boundingBox())?.height).toBeLessThanOrEqual(100);
   // And the notebook starts on the first screen.
   expect(entryTop).toBeLessThan(page.viewportSize()?.height ?? 0);
 });
