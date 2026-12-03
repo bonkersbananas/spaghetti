@@ -48,7 +48,7 @@ function Year() {
   );
 }
 
-const sentenceLink = "whitespace-nowrap text-ink decoration-ink/30 hover:decoration-ink underline underline-offset-4";
+const sentenceLink = "text-ink decoration-ink/30 hover:decoration-ink underline underline-offset-4";
 
 const percent = (insights: Insights) => Math.round((insights.outcomes.success / insights.prints) * 100);
 

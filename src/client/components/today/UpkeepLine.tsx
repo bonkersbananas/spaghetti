@@ -7,7 +7,7 @@ import { useDueUpkeep } from "@/lib/upkeep";
 
 /**
  * At most one quiet line when something is due, leading to the Printer page. Nothing when all is well. `oneLine` cuts
- * it short rather than wrapping (the phone's Now block: the Printer page has the rest).
+ * it at two lines rather than wrapping on (the phone's Now block: the Printer page has the rest).
  */
 export default function UpkeepLine({ oneLine = false }: { oneLine?: boolean }) {
   const due = useDueUpkeep();
@@ -23,9 +23,11 @@ export default function UpkeepLine({ oneLine = false }: { oneLine?: boolean }) {
   return (
     <Link to="/printer" className={quietRowClass}>
       <QuietRowContent icon={ClockIcon}>
-        {/* One line: the task's sentence gives way to an ellipsis, never "2 m…" of the count after it. */}
-        <span className={cn(oneLine && "flex min-w-0")}>
-          <span className={cn("text-ink font-semibold", oneLine && "truncate")}>{line.text}</span>
+        {/* Up to two lines: the task's sentence gives way to an ellipsis, never "2 m…" of the count after it. */}
+        <span className={cn(oneLine && "flex min-w-0 items-end")}>
+          <span className={cn("text-ink font-semibold", oneLine && "line-clamp-2 min-w-0 break-words")}>
+            {line.text}
+          </span>
           {line.more && (
             <span className={cn("text-ink-faint ml-1.5", oneLine && "shrink-0 whitespace-nowrap")}>· {line.more}</span>
           )}

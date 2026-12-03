@@ -49,3 +49,34 @@ test("opens the year from the journal and says what fixed a failure", async ({ p
   // Nothing on a bar is interactive: the months are described in words for screen readers.
   await expect(page.getByRole("list", { name: "Prints by month" }).locator("li").first()).toBeAttached();
 });
+
+for (const width of [390, 360]) {
+  test(`the year with three-digit counts fits a ${width} px phone`, async ({ page }) => {
+    await signIn(page);
+    await page.setViewportSize({ width, height: 800 });
+    const months = Array.from({ length: 12 }, (_, month) => ({
+      month,
+      success: 111,
+      partial: 100,
+      failed: 121,
+    }));
+    await page.route(/\/api\/insights\?/, async (route) => {
+      const { insights } = await (await route.fetch()).json();
+      await route.fulfill({
+        json: {
+          insights: {
+            ...insights,
+            prints: 999,
+            outcomes: { success: 678, partial: 116, failed: 205 },
+            months: insights.months.map((bar: object, index: number) => ({ ...bar, ...months[index] })),
+          },
+        },
+      });
+    });
+    await page.goto("/year");
+    await expect(page.getByText("came out partly")).toBeVisible();
+    await expect(page.getByText("turned to spaghetti")).toBeVisible();
+    const wider = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(wider).toBeLessThanOrEqual(0);
+  });
+}

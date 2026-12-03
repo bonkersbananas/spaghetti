@@ -49,7 +49,7 @@ export default function CommentsLine({
               <span className="max-md:hidden">on </span>
               {line.what}
             </span>
-            <span className="min-w-0 truncate">: {line.quote}</span>
+            <span className="min-w-0 max-md:line-clamp-2 md:truncate">: {line.quote}</span>
           </>
         ) : (
           <>

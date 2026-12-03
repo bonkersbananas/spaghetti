@@ -149,7 +149,7 @@ test("with nothing deleted the page says so for every kind", async ({ page }) =>
   await page.goto("/deleted");
   const sure = await (await page.request.get("/api/deleted")).json();
   test.skip(sure.items.length + sure.attempts.length + sure.things.length > 0, "something else was deleted");
-  await expect(page.getByText("waits here for a month first")).toBeVisible();
+  await expect(page.getByText("waits here first")).toBeVisible();
 });
 
 test("a Bring back that fails puts the row back and says whether it truly didn't happen", async ({ page }) => {
