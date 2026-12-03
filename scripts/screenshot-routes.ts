@@ -2683,6 +2683,52 @@ async function keepBuilds(
 }
 
 /**
+ * The builds list as a long evening leaves it: `printing` says whether one print is still on the bed, `waiting` how many
+ * are off it and unanswered (the seed's waiting print is copied, with other names, when more are asked for). The
+ * rest of the list stays as it is.
+ */
+async function bedMix(page: Page, { printing, waiting }: { printing: boolean; waiting: number }) {
+  const names = ["Cable comb", "Soap dish", "Plant label", "Key hook", "Phone stand", "Spice lid", "Coaster"];
+  type Row = {
+    id: string;
+    title?: string;
+    stage: string;
+    photos?: unknown[];
+    attempts?: Array<{ id: string; outcome: string | null; endedAt?: number | null }>;
+  };
+  await page.route(/\/api\/items\?stage=/, async (route) => {
+    const response = await route.fetch();
+    const json = (await response.json()) as { items: Row[] };
+    const open = (item: Row) => item.stage === "building" && item.attempts?.some((a) => a.outcome === null);
+    const bed = json.items.filter(open);
+    const stillPrinting = bed.find((item) => item.id === SEED_BUILD_IDS.towelHook);
+    const template = bed.find((item) => item.id === SEED_BUILD_IDS.drawerDivider);
+    const rest = json.items.filter((item) => !open(item));
+    const made: Row[] = [];
+    if (printing && stillPrinting) made.push(stillPrinting);
+    for (let index = 0; index < waiting && template; index++) {
+      const copy = structuredClone(template);
+      if (index > 0) {
+        copy.id = `${template.id.slice(0, -4)}f${String(index).padStart(3, "0")}`;
+        copy.title = names[index % names.length];
+        // Every other copy has no photo yet: its plate render or glyph stands in.
+        if (index % 2 === 0) copy.photos = [];
+        for (const attempt of copy.attempts ?? []) {
+          attempt.id = `${copy.id}-a`;
+          if (attempt.outcome === null) attempt.endedAt = Date.now() - (waiting - index) * 50 * 60_000;
+        }
+      } else
+        for (const attempt of copy.attempts ?? [])
+          if (attempt.outcome === null) attempt.endedAt = Date.now() - waiting * 50 * 60_000;
+      made.push(copy);
+    }
+    json.items = [...made, ...rest];
+    await route.fulfill({ response, json });
+  });
+  await page.reload({ waitUntil: "networkidle" });
+}
+
+/**
  * Prints the printer bridge files (decision 0076), through an agent token as the bridge sends them, so the shots show
  * what the real matcher made of them. Each shot removes what it filed; the agent stays (the Agents shots run before).
  */
@@ -4759,7 +4805,7 @@ export const shots: Shot[] = [
     cleanup: unmockToday,
   },
   {
-    // Several prints off the bed at once, answer rows side by side (titles of one and two lines, Claude's suggestion).
+    // Several prints off the bed at once: answer cards side by side on desktop, one "N prints to answer" row on a phone.
     name: "builds-several-waiting",
     path: "/builds",
     prepare: async (page) => {
@@ -4775,7 +4821,34 @@ export const shots: Shot[] = [
       });
       await page.reload({ waitUntil: "networkidle" });
       await page
-        .getByRole("heading", { name: /^On the bed/ })
+        .getByText(/^(On the bed|\d+ prints? to answer)/)
+        .first()
+        .waitFor();
+      await page.waitForTimeout(600);
+    },
+    cleanup: unmockToday,
+  },
+  {
+    // A phone's evening: one print still printing (its compact card), five off the bed in one row.
+    name: "builds-bed-printing-five-waiting",
+    path: "/builds",
+    prepare: async (page) => {
+      await bedMix(page, { printing: true, waiting: 5 });
+      await page
+        .getByText(/^(5 prints to answer|On the bed)/)
+        .first()
+        .waitFor();
+      await page.waitForTimeout(600);
+    },
+    cleanup: unmockToday,
+  },
+  {
+    name: "builds-bed-one-waiting",
+    path: "/builds",
+    prepare: async (page) => {
+      await bedMix(page, { printing: false, waiting: 1 });
+      await page
+        .getByText(/^(1 print to answer|On the bed)/)
         .first()
         .waitFor();
       await page.waitForTimeout(600);

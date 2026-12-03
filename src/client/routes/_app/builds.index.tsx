@@ -1,9 +1,12 @@
 import type { Person } from "@shared/api";
+import { creditedTo } from "@shared/attempts";
+import { isOffTheBed } from "@shared/print-progress";
 import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { BuildCard, BuildRow, BuildTile } from "@/components/builds/BuildCard";
 import { LazyStartBuildSheet } from "@/components/builds/LazyStartBuildSheet";
+import { ToAnswerRow } from "@/components/builds/ToAnswerRow";
 import { SpoolStrand } from "@/components/illustrations/SpoolStrand";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { RecentlyDeletedLink } from "@/components/shell/RecentlyDeletedLink";
@@ -89,7 +92,10 @@ function Builds() {
 
   const onBed = useMemo(() => printingAttempts(items, now, live), [items, now, live]);
   const BedCards = bedCards.use()?.BedCards;
-  if (onBed.length > 0 && !BedCards) void bedCards.start();
+  const PrintingCard = bedCards.use()?.PrintingCard;
+  const printing = onBed.filter(({ attempt }) => !isOffTheBed(attempt));
+  const waiting = onBed.filter(({ attempt }) => isOffTheBed(attempt));
+  if (onBed.length > 0 && !BedCards && !PrintingCard) void bedCards.start();
   const onBedIds = new Set(onBed.map(({ item }) => item.id));
   const inProgress = items.filter((item) => item.stage === "building" && !onBedIds.has(item.id)).sort(byActivity);
   const done = items.filter((item) => item.stage === "done").sort(byFinished);
@@ -124,18 +130,46 @@ function Builds() {
       ) : (
         <div className="flex flex-col gap-12 md:gap-16">
           {/* Only what is physically on the plate; with nothing there the section isn't drawn. */}
-          {onBed.length > 0 && (
-            <Section title="On the bed" count={onBed.length > 1 ? onBed.length : undefined}>
-              {BedCards ? (
-                // J and K walk these too, before the In progress grid.
-                <div data-picks>
-                  <BedCards prints={onBed} people={byId} via={via} unread={unread} spread />
-                </div>
-              ) : (
-                <Skeleton className="h-44 rounded-lg" />
-              )}
-            </Section>
-          )}
+          {onBed.length > 0 &&
+            (isDesktop ? (
+              <Section title="On the bed" count={onBed.length > 1 ? onBed.length : undefined}>
+                {BedCards ? (
+                  // J and K walk these too, before the In progress grid.
+                  <div data-picks>
+                    <BedCards prints={onBed} people={byId} via={via} unread={unread} spread />
+                  </div>
+                ) : (
+                  <Skeleton className="h-44 rounded-lg" />
+                )}
+              </Section>
+            ) : (
+              // A phone: what is still printing keeps its compact card; the prints off the bed waiting for an answer
+              // are one row that opens the answer sheet, not a card each (six after a long evening are two screens).
+              <div className="flex flex-col gap-4">
+                {printing.length > 0 && (
+                  <Section title="On the bed">
+                    {PrintingCard ? (
+                      <div data-picks className="flex flex-col gap-4">
+                        {printing.map(({ item, attempt }) => (
+                          <PrintingCard
+                            key={attempt.id}
+                            compact
+                            item={item}
+                            attempt={attempt}
+                            unread={unread(item.id)}
+                            person={byId.get(creditedTo(attempt) ?? "")}
+                            via={via(attempt.createdVia)}
+                          />
+                        ))}
+                      </div>
+                    ) : (
+                      <Skeleton className="h-28 rounded-lg" />
+                    )}
+                  </Section>
+                )}
+                <ToAnswerRow prints={waiting} />
+              </div>
+            ))}
           {/* Everything in progress on the bed: no section for nothing, as with an empty bed. */}
           {(inProgress.length > 0 || onBed.length === 0) && (
             <Section
