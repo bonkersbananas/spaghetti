@@ -218,18 +218,25 @@ export const AttemptResult = forwardRef<HTMLAnchorElement, AttemptResultProps>(f
       onOpen={onOpen}
       inCard={action ? "sm" : undefined}
     >
-      <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <OutcomeChip outcome={attempt.outcome} offTheBed={isOffTheBed(attempt)} />
-        <span className="text-small text-ink-faint ml-auto shrink-0 whitespace-nowrap">
-          <span className="md:hidden">attempt {hit.number} · </span>
-          {relativeTime(attempt.printedAt)}
+      {/* Under "What worked" every row worked: the chip would only cost a line, so the time follows the name instead. */}
+      {!action && (
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <OutcomeChip outcome={attempt.outcome} offTheBed={isOffTheBed(attempt)} />
+          <span className="text-small text-ink-faint ml-auto shrink-0 whitespace-nowrap">
+            <span className="md:hidden">attempt {hit.number} · </span>
+            {relativeTime(attempt.printedAt)}
+          </span>
         </span>
-      </span>
+      )}
       <span className="text-body text-ink line-clamp-2 min-w-0 font-semibold">
         <Highlight text={title} terms={terms} />
-        <span className="text-small text-ink-faint hidden font-medium md:inline">
+        <span className={cn("text-small text-ink-faint font-medium", action ? "max-md:block" : "hidden md:inline")}>
           {" "}
-          <span className="whitespace-nowrap">· attempt {hit.number}</span>
+          <span className="whitespace-nowrap">
+            <span className={cn(!!action && "max-md:hidden")}>· </span>
+            attempt {hit.number}
+            {action && ` · ${relativeTime(attempt.printedAt)}`}
+          </span>
         </span>
         {hit.partsLabel && (
           <span className="text-small text-ink-faint font-medium">
@@ -399,7 +406,9 @@ export const ItemResult = forwardRef<HTMLAnchorElement, ItemResultProps>(functio
   // A count goes with the name, as an attempt's number does ("· 3 attempts"); a time sits at the chips' end. Beside
   // two chips a count would wrap onto a line of its own on a phone.
   const count =
-    item.stage !== "idea" && hit.attempts ? `${hit.attempts} ${hit.attempts === 1 ? "attempt" : "attempts"}` : null;
+    item.stage !== "idea" && hit.attempts
+      ? `${hit.attempts}\u00a0${hit.attempts === 1 ? "attempt" : "attempts"}`
+      : null;
   const meta =
     item.stage === "idea"
       ? `Captured ${inlineTime(item.createdAt)}`

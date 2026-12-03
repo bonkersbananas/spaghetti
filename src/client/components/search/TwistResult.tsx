@@ -33,8 +33,8 @@ export const TwistResult = forwardRef<HTMLAnchorElement, TwistResultProps>(funct
       photo={photo ? { src: photoSrc(photo.id, "thumb"), color: photo.color || undefined } : null}
       tile={<NoteFace note={twist.note.trim() || changesLine(twist) || twist.name} compact />}
       tileClassName="bg-note relative overflow-hidden"
-      size={compact ? "sm" : "lg"}
-      align={compact ? "center" : "start"}
+      size="lg"
+      align="start"
       selected={selected}
     >
       <span className="flex min-w-0 flex-1 flex-col gap-1.5 py-0.5">

@@ -3996,6 +3996,7 @@ export const shots: Shot[] = [
     prepare: async (page: Page) => {
       await page.getByRole("searchbox", { name: "Search" }).blur();
       await page.getByRole("heading", { level: 2 }).first().waitFor();
+      await page.evaluate(() => window.scrollTo(0, 0));
     },
   })),
   {

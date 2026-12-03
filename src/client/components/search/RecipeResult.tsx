@@ -37,8 +37,7 @@ export const RecipeResult = forwardRef<HTMLButtonElement, RecipeResultProps>(fun
       onPointerEnter={onHover}
       onClick={onOpen}
       className={cn(
-        "pressable focus-ring flex w-full gap-3.5 rounded-lg p-2 text-left md:gap-4",
-        compact ? "items-center" : "items-start",
+        "pressable focus-ring flex w-full items-start gap-3.5 rounded-lg p-2 text-left md:gap-4",
         selected ? "bg-cream shadow-ring" : "hover:bg-ink/4",
       )}
     >
@@ -47,16 +46,11 @@ export const RecipeResult = forwardRef<HTMLButtonElement, RecipeResultProps>(fun
           src={photoSrc(photo.id, "thumb")}
           alt=""
           color={photo.color || undefined}
-          className={cn("shrink-0 rounded-md", compact ? "size-12" : "size-20 md:size-24")}
+          className="size-20 shrink-0 rounded-md md:size-24"
         />
       ) : (
-        <span
-          className={cn(
-            "bg-basil-soft text-basil-ink flex shrink-0 items-center justify-center rounded-md",
-            compact ? "size-12" : "size-20 md:size-24",
-          )}
-        >
-          <RecipeIcon size={compact ? 20 : 26} aria-hidden />
+        <span className="bg-basil-soft text-basil-ink flex size-20 shrink-0 items-center justify-center rounded-md md:size-24">
+          <RecipeIcon size={26} aria-hidden />
         </span>
       )}
       <span className="flex min-w-0 flex-1 flex-col gap-1.5 py-0.5">
