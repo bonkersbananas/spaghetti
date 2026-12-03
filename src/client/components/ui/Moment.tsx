@@ -63,7 +63,7 @@ export function Moment({
             <span aria-hidden className="contents">
               {picture}
             </span>
-            <p className="text-headline text-ink">{children}</p>
+            <h2 className="text-title text-ink">{children}</h2>
           </m.div>
         </div>
       )}
