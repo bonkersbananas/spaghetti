@@ -311,7 +311,7 @@ test("phones: the journal's top is the prints, a short line per notice, then the
   expect(filtersTop).toBeLessThan(entryTop);
   // The comment leads and is cut at two lines however long it is; the idea's name sits quiet on its own line under it,
   // whole, so at most one thing is cut.
-  const name = comment.getByText("on Bath tugboat");
+  const name = comment.getByText("Bath tugboat", { exact: true });
   await expect(name).toBeVisible();
   expect(await name.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   expect((await comment.boundingBox())?.height).toBeLessThanOrEqual(100);

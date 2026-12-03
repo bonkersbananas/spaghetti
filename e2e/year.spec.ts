@@ -66,8 +66,37 @@ for (const width of [390, 360]) {
         json: {
           insights: {
             ...insights,
-            prints: 999,
-            outcomes: { success: 678, partial: 116, failed: 205 },
+            prints: 82,
+            outcomes: { success: 45, partial: 16, failed: 21 },
+            made: Array.from({ length: 12 }, (_, i) => ({
+              itemId: `m${i}`,
+              title: `Cube ${i}`,
+              photo: { id: `p${i}`, color: "#aaa" },
+            })),
+            madeTotal: 40,
+            longestBuilds: [
+              {
+                itemId: "l1",
+                title: "Averyveryveryveryverylongunbrokentitleforabuildwithoutspaces",
+                attempts: 12,
+                photo: null,
+                outcomes: Array(12).fill("failed"),
+                offBed: Array(12).fill(false),
+              },
+            ],
+            byMaterial: [
+              { label: "PETG-CF Bambu Support for PLA", total: 123, worked: 45, percent: 37 },
+              { label: "PLA", total: 100, worked: 90, percent: 90 },
+            ],
+            byPlate: [{ label: "Textured PEI plate with a very long name", total: 123, worked: 45, percent: 37 }],
+            failures: [
+              {
+                slug: "bed-adhesion-and-more",
+                label: "Bed adhesion problems on the first layer",
+                count: 123,
+                fixes: [{ phrase: "a warmer bed and a slower first layer", count: 3 }],
+              },
+            ],
             months: insights.months.map((bar: object, index: number) => ({ ...bar, ...months[index] })),
           },
         },

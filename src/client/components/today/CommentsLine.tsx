@@ -39,17 +39,25 @@ export default function CommentsLine({
   const search = { thread: 1, comment: thread.latestId } as never;
   const row = (
     <QuietRowContent icon={CommentIcon} iconClassName={counted ? undefined : "text-tomato-ink"}>
-      <span className={cn("md:block md:truncate", oneLine && "grid grid-cols-[auto_minmax(0,1fr)] md:block")}>
+      <span className={cn("md:block md:truncate", oneLine && "block")}>
         {oneLine && line.quote ? (
-          // On a phone the comment leads its line and the idea's name sits quiet on a line of its own, so at most one
-          // of them is ever cut; from md up it is the one line "Who on Name: what they wrote", cut at its end.
+          // On a phone the comment runs as one text, "Who: what they wrote", up to two lines, and the idea's name sits
+          // quiet on a line of its own under it, so at most one of them is ever cut; from md up it is the one line
+          // "Who on Name: what they wrote", cut at its end.
           <>
-            <span className="text-ink font-semibold">{line.who}</span>{" "}
-            <span className="text-ink-faint md:text-ink max-md:order-last max-md:col-span-2 max-md:truncate md:inline-block md:max-w-1/2 md:truncate md:align-bottom md:font-semibold">
-              <span className="max-md:hidden">on </span>
-              {line.what}
+            <span className="md:hidden">
+              <span className="line-clamp-2 break-words">
+                <span className="text-ink font-semibold">{line.who}</span>: {line.quote}
+              </span>
+              <span className="text-ink-faint block truncate">{line.what}</span>
             </span>
-            <span className="min-w-0 max-md:line-clamp-2 md:truncate">: {line.quote}</span>
+            <span className="max-md:hidden">
+              <span className="text-ink font-semibold">{line.who}</span>{" "}
+              <span className="text-ink inline-block max-w-1/2 truncate align-bottom font-semibold">
+                on {line.what}
+              </span>
+              <span>: {line.quote}</span>
+            </span>
           </>
         ) : (
           <>
