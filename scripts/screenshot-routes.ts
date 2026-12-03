@@ -9385,8 +9385,8 @@ export const shots: Shot[] = [
         .click();
       await page.waitForTimeout(400);
       await dialog.getByRole("button", { name: "Done" }).click();
-      await page.getByText("All answered").waitFor();
-      await settleSheet(page);
+      // The pot leaves after ~1 s (0.9 s with reduced motion): shoot while it shows, no settling wait first.
+      await page.locator("[data-moment]").getByText("All answered").waitFor();
     },
     cleanup: resetAnswers,
   },
