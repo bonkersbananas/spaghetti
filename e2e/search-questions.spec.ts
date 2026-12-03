@@ -113,6 +113,26 @@ test("a material leads with the prints that worked; its recipe and twist follow 
   }
 });
 
+test("one word of a long title finds that build before its prints", async ({ page }) => {
+  const build = crypto.randomUUID();
+  await post(page, "/api/items", {
+    id: build,
+    title: "Modern Scraper for Bambu Lab P1S / P2S / X1C / X2D",
+    stage: "building",
+  });
+  await post(page, `/api/items/${build}/attempts`, {
+    id: crypto.randomUUID(),
+    outcome: "success",
+    note: "The scraper came out clean",
+    printedAt: recently(MINUTE),
+  });
+  await page.goto("/search?q=scraper");
+  await expect(page.getByRole("region", { name: "What worked" })).toBeVisible();
+  const order = await page.getByRole("region").evaluateAll((els) => els.map((el) => el.getAttribute("aria-label")));
+  expect(order.indexOf("Builds")).toBeGreaterThanOrEqual(0);
+  expect(order.indexOf("Builds")).toBeLessThan(order.indexOf("What worked"));
+});
+
 test("a question in words, a typo and a time are understood", async ({ page }) => {
   await seed(page);
   await page.goto("/search?q=what%20worked%20for%20the%20tugboat");

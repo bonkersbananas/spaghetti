@@ -26,6 +26,7 @@ import { type Filters as FilterValues, facetsQuery, filterParams, hasFilters, re
 import { keyboardProxy } from "@/lib/keyboard-proxy";
 import { peopleQuery } from "@/lib/queries";
 import { forgetSearches, recentSearches, rememberSearch, SEARCH_BOX_ID, searchQuery } from "@/lib/search";
+import { isPrintVocabulary, tagLabelWords } from "@/lib/search-vocabulary";
 
 /** Recipe results are drawn only when the search found one. */
 const RecipeResult = lazy(() => import("@/components/search/RecipeResult").then((m) => ({ default: m.RecipeResult })));
@@ -75,19 +76,6 @@ const FAILURES_FOLDED = 3;
 const didWork = (r: Result): r is Extract<Result, { kind: "attempt" }> =>
   r.kind === "attempt" && r.hit.attempt.outcome === "success";
 
-/** Whether the words are a build's or idea's name: they start words of its title and are half of it or more ("PETG" in a long title is a material, not a name), so that thing leads. */
-function namesAThing(hits: ItemHit[], terms: ReadonlyArray<{ text: string }>) {
-  if (!terms.length) return false;
-  return hits.some((hit) => {
-    const title = (hit.item.title ?? "").toLowerCase().split(/[^\p{L}\p{N}]+/u);
-    const words = title.filter(Boolean);
-    return (
-      terms.length * 2 >= words.length &&
-      terms.every((term) => words.some((word) => word.startsWith(term.text.toLowerCase())))
-    );
-  });
-}
-
 function Search() {
   const { q = "", ...filters } = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
@@ -133,6 +121,13 @@ function Search() {
   const [allFailuresFor, setAllFailuresFor] = useState<string | null>(null);
   const allFailures = allFailuresFor === searchKey;
 
+  const failureOptions = useTagOptions("failure");
+  const successOptions = useTagOptions("success");
+  const tagWords = useMemo(
+    () => tagLabelWords([...failureOptions, ...successOptions].map((tag) => tag.label)),
+    [failureOptions, successOptions],
+  );
+
   // In the order they are drawn, so the arrow keys follow the page.
   const groups = useMemo<Group[]>(() => {
     if (!shown) return [];
@@ -160,9 +155,17 @@ function Search() {
       label: "Ideas",
       rows: shown.ideas.map((hit) => ({ kind: "item" as const, hit, link: itemLink(hit) })),
     };
-    // A name typed: that build or idea leads. Otherwise the prints answer first (what worked, or what went wrong),
-    // and recipes, twists and the rest follow as quiet rows.
-    const named = namesAThing([...shown.builds, ...shown.ideas], shown.terms ?? searchTerms(shown.q ?? ""));
+    // Words of a material, setting, tag, outcome or a question: the prints answer first (what worked, or what went
+    // wrong), and recipes, twists and the rest follow as quiet rows. Any other word is a name: that build or idea leads.
+    const named = !(
+      filters.outcome ||
+      filters.tag ||
+      filters.material ||
+      shown.intent ||
+      fixes.length ||
+      (shown.spools ?? []).length ||
+      isPrintVocabulary(shown.terms ?? searchTerms(shown.q ?? ""), tagWords)
+    );
     const groups: Group[] = [
       ...(named ? [builds, ideas] : []),
       { label: "What went wrong", rows: wrongRows },
@@ -198,7 +201,7 @@ function Search() {
       },
     ];
     return groups;
-  }, [shown, allFailures, filters.outcome]);
+  }, [shown, allFailures, filters.outcome, filters.tag, filters.material, tagWords]);
   const list = useMemo(() => groups.flatMap((group) => group.rows), [groups]);
 
   // Arrow keys move through the results, from the box or anywhere; Enter opens one.
