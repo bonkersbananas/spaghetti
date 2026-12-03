@@ -274,6 +274,8 @@ export const TextArea = forwardRef<HTMLTextAreaElement, TextAreaProps>(function 
     className,
     id,
     onInput,
+    onFocus,
+    onBlur,
     ...props
   },
   forwardedRef,
@@ -283,7 +285,12 @@ export const TextArea = forwardRef<HTMLTextAreaElement, TextAreaProps>(function 
   const innerRef = useRef<HTMLTextAreaElement | null>(null);
 
   const typed = props.value ?? props.defaultValue;
-  const longTitle = appearance === "title" && typeof typed === "string" && typed.length > LONG_TITLE;
+  const isLong = appearance === "title" && typeof typed === "string" && typed.length > LONG_TITLE;
+  // The size is chosen while the field isn't being edited and held while it has focus, so a name being typed wraps and
+  // only steps down once the person leaves it (never jumping under their cursor).
+  const [focused, setFocused] = useState(false);
+  const [held, setHeld] = useState(isLong);
+  const longTitle = focused ? held : isLong;
 
   const resize = useCallback(() => {
     const el = innerRef.current;
@@ -338,6 +345,15 @@ export const TextArea = forwardRef<HTMLTextAreaElement, TextAreaProps>(function 
         }
         aria-invalid={error ? true : undefined}
         aria-describedby={error || hint ? `${fieldId}-message` : undefined}
+        onFocus={(event) => {
+          setHeld(isLong);
+          setFocused(true);
+          onFocus?.(event);
+        }}
+        onBlur={(event) => {
+          setFocused(false);
+          onBlur?.(event);
+        }}
         onInput={(event) => {
           resize();
           onInput?.(event);
