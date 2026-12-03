@@ -258,7 +258,7 @@ export interface TextAreaProps extends ComponentPropsWithRef<"textarea"> {
  */
 const nativeSizing = typeof CSS !== "undefined" && CSS.supports("field-sizing", "content");
 
-/** A title this long or longer is set a step down (`text-headline-sm`), so a MakerWorld-length name takes two lines on a phone. */
+/** A title longer than this (over 40 characters) is set a step down (`text-headline-sm`), so a MakerWorld-length name takes two lines on a phone. */
 export const LONG_TITLE = 40;
 
 /** A textarea that grows with its text, so notes never scroll inside a box. */
