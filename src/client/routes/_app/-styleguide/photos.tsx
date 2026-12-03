@@ -63,9 +63,7 @@ export function PhotoSection() {
           </div>
           <Label>A saved photo's menu: tap the one showing again, hold one, or right-click (decision 0054)</Label>
           <StripMenuDemo />
-          <Label>
-            PhotoAddPair, no photos yet: "Take photo" and "Library", two secondary buttons (idea page, capture sheet)
-          </Label>
+          <Label>PhotoAddPair, no photos yet: "Take photo" and "Library", two secondary buttons (idea page)</Label>
           <PhotoAddPair onCamera={() => {}} onLibrary={() => {}} />
           <Label>The same with a first action of its own, as the spool page's label</Label>
           <PhotoAddPair
@@ -74,6 +72,8 @@ export function PhotoSection() {
             cameraLabel="Read the label"
             cameraIcon={Icons.CameraIcon}
           />
+          <Label>size="quiet": small, beside a page's own action (the spool page)</Label>
+          <PhotoAddPair size="quiet" onCamera={() => {}} onLibrary={() => {}} cameraLabel="Read the label" />
           <Label>size="tile": the answer sheet's, 64 px tall for a thumb at the printer; never smaller</Label>
           <PhotoAddPair size="tile" onCamera={() => {}} onLibrary={() => {}} />
         </Panel>

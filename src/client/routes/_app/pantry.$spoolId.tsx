@@ -374,6 +374,7 @@ function SpoolPage({ spool }: { spool: Spool }) {
             {labelReads ? (
               isDesktop ? (
                 <PhotoAddPair
+                  size="quiet"
                   onLibrary={library.open}
                   libraryLabel="Read the label"
                   libraryIcon={SparkleIcon}
@@ -381,6 +382,7 @@ function SpoolPage({ spool }: { spool: Spool }) {
                 />
               ) : (
                 <PhotoAddPair
+                  size="quiet"
                   onCamera={camera.open}
                   onLibrary={library.open}
                   cameraLabel="Read the label"
@@ -389,6 +391,7 @@ function SpoolPage({ spool }: { spool: Spool }) {
               )
             ) : (
               <PhotoAddPair
+                size="quiet"
                 onCamera={isDesktop ? undefined : camera.open}
                 onLibrary={library.open}
                 cameraLabel={spool.photo ? "Retake" : "Snap the label"}

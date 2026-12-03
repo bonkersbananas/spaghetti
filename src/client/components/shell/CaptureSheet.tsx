@@ -363,7 +363,7 @@ export function CaptureSheet() {
         ) : isDesktop ? (
           <AddPhotoTile icon={ImageIcon} label="Drop, paste or choose photos" onClick={library.open} />
         ) : (
-          <PhotoAddPair onCamera={camera.open} onLibrary={library.open} />
+          <PhotoAddPair size="tile" onCamera={camera.open} onLibrary={library.open} />
         )}
         <TextArea
           appearance="plain"
