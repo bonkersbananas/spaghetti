@@ -4030,8 +4030,15 @@ fn the_file_says_where_the_prime_tower_was_printed_for_bambu_studio_to_draw_it_t
     assert!(lo[0] < x + 3.0 && lo[1] < y + 3.0, "tower at {x},{y}: printed from {lo:?}");
     assert!(hi[0] <= x + width + 3.0, "tower at {x} wide {width}: printed to {hi:?}");
     assert!(hi[0] > x + width - 1.0, "tower at {x} wide {width}: printed to {hi:?}");
+    // What Studio's command line crashes or stops on without (`printable_height`, one `filament_is_support` for each
+    // filament), and what makes it draw the tower (`enable_prime_tower`; its default is off).
+    assert_eq!(project_number(&project, "printable_height"), Some(261.0), "{project}");
+    assert!(project.contains("\"enable_prime_tower\": \"1\""), "{project}");
+    assert!(project.contains("\"filament_is_support\": [\"0\", \"0\"]"), "{project}");
     // A plate in one filament has no tower to place: Studio keeps its own settings.
     let one = slice(&[input()], &Settings::default(), &Options::default()).unwrap();
     let project = String::from_utf8(entry(&one.file, "Metadata/project_settings.config")).unwrap();
     assert!(!project.contains("\"wipe_tower_x\""), "{project}");
+    assert_eq!(project_number(&project, "printable_height"), Some(261.0), "{project}");
+    assert!(project.contains("\"filament_is_support\": [\"0\"]"), "{project}");
 }
