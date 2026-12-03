@@ -101,13 +101,15 @@ test("a print that is off the bed asks how it went, with the three answers, inst
   });
   await page.goto("/today");
 
+  // Off the bed it waits under "Prints to answer", not "On the bed", which names only what is still printing.
   const bed = page.getByRole("region", { name: "On the bed" });
-  const card = bed.getByRole("article").filter({ hasText: "Drawer divider" });
+  const toAnswer = page.getByRole("region", { name: /^Prints to answer/ });
+  const card = toAnswer.getByRole("article").filter({ hasText: "Drawer divider" });
+  await expect(bed.getByRole("article").filter({ hasText: "Drawer divider" })).toHaveCount(0);
   await expect(card.getByText(/Off the bed at .* · how did it go\?/)).toBeVisible();
   await expect(card.getByRole("progressbar")).toHaveCount(0);
   await expect(card.getByRole("button", { name: "How did it go?" })).toHaveCount(0);
-  // It leads the bed, and has the camera button a printing card has.
-  await expect(bed.getByRole("article").first()).toContainText("Drawer divider");
+  // It has the camera button a printing card has.
   await expect(card.getByRole("button", { name: "Snap this print" })).toBeVisible();
   await expect(card.getByRole("button", { name: "Snap this print" })).toHaveCount(1);
   // The one still printing keeps its bar.

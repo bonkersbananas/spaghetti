@@ -215,6 +215,37 @@ test("On the bed holds only what is on the plate; builds between prints are In p
   await expect(page.getByRole("region", { name: /^In progress/ })).toHaveCount(0);
 });
 
+test("a laptop heads the prints waiting for an answer 'Prints to answer', and 'On the bed' only what is printing", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "A phone folds the waiting prints into one row.");
+  const headers = { Origin: origin(page) };
+  const printing = crypto.randomUUID();
+  const waiting = crypto.randomUUID();
+  await page.request.post("/api/items", { headers, data: { id: printing, title: "Lid", stage: "building" } });
+  await page.request.post(`/api/items/${printing}/attempts`, {
+    headers,
+    data: { id: crypto.randomUUID(), outcome: null, printedAt: Date.now() - 5 * 60_000 },
+  });
+  await page.request.post("/api/items", { headers, data: { id: waiting, title: "Spool holder", stage: "building" } });
+  const attempt = crypto.randomUUID();
+  await page.request.post(`/api/items/${waiting}/attempts`, {
+    headers,
+    data: { id: attempt, outcome: null, printedAt: Date.now() - 3 * 3600_000 },
+  });
+  await page.request.patch(`/api/attempts/${attempt}`, { headers, data: { endedAt: Date.now() - 2 * 3600_000 } });
+
+  await page.goto("/builds");
+  const bed = page.getByRole("region", { name: "On the bed" });
+  const toAnswer = page.getByRole("region", { name: /^Prints to answer/ });
+  await expect(bed.getByRole("link", { name: /Lid/ }).first()).toBeVisible();
+  await expect(bed.getByText("Spool holder")).toHaveCount(0);
+  await expect(toAnswer.getByRole("link", { name: /Spool holder/ }).first()).toBeVisible();
+  await page.request.delete(`/api/items/${printing}`, { headers });
+  await page.request.delete(`/api/items/${waiting}`, { headers });
+});
+
 test("a print on the bed has one way to log it; closing the build waits in the … menu until it has its answer", async ({
   page,
   isMobile,

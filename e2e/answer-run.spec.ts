@@ -62,7 +62,10 @@ test("answering from Today's bed card opens the sheet over Today", async ({ page
   test.skip(isMobile, "Today is the laptop's; the phone's bed is in the Journal.");
   const [first] = await three(page);
   await page.goto("/today");
-  const card = page.getByRole("region", { name: "On the bed" }).getByRole("article").filter({ hasText: "Run one" });
+  const card = page
+    .getByRole("region", { name: /^(On the bed|Prints to answer)/ })
+    .getByRole("article")
+    .filter({ hasText: "Run one" });
   await card.getByRole("radio", { name: "Partly" }).click();
   const sheet = page.getByRole("dialog");
   await expect(sheet.getByRole("radio", { name: "Partly" })).toBeChecked();
