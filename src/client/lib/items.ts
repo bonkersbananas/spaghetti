@@ -366,16 +366,6 @@ export function connectOutbox(queryClient: QueryClient) {
           : undefined,
       );
     },
-    stageSaved: (saved) =>
-      patchCachedItem(queryClient, saved.id, (item) => ({
-        ...item,
-        stage: saved.stage,
-        startedAt: saved.startedAt,
-        finishedAt: saved.finishedAt,
-        coverPhotoId: saved.coverPhotoId,
-        upNext: saved.upNext,
-        updatedAt: saved.updatedAt,
-      })),
     photoSaved: (photo) => {
       patchCachedItem(queryClient, photo.itemId, (item) => ({
         ...item,
@@ -569,6 +559,12 @@ export function useIdeas() {
 /** Every build, including ones still on their way to the server. */
 export function useBuilds() {
   return useList("builds");
+}
+
+/** The build as the server has it right now (asked again, whatever the cache holds), as a screen shows it; null once it is gone. */
+export async function freshItemView(queryClient: QueryClient, id: string): Promise<ItemView | null> {
+  const fetched = await queryClient.fetchQuery({ ...itemQuery(id), staleTime: 0 });
+  return fetched ? withOutbox(fetched, outbox.getSnapshot()) : null;
 }
 
 /** One item, from the outbox if the server doesn't have it yet. */

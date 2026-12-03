@@ -21,8 +21,11 @@ export function useAutosave<T>(
     delay = 600,
     from,
     keepAs,
+    flushRef,
   }: {
     delay?: number;
+    /** Set to the function that sends what is waiting at once and resolves when that send has settled (for what must come after). */
+    flushRef?: { current: (() => Promise<void>) | null };
     /** What the server has when the field opens, if that isn't `value` (text kept from an earlier visit is unsent). */
     from?: T;
     /** A name to keep an unsent change under on this device, until it is saved (see lib/unsent.ts). */
@@ -106,6 +109,7 @@ export function useAutosave<T>(
     return run;
   });
 
+  if (flushRef) flushRef.current = () => flush.current();
   // biome-ignore lint/correctness/useExhaustiveDependencies: value is the trigger; the rest lives in refs.
   useEffect(() => {
     remember();
@@ -275,6 +279,7 @@ export function useLiveFields<T extends Record<string, unknown>>(
   // Text kept from an earlier visit isn't "seen" yet: the hold ends with it still to send.
   const held = useRef(left ? server : value);
   if (!hold) held.current = value;
+  const flushRef = useRef<(() => Promise<void>) | null>(null);
   const saveState = useAutosave(
     hold ? held.current : value,
     async (sending) => {
@@ -307,7 +312,9 @@ export function useLiveFields<T extends Record<string, unknown>>(
         follow(serverRef.current);
       }
     },
-    { ...(delay === undefined ? {} : { delay }), from: server },
+    { ...(delay === undefined ? {} : { delay }), from: server, flushRef },
   );
-  return { value, change, saveState };
+  /** Sends what is waiting now; resolves once that send has settled (it may have failed: ask the server). */
+  const flush = useCallback(() => flushRef.current?.() ?? Promise.resolve(), []);
+  return { value, change, saveState, flush };
 }
