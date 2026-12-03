@@ -113,7 +113,9 @@ export function ControlSection() {
             <code className="text-small">surface="tray"</code>, for a screen's own actions over page text (an idea's
             "Start building", a build's "Log attempt", a twist's "Print it"): a shelf of cream, no rounder than its
             button, with as much room above the button as at its sides; the tab bar under it turns the same solid cream,
-            so the two are one surface. A list's floating add-action keeps the page's paper.
+            so the two are one surface. A list's floating add-action keeps the page's paper. One tomato button per
+            screen: while a tray shows, the tab bar's + draws quiet (a tomato plus in a ring), at its size and tap, so
+            the page's action leads.
           </p>
           <div className="bg-paper overflow-hidden rounded-md pt-6">
             <div className="bg-cream shadow-bar flex items-center gap-3 rounded-t-lg px-5 pt-5 pb-3">
@@ -123,6 +125,17 @@ export function ControlSection() {
               <Button variant="primary" size="lg" icon={Icons.BuildsIcon} className="min-w-0 flex-1 px-4">
                 Start building
               </Button>
+            </div>
+            <div className="bg-cream flex h-16 items-center justify-center pb-2">
+              <span
+                data-tab-capture
+                data-quiet
+                className="flex size-12 items-center justify-center rounded-lg"
+                role="img"
+                aria-label="Quiet capture button"
+              >
+                <Icons.PlusIcon size={26} weight="bold" aria-hidden />
+              </span>
             </div>
           </div>
         </Panel>
