@@ -7,10 +7,9 @@ import { AddPhotoTile } from "./PhotoTiles";
 /**
  * The way to add photos where there are none yet: the camera and the library, side by side, always in the same words
  * ("Take photo", "Library"; a screen with its own first action says so with `cameraLabel`, as the spool page's "Read
- * the label"). One pair, two sizes:
+ * the label"). One pair, three sizes:
  *
- * - `pill` (default): two secondary buttons, an offer to act under a title or a picture (idea page, capture sheet,
- *   spool page);
+ * - `pill` (default): two secondary buttons, an offer to act under a title or a picture (idea page);
  * - `quiet`: a small secondary button and a quiet one, side by side, for a page whose own action is the main one (the
  *   spool page, beside "Weigh it");
  * - `tile`: the answer sheet's and the capture sheet's two wide 64 px wells, for a thumb at the printer: don't make these smaller.
