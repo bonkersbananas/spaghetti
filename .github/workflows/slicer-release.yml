@@ -25,9 +25,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 26
           cache: pnpm
@@ -48,7 +48,7 @@ jobs:
         run: SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) bash scripts/slicer/build.sh
       - name: Slice a cube with it
         run: node scripts/slicer/smoke.mjs dist/slicer-release/spaghetti-slicer-${{ steps.version.outputs.value }}.zip
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: slicer
           path: dist/slicer-release/
@@ -62,8 +62,8 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           name: slicer
           path: assets

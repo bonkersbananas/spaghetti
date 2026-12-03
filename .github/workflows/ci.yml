@@ -20,9 +20,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 26
           cache: pnpm
@@ -59,9 +59,9 @@ jobs:
       matrix:
         shard: [1, 2, 3]
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 26
           cache: pnpm
@@ -69,7 +69,7 @@ jobs:
       # Each screen's first-load size on main (e2e/first-load.spec.ts): a change is held to a screen's ceiling only
       # where it made the screen heavier than this, so main's own size never fails someone else's pull request.
       - name: Main's first-load sizes
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: .first-load/main.json
           key: first-load-${{ github.event.pull_request.base.sha || github.event.before }}
@@ -87,11 +87,11 @@ jobs:
           pnpm test:e2e $specs
       - name: Keep main's first-load sizes for the runs after it
         if: always() && github.event_name == 'push' && hashFiles('.first-load/main.json') != ''
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: .first-load/main.json
           key: first-load-${{ github.sha }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         # Also when a test failed once and passed on its retry (the run is green): that first failure's trace is what
         # explains a flake, and without it there is nothing to look at.
         if: always()
@@ -116,15 +116,15 @@ jobs:
       E2E_SPEED: 1
       E2E_WORKERS: 1
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 26
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm test:e2e --project=performance
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: playwright-traces-speed
