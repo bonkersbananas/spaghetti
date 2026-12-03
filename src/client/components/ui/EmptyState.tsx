@@ -27,7 +27,15 @@ const sizes = { page: "py-10 md:py-20", inline: "py-6 md:py-12", none: "" } as c
  * What a section shows before it has anything in it. A small pasta joke in
  * the title is welcome; the body says plainly what goes here and how.
  */
-export function EmptyState({ illustration, title, children, action, size = "page", headingSize = "headline", className }: EmptyStateProps) {
+export function EmptyState({
+  illustration,
+  title,
+  children,
+  action,
+  size = "page",
+  headingSize = "headline",
+  className,
+}: EmptyStateProps) {
   return (
     <m.div
       initial={{ opacity: 0, y: 8 }}
@@ -38,7 +46,9 @@ export function EmptyState({ illustration, title, children, action, size = "page
       className={cn("max-w-content flex w-full flex-col items-center text-center", sizes[size], className)}
     >
       <div className="mb-5">{illustration}</div>
-      <h2 className={cn(headingSize === "title" ? "text-title" : "text-headline", "text-ink max-w-sm px-4")}>{title}</h2>
+      <h2 className={cn(headingSize === "title" ? "text-title" : "text-headline", "text-ink max-w-sm px-4")}>
+        {title}
+      </h2>
       {children && <div className="text-body text-ink-soft mt-2 max-w-sm px-4">{children}</div>}
       {action && <div className="mt-6">{action}</div>}
     </m.div>
