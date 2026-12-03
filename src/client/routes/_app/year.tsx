@@ -48,7 +48,7 @@ function Year() {
   );
 }
 
-const sentenceLink = "whitespace-nowrap text-ink decoration-ink/30 hover:decoration-ink underline underline-offset-4";
+const sentenceLink = "text-ink decoration-ink/30 hover:decoration-ink underline underline-offset-4";
 
 const percent = (insights: Insights) => Math.round((insights.outcomes.success / insights.prints) * 100);
 
@@ -56,7 +56,7 @@ function Story({ insights, current }: { insights: Insights; current: boolean }) 
   const { outcomes } = insights;
   const through = current ? new Date().getMonth() : 11;
   return (
-    <div className="grid gap-12 pb-10 md:pb-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] lg:gap-x-20 lg:gap-y-16">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-12 pb-10 md:pb-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] lg:gap-x-20 lg:gap-y-16">
       <section
         aria-label="In numbers"
         className="flex flex-row flex-wrap items-end gap-x-8 gap-y-5 md:gap-16 lg:col-span-2"
@@ -65,13 +65,11 @@ function Story({ insights, current }: { insights: Insights; current: boolean }) 
         <Figure value={`${percent(insights)}%`} words="worked" tone="basil" dot="success" />
         <p className="text-lead text-ink-soft w-full text-balance">
           <Link to="/journal" search={{ outcome: "partial" }} className={sentenceLink}>
-            <Dot outcome="partial" />
-            {outcomes.partial} came out {OUTCOME_LABELS.partial.toLowerCase()}
+            <Count outcome="partial" count={outcomes.partial} /> came out {OUTCOME_LABELS.partial.toLowerCase()}
           </Link>
           , and{" "}
           <Link to="/journal" search={{ outcome: "failed" }} className={sentenceLink}>
-            <Dot outcome="failed" />
-            {outcomes.failed} turned to spaghetti
+            <Count outcome="failed" count={outcomes.failed} /> turned to spaghetti
           </Link>
           .
         </p>
@@ -205,6 +203,16 @@ function Tries({ builds }: { builds: LongBuild[] }) {
 function Dot({ outcome }: { outcome: Outcome }) {
   return (
     <span aria-hidden className={`${outcomeDots[outcome]} mr-2 inline-block size-2.5 rounded-full align-middle`} />
+  );
+}
+
+/** A link's dot and its number, kept together: the dot never ends a line with its words on the next. */
+function Count({ outcome, count }: { outcome: Outcome; count: number }) {
+  return (
+    <span className="whitespace-nowrap">
+      <Dot outcome={outcome} />
+      {count}
+    </span>
   );
 }
 
