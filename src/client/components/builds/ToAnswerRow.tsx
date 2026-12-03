@@ -1,5 +1,7 @@
+import { useRef } from "react";
 import { CoverPicture } from "@/components/ui/CoverPicture";
 import { ArrowRightIcon, BuildsIcon } from "@/components/ui/icons";
+import { afterPaint } from "@/lib/after-paint";
 import { useAnswerHere, waitingRun } from "@/lib/answer-here";
 import { cn } from "@/lib/cn";
 import type { AttemptView, ItemView } from "@/lib/items";
@@ -22,6 +24,7 @@ interface ToAnswerRowProps {
  */
 export function ToAnswerRow({ prints, className }: ToAnswerRowProps) {
   const answerHere = useAnswerHere();
+  const opening = useRef(false);
   const ids = waitingRun(prints, []);
   const ordered = ids.flatMap((id) => prints.filter(({ attempt }) => attempt.id === id));
   const first = ordered[0];
@@ -37,7 +40,16 @@ export function ToAnswerRow({ prints, className }: ToAnswerRowProps) {
   return (
     <button
       type="button"
-      onClick={() => answerHere(first.attempt.id, null, first.item.id)}
+      onClick={() => {
+        // The sheet opens after the tap's own paint (as the bed card's does): drawn in the same task, the press
+        // waited ~150 ms for the sheet's first render on a phone.
+        if (opening.current) return;
+        opening.current = true;
+        afterPaint(() => {
+          answerHere(first.attempt.id, null, first.item.id);
+          opening.current = false;
+        });
+      }}
       className={cn(
         "bg-cream shadow-soft hover:shadow-raised pressable focus-ring flex min-h-16 w-full items-center gap-3 rounded-lg p-2.5 text-left",
         className,
