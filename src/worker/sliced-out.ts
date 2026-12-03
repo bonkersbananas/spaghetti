@@ -54,4 +54,4 @@ export async function slicedOut(
 }
 
 /** The ETag of a stored file sent with its settings fixed: another than the stored one's. */
-export const studioEtag = (etag: string) => etag.replace(/"$/, '.studio1"');
+export const studioEtag = (etag: string) => etag.replace(/"$/, '.studio2"');
