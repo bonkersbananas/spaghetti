@@ -722,13 +722,13 @@ describe("a job name is not a path", () => {
     expect(shownName("/cache/bath-boat.gcode.3mf")).toBe("bath-boat");
     expect(readableTitle("cache/bath-boat.gcode.3mf")).toBe("Bath boat");
   });
-  it("offers the idea of exactly that title, and not one ending in the same printer name", () => {
+  it("finds the idea of exactly that title, and not one ending in the same printer name", () => {
     const idea = build({ id: "scraper", title: scraper, stage: "idea", startedAt: null, attempts: 0 });
     const other = build({ id: "other", title: "Scraper for Ender / X2D", stage: "idea", startedAt: null, attempts: 0 });
     const scored = scorePrint({ name: scraper, startedAt: START }, [other, idea]);
     expect(scored[0]?.itemId).toBe("scraper");
     expect(scored[0]?.score).toBeGreaterThan(scored[1]?.score ?? 0);
-    expect(placePrint(scored)).toMatchObject({ kind: "ask", suggestions: [{ itemId: "scraper" }] });
+    expect(placePrint(scored)).toMatchObject({ kind: "match", best: { itemId: "scraper" } });
   });
 });
 
@@ -840,16 +840,65 @@ describe("a print named exactly like an idea (Dec 3: the flexy ring)", () => {
     const [scored] = scorePrint({ name: NAME, startedAt: START }, [...others, idea]);
     expect(scored).toMatchObject({ itemId: "flexy", score: 45, reasons: [{ kind: "title" }] });
   });
-  it("asks about the idea rather than starting a build of its own unasked", () => {
+  it("files it in the idea, which it starts, unasked (decision 0091)", () => {
     const placement = placePrint(scorePrint({ name: NAME, startedAt: START }, [...others, idea]));
-    expect(placement).toMatchObject({ kind: "ask", suggestions: [{ itemId: "flexy" }] });
+    expect(placement).toMatchObject({
+      kind: "match",
+      best: { itemId: "flexy", score: 45, reasons: [{ kind: "title", exact: true }] },
+    });
   });
   it("still scores it when the printer adds a copy number or the idea's title is spelled in plain letters", () => {
     for (const name of [`${NAME}(2)`, "Ultra-Satisfying-Fidget-Flexy-Ring-NO-TPU"]) {
       expect(scorePrint({ name, startedAt: START }, [idea])[0]?.reasons[0]).toMatchObject({ kind: "title" });
     }
   });
-  it("does not file it on the name alone: a title is not a file (decision 0089)", () => {
-    expect(placePrint(scorePrint({ name: NAME, startedAt: START }, [idea])).kind).toBe("ask");
+  it("files it with its copy number or plain-letter spelling too", () => {
+    for (const name of [`${NAME}(2)`, "Ultra-Satisfying-Fidget-Flexy-Ring-NO-TPU"]) {
+      expect(placePrint(scorePrint({ name, startedAt: START }, [idea])).kind).toBe("match");
+    }
+  });
+});
+
+describe("an exact idea title files only when it is certain (decision 0091)", () => {
+  const idea = (id: string, title: string, over: Partial<MatchCandidate> = {}) =>
+    build({ id, title, stage: "idea", startedAt: null, madeAt: START - 30 * 60 * MINUTE, attempts: 0, ...over });
+  const placed = (name: string, candidates: MatchCandidate[]) =>
+    placePrint(scorePrint({ name, startedAt: START }, candidates));
+
+  it.each([
+    ["Modular ramp for robot vacuum cleaner any length"],
+    ["Modern Scraper for Bambu Lab P1S / P2S / X1C / X2D"],
+  ])("files the real name %s", (name) => {
+    expect(placed(name, [tugboat, idea("i", name)])).toMatchObject({
+      kind: "match",
+      best: { itemId: "i", reasons: [{ kind: "title", exact: true }] },
+    });
+  });
+  it("files a long one-word title, but a short one-word title asks", () => {
+    expect(placed("Bookshelfdividers", [idea("i", "Bookshelfdividers")]).kind).toBe("match");
+    expect(placed("Ring", [idea("i", "Ring")]).kind).toBe("ask");
+    expect(placed("Test", [idea("i", "Test")]).kind).toBe("ask");
+  });
+  it("asks when a rival idea shares the name", () => {
+    expect(placed("Cable comb", [idea("a", "Cable comb"), idea("b", "Cable comb")]).kind).toBe("ask");
+  });
+  it("asks when a same-named build, or a build whose earlier print had the name, is a rival", () => {
+    expect(placed("Cable comb", [idea("a", "Cable comb"), build({ id: "b", title: "Cable comb" })]).kind).toBe("ask");
+    const printed = build({ id: "b", title: "Other", prints: [{ name: "Cable comb", attempt: 1 }] });
+    expect(placed("Cable comb", [idea("a", "Cable comb"), printed]).kind).toBe("ask");
+  });
+  it("asks when another idea's title is much like the name, but a word in common alone is no rival", () => {
+    expect(placed("Cable comb holder", [idea("a", "Cable comb holder"), idea("b", "Comb holder cable")]).kind).toBe(
+      "ask",
+    );
+    expect(placed("Cable comb", [idea("a", "Cable comb"), idea("b", "Comb holder")]).kind).toBe("match");
+  });
+  it("asks when the idea already has a print, and does not take a version's title for the name", () => {
+    expect(placed("Cable comb", [idea("a", "Cable comb", { attempts: 1 })]).kind).toBe("ask");
+    expect(placed("Cable comb v2", [idea("a", "Cable comb")]).kind).toBe("ask");
+  });
+  it("leaves a build named like the print to the rules it has", () => {
+    const named = build({ id: "b", title: "Cable comb", attempts: 1, prints: [{ name: "Cable comb", attempt: 1 }] });
+    expect(placed("Cable comb", [named])).toMatchObject({ kind: "match", best: { itemId: "b" } });
   });
 });

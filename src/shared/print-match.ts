@@ -91,7 +91,7 @@ export type MatchReason =
   /** Claude's pick when the matcher wasn't sure (decision 0080): never scored, never placed without a person's yes. */
   | { kind: "claude"; why: string }
   /** The build's title is the print's name. */
-  | { kind: "title" }
+  | { kind: "title"; exact?: true }
   /** The build's title shares most of its words with the print's name. */
   | { kind: "words" }
   /**
@@ -234,6 +234,14 @@ function distinctName(key: string): boolean {
   if (words.length >= 2) return true;
   const only = words[0];
   return !!only && only.length >= 8 && !GENERIC.has(only);
+}
+
+/**
+ * A title long enough that the same name is no coincidence (decision 0091): two words or twelve letters once its
+ * filler is gone. "Ring" and "Test" are in every project and still ask.
+ */
+function distinctTitle(loose: string): boolean {
+  return loose.split(" ").filter(Boolean).length >= 2 || loose.replace(/ /g, "").length >= 12;
 }
 
 /** A name that says nothing about the thing: "Untitled", "Model", "Part 2" (a copy of one is no better). */
@@ -489,7 +497,11 @@ export function scoreCandidate(print: PrintFacts, candidate: MatchCandidate): Sc
       const how = nameMatch(key, titleKey, 0.6);
       // The same words but for versions and plurals ("Lamp shades" for "lamp-shade-v3") is its name.
       if (how && (how !== "like" || coreKey(key) === coreKey(titleKey))) {
-        reasons.push({ kind: "title" });
+        // An idea with nothing printed in it whose title is the print's name to the letter (decision 0091): `placePrint`
+        // files the print there when nothing else scores.
+        const exact =
+          candidate.stage === "idea" && candidate.attempts === 0 && how === "same" && distinctTitle(looseKey(key));
+        reasons.push(exact ? { kind: "title", exact: true } : { kind: "title" });
         score += POINTS.title;
       } else if (how) {
         reasons.push({ kind: "words" });
@@ -632,6 +644,13 @@ export function placePrint(scored: readonly ScoredCandidate[], unplaced: Readonl
     const next = Math.max(0, ...open.filter((one) => one !== best).map(firmScore));
     if (firmScore(best) >= MATCH_SCORE && firmScore(best) - next >= MATCH_LEAD) return { kind: "match", best };
   }
+  // An idea named exactly like the print, with nothing printed in it, when no other idea or build has anything firm
+  // going for it (a shared word or a run only ever helps to ask, as above): the print is that idea's (decision 0091).
+  const exact = open.find((one) => {
+    const first = one.reasons[0];
+    return first?.kind === "title" && first.exact;
+  });
+  if (exact && open.every((one) => one === exact || firmScore(one) === 0)) return { kind: "match", best: exact };
   const suggestions = scored.filter((candidate) => candidate.score >= SUGGEST_SCORE).slice(0, MAX_SUGGESTIONS);
   return suggestions.length ? { kind: "ask", suggestions } : { kind: "none" };
 }
