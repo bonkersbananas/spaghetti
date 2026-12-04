@@ -40,7 +40,7 @@ for (const [name, viewport, scale, touch] of [
   await page.waitForTimeout(2500);
   await page.screenshot({ path: `${out}/${name}-first.png` });
   const m = await page.evaluate(() => {
-    const cards = [...document.querySelectorAll<HTMLElement>("main [data-picks] a[href^='/ideas/']")];
+    const cards = Array.from(document.querySelectorAll<HTMLElement>("main [data-picks] a[href^='/ideas/']"));
     const top = (el: Element) => el.getBoundingClientRect().top + scrollY;
     const vh = innerHeight;
     const visible = cards.filter((c) => {
@@ -55,7 +55,7 @@ for (const [name, viewport, scale, touch] of [
       y50: c50 ? Math.round(top(c50)) : null,
       pageHeight: document.documentElement.scrollHeight,
       vh,
-      headings: [...document.querySelectorAll("main section h2")].map((h) => h.textContent),
+      headings: Array.from(document.querySelectorAll("main section h2")).map((h) => h.textContent),
     };
   });
   if (option === "words") {
