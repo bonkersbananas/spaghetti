@@ -9,27 +9,7 @@ import { CheckIcon, ModelIcon } from "./icons";
  * accent that says it's ready. Chosen over a "Ready to print" pill (wraps and truncates on a half-width phone card,
  * covers more of the photo) and a corner tab (truncated too); see docs/design.md.
  */
-export function ModelMark({ mark, className, small }: { mark: Model; className?: string; small?: boolean }) {
-  if (small) {
-    // A tile's sticker: the icon and the tick only, on the same dark glass, a size that leaves the picture its own.
-    return (
-      <span
-        className={cn(
-          "bg-veil-strong text-on-veil ring-on-veil/70 shadow-raised relative m-1 flex size-5 rotate-[-6deg] items-center justify-center rounded-full ring-1 backdrop-blur-md md:m-1.5 md:size-6",
-          className,
-        )}
-      >
-        <ModelIcon weight="fill" aria-hidden className="size-3" />
-        <span
-          aria-hidden
-          className="bg-basil text-on-veil ring-on-veil/70 absolute -top-0.5 -right-0.5 flex size-2 items-center justify-center rounded-full ring-1"
-        >
-          <CheckIcon weight="bold" className="size-1" />
-        </span>
-        <span className="sr-only">Ready to print, model on {modelPlace(mark)}</span>
-      </span>
-    );
-  }
+export function ModelMark({ mark, className }: { mark: Model; className?: string }) {
   return (
     <span
       className={cn(

@@ -1,7 +1,7 @@
 import { hyphenateLongWords } from "@shared/notes";
 import { Link, type LinkComponentProps } from "@tanstack/react-router";
 import { m } from "motion/react";
-import type { ReactNode, Ref } from "react";
+import type { HTMLAttributes, ReactNode, Ref } from "react";
 import { cn } from "@/lib/cn";
 import { ImageIcon } from "./icons";
 import { NoteCardThumb } from "./NoteCardThumb";
@@ -47,6 +47,10 @@ interface MiniCardProps {
   tile?: boolean;
   /** The title's heading level: 4 for a tile under a group's h3. */
   headingLevel?: 3 | 4;
+  /** A long press or a right click on it (`useLongPress`'s `handlers`): the way to a tile's menu on a touch screen, which draws no "…". */
+  press?: HTMLAttributes<HTMLElement>;
+  /** A finger's hold has lifted it: it stands up a little, as a photo in the strip does. */
+  lifted?: boolean;
   /**
    * From md as wide as a column of the inbox's grid (three across, four from xl, `gap-5`), the picture 3:2 so the row
    * stays shorter than a full card, and its title in `text-body`: a strip that sits above that grid (Up next on Ideas).
@@ -59,8 +63,6 @@ interface MiniCardProps {
   slim?: boolean;
   /** On a `slim` card, a note that is only a link: its site's letter (linkLetter), LinkCard's tile for a cover. */
   letter?: string;
-  /** Stuck on the picture's bottom-right corner (a tile's small model sticker). */
-  mark?: ReactNode;
   /** The other person wrote here and you haven't read it: one quiet dot on the picture's corner (no count; the page has the thread). */
   unread?: boolean;
   /** Laid over the photo's top-right corner (the card's menu button). A link can't hold a button, so it is a sibling. */
@@ -89,7 +91,8 @@ export function MiniCard({
   fill,
   tile,
   headingLevel = 3,
-  mark,
+  press,
+  lifted,
   gridScale,
   slim,
   letter,
@@ -127,6 +130,7 @@ export function MiniCard({
       ref={ref}
       className={cn(
         "group/mini relative shrink-0 snap-start list-none",
+        lifted && "z-10",
         gridScale
           ? "md:w-[calc((100%-2.5rem)/3)] xl:w-[calc((100%-3.75rem)/4)]"
           : roomy
@@ -169,7 +173,13 @@ export function MiniCard({
       >
         <Link
           {...link}
-          className="group pressable focus-ring bg-cream shadow-soft hover:bg-lifted flex h-full w-full flex-col rounded-lg p-1"
+          {...press}
+          className={cn(
+            "group pressable focus-ring bg-cream shadow-soft hover:bg-lifted flex h-full w-full flex-col rounded-lg p-1",
+            // A touch tile answers a hold, so the system's own callout on a held link stays out of it.
+            press && "select-none [-webkit-touch-callout:none]",
+            lifted && "shadow-float scale-[1.04]",
+          )}
         >
           <div
             className={cn(
@@ -202,7 +212,7 @@ export function MiniCard({
                   note={note}
                   linkName={linkName}
                   compact="fill"
-                  className="pt-7 [@media(hover:hover)_and_(pointer:fine)]:pt-0"
+                  className={tile ? undefined : "pt-7 [@media(hover:hover)_and_(pointer:fine)]:pt-0"}
                 />
               </div>
             ) : (
@@ -211,7 +221,6 @@ export function MiniCard({
               </div>
             )}
             {unread && <UnreadDot label="New comment" ring="ring-on-veil" className="absolute top-2 left-2 size-2.5" />}
-            {mark && <div className="absolute right-0 bottom-0">{mark}</div>}
           </div>
           {(heading || ((photo || !note) && meta)) && (
             // The padding is on the wrapper: a clamped heading shows its next line in its own padding.
@@ -219,7 +228,8 @@ export function MiniCard({
               {heading ? (
                 <Heading
                   className={cn(
-                    "text-small leading-snug break-words",
+                    tile ? "tile-name" : "text-small",
+                    "leading-snug break-words",
                     roomy ? "truncate" : "line-clamp-2 min-h-[2lh]",
                     gridScale && "md:text-body md:min-h-0",
                     // A note standing in for a title is set as on Card: plain Figtree, not a title.

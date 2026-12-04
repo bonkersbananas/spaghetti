@@ -1,35 +1,58 @@
-import { modelOf } from "@shared/model-mark";
-import { lazy, Suspense } from "react";
+import { lazy, type MouseEvent, Suspense, useState } from "react";
 import { MiniCard } from "@/components/ui/MiniCard";
-import { ModelMark } from "@/components/ui/ModelMark";
 import { itemName } from "@/lib/item-name";
 import type { ItemView } from "@/lib/items";
+import { useLongPress } from "@/lib/long-press";
 import { coverOf, fileThumbSrc, photoAlt, photoSrc, plateAlt } from "@/lib/previews";
+import { useMediaQuery } from "@/lib/use-media-query";
 import type { UpNextMenu } from "./IdeaCard";
-import { tileFace, tileName, tileWords } from "./tile-words";
+import { hasWords, tileFace, tileName } from "./tile-words";
 
 const CardMenu = lazy(() => import("./CardMenu").then((m) => ({ default: m.CardMenu })));
 
 /**
- * An inbox idea as a small square tile (the older half of the page: see IdeaGroups): its cover and a short name, three
- * across on a phone and up to six on a laptop. A tap opens the idea; the "…" over the picture's corner holds the card's
- * menu; a model's small sticker sits on the opposite corner. With no picture the note's own few words stand on the note's
- * face (`tileFace`), at the same size as the photos beside it.
+ * An inbox idea as a small square tile (the older part of the page: see IdeaGroups): its cover and a short name, three
+ * across on a phone and up to six on a laptop. A tap opens the idea. The card's menu is a "…" over the picture's corner
+ * with a mouse (shown on hover or focus), and a long press on a touch screen (the tile lifts, one tick, and letting go
+ * opens the sheet) or a right click anywhere: thirty dots on a phone's screen would drown the photos, and the idea's page
+ * has every action. With no picture the note's own words fill the note's face, square like the photos beside it.
  */
 export function IdeaTile({
   item,
   menu,
   unread,
   landing,
+  headingLevel,
 }: {
   item: ItemView;
   menu: UpNextMenu;
   unread?: boolean;
   landing?: boolean;
+  headingLevel: 3 | 4;
 }) {
   const cover = coverOf(item);
   const name = itemName(item);
-  const model = modelOf(item);
+  const mouse = useMediaQuery("(hover: hover) and (pointer: fine)");
+  // Touch: a hold lifts the tile and its sheet mounts the first time it is needed.
+  const [lifted, setLifted] = useState(false);
+  const [opened, setOpened] = useState(false);
+  const [open, setOpen] = useState(false);
+  const hold = useLongPress(
+    () => {
+      setOpened(true);
+      setOpen(true);
+    },
+    (target) => {
+      // The lift replaces the pressed look (touch-press.ts lets go of it as the finger does).
+      target?.removeAttribute("data-pressed");
+      setLifted(!!target);
+    },
+  );
+  // With a mouse a right click is the same as the "…": it presses that button, so the popover hangs from it.
+  const rightClick = (event: MouseEvent<HTMLElement>) => {
+    event.preventDefault();
+    event.currentTarget.closest("li")?.querySelector<HTMLElement>("button[title='Options']")?.click();
+  };
   const link = { to: "/ideas/$ideaId", params: { ideaId: item.id } } as const;
   const face =
     cover.kind === "photo" || cover.kind === "plate"
@@ -44,23 +67,37 @@ export function IdeaTile({
       : {
           note: tileFace(item) || undefined,
           // With words of its own on the face, a typed title is the name under it; else the face is the name.
-          title: item.title?.trim() && tileWords(item.note) ? item.title.trim() : undefined,
+          title: item.title?.trim() && hasWords(item) ? item.title.trim() : undefined,
         };
   return (
     <MiniCard
       fill
       tile
-      headingLevel={4}
+      headingLevel={headingLevel}
       landing={landing}
       unread={unread}
       className="md:w-full xl:w-full"
       link={link}
-      mark={model ? <ModelMark mark={model} small /> : undefined}
+      press={mouse ? { onContextMenu: rightClick } : hold.handlers}
+      lifted={lifted}
       corner={
-        item.pending ? undefined : (
+        item.pending ? undefined : mouse ? (
           <Suspense fallback={null}>
             <CardMenu compact tile menu={menu} item={item} name={name.text} />
           </Suspense>
+        ) : (
+          opened && (
+            <Suspense fallback={null}>
+              <CardMenu
+                sheet
+                noButton
+                controlled={{ open, onOpenChange: setOpen }}
+                menu={menu}
+                item={item}
+                name={name.text}
+              />
+            </Suspense>
+          )
         )
       }
       {...face}

@@ -30,6 +30,9 @@ export function CardMenu({
   compact,
   slim,
   tile,
+  sheet,
+  controlled,
+  noButton,
 }: {
   menu: UpNextMenu;
   name: string;
@@ -40,9 +43,18 @@ export function CardMenu({
   slim?: boolean;
   /** On an inbox tile (MiniCard `tile`): the compact button a size smaller and nearer the corner, so a phone's three-across tile keeps its picture. */
   tile?: boolean;
+  /** The sheet even on a wide window: where the menu is opened by a long press on a touch screen (an inbox tile on an iPad). */
+  sheet?: boolean;
+  /** Opened and closed from outside (a tile's long press); the menu mounts as it first opens. */
+  controlled?: { open: boolean; onOpenChange: (open: boolean) => void };
+  /** No "…" of its own: only `controlled` opens it (touch tiles carry no dot; a long press is the way in). */
+  noButton?: boolean;
 }) {
-  const isDesktop = useIsDesktop();
-  const [open, setOpen] = useState(false);
+  const wide = useIsDesktop();
+  const isDesktop = wide && !sheet;
+  const [ownOpen, setOwnOpen] = useState(false);
+  const open = controlled ? controlled.open : ownOpen;
+  const setOpen = controlled ? controlled.onOpenChange : setOwnOpen;
   // A closed phone sheet still costs a vaul root with its scroll and resize listeners, and every card has one:
   // mount it with the first tap (it stays mounted afterwards, so closing animates).
   const [asked, setAsked] = useState(false);
@@ -163,8 +175,8 @@ export function CardMenu({
   if (!isDesktop) {
     return (
       <>
-        {button}
-        {asked && (
+        {!noButton && button}
+        {(asked || open) && (
           <Sheet
             open={open}
             onOpenChange={setOpen}

@@ -1,14 +1,13 @@
 import dragonPhoto from "@/assets/samples/dragon.svg";
 import planterPhoto from "@/assets/samples/planter.svg";
 import vasePhoto from "@/assets/samples/vase.svg";
-import { Button } from "@/components/ui/Button";
 import { Card, PhotoDots } from "@/components/ui/Card";
 import { Chip } from "@/components/ui/Chip";
 import { ClaudeLine } from "@/components/ui/ClaudeLine";
+import { FoldButton } from "@/components/ui/FoldButton";
 import * as Icons from "@/components/ui/icons";
 import { LinkCard } from "@/components/ui/LinkCard";
 import { MiniCard } from "@/components/ui/MiniCard";
-import { ModelMark } from "@/components/ui/ModelMark";
 import { NameSourceLine } from "@/components/ui/NameSourceLine";
 import { PrintTile, printTileGrid } from "@/components/ui/PrintTile";
 import { Reflow } from "@/components/ui/Reflow";
@@ -311,21 +310,15 @@ export function CardSection() {
       </div>
       <div className="mt-10">
         <Label>
-          An inbox time group (Ideas, decision 0092): a `Section as="h3" size="title"` in full ink with its count, then
-          square tiles (`MiniCard fill tile`), three across on a phone and up to six from md; a note-only tile is the
-          note's own few words on its face, as big as the photos; a model's small sticker (`ModelMark small`) sits on
-          the picture's bottom-right corner and the card's "…" menu (`CardMenu compact tile`) over the top-right; a
-          quiet `Button size="sm"` folds the rest of a long group
+          An inbox time group (Ideas, decision 0092): the newest ideas are full cards with no heading; the rest are
+          square tiles (`MiniCard fill tile`, name in `tile-name`) under a `Section as="h3" size="overline"` with its
+          count, three across on a phone and up to six from md. A note-only tile is the note's own words filling its
+          square (`NoteFace compact="fill"`, fading at the end). With a mouse the card's "…" shows on hover or focus; on
+          a touch screen there is no dot: a long press lifts the tile and opens the menu. A long group folds behind the
+          shared `FoldButton`, which says what it adds
         </Label>
         <div className="max-w-content">
-          <GroupSection
-            id="styleguide-group"
-            as="h3"
-            size="title"
-            title={<span className="text-ink">Last week</span>}
-            count={21}
-            className="gap-3 md:gap-4"
-          >
+          <GroupSection id="styleguide-group" as="h3" size="overline" title="Last week" count={21}>
             <ul className="relative grid grid-cols-3 gap-2 md:grid-cols-6 md:gap-4">
               <Reflow>
                 <MiniCard
@@ -335,17 +328,6 @@ export function CardSection() {
                   link={{ to: "/styleguide" }}
                   photo={{ src: dragonPhoto, alt: "A red articulated dragon on the print bed" }}
                   title="Articulated dragon"
-                  mark={
-                    <ModelMark
-                      mark={{
-                        kind: "page",
-                        site: "makerworld",
-                        name: "MakerWorld",
-                        url: "https://makerworld.com/en/models/1",
-                      }}
-                      small
-                    />
-                  }
                 />
                 <MiniCard
                   fill
@@ -360,7 +342,7 @@ export function CardSection() {
                   tile
                   className="md:w-full"
                   link={{ to: "/styleguide" }}
-                  note="Hook for the bike helmet"
+                  note="Hook for the bike helmet, the stock one rattles. Check the clearance to the wall first."
                 />
                 <MiniCard
                   fill
@@ -381,9 +363,11 @@ export function CardSection() {
                 />
               </Reflow>
             </ul>
-            <Button variant="quiet" size="sm" className="self-start">
-              See all 21 from last week
-            </Button>
+            <FoldButton
+              count={16}
+              from="last week"
+              onOpen={() => toast.message("Opens the rest of the group in place")}
+            />
           </GroupSection>
         </div>
       </div>

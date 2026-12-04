@@ -72,6 +72,10 @@ test("an inbox of a hundred photo ideas scrolls smoothly on a mid-range phone", 
   });
   await page.goto("/ideas");
   const cards = page.getByRole("list", { name: "Ideas" }).getByRole("link");
+  // The page draws the newest as 6 cards and the rest of today as tiles, 9 of them before the fold (decision 0092):
+  // open the fold, so all hundred are there to scroll through.
+  await expect(cards).toHaveCount(15);
+  await page.getByRole("button", { name: /^85 more from/ }).click();
   await expect(cards).toHaveCount(100);
   await page.waitForLoadState("networkidle");
 

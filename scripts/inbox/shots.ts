@@ -57,10 +57,15 @@ for (const theme of ["light", "dark"] as const) {
     await page.addStyleTag({ content: "html{scroll-behavior:auto !important}" });
     await settle(page, 2000);
     await page.screenshot({ path: name("first-screen") });
+    const firstPhoto = await page.evaluate(() => {
+      const card = document.querySelector("main [data-picks] li");
+      return card ? Math.round(card.getBoundingClientRect().top + scrollY) : null;
+    });
+    console.log(`${theme} ${width}: the first card starts ${firstPhoto} px from the top`);
 
     // Scrolled to an older month.
     const month = page
-      .getByRole("heading", { level: 3 })
+      .getByRole("heading")
       .filter({ hasText: /^(October|September)/ })
       .first();
     await month.scrollIntoViewIfNeeded();
@@ -70,7 +75,7 @@ for (const theme of ["light", "dark"] as const) {
 
     // A fold opened: the first "See all" under a month.
     await top(page);
-    const fold = page.getByRole("button", { name: /^See all \d+ from (october|november)/i }).first();
+    const fold = page.getByRole("button", { name: /^\d+ more from (October|November)/ }).first();
     await fold.scrollIntoViewIfNeeded();
     await fold.click();
     await settle(page);
@@ -78,19 +83,42 @@ for (const theme of ["light", "dark"] as const) {
     await settle(page);
     await page.screenshot({ path: name("fold-opened") });
 
-    // A tile's menu.
+    // A tile's menu: a long press on the phone (the tile lifted, the sheet open), the dot and its popover with a mouse.
     await top(page);
-    const tile = page
-      .getByRole("list", { name: "Ideas" })
-      .getByRole("listitem")
-      .filter({ has: page.getByRole("button", { name: /^Options for/ }) });
-    const target = tile.nth(touch ? 8 : 10);
+    const target = page.locator("main section[aria-labelledby^='when-'] ul > li").nth(touch ? 8 : 10);
     await target.scrollIntoViewIfNeeded();
-    await target.getByRole("button", { name: /^Options for/ }).click();
+    if (touch) {
+      const box = await target.boundingBox();
+      if (!box) throw new Error("No tile");
+      const session = await page.context().newCDPSession(page);
+      const point = { x: box.x + box.width / 2, y: box.y + box.height / 3, id: 1 };
+      await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
+      await settle(page, 750);
+      await page.screenshot({ path: name("tile-lifted") });
+      await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    } else {
+      await target.hover();
+      await target.getByRole("button", { name: /^Options for/ }).click();
+    }
     await settle(page, 1100);
     await page.screenshot({ path: name("tile-menu") });
     await page.keyboard.press("Escape");
     await settle(page);
+
+    // Keyboard focus on a tile (desktop): J from the top walks the cards, then the tiles.
+    if (!touch) {
+      await top(page);
+      await page.locator("main section[aria-labelledby^='when-'] ul > li a").nth(3).focus();
+      await settle(page, 500);
+      await page.screenshot({ path: name("tile-focus") });
+    }
+
+    // The page's end: the last month, then Started.
+    await page.evaluate(() => scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
+    await settle(page, 1400);
+    await page.evaluate(() => scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
+    await settle(page);
+    await page.screenshot({ path: name("page-end") });
 
     // A filter picked.
     await top(page);

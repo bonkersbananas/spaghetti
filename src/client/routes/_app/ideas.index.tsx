@@ -46,6 +46,8 @@ function Ideas() {
   // "Has a model" / "Needs designing", beside The rest: the shared filter row (ChipRow), one tap each, tap again to
   // see everything; ink means a filter is narrowing the grid. They narrow the inbox, not Up next (already picked), and
   // are only offered once an idea there has a model.
+  // The idea U just put back in the inbox, for IdeaGroups to open its fold if it landed in one.
+  const [reveal, setReveal] = useState<string>();
   const [modelFilter, setModelFilter] = useState<"model" | "design" | null>(null);
   const modelCount = inbox.filter((item) => modelOf(item)).length;
   const filter = modelCount > 0 ? modelFilter : null;
@@ -100,12 +102,17 @@ function Ideas() {
       // now (U moves it between Up next and the inbox). The copy it left fades out a moment longer, and focus there
       // would leave with it.
       const list = queued !== toggles ? "[aria-label='Up next']" : ":not([aria-label='Up next'])";
-      requestAnimationFrame(() =>
-        setTimeout(
-          () => document.querySelector<HTMLElement>(`main [data-picks]${list} a[href="/ideas/${idea.id}"]`)?.focus(),
-          0,
-        ),
-      );
+      // Back in the inbox it may land in a fold: that opens for it (IdeaGroups `reveal`), a render later, so look for it
+      // again for a moment.
+      if (list !== "[aria-label='Up next']") setReveal(idea.id);
+      const target = `main [data-picks]${list} a[href="/ideas/${idea.id}"]`;
+      let tries = 0;
+      const find = () => {
+        const link = document.querySelector<HTMLElement>(target);
+        if (link) link.focus();
+        else if (++tries < 12) setTimeout(find, 50);
+      };
+      requestAnimationFrame(() => setTimeout(find, 0));
     };
   useHotkeys({
     listUpNext: isDesktop
@@ -145,6 +152,10 @@ function Ideas() {
       )}
       <IdeaGroups
         items={everything}
+        // Under "The rest" (an h2) the time groups are h3; with no inbox heading they are the page's h2s, as the cards were.
+        section={queue.length > 0 ? 3 : 2}
+        filterKey={`${filter ?? "all"}`}
+        reveal={reveal}
         person={(item) => byId.get(item.createdBy)}
         via={(item) => via(item.createdVia)}
         menuFor={(item) => menuFor(item, -1)}
@@ -208,17 +219,19 @@ function Ideas() {
           {!all.length && (
             <p className="text-body text-ink-soft mb-2">Nothing new in the pot. What you started is below.</p>
           )}
-          {inbox.length > 0 && (
-            // One section for the whole inbox, its time groups inside it as h3s (decision 0092); the filters narrow every group.
-            <Section
-              id="inbox-heading"
-              title={queue.length > 0 ? "The rest" : "All ideas"}
-              aside={filters || undefined}
-              asideAfter
-            >
-              {grid}
-            </Section>
-          )}
+          {inbox.length > 0 &&
+            (queue.length > 0 ? (
+              // One section for the inbox under Up next, the filters on its heading's second line; the newest cards sit
+              // right under it (no heading of their own), the time groups after them.
+              <Section id="inbox-heading" title="The rest" aside={filters || undefined} asideAfter>
+                {grid}
+              </Section>
+            ) : (
+              <>
+                {filters && <div className="mb-4 md:mb-5">{filters}</div>}
+                {grid}
+              </>
+            ))}
           <StartedIdeas builds={builds} />
         </>
       ) : error ? (
