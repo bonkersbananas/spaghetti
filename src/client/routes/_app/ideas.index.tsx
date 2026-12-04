@@ -4,6 +4,9 @@ import { createFileRoute } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { IdeaCard, type UpNextMenu } from "@/components/ideas/IdeaCard";
 import { StartedIdeas, startedIdeas } from "@/components/ideas/StartedIdeas";
+import { GroupedIdeas } from "@/components/ideas/spike/Grouped";
+import { wordChips } from "@/components/ideas/spike/groups";
+import { NewLead } from "@/components/ideas/spike/NewLead";
 import { UpNextStrip } from "@/components/ideas/UpNextStrip";
 import { EmptyPot } from "@/components/illustrations/EmptyPot";
 import { PageHeader } from "@/components/shell/PageHeader";
@@ -53,7 +56,16 @@ function Ideas() {
   const [modelFilter, setModelFilter] = useState<"model" | "design" | null>(null);
   const modelCount = inbox.filter((item) => modelOf(item)).length;
   const filter = modelCount > 0 ? modelFilter : null;
-  const everything = filter ? inbox.filter((item) => !!modelOf(item) === (filter === "model")) : inbox;
+  // Spike: ?o=words | when | new picks the prototype (no ?o is the page as it is).
+  const option = new URLSearchParams(window.location.search).get("o");
+  const [word, setWord] = useState<string | null>(null);
+  const chips = option === "words" ? wordChips(inbox) : [];
+  const wordChip = chips.find((chip) => chip.word === word);
+  const byModel = filter ? inbox.filter((item) => !!modelOf(item) === (filter === "model")) : inbox;
+  const everything = wordChip ? byModel.filter(wordChip.match) : byModel;
+  const seen = Number(window.localStorage.getItem("spike.ideas.seen") ?? 0);
+  const fresh = option === "new" && seen ? inbox.filter((item) => item.createdAt > seen) : [];
+  const grouped = option === "when" || option === "new";
   // Ideas that were started stay here, after the rest: they are the builds that began as an idea.
   const { items: builds } = useBuilds();
   const started = startedIdeas(builds);
@@ -135,6 +147,16 @@ function Ideas() {
   const filters = modelCount > 0 && (
     // No padding of its own from md, where the row sits on the heading's baseline as the old group did.
     <ChipRow label="Filter ideas" className="min-w-0 flex-1 md:py-0">
+      {chips.map((chip) => (
+        <ToggleChip
+          key={chip.word}
+          selected={word === chip.word}
+          count={chip.count}
+          onClick={() => setWord(word === chip.word ? null : chip.word)}
+        >
+          {chip.label}
+        </ToggleChip>
+      ))}
       <ToggleChip
         selected={filter === "model"}
         count={modelCount}
@@ -151,7 +173,16 @@ function Ideas() {
       </ToggleChip>
     </ChipRow>
   );
-  const grid = (
+  const freshIds = new Set(fresh.map((item) => item.id));
+  const grid = grouped ? (
+    <GroupedIdeas
+      items={everything.filter((item) => !freshIds.has(item.id))}
+      person={(item) => byId.get(item.createdBy)}
+      via={(item) => via(item.createdVia)}
+      menuFor={(item) => menuFor(item, -1)}
+      landed={(item) => item.id === landed || arrived.has(item.id)}
+    />
+  ) : (
     <>
       {filter && !rest.length && (
         // The filter that emptied the inbox stays right above, so this says which one takes you back.
@@ -221,6 +252,11 @@ function Ideas() {
           )}
           {!all.length && (
             <p className="text-body text-ink-soft mb-2">Nothing new in the pot. What you started is below.</p>
+          )}
+          {fresh.length > 0 && (
+            <div className="mb-8 md:mb-10">
+              <NewLead items={fresh} since={seen} />
+            </div>
           )}
           {inbox.length > 0 &&
             (queue.length > 0 ? (
