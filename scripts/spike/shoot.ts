@@ -19,6 +19,7 @@ for (const [name, viewport, scale, touch] of [
   ["1440", { width: 1440, height: 900 }, 1, false],
 ] as const) {
   const context = await browser.newContext({
+    colorScheme: process.env.DARK ? "dark" : "light",
     viewport,
     deviceScaleFactor: scale,
     isMobile: touch,
@@ -29,6 +30,21 @@ for (const [name, viewport, scale, touch] of [
     data: { username: "alex", password: SEED_PASSWORD },
     headers: { Origin: origin },
   });
+  if (process.env.UPNEXT) {
+    const listed = (await (await context.request.get(`${origin}/api/items`)).json()) as
+      | { items?: Array<{ id: string; title?: string | null; createdAt: number }> }
+      | Array<{ id: string; title?: string | null; createdAt: number }>;
+    const some = (Array.isArray(listed) ? listed : (listed.items ?? []))
+      .filter((i) => i.title)
+      .sort((a, b) => a.createdAt - b.createdAt)
+      .filter((_, n) => n % 9 === 4)
+      .slice(0, 3);
+    for (const [n, i] of some.entries())
+      await context.request.patch(`${origin}/api/items/${i.id}`, {
+        headers: { Origin: origin },
+        data: { upNext: n === 0 || true },
+      });
+  }
   const page = await context.newPage();
   if (option === "new")
     await page.addInitScript(
@@ -113,7 +129,22 @@ for (const [name, viewport, scale, touch] of [
     await page.goBack();
     await page.waitForSelector("[data-picks] a");
   }
-  const y50 = m.y50 ?? 0;
+  if (option === "when") {
+    await page.goto(`${origin}/ideas?o=when`);
+    await page.waitForSelector("[data-picks] a");
+    await page.waitForTimeout(1500);
+    const more = page.getByRole("button", { name: /^See all.*from november/i }).first();
+    if (await more.count()) {
+      await more.scrollIntoViewIfNeeded();
+      await more.click();
+      await page.waitForTimeout(800);
+      await page.evaluate(() => scrollBy(0, -(innerHeight * 0.55)));
+      await page.waitForTimeout(900);
+      await page.screenshot({ path: `${out}/${name}-fold.png` });
+    }
+    await page.evaluate(() => scrollTo(0, 0));
+  }
+  const y50 = m.y50 ?? (targetY > 0 ? targetY : 0);
   await page.evaluate((y) => scrollTo(0, y - 120), y50);
   await page.waitForTimeout(1200);
   await page.screenshot({ path: `${out}/${name}-50th.png` });

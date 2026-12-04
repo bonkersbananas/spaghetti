@@ -43,6 +43,8 @@ interface MiniCardProps {
   roomy?: boolean;
   /** Fill its cell on a phone (three across a grid) instead of the strip's fixed width. */
   fill?: boolean;
+  /** A grid tile: the picture or the note's face is always square, so a note alone in a row is as big as the photos beside it. */
+  tile?: boolean;
   /**
    * From md as wide as a column of the inbox's grid (three across, four from xl, `gap-5`), the picture 3:2 so the row
    * stays shorter than a full card, and its title in `text-body`: a strip that sits above that grid (Up next on Ideas).
@@ -81,6 +83,7 @@ export function MiniCard({
   sub,
   roomy,
   fill,
+  tile,
   gridScale,
   slim,
   letter,
@@ -164,13 +167,15 @@ export function MiniCard({
           <div
             className={cn(
               "relative w-full overflow-hidden rounded-md",
-              photo || !note
-                ? gridScale
-                  ? "aspect-square md:aspect-3/2 md:flex-1"
-                  : "aspect-square xl:aspect-[7/5]"
-                : gridScale
-                  ? "min-h-[5.625rem] flex-1 md:min-h-40"
-                  : "min-h-[5.625rem] flex-1",
+              tile
+                ? "aspect-square"
+                : photo || !note
+                  ? gridScale
+                    ? "aspect-square md:aspect-3/2 md:flex-1"
+                    : "aspect-square xl:aspect-[7/5]"
+                  : gridScale
+                    ? "min-h-[5.625rem] flex-1 md:min-h-40"
+                    : "min-h-[5.625rem] flex-1",
             )}
           >
             {photo ? (

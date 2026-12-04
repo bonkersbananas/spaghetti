@@ -259,8 +259,13 @@ function Ideas() {
             </div>
           )}
           {inbox.length > 0 &&
-            (queue.length > 0 ? (
-              <Section id="inbox-heading" title="The rest" aside={filters || undefined} asideAfter>
+            (queue.length > 0 || grouped ? (
+              <Section
+                id="inbox-heading"
+                title={queue.length > 0 ? "The rest" : "All ideas"}
+                aside={filters || undefined}
+                asideAfter
+              >
                 {grid}
               </Section>
             ) : (
