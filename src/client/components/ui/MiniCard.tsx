@@ -43,6 +43,8 @@ interface MiniCardProps {
   roomy?: boolean;
   /** Fill its cell on a phone (three across a grid) instead of the strip's fixed width. */
   fill?: boolean;
+  /** An inbox tile: the picture, or the note's face, is always square, so a note alone in a row is as big as the photos beside it. */
+  tile?: boolean;
   /**
    * From md as wide as a column of the inbox's grid (three across, four from xl, `gap-5`), the picture 3:2 so the row
    * stays shorter than a full card, and its title in `text-body`: a strip that sits above that grid (Up next on Ideas).
@@ -55,6 +57,8 @@ interface MiniCardProps {
   slim?: boolean;
   /** On a `slim` card, a note that is only a link: its site's letter (linkLetter), LinkCard's tile for a cover. */
   letter?: string;
+  /** Stuck on the picture's bottom-right corner (a tile's small model sticker). */
+  mark?: ReactNode;
   /** The other person wrote here and you haven't read it: one quiet dot on the picture's corner (no count; the page has the thread). */
   unread?: boolean;
   /** Laid over the photo's top-right corner (the card's menu button). A link can't hold a button, so it is a sibling. */
@@ -81,6 +85,8 @@ export function MiniCard({
   sub,
   roomy,
   fill,
+  tile,
+  mark,
   gridScale,
   slim,
   letter,
@@ -164,13 +170,15 @@ export function MiniCard({
           <div
             className={cn(
               "relative w-full overflow-hidden rounded-md",
-              photo || !note
-                ? gridScale
-                  ? "aspect-square md:aspect-3/2 md:flex-1"
-                  : "aspect-square xl:aspect-[7/5]"
-                : gridScale
-                  ? "min-h-[5.625rem] flex-1 md:min-h-40"
-                  : "min-h-[5.625rem] flex-1",
+              tile
+                ? "aspect-square"
+                : photo || !note
+                  ? gridScale
+                    ? "aspect-square md:aspect-3/2 md:flex-1"
+                    : "aspect-square xl:aspect-[7/5]"
+                  : gridScale
+                    ? "min-h-[5.625rem] flex-1 md:min-h-40"
+                    : "min-h-[5.625rem] flex-1",
             )}
           >
             {photo ? (
@@ -199,6 +207,7 @@ export function MiniCard({
               </div>
             )}
             {unread && <UnreadDot label="New comment" ring="ring-on-veil" className="absolute top-2 left-2 size-2.5" />}
+            {mark && <div className="absolute right-0 bottom-0">{mark}</div>}
           </div>
           {(heading || ((photo || !note) && meta)) && (
             // The padding is on the wrapper: a clamped heading shows its next line in its own padding.

@@ -1,15 +1,18 @@
 import dragonPhoto from "@/assets/samples/dragon.svg";
 import planterPhoto from "@/assets/samples/planter.svg";
 import vasePhoto from "@/assets/samples/vase.svg";
+import { Button } from "@/components/ui/Button";
 import { Card, PhotoDots } from "@/components/ui/Card";
 import { Chip } from "@/components/ui/Chip";
 import { ClaudeLine } from "@/components/ui/ClaudeLine";
 import * as Icons from "@/components/ui/icons";
 import { LinkCard } from "@/components/ui/LinkCard";
 import { MiniCard } from "@/components/ui/MiniCard";
+import { ModelMark } from "@/components/ui/ModelMark";
 import { NameSourceLine } from "@/components/ui/NameSourceLine";
 import { PrintTile, printTileGrid } from "@/components/ui/PrintTile";
 import { Reflow } from "@/components/ui/Reflow";
+import { Section as GroupSection } from "@/components/ui/Section";
 
 import { toast } from "@/components/ui/Toast";
 import { UploadBadge } from "@/components/ui/UploadBadge";
@@ -305,6 +308,84 @@ export function CardSection() {
           />
           <PrintTile link={{ to: "/styleguide" }} note="Hook for the bike helmet" meta="Oct 31" />
         </ul>
+      </div>
+      <div className="mt-10">
+        <Label>
+          An inbox time group (Ideas, decision 0092): a `Section as="h3" size="title"` in full ink with its count, then
+          square tiles (`MiniCard fill tile`), three across on a phone and up to six from md; a note-only tile is the
+          note's own few words on its face, as big as the photos; a model's small sticker (`ModelMark small`) sits on
+          the picture's bottom-right corner and the card's "…" menu (`CardMenu compact tile`) over the top-right; a
+          quiet `Button size="sm"` folds the rest of a long group
+        </Label>
+        <div className="max-w-content">
+          <GroupSection
+            id="styleguide-group"
+            as="h3"
+            size="title"
+            title={<span className="text-ink">Last week</span>}
+            count={21}
+            className="gap-3 md:gap-4"
+          >
+            <ul className="relative grid grid-cols-3 gap-2 md:grid-cols-6 md:gap-4">
+              <Reflow>
+                <MiniCard
+                  fill
+                  tile
+                  className="md:w-full"
+                  link={{ to: "/styleguide" }}
+                  photo={{ src: dragonPhoto, alt: "A red articulated dragon on the print bed" }}
+                  title="Articulated dragon"
+                  mark={
+                    <ModelMark
+                      mark={{
+                        kind: "page",
+                        site: "makerworld",
+                        name: "MakerWorld",
+                        url: "https://makerworld.com/en/models/1",
+                      }}
+                      small
+                    />
+                  }
+                />
+                <MiniCard
+                  fill
+                  tile
+                  className="md:w-full"
+                  link={{ to: "/styleguide" }}
+                  photo={{ src: vasePhoto, alt: "A gold silk-PLA vase" }}
+                  title="Spiral vase"
+                />
+                <MiniCard
+                  fill
+                  tile
+                  className="md:w-full"
+                  link={{ to: "/styleguide" }}
+                  note="Hook for the bike helmet"
+                />
+                <MiniCard
+                  fill
+                  tile
+                  className="md:w-full"
+                  link={{ to: "/styleguide" }}
+                  photo={{ src: planterPhoto, alt: "A green planter" }}
+                  title="Untitled idea"
+                  standIn
+                />
+                <MiniCard
+                  fill
+                  tile
+                  className="md:w-full"
+                  link={{ to: "/styleguide" }}
+                  note="Replacement knob for the oven, 6 mm D-shaft"
+                  title="Oven knob"
+                />
+              </Reflow>
+            </ul>
+            <Button variant="quiet" size="sm" className="self-start">
+              See all 21 from last week
+            </Button>
+          </GroupSection>
+        </div>
       </div>
       <div className="mt-10">
         <Label>

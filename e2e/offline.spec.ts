@@ -303,6 +303,8 @@ test("photos seen online, and the thumbnails below the fold, show with no connec
 
   // Only looked at as lists and one build page; nothing scrolled.
   await page.goto("/ideas");
+  // The older ones are tiles, folded after a few rows: open the fold to see all forty.
+  await page.getByRole("button", { name: /^See all/ }).click();
   await expect(page.getByRole("list", { name: "Ideas" }).getByRole("link")).toHaveCount(40);
   // The prefetch runs in the background of this page, so it is left to finish before moving on.
   const missing = async (paths: string[]) => {
@@ -325,12 +327,13 @@ test("photos seen online, and the thumbnails below the fold, show with no connec
   await context.setOffline(true);
   await page.goto("/ideas");
   await expect(page.getByRole("status").filter({ hasText: "Showing what you saw" })).toBeVisible();
-  // The cards below the first screen draw two frames after it (useAfterPaint): wait for all of them, then go to the last.
+  await page.getByRole("button", { name: /^See all/ }).click();
   await expect(page.getByRole("list", { name: "Ideas" }).getByRole("link")).toHaveCount(40);
   const last = page.getByRole("list", { name: "Ideas" }).getByRole("link").last();
   await last.scrollIntoViewIfNeeded();
   await expect.poll(() => picturesLoaded(page)).toBe(true);
   await page.reload();
+  await page.getByRole("button", { name: /^See all/ }).click();
   await expect(page.getByRole("list", { name: "Ideas" }).getByRole("link")).toHaveCount(40);
   await page.getByRole("list", { name: "Ideas" }).getByRole("link").last().scrollIntoViewIfNeeded();
   await expect.poll(() => picturesLoaded(page)).toBe(true);

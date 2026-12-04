@@ -29,6 +29,7 @@ export function CardMenu({
   item,
   compact,
   slim,
+  tile,
 }: {
   menu: UpNextMenu;
   name: string;
@@ -37,6 +38,8 @@ export function CardMenu({
   compact?: boolean;
   /** On a one-line mini card (MiniCard `slim`, phones): a quiet "…" at the card's right end, centred on its line. */
   slim?: boolean;
+  /** On an inbox tile (MiniCard `tile`): the compact button a size smaller and nearer the corner, so a phone's three-across tile keeps its picture. */
+  tile?: boolean;
 }) {
   const isDesktop = useIsDesktop();
   const [open, setOpen] = useState(false);
@@ -150,7 +153,7 @@ export function CardMenu({
         slim
           ? "pressable focus-ring touch-target text-ink-faint hover:text-ink absolute top-1/2 right-2 flex size-6 -translate-y-1/2 items-center justify-center rounded-full"
           : compact
-            ? "pressable focus-ring touch-target bg-veil text-on-veil absolute top-2 right-2 flex size-7 items-center justify-center rounded-full backdrop-blur-md [@media(hover:hover)_and_(pointer:fine)]:opacity-0 [@media(hover:hover)_and_(pointer:fine)]:transition-opacity [@media(hover:hover)_and_(pointer:fine)]:group-focus-within/mini:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:group-hover/mini:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:data-[state=open]:opacity-100"
+            ? `pressable focus-ring touch-target bg-veil text-on-veil absolute ${tile ? "top-1.5 right-1.5 size-6" : "top-2 right-2 size-7"} flex items-center justify-center rounded-full backdrop-blur-md [@media(hover:hover)_and_(pointer:fine)]:opacity-0 [@media(hover:hover)_and_(pointer:fine)]:transition-opacity [@media(hover:hover)_and_(pointer:fine)]:group-focus-within/mini:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:group-hover/mini:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:data-[state=open]:opacity-100`
             : "pressable focus-ring touch-target text-ink-soft hover:bg-ink/5 hover:text-ink absolute right-1 bottom-3 flex size-10 items-center justify-center rounded-full transition-colors"
       }
     >
