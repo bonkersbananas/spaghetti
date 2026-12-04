@@ -100,10 +100,11 @@ export function IdeaGroups({ items, person, via, menuFor, landed, now = Date.now
               <Button
                 variant="quiet"
                 size="sm"
-                className="self-start"
+                className="-ml-3 self-start"
                 onClick={() => setOpen(new Set(open).add(group.key))}
               >
-                See all {group.tiles.length} {group.cards.length ? "more " : ""}from {group.label.toLowerCase()}
+                See all {group.tiles.length} {group.cards.length ? "more " : ""}from{" "}
+                {group.key.startsWith("m-") ? group.label : group.label.toLowerCase()}
               </Button>
             )}
           </Section>

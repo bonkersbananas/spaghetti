@@ -15,16 +15,16 @@ export function ModelMark({ mark, className, small }: { mark: Model; className?:
     return (
       <span
         className={cn(
-          "bg-veil-strong text-on-veil ring-on-veil/70 shadow-raised relative m-1 flex size-6 rotate-[-6deg] items-center justify-center rounded-full ring-1 backdrop-blur-md md:m-1.5 md:size-7",
+          "bg-veil-strong text-on-veil ring-on-veil/70 shadow-raised relative m-1 flex size-5 rotate-[-6deg] items-center justify-center rounded-full ring-1 backdrop-blur-md md:m-1.5 md:size-6",
           className,
         )}
       >
-        <ModelIcon weight="fill" aria-hidden className="size-3.5" />
+        <ModelIcon weight="fill" aria-hidden className="size-3" />
         <span
           aria-hidden
-          className="bg-basil text-on-veil ring-on-veil/70 absolute -top-0.5 -right-0.5 flex size-2.5 items-center justify-center rounded-full ring-1"
+          className="bg-basil text-on-veil ring-on-veil/70 absolute -top-0.5 -right-0.5 flex size-2 items-center justify-center rounded-full ring-1"
         >
-          <CheckIcon weight="bold" className="size-1.5" />
+          <CheckIcon weight="bold" className="size-1" />
         </span>
         <span className="sr-only">Ready to print, model on {modelPlace(mark)}</span>
       </span>
