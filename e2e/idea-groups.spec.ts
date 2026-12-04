@@ -66,7 +66,7 @@ test("@phone the inbox is in time: a card for two days ago, a tile under last we
   const month = group(page, oldMonth);
   const links = month.getByRole("link");
   await expect(links).toHaveCount(desktop ? 12 : 9);
-  await month.getByRole("button", { name: new RegExp(`^See all 16 from ${oldMonth.toLowerCase()}`) }).click();
+  await month.getByRole("button", { name: new RegExp(`^See all 16 from ${oldMonth}`) }).click();
   await expect(links).toHaveCount(16);
   await expect(month.getByRole("button", { name: /^See all/ })).toHaveCount(0);
 
