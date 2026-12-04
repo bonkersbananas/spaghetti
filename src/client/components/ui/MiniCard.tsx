@@ -45,6 +45,8 @@ interface MiniCardProps {
   fill?: boolean;
   /** An inbox tile: the picture, or the note's face, is always square, so a note alone in a row is as big as the photos beside it. */
   tile?: boolean;
+  /** The title's heading level: 4 for a tile under a group's h3. */
+  headingLevel?: 3 | 4;
   /**
    * From md as wide as a column of the inbox's grid (three across, four from xl, `gap-5`), the picture 3:2 so the row
    * stays shorter than a full card, and its title in `text-body`: a strip that sits above that grid (Up next on Ideas).
@@ -86,6 +88,7 @@ export function MiniCard({
   roomy,
   fill,
   tile,
+  headingLevel = 3,
   mark,
   gridScale,
   slim,
@@ -99,6 +102,7 @@ export function MiniCard({
   ref,
   className,
 }: MiniCardProps) {
+  const Heading = headingLevel === 4 ? "h4" : "h3";
   const heading = title || (photo ? note : undefined);
   const reflow = useReflow(landing);
   if (slim) {
@@ -213,7 +217,7 @@ export function MiniCard({
             // The padding is on the wrapper: a clamped heading shows its next line in its own padding.
             <div className="px-1 pt-1.5 pb-1">
               {heading ? (
-                <h3
+                <Heading
                   className={cn(
                     "text-small leading-snug break-words",
                     roomy ? "truncate" : "line-clamp-2 min-h-[2lh]",
@@ -225,7 +229,7 @@ export function MiniCard({
                 >
                   {/* A word too long for the card's line breaks with a hyphen, not mid-word with none. */}
                   {hyphenateLongWords(heading, 10)}
-                </h3>
+                </Heading>
               ) : (
                 <p className="text-small text-ink-faint min-h-[2lh] leading-snug">{meta}</p>
               )}

@@ -86,8 +86,8 @@ interface IdeaCardProps {
   /** Just captured: it lands with a little bounce. */
   landing?: boolean;
   menu?: UpNextMenu;
-  /** 3 when the grid sits under a section heading (Up next). */
-  headingLevel?: 2 | 3;
+  /** 3 when the grid sits under a section heading (Up next), 4 under a time group's h3. */
+  headingLevel?: 2 | 3 | 4;
   /** Lets the list measure the card when it leaves (see Reflow). */
   ref?: Ref<HTMLLIElement>;
 }

@@ -50,6 +50,7 @@ export function IdeaTile({
     <MiniCard
       fill
       tile
+      headingLevel={4}
       landing={landing}
       unread={unread}
       className="md:w-full xl:w-full"

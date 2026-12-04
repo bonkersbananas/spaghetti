@@ -70,7 +70,7 @@ export function IdeaGroups({ items, person, via, menuFor, landed, now = Date.now
                       person={person(item)}
                       via={via(item)}
                       landing={landed(item)}
-                      headingLevel={3}
+                      headingLevel={4}
                       menu={menuFor(item)}
                     />
                   ))}
