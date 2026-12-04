@@ -104,8 +104,7 @@ export function DeletedRow({ leading, name, quote, meta, readOnly, onBack }: Row
         onClick={onBack}
         className="shrink-0"
       >
-        {/* On phones the icon alone: the name column needs the room (the words stay for screen readers). */}
-        <span className="max-sm:sr-only">Bring back</span>
+        Bring back
       </Button>
     </li>
   );
