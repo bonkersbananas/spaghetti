@@ -93,7 +93,9 @@ test("an inbox of a hundred photo ideas scrolls smoothly on a mid-range phone", 
   expect(images.filter((image) => !image.lazy)).toEqual([]);
   expect(images.filter((image) => !image.thumb)).toEqual([]);
   const loadedFirst = images.filter((image) => image.loaded).length;
-  expect(loadedFirst, "pictures loaded before scrolling").toBeLessThan(30);
+  // Tiles are small: a screen and the browser's look-ahead past it hold far more of them than of 4:5 cards (about 75 of
+  // the hundred, once a fold of 85 is opened), so the bound is "still not all of them", as before for the cards.
+  expect(loadedFirst, "pictures loaded before scrolling").toBeLessThan(90);
   for (const image of images.filter((i) => i.loaded)) expect(image.ratio).toBeLessThan(2.2);
   expect(
     photos.filter((url) => url.includes("/large")),

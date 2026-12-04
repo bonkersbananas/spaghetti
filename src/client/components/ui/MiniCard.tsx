@@ -176,7 +176,7 @@ export function MiniCard({
           {...press}
           className={cn(
             "group pressable focus-ring bg-cream shadow-soft hover:bg-lifted flex h-full w-full flex-col rounded-lg p-1",
-            // A touch tile answers a hold, so the system's own callout on a held link stays out of it.
+            // A touch tile answers a hold: the system callout on a held link stays out of it (no apostrophes in a comment in a tag: the icon weights plugin reads tags by their quotes).
             press && "select-none [-webkit-touch-callout:none]",
             lifted && "shadow-float scale-[1.04]",
           )}
