@@ -938,3 +938,63 @@ describe("a build made moments ago is nothing firm by itself (decision 0093, Dec
     expect(placed([idea, withFile]).kind).toBe("ask");
   });
 });
+
+describe("a fresh start is firm for a build, not for an idea (decision 0093)", () => {
+  const NAME = "Stackable Tea Bag Organiser";
+  const month = build({
+    id: "organiser",
+    title: NAME,
+    stage: "idea",
+    startedAt: null,
+    madeAt: START - 30 * 24 * 60 * MINUTE,
+    attempts: 0,
+  });
+  it("asks when a build with a word in common was started minutes before the print", () => {
+    const station = build({ id: "station", title: "Tea station", startedAt: START - 5 * MINUTE, attempts: 0 });
+    expect(placePrint(scorePrint({ name: NAME, startedAt: START }, [month, station])).kind).toBe("ask");
+  });
+  it("files it when the rival is only an idea made minutes before", () => {
+    const idea = build({
+      id: "dispenser",
+      title: "Tea dispenser",
+      stage: "idea",
+      startedAt: null,
+      madeAt: START - 5 * MINUTE,
+      attempts: 0,
+    });
+    expect(placePrint(scorePrint({ name: NAME, startedAt: START }, [month, idea]))).toMatchObject({ kind: "match" });
+  });
+});
+
+describe("a reopened printer build is scored on what a person put in it (decision 0093)", () => {
+  const reprint = "lotus_white_yellow";
+  const reopened = build({
+    id: "b",
+    title: reprint,
+    startedAt: START - 3 * 60 * MINUTE,
+    attempts: 1,
+    unplaced: true,
+    reopened: true,
+    placedAt: START - 3 * 60 * MINUTE,
+    files: [{ id: "m", name: "lotus_holder_recessed.3mf", addedAt: START - 40 * MINUTE }],
+    sends: [{ fileId: "m", at: START - 40 * MINUTE, how: "download" }],
+  });
+  it("scores its own print's name as nothing (a, b)", () => {
+    const [scored] = scorePrint({ name: reprint, startedAt: START }, [reopened]);
+    expect(scored?.reasons.some((reason) => reason.kind === "title")).toBe(false);
+    expect(placePrint(scorePrint({ name: reprint, startedAt: START }, [reopened])).kind).not.toBe("match");
+  });
+  it("leaves a person's build that keeps the file in front (c)", () => {
+    const kept = build({
+      id: "x",
+      title: "Lotus box",
+      files: [{ id: "k", name: "lotus_white_yellow.3mf", estimatedMinutes: 48 }],
+    });
+    const placed = placePrint(scorePrint({ name: reprint, startedAt: START, estimateMinutes: 48 }, [reopened, kept]));
+    expect(placed).toMatchObject({ kind: "match", best: { itemId: "x" } });
+  });
+  it("keeps its run saying it is waiting", () => {
+    const [scored] = scorePrint({ name: "lotus_holder_recessed", startedAt: START }, [reopened]);
+    expect(scored?.reasons).toContainEqual(expect.objectContaining({ kind: "run", waiting: true }));
+  });
+});

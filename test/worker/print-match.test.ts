@@ -119,26 +119,67 @@ async function addFile(itemId: string, name: string) {
   return fileId;
 }
 
+async function putAttemptFile(attemptId: string, name: string, estimatedMinutes: number) {
+  const body = new FormData();
+  body.set("id", uuid());
+  body.set("name", name);
+  body.set("size", "4");
+  body.set("plate", "1");
+  body.set("plateCount", "1");
+  body.set("prefill", JSON.stringify({ estimatedMinutes, weightGrams: 1 }));
+  body.set("file", new File([new Uint8Array([0x50, 0x4b, 3, 4])], name));
+  expect((await request(`/api/attempts/${attemptId}/file`, { method: "PUT", body, cookie })).status).toBe(201);
+}
+
 describe("a printer's build still asking, that a person has put a model in (decision 0093, Dec 5: lotus holder)", () => {
+  /** The printer's build for "lotus_white_yellow", unanswered for hours, with its own file as the bridge uploads it. */
   async function setUp(addModel: boolean) {
     const first = await bridgePrints("lotus_white_yellow");
+    await putAttemptFile(first.attemptId, "lotus_white_yellow.3mf", 48);
     // It began hours ago, and nobody has said what it is.
-    await env.DB.prepare("UPDATE attempts SET created_at = ? WHERE id = ?")
-      .bind(Date.now() - 3 * 60 * 60_000, first.attemptId)
+    const ago = Date.now() - 3 * 60 * 60_000;
+    await env.DB.prepare("UPDATE attempts SET created_at = ?, printed_at = ? WHERE id = ?")
+      .bind(ago, ago, first.attemptId)
       .run();
+    let fileId: string | null = null;
     if (addModel) {
-      const fileId = await addFile(first.ownId, "lotus_holder_recessed.3mf");
+      fileId = await addFile(first.ownId, "lotus_holder_recessed.3mf");
       await request(`/api/files/${fileId}/downloads`, { method: "POST", cookie });
     }
-    return first.ownId;
+    return { lotus: first.ownId, fileId };
   }
   it("files the print there when its file was added to the build and sent", async () => {
-    const lotus = await setUp(true);
+    const { lotus } = await setUp(true);
     const { attempt } = await bridgePrints("lotus_holder_recessed");
     expect(attempt.itemId).toBe(lotus);
   });
   it("still asks about a build nobody has put anything in", async () => {
-    const lotus = await setUp(false);
+    const { lotus } = await setUp(false);
+    const { attempt } = await bridgePrints("lotus_holder_recessed");
+    expect(attempt.itemId).not.toBe(lotus);
+  });
+  it("asks about a reprint of the print it still asks about: its title and its own file are that print", async () => {
+    const { lotus } = await setUp(true);
+    const { attempt } = await bridgePrints("lotus_white_yellow");
+    expect(attempt.itemId).not.toBe(lotus);
+    expect(attempt.print).toMatchObject({ placed: "new", asking: true });
+  });
+  it("files the reprint in a build that keeps the file, not in the asking build (the person's build wins)", async () => {
+    const { lotus } = await setUp(true);
+    const kept = await build("Lotus box");
+    await addFile(kept, "lotus_white_yellow.3mf");
+    const { attempt } = await bridgePrints("lotus_white_yellow");
+    expect(attempt.itemId).not.toBe(lotus);
+  });
+  it("is not reopened by a model that was added and then deleted, or one an agent added", async () => {
+    const { lotus, fileId } = await setUp(true);
+    await request(`/api/items/${lotus}/files/${fileId}`, { method: "DELETE", cookie });
+    const { attempt } = await bridgePrints("lotus_holder_recessed");
+    expect(attempt.itemId).not.toBe(lotus);
+  });
+  it("is not reopened by a model an agent added", async () => {
+    const { lotus, fileId } = await setUp(true);
+    await env.DB.prepare("UPDATE item_files SET created_via = ? WHERE id = ?").bind(uuid(), fileId).run();
     const { attempt } = await bridgePrints("lotus_holder_recessed");
     expect(attempt.itemId).not.toBe(lotus);
   });
