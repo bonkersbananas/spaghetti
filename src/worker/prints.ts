@@ -240,6 +240,7 @@ export async function loadCandidates(
     const files: CandidateFile[] = [];
     const prints: CandidatePrint[] = [];
     let askedAt = 0;
+    let askedSince = Infinity;
     for (const row of ordered) {
       const attempt = numberOf.get(row.id) ?? 0;
       // A print still asking in the printer's own build says nothing yet about what this build is.
@@ -249,6 +250,7 @@ export async function loadCandidates(
         // A print of the printer's that began lately and still asks is in this build: a print of a run, when its name
         // has a word in common with the next print's (the matcher asks for both).
         askedAt = Math.max(askedAt, row.printedAt);
+        askedSince = Math.min(askedSince, row.createdAt);
       }
       // The name the printer gave it (wherever it was filed first), newest first like the files.
       if (row.jobName && !asking && !prints.some((one) => one.attempt === attempt)) {
@@ -257,6 +259,11 @@ export async function loadCandidates(
       if (row.fileId && row.fileName) {
         files.unshift({ id: row.fileId, name: row.fileName, estimatedMinutes: estimateOf(row.prefill), attempt });
       }
+    }
+    // A model a person added to the printer's build after its print began (decision 0093): somebody has taken the build
+    // on, so it is no longer only another print's name, and a print may be matched into it.
+    if (candidate.unplaced && candidate.files.some((file) => (file.addedAt ?? 0) > askedSince)) {
+      candidate.unplaced = false;
     }
     candidate.files.push(...files);
     candidate.prints = prints;

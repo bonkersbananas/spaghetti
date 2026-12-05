@@ -105,6 +105,45 @@ const settled = () =>
     { timeout: 5000 },
   );
 
+async function addFile(itemId: string, name: string) {
+  const fileId = uuid();
+  const body = new FormData();
+  body.set("name", name);
+  body.set("size", "4");
+  body.set("plate", "1");
+  body.set("plateCount", "1");
+  body.set("prefill", JSON.stringify({ estimatedMinutes: 30, weightGrams: 1 }));
+  body.set("thumb", new File([PNG], "plate_1.png", { type: "image/png" }));
+  body.set("file", new File([new Uint8Array([0x50, 0x4b, 3, 4])], name));
+  expect((await request(`/api/items/${itemId}/files/${fileId}`, { method: "PUT", body, cookie })).status).toBe(201);
+  return fileId;
+}
+
+describe("a printer's build still asking, that a person has put a model in (decision 0093, Dec 5: lotus holder)", () => {
+  async function setUp(addModel: boolean) {
+    const first = await bridgePrints("lotus_white_yellow");
+    // It began hours ago, and nobody has said what it is.
+    await env.DB.prepare("UPDATE attempts SET created_at = ? WHERE id = ?")
+      .bind(Date.now() - 3 * 60 * 60_000, first.attemptId)
+      .run();
+    if (addModel) {
+      const fileId = await addFile(first.ownId, "lotus_holder_recessed.3mf");
+      await request(`/api/files/${fileId}/downloads`, { method: "POST", cookie });
+    }
+    return first.ownId;
+  }
+  it("files the print there when its file was added to the build and sent", async () => {
+    const lotus = await setUp(true);
+    const { attempt } = await bridgePrints("lotus_holder_recessed");
+    expect(attempt.itemId).toBe(lotus);
+  });
+  it("still asks about a build nobody has put anything in", async () => {
+    const lotus = await setUp(false);
+    const { attempt } = await bridgePrints("lotus_holder_recessed");
+    expect(attempt.itemId).not.toBe(lotus);
+  });
+});
+
 describe("Claude's second opinion on a print", () => {
   it("is asked once when the matcher isn't sure, and its pick leads the question with its reason", async () => {
     const web = stubClaude({ pick: "Desk light", reason: "Its last prints were lamp shades like this one." });
