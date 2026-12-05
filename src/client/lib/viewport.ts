@@ -73,19 +73,26 @@ function nudgeLayoutAfterShrink() {
   let height = root.scrollHeight;
   let lastMotion = 0;
   let touching = false;
+  let wanted = false; // a nudge is due but a finger is down: touchend schedules it
   let timer = 0;
   let frame = 0;
   const settle = () => {
     window.clearTimeout(timer);
     timer = 0;
-    if (touching) return; // touchend tries again
+    if (touching) {
+      wanted = true;
+      return;
+    }
+    wanted = false;
     const wait = lastMotion + STILL_MS - performance.now();
     if (wait > 0) {
       timer = window.setTimeout(settle, wait);
       return;
     }
     const y = window.scrollY;
-    window.scrollTo(0, y + 1);
+    // After a shrink the page is often at its new end, where a scroll down is clamped away: go up instead.
+    const atEnd = y >= root.scrollHeight - window.innerHeight - 1;
+    window.scrollTo(0, atEnd ? y - 1 : y + 1);
     frame = requestAnimationFrame(() => window.scrollTo(0, y));
   };
   const observer = new ResizeObserver(() => {
@@ -109,7 +116,7 @@ function nudgeLayoutAfterShrink() {
   const onTouchEnd = () => {
     touching = false;
     lastMotion = performance.now();
-    if (timer) {
+    if (timer || wanted) {
       window.clearTimeout(timer);
       timer = window.setTimeout(settle, STILL_MS);
     }

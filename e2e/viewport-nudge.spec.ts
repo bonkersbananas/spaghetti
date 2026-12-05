@@ -49,8 +49,8 @@ test("a much shorter document, scrolled, nudges the fixed layout once and ends w
   await open(page, true);
   await growScrollShrink(page, 1500);
   await expect.poll(async () => (await scrolls(page)).length, { timeout: 3000 }).toBe(2);
-  const [away, back] = await scrolls(page);
-  expect(back).toBe(away - 1);
+  const [away = 0, back = 0] = await scrolls(page);
+  expect(Math.abs(back - away)).toBe(1);
   await page.waitForTimeout(500);
   expect(await scrolls(page)).toHaveLength(2);
   const y = await page.evaluate(() => window.scrollY);
@@ -69,4 +69,14 @@ test("outside the Home Screen app nothing is nudged @phone", async ({ page }) =>
   await growScrollShrink(page, 1500);
   await page.waitForTimeout(600);
   expect(await scrolls(page)).toHaveLength(0);
+});
+
+test("a shrink while a finger is down nudges once it lifts @phone", async ({ page }) => {
+  await open(page, true);
+  await page.evaluate(() => window.dispatchEvent(new Event("touchstart")));
+  await growScrollShrink(page, 1500);
+  await page.waitForTimeout(600);
+  expect(await scrolls(page)).toHaveLength(0);
+  await page.evaluate(() => window.dispatchEvent(new Event("touchend")));
+  await expect.poll(async () => (await scrolls(page)).length, { timeout: 3000 }).toBe(2);
 });
