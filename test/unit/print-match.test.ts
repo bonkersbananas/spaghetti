@@ -902,3 +902,39 @@ describe("an exact idea title files only when it is certain (decision 0091)", ()
     expect(placed("Cable comb", [named])).toMatchObject({ kind: "match", best: { itemId: "b" } });
   });
 });
+
+describe("a build made moments ago is nothing firm by itself (decision 0093, Dec 5: the tea bag organiser)", () => {
+  const NAME = "Stackable Tea Bag Organiser";
+  const idea = build({
+    id: "organiser",
+    title: NAME,
+    stage: "idea",
+    startedAt: null,
+    madeAt: START - 94 * MINUTE,
+    attempts: 0,
+  });
+  // Made an hour before too, with nothing printed in it: a word in common (tea), and fresh on top of the word.
+  const dispenser = build({
+    id: "dispenser",
+    title: "Cozy Tea House Dispenser",
+    stage: "idea",
+    startedAt: null,
+    madeAt: START - 60 * MINUTE,
+    attempts: 0,
+  });
+  const placed = (candidates: MatchCandidate[]) => placePrint(scorePrint({ name: NAME, startedAt: START }, candidates));
+
+  it("scores the other idea 25: a word and a fresh start", () => {
+    const rival = scorePrint({ name: NAME, startedAt: START }, [idea, dispenser]).find(
+      (one) => one.itemId === "dispenser",
+    );
+    expect(rival).toMatchObject({ score: 25, reasons: [{ kind: "kin" }, { kind: "fresh" }] });
+  });
+  it("files the print in the idea named exactly like it", () => {
+    expect(placed([tugboat, idea, dispenser])).toMatchObject({ kind: "match", best: { itemId: "organiser" } });
+  });
+  it("asks when the rival has a firm reason too, such as a file of the name", () => {
+    const withFile = { ...dispenser, files: [{ id: "f", name: "Stackable Tea Bag Organiser.3mf" }] };
+    expect(placed([idea, withFile]).kind).toBe("ask");
+  });
+});
