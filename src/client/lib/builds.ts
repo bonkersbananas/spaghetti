@@ -72,11 +72,16 @@ async function changeStage(
     ...extra,
   }));
   if (outbox.updatePending(id, { stage })) return;
+  const send = (json: object) => api<ItemResponse>(`/items/${id}`, { method: "PATCH", json });
   try {
-    const { item: saved } = await api<ItemResponse>(`/items/${id}`, {
-      method: "PATCH",
-      json: { stage, ...extra },
-    });
+    let saved: Item;
+    try {
+      saved = (await send({ stage, ...extra })).item;
+    } catch (error) {
+      // The photo guessed as the final one is gone (deleted meanwhile): the build is finished without choosing one.
+      if (!(error instanceof ApiError && error.status === 400 && extra.coverPhotoId)) throw error;
+      saved = (await send({ stage, ...extra, coverPhotoId: undefined })).item;
+    }
     patchCachedItem(queryClient, id, (item) => ({
       ...item,
       stage: saved.stage,
@@ -97,6 +102,9 @@ async function changeStage(
         upNext: before.upNext,
       }));
     }
+    // Whatever the server has now is what shows, not this screen's guess.
+    void queryClient.invalidateQueries({ queryKey: itemKeys.detail(id) });
+    void queryClient.invalidateQueries({ queryKey: itemKeys.list("builds") });
     couldnt(error, "Couldn't save that change", "It's back the way it was. Try again in a moment.");
   }
 }
@@ -165,13 +173,13 @@ export function finalPhotoGuess(item: Pick<ItemView, "photos" | "attempts">): Ph
  * Marks a build done, with its final photo, in one action. A build that took
  * some spaghetti to get there earns a small moment of delight.
  */
-export function finishBuild(queryClient: QueryClient, item: ItemView) {
+export function finishBuild(queryClient: QueryClient, item: ItemView, { scroll = true } = {}) {
   if (!canEdit(item.pending)) return;
   const previousCover = item.coverPhotoId;
   const final = finalPhotoGuess(item);
   void changeStage(queryClient, item.id, "done", final && !final.upload ? { coverPhotoId: final.id } : {});
   // "Finish build" sits at the bottom of a long page: show the finished build (its final photo and "Done"), not the foot of it.
-  window.scrollTo({ top: 0, behavior: scrollBehavior() });
+  if (scroll) window.scrollTo({ top: 0, behavior: scrollBehavior() });
   const undo = () => void changeStage(queryClient, item.id, "building", { coverPhotoId: previousCover });
   const failures = item.attempts.filter((attempt) => attempt.outcome === "failed").length;
   if (failures > 0) {

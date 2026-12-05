@@ -13,6 +13,7 @@ const attempt = { id: "a", itemId: "i" };
 export function NotificationSection() {
   const [on, setOn] = useState(true);
   const [also, setAlso] = useState(false);
+  const [quietOn, setQuietOn] = useState(false);
   const [open, setOpen] = useState(false);
   const off = nudgeMessage("off_the_bed", attempt, "Tugboat");
   const late = nudgeMessage("overdue", attempt, "Desk tidy-up");
@@ -45,6 +46,19 @@ export function NotificationSection() {
             onChange={() => undefined}
           />
           <Toggle label="Disabled, on" checked disabled onChange={() => undefined} />
+          <Label>Toggle, quiet</Label>
+          <p className="text-small text-ink-faint">
+            For a choice that goes with something else on the screen, like the answer sheet's "Finish the build too": a
+            smaller switch, a medium-weight soft label and a calmer on-track. The same hint on and off, so nothing moves
+            when it is toggled.
+          </p>
+          <Toggle
+            quiet
+            label="Finish the build too"
+            hint="Moves it to the finished builds."
+            checked={quietOn}
+            onChange={setQuietOn}
+          />
           <Label>iPhone in Safari: the switch is a hint</Label>
           <AddToHomeScreenHint />
           <Button icon={BellIcon} className="mt-2 self-start" onClick={() => setOpen(true)}>

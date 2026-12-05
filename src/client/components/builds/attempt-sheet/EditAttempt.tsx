@@ -1,10 +1,11 @@
 import { fieldsFor, type SheetFields, type SheetValue, toChanges, toFields, toValue } from "@shared/attempt-fields";
 import type { Outcome } from "@shared/attempts";
+import { offersFinishBuild } from "@shared/finish-too";
 import { partsOnPlate } from "@shared/parts";
 import { takenWith } from "@shared/photo-read";
 import { isOffTheBed } from "@shared/print-progress";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { SaveAsRecipe } from "@/components/recipes/SaveAsRecipe";
 import { ActionMenuItem, MoreMenu } from "@/components/ui/ActionMenu";
@@ -14,11 +15,13 @@ import { openLarge } from "@/components/ui/OpenLarge";
 import { PhotoAddPair } from "@/components/ui/PhotoAddPair";
 import { AddPhotoTile, PhotoThumb, useFilePicker } from "@/components/ui/PhotoTiles";
 import { type SaveState, SaveStatus } from "@/components/ui/SaveStatus";
-import { deleteAttempt, queueFinish, saveAttemptChanges } from "@/lib/builds";
+import { toast } from "@/components/ui/Toast";
+import { Toggle } from "@/components/ui/Toggle";
+import { deleteAttempt, finishBuild, queueFinish, saveAttemptChanges } from "@/lib/builds";
 import { cn } from "@/lib/cn";
 import { useHasCamera } from "@/lib/has-camera";
 import { isMac } from "@/lib/hotkeys";
-import { type AttemptView, addPhotosToItem, type ItemView, removePhoto } from "@/lib/items";
+import { type AttemptView, addPhotosToItem, freshItemView, type ItemView, removePhoto } from "@/lib/items";
 import { photoSrc } from "@/lib/previews";
 import { useReadOnly } from "@/lib/read-only";
 import { canBeRecipe } from "@/lib/recipes";
@@ -46,6 +49,7 @@ export function EditAttempt({
   menuHost,
   ask,
   run,
+  offerFinishBuild,
 }: {
   item: ItemView;
   attempt: AttemptView;
@@ -62,6 +66,8 @@ export function EditAttempt({
   ask?: React.ReactNode;
   /** In a run of prints answered in place: Done goes on to the next one instead of closing. */
   run?: { more: number; stepped: boolean; onDone: (answered: boolean) => void };
+  /** The answer sheet over another screen may offer "Finish build too" (decision 0090). */
+  offerFinishBuild?: boolean;
 }) {
   const queryClient = useQueryClient();
   // In a run the keyboard goes on from one print to the next: each one's answer takes the focus as it arrives (the
@@ -96,6 +102,7 @@ export function EditAttempt({
     value: fields,
     change: changeFields,
     saveState,
+    flush,
   } = useLiveFields<SheetFields>(
     server,
     (changes, { key }) => {
@@ -144,7 +151,10 @@ export function EditAttempt({
   // Claude's suggestions come along with an answer only while the print is being answered: once it has an outcome, they only
   // stay marked. Set as the sheet opens, so changing the answer in it still takes back what came with the first one.
   const answering = useRef(attempt.outcome === null);
+  // "Finish build too": off by default, only while the answer is Worked, and cleared by any other answer.
+  const [finishToo, setFinishToo] = useState(false);
   const finish = (outcome: Outcome) => {
+    if (outcome !== "success") setFinishToo(false);
     // Finishing a print that was logged as it started: how long it took, if that's believable.
     const actual =
       printing && value.settings.actualMinutes === undefined
@@ -183,6 +193,45 @@ export function EditAttempt({
   // Done, from the button or from ⌘/Ctrl+Enter in any field of the sheet.
   // Print B mounts with its button where A's was: a second tap or a held key meant for A must not skip B (or close the run).
   const arrivedAt = useRef(performance.now());
+  // Not offered offline, nor while the print is still only on this device: the build is finished from its page then.
+  const offersBuild =
+    !!offerFinishBuild &&
+    !readOnly &&
+    !attempt.pending &&
+    !item.pending &&
+    offersFinishBuild(item, attempt, value.outcome);
+  // The build is finished only once the answer is on the server, and only if it is still true there: nothing else came
+  // onto the bed, nobody answered it differently. Otherwise the answer stands and the build stays open, said quietly.
+  const finishWhenSaved = async () => {
+    await flush();
+    let asked = true;
+    const fresh = await freshItemView(queryClient, item.id).catch(() => {
+      asked = false;
+      return null;
+    });
+    // Gone (deleted): nothing to say. Not asked (no connection): nothing is known, so nothing is claimed.
+    if (!asked) {
+      toast.message("Build left open", "The connection wasn't there to finish it. Finish it from its page.");
+      return;
+    }
+    const mine = fresh?.attempts.find((other) => other.id === attempt.id);
+    if (!fresh || !mine) return;
+    if (mine.outcome === null) {
+      toast.message(
+        "Build left open",
+        "The answer hasn't reached the server yet; it keeps trying. Finish it from its page.",
+      );
+      return;
+    }
+    if (!offersFinishBuild(fresh, mine, mine.outcome)) {
+      toast.message(
+        "Answer saved, build left open",
+        "Something changed meanwhile. Finish it from its page when ready.",
+      );
+      return;
+    }
+    finishBuild(queryClient, fresh, { scroll: false });
+  };
   const done = () => {
     if (run?.stepped && performance.now() - arrivedAt.current < 300) return;
     if (readOnly === "finish" && value.outcome) {
@@ -191,17 +240,40 @@ export function EditAttempt({
       // The finish carries what was typed: kept as well, it would come back later as an old edit.
       keepUnsent(`attempt:${attempt.id}`, undefined);
     }
+    if (finishToo && offersBuild) void finishWhenSaved();
     if (run) run.onDone(!!value.outcome);
     else onOpenChange(false);
   };
   // In a run, the button says what it does: leave this one waiting and go on, go on, or finish the run.
   const goesOn = !!run && run.more > 0;
   const doneLabel = goesOn ? (value.outcome ? "Next" : "Skip for now") : "Done";
+  // "Finish the build too": a quiet choice. On a laptop it sits in the footer, left of Done, where nothing a thumb
+  // could mistake it for is near; on a phone (and mid-run on a laptop, where the footer says how many wait) it is
+  // under the tags, just above "Printed …", so a tap on Worked never lands on it.
+  const inFooter = isDesktop && !goesOn;
+  const finishToggle = offersBuild ? (
+    <Toggle
+      quiet
+      checked={finishToo}
+      onChange={setFinishToo}
+      label="Finish the build too"
+      hint="Moves it to the finished builds."
+      oneLine={inFooter}
+      // In the footer it is outside the fields' key handler: ⌘/Ctrl+Enter still finishes the answer from it.
+      onKeyDown={(event) => {
+        if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey) || event.nativeEvent.isComposing) return;
+        event.preventDefault();
+        if (!event.repeat) done();
+      }}
+      className={cn("min-h-11 py-1", inFooter ? "md:mx-0 md:w-auto md:shrink-0 md:gap-2.5 md:px-0" : "mb-1")}
+    />
+  ) : null;
   const footer = (
     <>
       {/* On a phone the save status is a line of its own above Done, in the footer's normal flow, so it never covers
           what the sheet shows; on desktop it sits beside the button. */}
       <div className="flex min-w-0 flex-1 flex-col gap-1.5 md:flex-row md:items-center md:justify-end md:gap-3">
+        {inFooter && finishToggle}
         <SaveStatus
           state={status}
           labels={statusLabels}
@@ -318,6 +390,7 @@ export function EditAttempt({
           suggestedOutcome={read?.outcome}
           outcomeHint={reading ? <PhotoReadNote read={reading} /> : null}
           ask={ask}
+          beforeWhen={inFooter ? null : finishToggle}
           onFailureTags={(failureTags) => change({ failureTags })}
           successNotes={value.successNotes}
           onSuccessNotes={(successNotes) => change({ successNotes })}

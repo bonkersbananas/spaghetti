@@ -37,6 +37,8 @@ export interface FieldsProps {
   outcomeHint?: ReactNode;
   /** A question answered with the outcome, right above it (the printer's "Is this Herb planter?"). */
   ask?: ReactNode;
+  /** Just above the "Printed …" line: a quiet choice that goes with the answer ("Finish the build too"). */
+  beforeWhen?: ReactNode;
   onFailureTags: (tags: string[]) => void;
   successNotes: string[];
   onSuccessNotes: (tags: string[]) => void;
@@ -267,6 +269,7 @@ export function AttemptFields(props: FieldsProps) {
   const whenBlock = (
     <Fragment key="whenBlock">
       {/* Rarely changed, so it sits under the tags: a failed attempt's tags are in reach without a scroll. */}
+      {props.beforeWhen}
       <fieldset disabled={!!props.readOnly} className="contents">
         {props.when}
       </fieldset>

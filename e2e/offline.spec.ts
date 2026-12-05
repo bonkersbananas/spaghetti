@@ -802,3 +802,26 @@ test("the offline strip is one line on a phone, with its detail a tap away", asy
     .poll(async () => (await notice.locator("> div > div").first().boundingBox())?.height ?? 0)
     .toBeGreaterThan((box?.height ?? 0) + 10);
 });
+
+// "Finish the build too" (decision 0090) is not offered with no signal: the build is finished from its page then.
+test("answering a print with no signal doesn't offer Finish the build too", async ({ page, context }) => {
+  await signIn(page);
+  await waitForServiceWorker(page);
+  const { printing, headers } = await printingBuild(page);
+  await page.request.patch(`/api/attempts/${printing}`, { headers, data: { endedAt: Date.now() - 60_000 } });
+  await page.goto("/builds");
+  await expect(page.getByRole("link", { name: /Cable chain/ }).first()).toBeVisible();
+  await expect.poll(() => cacheHolds(page, "Cable chain")).toBe(true);
+
+  await context.setOffline(true);
+  await page.reload();
+  await page
+    .getByRole("region", { name: /^(On the bed|Prints to answer)/ })
+    .getByRole("article")
+    .filter({ hasText: "Cable chain" })
+    .getByRole("radio", { name: "Worked" })
+    .click();
+  const sheet = page.getByRole("dialog");
+  await expect(sheet.getByRole("button", { name: "Finish attempt" })).toBeVisible();
+  await expect(sheet.getByRole("switch")).toHaveCount(0);
+});
