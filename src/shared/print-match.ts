@@ -622,13 +622,17 @@ export function scorePrint(print: PrintFacts, candidates: readonly MatchCandidat
     );
 }
 
-/** What a build has going for it without a shared word or a run: those only help to ask, never to file. */
-const firmScore = (scored: ScoredCandidate) =>
-  scored.score -
-  scored.reasons.reduce(
-    (sum, reason) => sum + (reason.kind === "kin" || reason.kind === "run" ? reasonWeight(reason) : 0),
-    0,
-  );
+/**
+ * What a build has going for it without a shared word or a run: those only help to ask, never to file. A fresh start
+ * (a build made moments before) is no more than that either: it is only given on top of something, so with nothing
+ * but a word or a run under it, it is nothing firm (decision 0093).
+ */
+const firmScore = (scored: ScoredCandidate) => {
+  const weight = (kinds: string[]) =>
+    scored.reasons.reduce((sum, reason) => sum + (kinds.includes(reason.kind) ? reasonWeight(reason) : 0), 0);
+  const base = scored.score - weight(["kin", "run"]);
+  return base === weight(["fresh"]) ? 0 : base;
+};
 
 /**
  * One build well ahead is a match; a few with something going for them are suggestions; else nothing. A printer's
