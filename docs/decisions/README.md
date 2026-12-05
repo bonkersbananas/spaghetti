@@ -10,7 +10,7 @@ One short record per settled decision, including the things we decided **not** t
 | [0004](0004-photos-resized-in-the-browser.md) | Photos are resized in the browser; the Worker has no image library | Accepted |
 | [0005](0005-offline-read-only-with-outbox.md) | Offline, saved data is read-only, except captures and finishing a print | Accepted |
 | [0006](0006-soft-deletes-with-undo.md) | Deletes are soft and undoable, with a 30-day purge | Accepted |
-| [0007](0007-inbox-is-a-uniform-grid.md) | The inbox is a uniform 4:5 grid, not masonry | Accepted |
+| [0007](0007-inbox-is-a-uniform-grid.md) | The inbox is a uniform 4:5 grid, not masonry | Accepted, amended by [0092](0092-the-inbox-is-in-time-cards-for-the-newest-tiles-for-the-rest.md) |
 | [0008](0008-spools-are-the-pantry.md) | Spools are called the Pantry | Accepted |
 | [0009](0009-filament-tracked-in-grams.md) | Filament is tracked in grams, automatically (not built yet) | Accepted |
 | [0010](0010-optional-read-only-printer-bridge.md) | An optional, read-only printer bridge | Accepted |
@@ -105,3 +105,4 @@ Status: Accepted | Open | Superseded by NNNN
 | [0087](0087-a-phone-slices-models-up-to-1-5-million-triangles.md) | A phone slices models up to 1.5 million triangles; past that, or after a slice took its page down, the card says so and a laptop slices it; models are read a piece at a time | Accepted |
 | [0089](0089-a-job-name-is-not-a-path-and-a-model-added-just-before-counts.md) | A print's name is cut at a slash only when it is a path; a model added just before the print counts as fresh; a word inside a longer name is kin; a print still asking joins the run | Accepted |
 | [0091](0091-an-idea-named-exactly-like-the-print-is-filed-and-started.md) | A printer print named exactly like a distinctive idea that has nothing printed in it and no rival is filed in it, starting it, without asking | Accepted |
+| [0092](0092-the-inbox-is-in-time-cards-for-the-newest-tiles-for-the-rest.md) | The inbox is in time: full cards for the last three days, square tiles for the rest of the week, last week and each earlier month, folded after a few rows | Accepted |

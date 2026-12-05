@@ -29,7 +29,12 @@ export function Overline({ as: Tag = "span", count, tone = "faint", id, classNam
       )}
     >
       {children}
-      {count !== undefined && <span className="tabular ml-1.5">{count}</span>}
+      {count !== undefined && (
+        <>
+          {/* A real space, so a screen reader says "Attempts 3", not "Attempts3" (as SectionHeading). */}{" "}
+          <span className="tabular ml-0.5">{count}</span>
+        </>
+      )}
     </Tag>
   );
 }

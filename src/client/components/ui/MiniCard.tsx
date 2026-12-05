@@ -1,7 +1,7 @@
 import { hyphenateLongWords } from "@shared/notes";
 import { Link, type LinkComponentProps } from "@tanstack/react-router";
 import { m } from "motion/react";
-import type { ReactNode, Ref } from "react";
+import type { HTMLAttributes, ReactNode, Ref } from "react";
 import { cn } from "@/lib/cn";
 import { ImageIcon } from "./icons";
 import { NoteCardThumb } from "./NoteCardThumb";
@@ -43,6 +43,14 @@ interface MiniCardProps {
   roomy?: boolean;
   /** Fill its cell on a phone (three across a grid) instead of the strip's fixed width. */
   fill?: boolean;
+  /** An inbox tile: the picture, or the note's face, is always square, so a note alone in a row is as big as the photos beside it. */
+  tile?: boolean;
+  /** The title's heading level: 4 for a tile under a group's h3. */
+  headingLevel?: 3 | 4;
+  /** A long press or a right click on it (`useLongPress`'s `handlers`): the way to a tile's menu on a touch screen, which draws no "…". */
+  press?: HTMLAttributes<HTMLElement>;
+  /** A finger's hold has lifted it: it stands up a little, as a photo in the strip does. */
+  lifted?: boolean;
   /**
    * From md as wide as a column of the inbox's grid (three across, four from xl, `gap-5`), the picture 3:2 so the row
    * stays shorter than a full card, and its title in `text-body`: a strip that sits above that grid (Up next on Ideas).
@@ -81,6 +89,10 @@ export function MiniCard({
   sub,
   roomy,
   fill,
+  tile,
+  headingLevel = 3,
+  press,
+  lifted,
   gridScale,
   slim,
   letter,
@@ -93,6 +105,7 @@ export function MiniCard({
   ref,
   className,
 }: MiniCardProps) {
+  const Heading = headingLevel === 4 ? "h4" : "h3";
   const heading = title || (photo ? note : undefined);
   const reflow = useReflow(landing);
   if (slim) {
@@ -117,6 +130,7 @@ export function MiniCard({
       ref={ref}
       className={cn(
         "group/mini relative shrink-0 snap-start list-none",
+        lifted && "z-10",
         gridScale
           ? "md:w-[calc((100%-2.5rem)/3)] xl:w-[calc((100%-3.75rem)/4)]"
           : roomy
@@ -159,18 +173,26 @@ export function MiniCard({
       >
         <Link
           {...link}
-          className="group pressable focus-ring bg-cream shadow-soft hover:bg-lifted flex h-full w-full flex-col rounded-lg p-1"
+          {...press}
+          className={cn(
+            "group pressable focus-ring bg-cream shadow-soft hover:bg-lifted flex h-full w-full flex-col rounded-lg p-1",
+            // A touch tile answers a hold: the system callout on a held link stays out of it (no apostrophes in a comment in a tag: the icon weights plugin reads tags by their quotes).
+            press && "select-none [-webkit-touch-callout:none]",
+            lifted && "shadow-float scale-[1.04]",
+          )}
         >
           <div
             className={cn(
               "relative w-full overflow-hidden rounded-md",
-              photo || !note
-                ? gridScale
-                  ? "aspect-square md:aspect-3/2 md:flex-1"
-                  : "aspect-square xl:aspect-[7/5]"
-                : gridScale
-                  ? "min-h-[5.625rem] flex-1 md:min-h-40"
-                  : "min-h-[5.625rem] flex-1",
+              tile
+                ? "aspect-square"
+                : photo || !note
+                  ? gridScale
+                    ? "aspect-square md:aspect-3/2 md:flex-1"
+                    : "aspect-square xl:aspect-[7/5]"
+                  : gridScale
+                    ? "min-h-[5.625rem] flex-1 md:min-h-40"
+                    : "min-h-[5.625rem] flex-1",
             )}
           >
             {photo ? (
@@ -190,7 +212,7 @@ export function MiniCard({
                   note={note}
                   linkName={linkName}
                   compact="fill"
-                  className="pt-7 [@media(hover:hover)_and_(pointer:fine)]:pt-0"
+                  className={tile ? undefined : "pt-7 [@media(hover:hover)_and_(pointer:fine)]:pt-0"}
                 />
               </div>
             ) : (
@@ -204,9 +226,10 @@ export function MiniCard({
             // The padding is on the wrapper: a clamped heading shows its next line in its own padding.
             <div className="px-1 pt-1.5 pb-1">
               {heading ? (
-                <h3
+                <Heading
                   className={cn(
-                    "text-small leading-snug break-words",
+                    tile ? "tile-name" : "text-small",
+                    "leading-snug break-words",
                     roomy ? "truncate" : "line-clamp-2 min-h-[2lh]",
                     gridScale && "md:text-body md:min-h-0",
                     // A note standing in for a title is set as on Card: plain Figtree, not a title.
@@ -216,7 +239,7 @@ export function MiniCard({
                 >
                   {/* A word too long for the card's line breaks with a hyphen, not mid-word with none. */}
                   {hyphenateLongWords(heading, 10)}
-                </h3>
+                </Heading>
               ) : (
                 <p className="text-small text-ink-faint min-h-[2lh] leading-snug">{meta}</p>
               )}

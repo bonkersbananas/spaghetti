@@ -4,12 +4,14 @@ import vasePhoto from "@/assets/samples/vase.svg";
 import { Card, PhotoDots } from "@/components/ui/Card";
 import { Chip } from "@/components/ui/Chip";
 import { ClaudeLine } from "@/components/ui/ClaudeLine";
+import { FoldButton } from "@/components/ui/FoldButton";
 import * as Icons from "@/components/ui/icons";
 import { LinkCard } from "@/components/ui/LinkCard";
 import { MiniCard } from "@/components/ui/MiniCard";
 import { NameSourceLine } from "@/components/ui/NameSourceLine";
 import { PrintTile, printTileGrid } from "@/components/ui/PrintTile";
 import { Reflow } from "@/components/ui/Reflow";
+import { Section as GroupSection } from "@/components/ui/Section";
 
 import { toast } from "@/components/ui/Toast";
 import { UploadBadge } from "@/components/ui/UploadBadge";
@@ -305,6 +307,69 @@ export function CardSection() {
           />
           <PrintTile link={{ to: "/styleguide" }} note="Hook for the bike helmet" meta="Oct 31" />
         </ul>
+      </div>
+      <div className="mt-10">
+        <Label>
+          An inbox time group (Ideas, decision 0092): the newest ideas are full cards with no heading; the rest are
+          square tiles (`MiniCard fill tile`, name in `tile-name`) under a `Section as="h3" size="overline"` with its
+          count, three across on a phone and up to six from md. A note-only tile is the note's own words filling its
+          square (`NoteFace compact="fill"`, fading at the end). With a mouse the card's "…" shows on hover or focus; on
+          a touch screen there is no dot: a long press lifts the tile and opens the menu. A long group folds behind the
+          shared `FoldButton`, which says what it adds
+        </Label>
+        <div className="max-w-content">
+          <GroupSection id="styleguide-group" as="h3" size="overline" title="Last week" count={21}>
+            <ul className="relative grid grid-cols-3 gap-2 md:grid-cols-6 md:gap-4">
+              <Reflow>
+                <MiniCard
+                  fill
+                  tile
+                  className="md:w-full"
+                  link={{ to: "/styleguide" }}
+                  photo={{ src: dragonPhoto, alt: "A red articulated dragon on the print bed" }}
+                  title="Articulated dragon"
+                />
+                <MiniCard
+                  fill
+                  tile
+                  className="md:w-full"
+                  link={{ to: "/styleguide" }}
+                  photo={{ src: vasePhoto, alt: "A gold silk-PLA vase" }}
+                  title="Spiral vase"
+                />
+                <MiniCard
+                  fill
+                  tile
+                  className="md:w-full"
+                  link={{ to: "/styleguide" }}
+                  note="Hook for the bike helmet, the stock one rattles. Check the clearance to the wall first."
+                />
+                <MiniCard
+                  fill
+                  tile
+                  className="md:w-full"
+                  link={{ to: "/styleguide" }}
+                  photo={{ src: planterPhoto, alt: "A green planter" }}
+                  title="Untitled idea"
+                  standIn
+                />
+                <MiniCard
+                  fill
+                  tile
+                  className="md:w-full"
+                  link={{ to: "/styleguide" }}
+                  note="Replacement knob for the oven, 6 mm D-shaft"
+                  title="Oven knob"
+                />
+              </Reflow>
+            </ul>
+            <FoldButton
+              count={16}
+              from="last week"
+              onOpen={() => toast.message("Opens the rest of the group in place")}
+            />
+          </GroupSection>
+        </div>
       </div>
       <div className="mt-10">
         <Label>

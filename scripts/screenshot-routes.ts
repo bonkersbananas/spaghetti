@@ -4071,7 +4071,7 @@ export const shots: Shot[] = [
     prepare: async (page) => {
       await saveUntitledPhotoIdea(page);
       await page.reload();
-      await page.getByRole("list", { name: "Ideas" }).waitFor();
+      await page.getByRole("list", { name: "Ideas" }).first().waitFor();
       await page.waitForTimeout(500);
     },
     cleanup: removeNamedIdeas,
@@ -4084,7 +4084,7 @@ export const shots: Shot[] = [
     prepare: async (page) => {
       await saveUntitledPhotoIdea(page, { waitForTitle: false });
       await page.reload();
-      await page.getByRole("list", { name: "Ideas" }).waitFor();
+      await page.getByRole("list", { name: "Ideas" }).first().waitFor();
       await page
         .getByText("Naming…")
         .first()
@@ -4375,7 +4375,7 @@ export const shots: Shot[] = [
     prepare: async (page) => {
       await setQueue(page, 0);
       await page.reload();
-      await page.getByRole("list", { name: "Ideas" }).waitFor();
+      await page.getByRole("list", { name: "Ideas" }).first().waitFor();
       await page.waitForTimeout(500);
       await page.evaluate(() => {
         for (const animation of document.getAnimations()) animation.finish();

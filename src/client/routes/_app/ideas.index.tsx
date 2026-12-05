@@ -2,7 +2,8 @@ import { modelOf } from "@shared/model-mark";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useState } from "react";
-import { IdeaCard, type UpNextMenu } from "@/components/ideas/IdeaCard";
+import type { UpNextMenu } from "@/components/ideas/IdeaCard";
+import { IdeaGroups } from "@/components/ideas/IdeaGroups";
 import { StartedIdeas, startedIdeas } from "@/components/ideas/StartedIdeas";
 import { UpNextStrip } from "@/components/ideas/UpNextStrip";
 import { EmptyPot } from "@/components/illustrations/EmptyPot";
@@ -13,7 +14,6 @@ import { ToggleChip } from "@/components/ui/Chip";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ChipRow } from "@/components/ui/FilterChips";
 import { PlusIcon } from "@/components/ui/icons";
-import { Reflow } from "@/components/ui/Reflow";
 import { Section } from "@/components/ui/Section";
 import { CardSkeleton } from "@/components/ui/Skeleton";
 import { useVia } from "@/lib/agents";
@@ -25,7 +25,7 @@ import { useArrived } from "@/lib/live";
 import { scrollBehavior } from "@/lib/motion";
 import { peopleQuery, sessionQuery } from "@/lib/queries";
 import { dropUpNext, moveUpNext, setUpNext, splitQueue } from "@/lib/up-next";
-import { useAfterPaint, useIsDesktop } from "@/lib/use-media-query";
+import { useIsDesktop } from "@/lib/use-media-query";
 
 // The way to the wishlists on phones, a pill in the header: on demand, so desktop (which has the sidebar) never loads it.
 const WishlistLink = lazy(() =>
@@ -39,17 +39,15 @@ export const Route = createFileRoute("/_app/ideas/")({
 /** The inbox's grid: two columns on phones, more on desktop. */
 const gridClass = "grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-5 xl:grid-cols-4";
 
-/** How many cards a phone (or a laptop) shows before it scrolls: the rest draw after the first paint (useAfterPaint). */
-const FIRST_SCREEN = { phone: 8, desktop: 12 };
-
 function Ideas() {
   useListPicker();
-  const after = useAfterPaint();
   const { items: all, isPending, error, refetch } = useIdeas();
   const { queue, rest: inbox } = splitQueue(all);
   // "Has a model" / "Needs designing", beside The rest: the shared filter row (ChipRow), one tap each, tap again to
   // see everything; ink means a filter is narrowing the grid. They narrow the inbox, not Up next (already picked), and
   // are only offered once an idea there has a model.
+  // The idea U just put back in the inbox, for IdeaGroups to open its fold if it landed in one.
+  const [reveal, setReveal] = useState<string>();
   const [modelFilter, setModelFilter] = useState<"model" | "design" | null>(null);
   const modelCount = inbox.filter((item) => modelOf(item)).length;
   const filter = modelCount > 0 ? modelFilter : null;
@@ -78,9 +76,6 @@ function Ideas() {
   const byId = new Map(people?.map((person) => [person.id, person]));
   const queryClient = useQueryClient();
   const isDesktop = useIsDesktop();
-  // The cards below the fold wait for the first paint, so a tap on Ideas (or on a delete that lands here) shows the top
-  // of the grid at once; a return to the page draws it whole, for the scroll position the router restores.
-  const rest = after ? everything : everything.slice(0, isDesktop ? FIRST_SCREEN.desktop : FIRST_SCREEN.phone);
   const [dragged, setDragged] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
   const menuFor = (item: (typeof all)[number], index: number): UpNextMenu => ({
@@ -107,12 +102,17 @@ function Ideas() {
       // now (U moves it between Up next and the inbox). The copy it left fades out a moment longer, and focus there
       // would leave with it.
       const list = queued !== toggles ? "[aria-label='Up next']" : ":not([aria-label='Up next'])";
-      requestAnimationFrame(() =>
-        setTimeout(
-          () => document.querySelector<HTMLElement>(`main [data-picks]${list} a[href="/ideas/${idea.id}"]`)?.focus(),
-          0,
-        ),
-      );
+      // Back in the inbox it may land in a fold: that opens for it (IdeaGroups `reveal`), a render later, so look for it
+      // again for a moment.
+      if (list !== "[aria-label='Up next']") setReveal(idea.id);
+      const target = `main [data-picks]${list} a[href="/ideas/${idea.id}"]`;
+      let tries = 0;
+      const find = () => {
+        const link = document.querySelector<HTMLElement>(target);
+        if (link) link.focus();
+        else if (++tries < 12) setTimeout(find, 50);
+      };
+      requestAnimationFrame(() => setTimeout(find, 0));
     };
   useHotkeys({
     listUpNext: isDesktop
@@ -121,17 +121,6 @@ function Ideas() {
     listMoveEarlier: isDesktop ? onPicked((idea) => moveUpNext(queryClient, queue, idea.id, -1)) : undefined,
     listMoveLater: isDesktop ? onPicked((idea) => moveUpNext(queryClient, queue, idea.id, 1)) : undefined,
   });
-  const card = (item: (typeof all)[number]) => (
-    <IdeaCard
-      key={item.id}
-      item={item}
-      person={byId.get(item.createdBy)}
-      via={via(item.createdVia)}
-      landing={item.id === landed || arrived.has(item.id)}
-      headingLevel={queue.length > 0 ? 3 : 2}
-      menu={menuFor(item, -1)}
-    />
-  );
   const filters = modelCount > 0 && (
     // No padding of its own from md, where the row sits on the heading's baseline as the old group did.
     <ChipRow label="Filter ideas" className="min-w-0 flex-1 md:py-0">
@@ -153,7 +142,7 @@ function Ideas() {
   );
   const grid = (
     <>
-      {filter && !rest.length && (
+      {filter && !everything.length && (
         // The filter that emptied the inbox stays right above, so this says which one takes you back.
         <p className="text-body text-ink-soft">
           {filter === "model"
@@ -161,9 +150,17 @@ function Ideas() {
             : "Everything here has a model. Tap “Needs designing” again to see every idea."}
         </p>
       )}
-      <ul data-picks className={`${gridClass} relative`} aria-label="Ideas">
-        <Reflow key={filter ?? "all"}>{rest.map(card)}</Reflow>
-      </ul>
+      <IdeaGroups
+        items={everything}
+        // Under "The rest" (an h2) the time groups are h3; with no inbox heading they are the page's h2s, as the cards were.
+        section={queue.length > 0 ? 3 : 2}
+        filterKey={`${filter ?? "all"}`}
+        reveal={reveal}
+        person={(item) => byId.get(item.createdBy)}
+        via={(item) => via(item.createdVia)}
+        menuFor={(item) => menuFor(item, -1)}
+        landed={(item) => item.id === landed || arrived.has(item.id)}
+      />
     </>
   );
 
@@ -224,6 +221,8 @@ function Ideas() {
           )}
           {inbox.length > 0 &&
             (queue.length > 0 ? (
+              // One section for the inbox under Up next, the filters on its heading's second line; the newest cards sit
+              // right under it (no heading of their own), the time groups after them.
               <Section id="inbox-heading" title="The rest" aside={filters || undefined} asideAfter>
                 {grid}
               </Section>

@@ -75,7 +75,7 @@ export interface CardProps {
   link?: LinkProps;
   onClick?: () => void;
   /** The card title's heading level: 2 in a grid right under the page title (the inbox), 3 under a section heading. */
-  headingLevel?: 2 | 3;
+  headingLevel?: 2 | 3 | 4;
   /** Leaves room at the end of the meta row for a button laid over the card (the idea card's menu). */
   reserveEnd?: boolean;
   className?: string;
@@ -119,7 +119,7 @@ export function Card({
   reserveEnd,
   className,
 }: CardProps) {
-  const Heading = headingLevel === 2 ? "h2" : "h3";
+  const Heading = headingLevel === 2 ? "h2" : headingLevel === 4 ? "h4" : "h3";
   const scroller = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
   const slides = photos && photos.length > 1 ? photos : undefined;

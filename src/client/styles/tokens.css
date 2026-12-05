@@ -145,6 +145,9 @@
   --sg-text-caption-lh: 1rem;
   --sg-text-small: 0.875rem;
   --sg-text-small-lh: 1.25rem;
+  /* An inbox tile's name: text-small as it is from md, on a phone too (three tiles across leave a name 90 px). */
+  --sg-text-tile: 0.8125rem;
+  --sg-text-tile-lh: 1.125rem;
   --sg-text-body: 1rem;
   --sg-text-body-lh: 1.5rem;
   --sg-text-lead: 1.125rem;
@@ -573,6 +576,14 @@
   }
 }
 /* Long feeds (the journal): the browser skips laying out what is far off screen. */
+/*
+ * An inbox tile's name: text-small as it is from md, on a phone too. A utility of its own rather than a font size
+ * token: a "text-*" name would be taken for a colour by the class merger and drop the name's text-ink.
+ */
+@utility tile-name {
+  font-size: var(--sg-text-tile);
+  line-height: var(--sg-text-tile-lh);
+}
 @utility render-lazy {
   content-visibility: auto;
   contain-intrinsic-size: auto 40rem;
