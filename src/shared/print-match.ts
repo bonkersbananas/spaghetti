@@ -70,6 +70,8 @@ export interface MatchCandidate {
   prints?: CandidatePrint[];
   /** A build the printer made for a print that still asks which build it is: offered, never matched into. */
   unplaced?: boolean;
+  /** Still `unplaced`, but a person has put a model in it (decision 0093): a print may be matched into it. */
+  reopened?: boolean;
 }
 
 /** A print already in a candidate: the job's name as the printer said it, and which attempt it is. */
@@ -102,7 +104,8 @@ export type MatchReason =
   /** The printer's estimate is the file's, give or take a little. */
   | { kind: "estimate"; file: string; minutes: number }
   /** Started (or last touched) just before the print, with nothing printed yet. */
-  | { kind: "fresh" }
+  /** `idea`: only an idea made moments before (not a build started, nor a model added): no firm reason on its own. */
+  | { kind: "fresh"; idea?: true }
   /**
    * A person put an earlier print of the printer's in this build this long before the print began; `waiting` when
    * nobody did: it is the printer's own build for another print, still asking which build that is.
@@ -434,6 +437,8 @@ const reasonWeight = (reason: MatchReason): number => {
 export function scoreCandidate(print: PrintFacts, candidate: MatchCandidate): ScoredCandidate {
   const key = printKey(print.name);
   const named = !meaningless(key);
+  // A printer's build a person has put a model in is still named after its own print, which says nothing of another.
+  const title = candidate.reopened ? null : candidate.title;
   const reasons: MatchReason[] = [];
   let score = 0;
 
@@ -492,7 +497,7 @@ export function scoreCandidate(print: PrintFacts, candidate: MatchCandidate): Sc
   }
 
   if (named) {
-    const titleKey = printKey(candidate.title);
+    const titleKey = printKey(title);
     if (titleKey && !meaningless(titleKey)) {
       const how = nameMatch(key, titleKey, 0.6);
       // The same words but for versions and plurals ("Lamp shades" for "lamp-shade-v3") is its name.
@@ -525,7 +530,7 @@ export function scoreCandidate(print: PrintFacts, candidate: MatchCandidate): Sc
 
   // One word in common with the title or a file, when no name agreed more (a part's name has a thing's name in it).
   if (named && !reasons.some((one) => one.kind !== "run")) {
-    const word = sharedWord(key, [candidate.title, ...candidate.files.map((file) => file.name)]);
+    const word = sharedWord(key, [title, ...candidate.files.map((file) => file.name)]);
     if (word) {
       reasons.push({ kind: "kin", word });
       score += POINTS.kin;
@@ -586,7 +591,9 @@ export function scoreCandidate(print: PrintFacts, candidate: MatchCandidate): Sc
     print.startedAt - madeAt <= 2 * 60 * MINUTE &&
     score > 0
   ) {
-    reasons.push({ kind: "fresh" });
+    reasons.push(
+      candidate.stage === "idea" && madeAt === startedOrMade ? { kind: "fresh", idea: true } : { kind: "fresh" },
+    );
     score += POINTS.fresh;
   }
 
@@ -628,10 +635,10 @@ export function scorePrint(print: PrintFacts, candidates: readonly MatchCandidat
  * but a word or a run under it, it is nothing firm (decision 0093).
  */
 const firmScore = (scored: ScoredCandidate) => {
-  const weight = (kinds: string[]) =>
-    scored.reasons.reduce((sum, reason) => sum + (kinds.includes(reason.kind) ? reasonWeight(reason) : 0), 0);
-  const base = scored.score - weight(["kin", "run"]);
-  return base === weight(["fresh"]) ? 0 : base;
+  const weight = (counts: (reason: MatchReason) => boolean) =>
+    scored.reasons.reduce((sum, reason) => sum + (counts(reason) ? reasonWeight(reason) : 0), 0);
+  const base = scored.score - weight((reason) => reason.kind === "kin" || reason.kind === "run");
+  return base === weight((reason) => reason.kind === "fresh" && !!reason.idea) ? 0 : base;
 };
 
 /**

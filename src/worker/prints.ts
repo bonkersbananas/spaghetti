@@ -138,6 +138,7 @@ export async function loadCandidates(
         name: itemFiles.name,
         prefill: itemFiles.prefill,
         createdAt: itemFiles.createdAt,
+        createdVia: itemFiles.createdVia,
       })
       .from(itemFiles)
       .innerJoin(items, eq(items.id, itemFiles.itemId))
@@ -216,6 +217,7 @@ export async function loadCandidates(
       sends: [],
     });
   }
+  const byPerson = new Set<string>();
   for (const file of kept) {
     candidates.get(file.itemId)?.files.push({
       id: file.id,
@@ -223,6 +225,8 @@ export async function loadCandidates(
       estimatedMinutes: estimateOf(file.prefill),
       addedAt: file.createdAt.getTime(),
     });
+    // Only a person's model counts as taking a printer's build on (decision 0093), not an agent's.
+    if (!file.createdVia) byPerson.add(file.id);
   }
   const byItem = new Map<string, typeof printed>();
   for (const row of printed) byItem.set(row.itemId, [...(byItem.get(row.itemId) ?? []), row]);
@@ -240,7 +244,15 @@ export async function loadCandidates(
     const files: CandidateFile[] = [];
     const prints: CandidatePrint[] = [];
     let askedAt = 0;
-    let askedSince = Infinity;
+    // A model a person added to the printer's build after its print began (decision 0093): somebody has taken the build
+    // on, so a print may be matched into it. Until the question is answered it still counts as waiting, and the build
+    // is judged by what the person added alone: its title and its asking print's files are only that print's name.
+    const askedSince = Math.min(
+      Infinity,
+      ...ordered.filter((row) => row.jobAsking && row.jobItemId === row.itemId).map((row) => row.createdAt),
+    );
+    const personal = candidate.files.filter((file) => byPerson.has(file.id) && (file.addedAt ?? 0) > askedSince);
+    const reopened = askedSince !== Infinity && personal.length > 0;
     for (const row of ordered) {
       const attempt = numberOf.get(row.id) ?? 0;
       // A print still asking in the printer's own build says nothing yet about what this build is.
@@ -250,20 +262,18 @@ export async function loadCandidates(
         // A print of the printer's that began lately and still asks is in this build: a print of a run, when its name
         // has a word in common with the next print's (the matcher asks for both).
         askedAt = Math.max(askedAt, row.printedAt);
-        askedSince = Math.min(askedSince, row.createdAt);
       }
       // The name the printer gave it (wherever it was filed first), newest first like the files.
       if (row.jobName && !asking && !prints.some((one) => one.attempt === attempt)) {
         prints.unshift({ name: row.jobName, attempt });
       }
-      if (row.fileId && row.fileName) {
+      if (row.fileId && row.fileName && !(reopened && asking)) {
         files.unshift({ id: row.fileId, name: row.fileName, estimatedMinutes: estimateOf(row.prefill), attempt });
       }
     }
-    // A model a person added to the printer's build after its print began (decision 0093): somebody has taken the build
-    // on, so it is no longer only another print's name, and a print may be matched into it.
-    if (candidate.unplaced && candidate.files.some((file) => (file.addedAt ?? 0) > askedSince)) {
-      candidate.unplaced = false;
+    if (reopened) {
+      candidate.reopened = true;
+      candidate.files = personal;
     }
     candidate.files.push(...files);
     candidate.prints = prints;
@@ -492,7 +502,7 @@ export async function fileThePrint(
     return whole && whole !== item.title ? whole : null;
   })();
   const candidates = await loadCandidates(db, [item.id], facts.startedAt);
-  const unplaced = new Set(candidates.filter((one) => one.unplaced).map((one) => one.id));
+  const unplaced = new Set(candidates.filter((one) => one.unplaced && !one.reopened).map((one) => one.id));
   const placement = placePrint(scorePrint(facts, candidates), unplaced);
   const target =
     placement.kind === "match"
