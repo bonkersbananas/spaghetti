@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/Button";
 import { ToggleChip } from "@/components/ui/Chip";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ChipRow } from "@/components/ui/FilterChips";
-import { FootButton, TrayGlyph } from "@/components/ui/FootButton";
+import { FootButton } from "@/components/ui/FootButton";
 import { PlusIcon } from "@/components/ui/icons";
 import { Section } from "@/components/ui/Section";
 import { CardSkeleton } from "@/components/ui/Skeleton";
@@ -248,8 +248,13 @@ function Ideas() {
       ) : (
         <IdeasEmpty />
       )}
-      {!isPending && <ArchivedFoot />}
-      {!isPending && <RecentlyDeletedLink />}
+      {!isPending && (
+        // The page's foot: what is put away and what was deleted, quietly, under one margin.
+        <div className="mt-10">
+          <ArchivedFoot />
+          <RecentlyDeletedLink className="" />
+        </div>
+      )}
     </>
   );
 }
@@ -301,9 +306,9 @@ function ArchivedFoot() {
   const [open, setOpen] = useState(false);
   if (!items.length) return null;
   return (
-    <div className="mt-10">
-      <FootButton icon={TrayGlyph} open={open} onOpen={() => setOpen(!open)} onPrefetch={loadArchived}>
-        Archived · {items.length}
+    <div>
+      <FootButton open={open} onOpen={() => setOpen(!open)} onPrefetch={loadArchived}>
+        Archived {items.length}
       </FootButton>
       {open && (
         <Suspense fallback={null}>

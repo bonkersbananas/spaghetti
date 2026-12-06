@@ -376,8 +376,8 @@ export function CardSection() {
       <div className="mt-10">
         <Label>
           The foot of a list (decision 0094): one quiet `FootButton` for a small side of the page that is not its point,
-          “Archived · 12” under the inbox. It opens the archived ideas in place, as the same tiles, and draws nothing
-          while there are none
+          “Archived 12” under the inbox. It opens the archived ideas in place, as quiet rows of the same form as
+          Started’s, and draws nothing while there are none
         </Label>
         <StyleguideFoot />
       </div>
@@ -398,8 +398,8 @@ export function CardSection() {
 function StyleguideFoot() {
   const [open, setOpen] = useState(false);
   return (
-    <FootButton icon={Icons.ArchiveIcon} open={open} onOpen={() => setOpen(!open)}>
-      Archived · 12
+    <FootButton open={open} onOpen={() => setOpen(!open)}>
+      Archived 12
     </FootButton>
   );
 }

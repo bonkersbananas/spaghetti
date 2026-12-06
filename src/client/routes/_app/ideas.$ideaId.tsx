@@ -43,6 +43,7 @@ import { SaveStatus } from "@/components/ui/SaveStatus";
 import { ShareLinkButton } from "@/components/ui/ShareLinkButton";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { toast } from "@/components/ui/Toast";
+import { WhyLine } from "@/components/ui/WhyLine";
 import { useVia } from "@/lib/agents";
 import { archiveIdea, bringBackIdea } from "@/lib/archive";
 import { startBuild } from "@/lib/builds";
@@ -314,7 +315,10 @@ const Idea = memo(function Idea({ item }: { item: ItemView }) {
   };
   useHotkeys({
     // Asked when the key is pressed, not when the page draws: drawing offline toasted "Waiting for the connection".
-    ideaUpNext: item.pending ? undefined : () => canEdit() && setUpNext(queryClient, item, item.upNext === null),
+    ideaUpNext:
+      item.pending || item.archivedAt
+        ? undefined
+        : () => canEdit() && setUpNext(queryClient, item, item.upNext === null),
     ideaNext: neighbour(1),
     ideaPrevious: neighbour(-1),
     ideaBack: backTo.go,
@@ -365,13 +369,13 @@ const Idea = memo(function Idea({ item }: { item: ItemView }) {
         <DetailBar back={back} title={name.text}>
           {!deleting && <SaveStatus state={saveState} className="mr-2" />}
           {!deleting && <ShareLinkButton kind="item" id={item.id} title={name.text} what="idea" />}
-          {!deleting && (
+          {!deleting && !archived && (
             <IconButton
-              icon={archived ? ReopenIcon : ArchiveIcon}
-              label={archived ? "Bring back" : "Archive"}
-              title={`${archived ? "Bring back" : "Archive idea"} (${shortcutCaps("ideaArchive").join("")})`}
+              icon={ArchiveIcon}
+              label="Archive"
+              title={`Archive idea (${shortcutCaps("ideaArchive").join("")})`}
               onClick={archive}
-              disabled={readOnly || item.pending}
+              disabled={readOnly}
               aria-keyshortcuts={ariaShortcuts("ideaArchive")}
             />
           )}
@@ -488,18 +492,13 @@ const Idea = memo(function Idea({ item }: { item: ItemView }) {
               <ClaudeLine className={cn("-mt-2 md:-mt-1.5", untitled && "sg-arrive")}>Named by Claude</ClaudeLine>
             )}
             {archived && (
-              <p className="text-small text-ink-soft -mt-1 flex flex-wrap items-center gap-x-2">
-                <ArchiveIcon size={16} aria-hidden /> Archived, out of the inbox.
-                <Button
-                  variant="quiet"
-                  size="sm"
-                  icon={ReopenIcon}
-                  onClick={archive}
-                  disabled={readOnly || item.pending}
-                >
-                  Bring back
-                </Button>
-              </p>
+              <WhyLine
+                icon={ArchiveIcon}
+                action={{ label: "Bring back", onClick: archive, disabled: readOnly || item.pending }}
+                className="-mt-1"
+              >
+                Archived, out of the inbox.
+              </WhyLine>
             )}
             <IdeaTitleChips item={item} forWhom={forWhom} setForWhom={setForWhom} readOnly={readOnly} />
             {/* No photo and no plate picture: on a phone one slim line, here under the title instead of two tiles above it. */}

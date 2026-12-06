@@ -69,16 +69,18 @@ export function IdeaTitleChips({ item, forWhom, setForWhom, readOnly }: IdeaTitl
               Up next
             </ToggleChip>
           )}
-          <ToggleChip
-            selected={wished}
-            appearance="quiet"
-            tone="semolina"
-            icon={WishIcon}
-            disabled={locked || !user}
-            onClick={() => user && toggleWishlist(queryClient, user.id, item)}
-          >
-            My wishlist
-          </ToggleChip>
+          {!item.archivedAt && (
+            <ToggleChip
+              selected={wished}
+              appearance="quiet"
+              tone="semolina"
+              icon={WishIcon}
+              disabled={locked || !user}
+              onClick={() => user && toggleWishlist(queryClient, user.id, item)}
+            >
+              My wishlist
+            </ToggleChip>
+          )}
           {!forWhom.trim() && !asking && !locked && (
             <ForOffer
               name={other && displayName(other)}

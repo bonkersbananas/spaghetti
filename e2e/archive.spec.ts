@@ -41,13 +41,13 @@ test("archives from the card menu with an undo, and the foot says how many are p
   await expect(page.getByRole("heading", { name: "Hose clip" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
   await expect.poll(() => archivedOnServer(page)).toEqual(["Hose clip"]);
-  await expect(page.getByRole("button", { name: "Archived · 1" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Archived 1" })).toBeVisible();
 
   // Undo puts it straight back.
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(page.getByRole("heading", { name: "Hose clip" })).toBeVisible();
   await expect.poll(() => archivedOnServer(page)).toEqual([]);
-  await expect(page.getByRole("button", { name: /^Archived ·/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Archived \d/ })).toHaveCount(0);
 });
 
 test("an archived idea is found by search, says so, and is brought back from its page", async ({ page }) => {
@@ -72,7 +72,7 @@ test("an archived idea is found by search, says so, and is brought back from its
   await expect(page.getByRole("heading", { name: "Tangerine peeler" })).toBeVisible();
 });
 
-test("the archived list at the foot opens the tiles, newest archived first, and Bring back leaves it", async ({
+test("the archived list at the foot opens the rows, newest archived first, and Bring back leaves it", async ({
   page,
 }) => {
   const ids = [await makeIdea(page, "First away"), await makeIdea(page, "Second away"), await makeIdea(page, "Kept")];
@@ -81,16 +81,14 @@ test("the archived list at the foot opens the tiles, newest archived first, and 
     await new Promise((done) => setTimeout(done, 20));
   }
   await page.goto("/ideas");
-  const foot = page.getByRole("button", { name: "Archived · 2" });
+  const foot = page.getByRole("button", { name: "Archived 2" });
   await expect(foot).toBeVisible();
   await foot.click();
   const list = page.getByRole("list", { name: "Archived" });
-  await expect(list.getByRole("heading")).toHaveText(["Second away", "First away"]);
+  await expect(list.getByRole("link")).toHaveText([/Second away/, /First away/]);
 
-  await list.getByRole("link", { name: /First away/ }).hover();
-  await page.getByRole("button", { name: "Options for First away" }).click();
-  await page.getByRole("button", { name: "Bring back" }).click();
-  await expect(page.getByRole("button", { name: "Archived · 1" })).toBeVisible();
+  await list.getByRole("listitem").filter({ hasText: "First away" }).getByRole("button", { name: "Bring back" }).click();
+  await expect(page.getByRole("button", { name: "Archived 1" })).toBeVisible();
   await expect.poll(() => archivedOnServer(page)).toEqual(["Second away"]);
 });
 
@@ -116,7 +114,7 @@ test("the other person's open Ideas page drops an idea when it is archived", asy
 
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(page.getByRole("heading", { name: "Shared idea" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Archived · 1" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Archived 1" })).toBeVisible();
   await samContext.close();
 });
 

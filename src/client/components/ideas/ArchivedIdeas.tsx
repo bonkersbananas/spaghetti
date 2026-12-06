@@ -1,32 +1,79 @@
+import { modelOf } from "@shared/model-mark";
+import { inlineTime } from "@shared/time";
 import { useQueryClient } from "@tanstack/react-query";
-import { IdeaTile } from "@/components/ideas/IdeaTile";
+import { Link } from "@tanstack/react-router";
+import { coverPhoto } from "@/components/ui/Card";
+import { linkLetter, NoteCardThumb } from "@/components/ui/NoteCardThumb";
+import { Photo } from "@/components/ui/Photo";
 import { bringBackIdea } from "@/lib/archive";
-import { useArchivedIdeas } from "@/lib/items";
+import { cn } from "@/lib/cn";
+import { itemName } from "@/lib/item-name";
+import { type ItemView, useArchivedIdeas } from "@/lib/items";
+import { coverOf } from "@/lib/previews";
 
 /**
- * The ideas put away (decision 0094), opened from the foot of the inbox: the same small tiles, newest archived first,
- * under a quiet line. Not a second inbox: no cards, no groups, no filters, and a tile's menu offers Bring back.
+ * The ideas put away (decision 0094), opened from the foot of the inbox: quiet rows of the same form as Started's, one
+ * column on a phone and two or three from md, newest archived first. Not a second inbox: no cards, groups or filters.
  */
 export default function ArchivedIdeas() {
-  const queryClient = useQueryClient();
   const { items } = useArchivedIdeas();
   if (!items.length) return null;
   return (
-    <section aria-label="Archived ideas" className="mt-3">
-      <p className="text-small text-ink-faint mb-3 max-w-prose">
-        Put away, not gone: search finds them, and “Bring back” puts one in the inbox where its date puts it. Newest
-        archived first.
-      </p>
-      <ul data-picks aria-label="Archived" className="grid grid-cols-3 gap-2 md:grid-cols-5 md:gap-4 xl:grid-cols-6">
+    <section aria-label="Archived ideas" className="mt-1 mb-4">
+      <p className="text-small text-ink-faint mb-2">Put away, not gone. Search still finds them.</p>
+      <ul data-picks aria-label="Archived" className="flex flex-col md:grid md:grid-cols-2 md:gap-x-8 xl:grid-cols-3">
         {items.map((item) => (
-          <IdeaTile
-            key={item.id}
-            item={item}
-            headingLevel={3}
-            menu={{ queued: false, onToggle: () => {}, onBringBack: () => bringBackIdea(queryClient, item) }}
-          />
+          <li key={item.id} className="flex items-center gap-1">
+            <Row item={item} />
+            <BringBack item={item} />
+          </li>
         ))}
       </ul>
     </section>
+  );
+}
+
+function Row({ item }: { item: ItemView }) {
+  const name = itemName(item);
+  const picture = coverPhoto(coverOf(item), "");
+  return (
+    <Link
+      to="/ideas/$ideaId"
+      params={{ ideaId: item.id }}
+      className="pressable focus-ring hover:bg-ink/4 -mx-1.5 flex min-w-0 flex-1 items-center gap-3.5 rounded-lg p-1.5"
+    >
+      {picture ? (
+        <Photo
+          {...picture}
+          frame={picture.fit ? "render-tile" : undefined}
+          className={cn("size-12 shrink-0 rounded-md", picture.fit && "p-0.5")}
+        />
+      ) : (
+        <span className="size-12 shrink-0 overflow-hidden rounded-md">
+          <NoteCardThumb letter={linkLetter(item.note, modelOf(item))} />
+        </span>
+      )}
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span
+          className={cn("text-body truncate", name.titled ? "text-ink font-semibold" : "text-ink-soft font-medium")}
+        >
+          {name.text}
+        </span>
+        <span className="text-small text-ink-faint">Archived {item.archivedAt ? inlineTime(item.archivedAt) : ""}</span>
+      </span>
+    </Link>
+  );
+}
+
+function BringBack({ item }: { item: ItemView }) {
+  const queryClient = useQueryClient();
+  return (
+    <button
+      type="button"
+      onClick={() => bringBackIdea(queryClient, item)}
+      className="pressable focus-ring touch-target text-small text-ink-soft hover:text-ink relative shrink-0 rounded-md px-2 py-2 font-semibold"
+    >
+      Bring back
+    </button>
   );
 }

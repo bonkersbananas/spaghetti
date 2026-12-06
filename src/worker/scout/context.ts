@@ -40,7 +40,14 @@ export async function scoutNotebook(db: Db): Promise<ScoutNotebook> {
       .select({ title: items.title, note: items.note })
       .from(wishlistEntries)
       .innerJoin(items, eq(items.id, wishlistEntries.itemId))
-      .where(and(eq(wishlistEntries.userId, person.id), eq(items.stage, "idea"), isNull(items.deletedAt)))
+      .where(
+        and(
+          eq(wishlistEntries.userId, person.id),
+          eq(items.stage, "idea"),
+          isNull(items.deletedAt),
+          isNull(items.archivedAt),
+        ),
+      )
       .orderBy(wishlistEntries.position)
       .limit(8);
     if (!wishes.length) continue;

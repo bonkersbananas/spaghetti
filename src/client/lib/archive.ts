@@ -3,6 +3,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { toast } from "@/components/ui/Toast";
 import { couldnt } from "@/lib/couldnt";
 import { api } from "./api";
+import { itemName } from "./item-name";
 import { cachedItem, type ItemView, noteArchivedHere, patchCachedItem } from "./items";
 import { canEdit } from "./read-only";
 
@@ -43,12 +44,15 @@ function send(queryClient: QueryClient, id: string, on: boolean, upNext: number 
 }
 
 /** Puts an idea away at once and offers Undo: out of the inbox and Up next, still found by search. */
-export function archiveIdea(queryClient: QueryClient, item: Pick<ItemView, "id" | "title" | "pending" | "stage">) {
+export function archiveIdea(
+  queryClient: QueryClient,
+  item: Pick<ItemView, "id" | "title" | "note" | "linkTitle" | "stage" | "pending">,
+) {
   if (!canEdit(item.pending) || item.pending || item.stage !== "idea") return;
   const before = cachedItem(queryClient, item.id)?.upNext ?? null;
   const sent = send(queryClient, item.id, true, before);
   toast.undo("Archived", {
-    description: item.title || undefined,
+    description: itemName(item).text,
     onUndo: async () => {
       await sent;
       void send(queryClient, item.id, false, before);
@@ -57,11 +61,14 @@ export function archiveIdea(queryClient: QueryClient, item: Pick<ItemView, "id" 
 }
 
 /** Brings an archived idea back to the inbox, where its date puts it, with an Undo that puts it away again. */
-export function bringBackIdea(queryClient: QueryClient, item: Pick<ItemView, "id" | "title" | "pending">) {
+export function bringBackIdea(
+  queryClient: QueryClient,
+  item: Pick<ItemView, "id" | "title" | "note" | "linkTitle" | "pending">,
+) {
   if (!canEdit(item.pending) || item.pending) return;
   const sent = send(queryClient, item.id, false, null);
   toast.undo("Brought back", {
-    description: item.title || undefined,
+    description: itemName(item).text,
     onUndo: async () => {
       await sent;
       void send(queryClient, item.id, true, null);

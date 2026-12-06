@@ -105,7 +105,7 @@ export const wishlistRoutes = new Hono<AppEnv>()
     const me = c.var.user.id;
     const itemId = c.req.param("itemId");
     const item = await db
-      .select({ stage: items.stage, deletedAt: items.deletedAt })
+      .select({ stage: items.stage, deletedAt: items.deletedAt, archivedAt: items.archivedAt })
       .from(items)
       .where(eq(items.id, itemId))
       .get();
@@ -115,6 +115,7 @@ export const wishlistRoutes = new Hono<AppEnv>()
       return c.json<WishlistResponse>({ wishlist: await loadMine(db, me) });
     if (item.stage !== "idea")
       return apiError(c, 409, "not_an_idea", "Only ideas go on a wishlist; that one is a build now.");
+    if (item.archivedAt) return apiError(c, 409, "archived", "That idea is archived. Bring it back first.");
     const live = rows.filter((row) => row.live);
     if (live.length >= WISHLIST_MAX) {
       return apiError(c, 409, "full", `A wishlist holds ${WISHLIST_MAX} ideas. Take one off first.`);

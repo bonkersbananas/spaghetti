@@ -1,3 +1,4 @@
+import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { ItemResponse, ItemsResponse, SearchResponse } from "../../src/shared/api.ts";
 import { addUser, request, resetDb, signIn } from "./helpers.ts";
@@ -78,5 +79,40 @@ describe("Archiving an idea", () => {
     const first = await (await patch(id, { archived: true })).json<ItemResponse>();
     const second = await (await patch(id, { archived: true })).json<ItemResponse>();
     expect(second.item.archivedAt).toBe(first.item.archivedAt);
+  });
+
+  it("clears archived_at on anything that is not an idea, even when the archive write lands after the start", async () => {
+    const id = await idea("raced");
+    await patch(id, { stage: "building" });
+    // The race: the archive's write reaches a row the other person has already started.
+    await env.DB.prepare("UPDATE items SET archived_at = ?, archived_by = NULL WHERE id = ?")
+      .bind(Date.now(), id)
+      .run();
+    const { item } = await (await request(`/api/items/${id}`, { cookie })).json<ItemResponse>();
+    expect(item.stage).toBe("building");
+    expect(item.archivedAt).toBeNull();
+    expect((await patch(id, { archived: true })).status).toBe(409);
+    expect(await notes("?stage=building")).toEqual(["raced"]);
+  });
+
+  it("leaves an archived idea out of the Up next order, even when a reorder names it", async () => {
+    const [a, b] = [await idea("a"), await idea("b")];
+    await patch(a, { upNext: true });
+    await patch(b, { upNext: true });
+    await patch(b, { archived: true });
+    // A queue place put there behind the app's back must not be handed on by a reorder.
+    await env.DB.prepare("UPDATE items SET up_next = 9 WHERE id = ?").bind(b).run();
+    await request("/api/items/up-next/order", { method: "PUT", json: { ids: [b, a] }, cookie });
+    const row = await env.DB.prepare("SELECT up_next FROM items WHERE id = ?")
+      .bind(b)
+      .first<{ up_next: number | null }>();
+    expect(row?.up_next).toBe(9);
+  });
+
+  it("refuses to put an archived idea on a wishlist", async () => {
+    const id = await idea("away");
+    await patch(id, { archived: true });
+    const added = await request(`/api/wishlists/me/items/${id}`, { method: "PUT", json: {}, cookie });
+    expect(added.status).toBe(409);
   });
 });
