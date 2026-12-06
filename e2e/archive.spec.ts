@@ -87,7 +87,11 @@ test("the archived list at the foot opens the rows, newest archived first, and B
   const list = page.getByRole("list", { name: "Archived" });
   await expect(list.getByRole("link")).toHaveText([/Second away/, /First away/]);
 
-  await list.getByRole("listitem").filter({ hasText: "First away" }).getByRole("button", { name: "Bring back" }).click();
+  await list
+    .getByRole("listitem")
+    .filter({ hasText: "First away" })
+    .getByRole("button", { name: "Bring back" })
+    .click();
   await expect(page.getByRole("button", { name: "Archived 1" })).toBeVisible();
   await expect.poll(() => archivedOnServer(page)).toEqual(["Second away"]);
 });
