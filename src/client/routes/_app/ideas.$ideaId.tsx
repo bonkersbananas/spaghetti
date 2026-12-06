@@ -197,7 +197,7 @@ const Idea = memo(function Idea({ item }: { item: ItemView }) {
 
   const archived = !!item.archivedAt;
   function archive() {
-    if (!canEdit(item.pending)) return;
+    if (!canEdit(item.pending) || item.pending) return;
     if (archived) return bringBackIdea(queryClient, item);
     archiveIdea(queryClient, item);
     // Away from the inbox it left: back to where this idea was opened from.
@@ -371,7 +371,7 @@ const Idea = memo(function Idea({ item }: { item: ItemView }) {
               label={archived ? "Bring back" : "Archive"}
               title={`${archived ? "Bring back" : "Archive idea"} (${shortcutCaps("ideaArchive").join("")})`}
               onClick={archive}
-              disabled={readOnly}
+              disabled={readOnly || item.pending}
               aria-keyshortcuts={ariaShortcuts("ideaArchive")}
             />
           )}

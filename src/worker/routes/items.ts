@@ -615,7 +615,8 @@ export const itemRoutes = new Hono<AppEnv>()
           ...(archived
             ? { archivedAt: current.archivedAt ?? now, archivedBy: current.archivedBy ?? c.var.user.id }
             : {}),
-          ...(archived === true && upNext === undefined ? { upNext: null } : {}),
+          // An archived idea is never queued: not by this change, nor by a later one that only asks for a place.
+          ...(archived === true || (archived === undefined && current.archivedAt) ? { upNext: null } : {}),
           ...(archived === false ? { archivedAt: null, archivedBy: null } : {}),
           ...(coverPhotoId !== undefined ? { coverPhotoId } : {}),
           updatedAt: now,

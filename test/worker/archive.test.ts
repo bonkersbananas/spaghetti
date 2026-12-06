@@ -49,6 +49,14 @@ describe("Archiving an idea", () => {
     expect(back.item.upNext).toBe(1);
   });
 
+  it("never queues an archived idea, however the change is asked", async () => {
+    const id = await idea("away");
+    const both = await (await patch(id, { archived: true, upNext: true })).json<ItemResponse>();
+    expect(both.item.upNext).toBeNull();
+    const later = await (await patch(id, { upNext: true })).json<ItemResponse>();
+    expect(later.item.upNext).toBeNull();
+  });
+
   it("is found by search, marked archived", async () => {
     const id = await idea("tangerine peeler");
     await patch(id, { archived: true });
