@@ -106,7 +106,7 @@ test("an idea deleted while the list's answer is on its way stays off the list, 
     held = resolve;
   });
   let first = true;
-  await page.route("**/api/items?stage=idea", async (route) => {
+  await page.route("**/api/items?stage=idea&archived=include", async (route) => {
     if (!first) return route.fallback();
     first = false;
     const response = await route.fetch();
