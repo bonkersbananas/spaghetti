@@ -1,0 +1,218 @@
+import type { Person } from "@shared/api";
+import { groupIdeas, ideaDay } from "@shared/idea-groups";
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { IdeaCard, type UpNextMenu } from "@/components/ideas/IdeaCard";
+import { IdeaTile } from "@/components/ideas/IdeaTile";
+import { FoldButton } from "@/components/ui/FoldButton";
+import { Reflow } from "@/components/ui/Reflow";
+import { Section } from "@/components/ui/Section";
+import type { ItemView } from "@/lib/items";
+import { unreadQuery } from "@/lib/unread-comments";
+import { useIsDesktop } from "@/lib/use-media-query";
+
+/** Full cards at most: a phone's three rows of two, a laptop's two rows of four. */
+export const MOST_CARDS = { phone: 6, desktop: 8 };
+/** Tiles shown before the fold: three rows on a phone (three across), two on a laptop (six across). */
+export const MOST_TILES = { phone: 9, desktop: 12 };
+
+// What a history entry remembers about the page, by the entry's key (as useAfterPaint keys what it has shown): which folds
+// were open, which idea was opened from it, and that it has been drawn before. Coming back (Back, or the browser's) the
+// page draws the same, whole, and puts the idea you left where you can see it.
+const openFolds = new Map<string, ReadonlySet<string>>();
+const openedFrom = new Map<string, string>();
+const drawn = new Set<string>();
+const entryKey = (): string => history.state?.__TSR_key ?? location.href;
+const hrefOf = (id: string) => `a[href="/ideas/${id}"]`;
+
+interface IdeaGroupsProps {
+  items: ItemView[];
+  person: (item: ItemView) => Person | undefined;
+  via: (item: ItemView) => string | undefined;
+  menuFor: (item: ItemView) => UpNextMenu;
+  landed: (item: ItemView) => boolean;
+  /** The heading level of the time groups: 3 under the inbox's own heading ("The rest"), else 2. Cards and tiles go from there. */
+  section: 2 | 3;
+  /** Changes when the filter does: every list then draws anew, without its cards sliding to their places. */
+  filterKey: string;
+  /** An idea that is going to be looked for (it just came back from Up next): its fold opens if it is in one. */
+  reveal?: string;
+  /** The clock the groups are cut by (the styleguide pins it); the real time by default. */
+  now?: number;
+}
+
+/**
+ * The inbox in time (decision 0092). The newest ideas, from the last three days (6 on a phone, 8 on a laptop), are full
+ * cards with no heading; everything else is a square tile in a group under an overline: "Earlier this week", "Last
+ * week", each earlier month. A group with more than a few rows of tiles folds the rest behind "25 more from November",
+ * which opens in place and stays open for this history entry. Only what is shown is in the page, so J and K walk what is
+ * shown. Every list is named "Ideas".
+ */
+export function IdeaGroups({ items, person, via, menuFor, landed, section, filterKey, reveal, now }: IdeaGroupsProps) {
+  const isDesktop = useIsDesktop();
+  const unread = useQuery(unreadQuery).data?.threads;
+  const root = useRef<HTMLDivElement>(null);
+  const [key] = useState(entryKey);
+  // Back to a page already drawn: no placeholders for the groups far below (their guessed heights would move the
+  // restored scroll), the page as long as it was.
+  const [returning] = useState(() => drawn.has(key));
+  useEffect(() => {
+    drawn.add(key);
+  }, [key]);
+  const [open, setOpenState] = useState<ReadonlySet<string>>(() => openFolds.get(key) ?? new Set());
+  const unfold = (group: string) =>
+    setOpenState((before) => {
+      const next = new Set(before).add(group);
+      openFolds.set(key, next);
+      return next;
+    });
+  const cap = isDesktop ? MOST_CARDS.desktop : MOST_CARDS.phone;
+  const most = isDesktop ? MOST_TILES.desktop : MOST_TILES.phone;
+
+  // The groups are worked out from ids and times only, again when one of them or the Stockholm day changes, not on every
+  // tick of an upload's progress; the items themselves are looked up fresh.
+  const day = ideaDay(now ?? Date.now());
+  const stamp = items.map((item) => `${item.id}:${item.createdAt}`).join();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `stamp` stands for `items`, `day` for `now`.
+  const grouped = useMemo(
+    () =>
+      groupIdeas(
+        items.map(({ id, createdAt }) => ({ id, createdAt })),
+        now ?? Date.now(),
+        { cards: cap },
+      ),
+    [stamp, day, cap],
+  );
+  const byId = new Map(items.map((item) => [item.id, item]));
+  const cards = grouped.cards.flatMap(({ id }) => byId.get(id) ?? []);
+
+  // A card's menu put an idea back in the inbox (U on an Up next card): if it lands in a fold, the fold opens for it.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a new `reveal` asks.
+  useEffect(() => {
+    if (!reveal) return;
+    for (const group of grouped.groups) {
+      if (group.tiles.findIndex((tile) => tile.id === reveal) >= most) unfold(group.key);
+    }
+  }, [reveal]);
+
+  // Opening a fold takes its button out of the page: focus goes to the first tile it added, not to the top of the page.
+  const focusNext = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    const id = focusNext.current;
+    if (!id) return;
+    const link = root.current?.querySelector<HTMLElement>(hrefOf(id));
+    if (!link) return;
+    focusNext.current = null;
+    link.focus({ preventScroll: true });
+  });
+
+  // Back from an idea opened out of this page: it is in view (the router restores the scroll, but the page may have
+  // drawn at another height), at the middle of the screen when it is not.
+  useEffect(() => {
+    const id = returning ? openedFrom.get(key) : undefined;
+    if (!id) return;
+    const put = () => {
+      const link = root.current?.querySelector<HTMLElement>(hrefOf(id));
+      if (!link) return;
+      const box = link.getBoundingClientRect();
+      if (box.top < 0 || box.bottom > window.innerHeight)
+        link.scrollIntoView({ block: "center", behavior: "instant" as ScrollBehavior });
+    };
+    let frame = requestAnimationFrame(() => {
+      put();
+      frame = requestAnimationFrame(put);
+    });
+    const later = window.setTimeout(put, 250);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.clearTimeout(later);
+    };
+  }, [key, returning]);
+
+  const cardLevel = section;
+  const tileLevel = (section + 1) as 3 | 4;
+  return (
+    <div
+      ref={root}
+      className="flex flex-col gap-8 md:gap-10"
+      onClickCapture={(event) => {
+        const link = (event.target as HTMLElement).closest<HTMLAnchorElement>("a[href^='/ideas/']");
+        const id = link ? new URL(link.href).pathname.split("/")[2] : undefined;
+        if (id) openedFrom.set(key, id);
+      }}
+    >
+      {cards.length > 0 && (
+        <ul
+          data-picks
+          aria-label="Ideas"
+          className="relative grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-5 xl:grid-cols-4"
+        >
+          <Reflow key={filterKey}>
+            {cards.map((item) => (
+              <IdeaCard
+                key={item.id}
+                item={item}
+                person={person(item)}
+                via={via(item)}
+                landing={landed(item)}
+                headingLevel={cardLevel}
+                menu={menuFor(item)}
+              />
+            ))}
+          </Reflow>
+        </ul>
+      )}
+      {grouped.groups.map((group, index) => {
+        // Two spare tiles are not worth a fold: it would cost as much as they do.
+        const folded = !open.has(group.key) && group.tiles.length > most + 2;
+        const shown = folded ? group.tiles.slice(0, most) : group.tiles;
+        return (
+          <Section
+            key={group.key}
+            id={`when-${group.key}`}
+            as={`h${section}`}
+            size="overline"
+            title={group.label}
+            count={group.tiles.length}
+            // The browser skips laying out the groups far below the screen (as the Journal's months); the padding keeps tiles' shadows unclipped.
+            className={!returning && (cards.length > 0 || index > 0) ? "render-lazy -mx-2 px-2" : undefined}
+          >
+            <ul
+              data-picks
+              aria-label="Ideas"
+              className="relative grid grid-cols-3 gap-2 md:grid-cols-5 md:gap-4 xl:grid-cols-6"
+            >
+              <Reflow key={filterKey}>
+                {shown.flatMap(({ id }) => {
+                  const item = byId.get(id);
+                  return item
+                    ? [
+                        <IdeaTile
+                          key={id}
+                          item={item}
+                          menu={menuFor(item)}
+                          landing={landed(item)}
+                          headingLevel={tileLevel}
+                          unread={unread?.some((thread) => thread.itemId === id)}
+                        />,
+                      ]
+                    : [];
+                })}
+              </Reflow>
+            </ul>
+            {folded && (
+              <FoldButton
+                count={group.tiles.length - most}
+                from={group.key.startsWith("m-") ? group.label : group.label.toLowerCase()}
+                onOpen={() => {
+                  focusNext.current = group.tiles[most]?.id ?? null;
+                  unfold(group.key);
+                }}
+              />
+            )}
+          </Section>
+        );
+      })}
+    </div>
+  );
+}

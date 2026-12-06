@@ -29,6 +29,10 @@ export function CardMenu({
   item,
   compact,
   slim,
+  tile,
+  sheet,
+  controlled,
+  noButton,
 }: {
   menu: UpNextMenu;
   name: string;
@@ -37,9 +41,20 @@ export function CardMenu({
   compact?: boolean;
   /** On a one-line mini card (MiniCard `slim`, phones): a quiet "…" at the card's right end, centred on its line. */
   slim?: boolean;
+  /** On an inbox tile (MiniCard `tile`): the compact button a size smaller and nearer the corner, so a phone's three-across tile keeps its picture. */
+  tile?: boolean;
+  /** The sheet even on a wide window: where the menu is opened by a long press on a touch screen (an inbox tile on an iPad). */
+  sheet?: boolean;
+  /** Opened and closed from outside (a tile's long press); the menu mounts as it first opens. */
+  controlled?: { open: boolean; onOpenChange: (open: boolean) => void };
+  /** No "…" of its own: only `controlled` opens it (touch tiles carry no dot; a long press is the way in). */
+  noButton?: boolean;
 }) {
-  const isDesktop = useIsDesktop();
-  const [open, setOpen] = useState(false);
+  const wide = useIsDesktop();
+  const isDesktop = wide && !sheet;
+  const [ownOpen, setOwnOpen] = useState(false);
+  const open = controlled ? controlled.open : ownOpen;
+  const setOpen = controlled ? controlled.onOpenChange : setOwnOpen;
   // A closed phone sheet still costs a vaul root with its scroll and resize listeners, and every card has one:
   // mount it with the first tap (it stays mounted afterwards, so closing animates).
   const [asked, setAsked] = useState(false);
@@ -150,7 +165,7 @@ export function CardMenu({
         slim
           ? "pressable focus-ring touch-target text-ink-faint hover:text-ink absolute top-1/2 right-2 flex size-6 -translate-y-1/2 items-center justify-center rounded-full"
           : compact
-            ? "pressable focus-ring touch-target bg-veil text-on-veil absolute top-2 right-2 flex size-7 items-center justify-center rounded-full backdrop-blur-md [@media(hover:hover)_and_(pointer:fine)]:opacity-0 [@media(hover:hover)_and_(pointer:fine)]:transition-opacity [@media(hover:hover)_and_(pointer:fine)]:group-focus-within/mini:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:group-hover/mini:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:data-[state=open]:opacity-100"
+            ? `pressable focus-ring touch-target bg-veil text-on-veil absolute ${tile ? "top-1.5 right-1.5 size-6" : "top-2 right-2 size-7"} flex items-center justify-center rounded-full backdrop-blur-md [@media(hover:hover)_and_(pointer:fine)]:opacity-0 [@media(hover:hover)_and_(pointer:fine)]:transition-opacity [@media(hover:hover)_and_(pointer:fine)]:group-focus-within/mini:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:group-hover/mini:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:data-[state=open]:opacity-100`
             : "pressable focus-ring touch-target text-ink-soft hover:bg-ink/5 hover:text-ink absolute right-1 bottom-3 flex size-10 items-center justify-center rounded-full transition-colors"
       }
     >
@@ -160,8 +175,8 @@ export function CardMenu({
   if (!isDesktop) {
     return (
       <>
-        {button}
-        {asked && (
+        {!noButton && button}
+        {(asked || open) && (
           <Sheet
             open={open}
             onOpenChange={setOpen}

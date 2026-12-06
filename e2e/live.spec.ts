@@ -132,6 +132,9 @@ test("a new idea from the other person lands in the inbox, and the list keeps it
   const ideas = page.getByRole("list", { name: "Ideas" });
   await expect(ideas.getByRole("link")).toHaveCount(14);
 
+  // Claude names the untitled ideas, and each "Naming…" line is 24 px of card that goes when its name arrives: let that
+  // finish first, so the only thing that happens to the page is the new card.
+  await expect(page.getByText("Naming…")).toHaveCount(0, { timeout: 20_000 });
   // Alex is scrolled down the inbox, looking at one card.
   const watched = ideas.getByRole("link", { name: /Idea number 8/ });
   await watched.scrollIntoViewIfNeeded();
@@ -148,7 +151,9 @@ test("a new idea from the other person lands in the inbox, and the list keeps it
   ).toBeVisible();
   // Nobody asked for a toast for a card landing.
   await expect(page.locator("[data-sonner-toast]")).toHaveCount(0);
-  // The card Alex was looking at stayed where it was.
+  // The card Alex was looking at stayed where it was (once the new card's own "Naming…" has gone too: the page is only a
+  // few screens long, so when it shrinks at its end there is no scroll left to hold the card in place).
+  await expect(page.getByText("Naming…")).toHaveCount(0, { timeout: 20_000 });
   await page.waitForTimeout(800);
   const after = await watched.boundingBox();
   expect(Math.abs((after?.y ?? 0) - (before?.y ?? 0))).toBeLessThan(2);
