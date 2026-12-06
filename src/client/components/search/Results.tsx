@@ -411,7 +411,9 @@ export const ItemResult = forwardRef<HTMLAnchorElement, ItemResultProps>(functio
       : null;
   const meta =
     item.stage === "idea"
-      ? `Captured ${inlineTime(item.createdAt)}`
+      ? item.archivedAt
+        ? `Archived ${inlineTime(item.archivedAt)}`
+        : `Captured ${inlineTime(item.createdAt)}`
       : count
         ? null
         : `Started ${inlineTime(item.startedAt ?? item.createdAt)}`;

@@ -1,10 +1,12 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { lazy, type ReactNode, Suspense, useRef, useState } from "react";
 import {
+  ArchiveIcon,
   MoreIcon,
   MoveDownIcon,
   MoveIntoIcon,
   MoveUpIcon,
+  ReopenIcon,
   TrashIcon,
   UpNextIcon,
   WishIcon,
@@ -12,6 +14,7 @@ import {
 import { Popover, PopoverClose } from "@/components/ui/Popover";
 import { Sheet } from "@/components/ui/Sheet";
 import { toast } from "@/components/ui/Toast";
+import { archiveIdea } from "@/lib/archive";
 import { deleteItem, type ItemView } from "@/lib/items";
 import { whyNotMove } from "@/lib/move";
 import { sessionQuery } from "@/lib/queries";
@@ -68,12 +71,38 @@ export function CardMenu({
   const rowBase =
     "text-body hover:bg-ink/5 focus-visible:bg-ink/5 flex min-h-12 w-full items-center gap-3 rounded-md px-3 text-left outline-none md:min-h-11";
   const row = `${rowBase} text-ink`;
+  // The card leaves, and its ⋯ with it (deleted or archived): focus goes to a neighbour's ⋯ (else the list), not to the
+  // page's top. Call it before the change; the returned function runs after.
+  const leaving = () => {
+    const card = triggerRef.current?.closest("li");
+    const next = card?.nextElementSibling ?? card?.previousElementSibling;
+    const list = card?.parentElement;
+    return () => {
+      if (!isDesktop) return;
+      setTimeout(() => {
+        const target = next?.isConnected
+          ? next.querySelector<HTMLElement>("button[title='Options']")
+          : list?.isConnected
+            ? list
+            : document.querySelector<HTMLElement>("main [data-picks]");
+        if (target && !target.hasAttribute("tabindex") && target.tagName === "UL") target.tabIndex = -1;
+        target?.focus({ preventScroll: true });
+      }, 50);
+    };
+  };
   const actions = (
     <div className="flex flex-col">
-      <MenuRow onSelect={menu.onToggle} className={row} close={isDesktop ? undefined : () => setOpen(false)}>
-        <UpNextIcon size={20} aria-hidden />
-        {menu.queued ? "Take off Up next" : "Up next"}
-      </MenuRow>
+      {menu.onBringBack ? (
+        <MenuRow onSelect={menu.onBringBack} className={row} close={isDesktop ? undefined : () => setOpen(false)}>
+          <ReopenIcon size={20} aria-hidden />
+          Bring back
+        </MenuRow>
+      ) : (
+        <MenuRow onSelect={menu.onToggle} className={row} close={isDesktop ? undefined : () => setOpen(false)}>
+          <UpNextIcon size={20} aria-hidden />
+          {menu.queued ? "Take off Up next" : "Up next"}
+        </MenuRow>
+      )}
       {menu.onMoveUp && (
         <MenuRow onSelect={menu.onMoveUp} className={row} close={isDesktop ? undefined : () => setOpen(false)}>
           <MoveUpIcon size={20} aria-hidden />
@@ -86,7 +115,7 @@ export function CardMenu({
           Move down
         </MenuRow>
       )}
-      {menu.wish && me && (
+      {menu.wish && me && !menu.onBringBack && (
         <MenuRow
           onSelect={() => menu.wish && toggleWishlist(queryClient, me, menu.wish)}
           className={row}
@@ -96,38 +125,43 @@ export function CardMenu({
           {wished ? "Take off your wishlist" : "Add to your wishlist"}
         </MenuRow>
       )}
+      {!menu.onBringBack && (
+        <MenuRow
+          onSelect={() => {
+            const why = whyNotMove(queryClient, item);
+            if (why) return toast.message("It stays where it is", why);
+            setMoveAsked(true);
+            setMoving("open");
+          }}
+          className={row}
+          close={isDesktop ? undefined : () => setOpen(false)}
+        >
+          <MoveIntoIcon size={20} aria-hidden />
+          Add to a build…
+        </MenuRow>
+      )}
+      {menu.canArchive && (
+        <MenuRow
+          onSelect={() => {
+            if (!canEdit(item.pending)) return;
+            const refocus = leaving();
+            archiveIdea(queryClient, item);
+            refocus();
+          }}
+          className={row}
+          close={isDesktop ? undefined : () => setOpen(false)}
+        >
+          <ArchiveIcon size={20} aria-hidden />
+          Archive
+        </MenuRow>
+      )}
       <MenuRow
         onSelect={() => {
-          const why = whyNotMove(queryClient, item);
-          if (why) return toast.message("It stays where it is", why);
-          setMoveAsked(true);
-          setMoving("open");
-        }}
-        className={row}
-        close={isDesktop ? undefined : () => setOpen(false)}
-      >
-        <MoveIntoIcon size={20} aria-hidden />
-        Add to a build…
-      </MenuRow>
-      <MenuRow
-        onSelect={() => {
-          // The card leaves, and its ⋯ with it: focus goes to a neighbour's ⋯ (else the list), not to the page's top.
-          const card = triggerRef.current?.closest("li");
-          const next = card?.nextElementSibling ?? card?.previousElementSibling;
-          const list = card?.parentElement;
           // Offline it only says so (and nothing leaves): focus stays where it is.
           if (!canEdit(item.pending)) return;
+          const refocus = leaving();
           deleteItem(queryClient, item);
-          if (isDesktop)
-            setTimeout(() => {
-              const target = next?.isConnected
-                ? next.querySelector<HTMLElement>("button[title='Options']")
-                : list?.isConnected
-                  ? list
-                  : document.querySelector<HTMLElement>("main [data-picks]");
-              if (target && !target.hasAttribute("tabindex") && target.tagName === "UL") target.tabIndex = -1;
-              target?.focus({ preventScroll: true });
-            }, 50);
+          refocus();
         }}
         className={`${rowBase} text-tomato-ink`}
         close={isDesktop ? undefined : () => setOpen(false)}

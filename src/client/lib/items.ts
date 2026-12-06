@@ -55,10 +55,36 @@ const withoutDeletedHere = (items: Item[]) => {
 /** The item is back (restored from Recently deleted): lists may show it again. */
 export const releaseDeletedHere = (id: string) => void deletedHere.delete(id);
 
-/** The ideas inbox, newest first. */
+/**
+ * Ideas archived or brought back here, like `deletedHere`: an answer asked before the change reached the server would
+ * draw the idea where it was, beside its Undo toast. Until when the change is held over such an answer (Infinity while
+ * it is in flight), and which way it went.
+ */
+const archivedHere = new Map<string, { on: boolean; until: number }>();
+
+/** Notes an archive (or its undo) made here: `until` is Infinity while it is on its way. */
+export const noteArchivedHere = (id: string, on: boolean, until: number) => void archivedHere.set(id, { on, until });
+
+const withArchivedHere = (items: Item[]) => {
+  const now = Date.now();
+  for (const [id, { until }] of archivedHere) if (until <= now) archivedHere.delete(id);
+  if (!archivedHere.size) return items;
+  return items.map((item) => {
+    const held = archivedHere.get(item.id);
+    if (!held || !!item.archivedAt === held.on) return item;
+    return held.on ? { ...item, archivedAt: now, upNext: null } : { ...item, archivedAt: null };
+  });
+};
+
+/**
+ * The ideas inbox, newest first. It holds the archived ideas too (decision 0094: the list is asked for with
+ * `archived=include`), so putting one away or bringing it back is a change in this one cache; `useIdeas` leaves them
+ * out and `useArchivedIdeas` is what is left.
+ */
 export const ideasQuery = queryOptions({
   queryKey: itemKeys.list("ideas"),
-  queryFn: async () => withoutDeletedHere((await api<ItemsResponse>("/items?stage=idea")).items),
+  queryFn: async () =>
+    withArchivedHere(withoutDeletedHere((await api<ItemsResponse>("/items?stage=idea&archived=include")).items)),
 });
 
 /** Every build, whatever its stage; the builds screen sorts and groups them. */
@@ -532,7 +558,7 @@ function fromEntry(entry: OutboxEntry, state: OutboxState): ItemView | null {
 }
 
 /** Server items plus what the outbox still holds for one list, newest first. */
-function useList(list: ItemList) {
+function useList(list: ItemList, archived = false) {
   const query = useQuery(list === "ideas" ? ideasQuery : buildsQuery);
   const state = useOutbox();
   const items = useMemo(() => {
@@ -542,9 +568,17 @@ function useList(list: ItemList) {
       .filter((entry) => !onServer.has(entry.itemId))
       .map((entry) => fromEntry(entry, state))
       .filter((item): item is ItemView => item !== null && listOf(item.stage) === list);
-    const fromServer = server.map((item) => withOutbox(item, state)).filter((item) => listOf(item.stage) === list);
-    return [...pending, ...fromServer].sort((a, b) => b.createdAt - a.createdAt || (b.id > a.id ? 1 : -1));
-  }, [query.data, state, list]);
+    const fromServer = server
+      // Archived is an idea's state: a started one (the trigger clears it on the server) is never "archived".
+      .filter((item) => (item.stage === "idea" && !!item.archivedAt) === archived)
+      .map((item) => withOutbox(item, state))
+      .filter((item) => listOf(item.stage) === list);
+    // Newest archived first on the archived list, else newest captured.
+    const order = archived
+      ? (a: ItemView, b: ItemView) => (b.archivedAt ?? 0) - (a.archivedAt ?? 0) || (b.id > a.id ? 1 : -1)
+      : (a: ItemView, b: ItemView) => b.createdAt - a.createdAt || (b.id > a.id ? 1 : -1);
+    return [...(archived ? [] : pending), ...fromServer].sort(order);
+  }, [query.data, state, list, archived]);
   return { items, isPending: query.isPending && !state.entries.length, error: query.error, refetch: query.refetch };
 }
 
@@ -554,6 +588,11 @@ function useList(list: ItemList) {
  */
 export function useIdeas() {
   return useList("ideas");
+}
+
+/** The ideas put away (decision 0094), newest archived first. */
+export function useArchivedIdeas() {
+  return useList("ideas", true);
 }
 
 /** Every build, including ones still on their way to the server. */

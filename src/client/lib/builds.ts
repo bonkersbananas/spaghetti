@@ -68,7 +68,7 @@ async function changeStage(
   patchCachedItem(queryClient, id, (item) => ({
     ...item,
     ...stageFields(item, stage),
-    ...(stage !== "idea" ? { upNext: null } : {}),
+    ...(stage !== "idea" ? { upNext: null, archivedAt: null } : {}),
     ...extra,
   }));
   if (outbox.updatePending(id, { stage })) return;
@@ -84,6 +84,7 @@ async function changeStage(
       finishedAt: saved.finishedAt,
       coverPhotoId: saved.coverPhotoId,
       upNext: saved.upNext,
+      archivedAt: saved.archivedAt ?? null,
       updatedAt: saved.updatedAt,
     }));
   } catch (error) {
@@ -95,6 +96,7 @@ async function changeStage(
         finishedAt: before.finishedAt,
         coverPhotoId: before.coverPhotoId,
         upNext: before.upNext,
+        archivedAt: before.archivedAt ?? null,
       }));
     }
     couldnt(error, "Couldn't save that change", "It's back the way it was. Try again in a moment.");

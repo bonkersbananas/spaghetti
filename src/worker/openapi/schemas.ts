@@ -206,6 +206,8 @@ export const Item = z
     finishedAt: epoch.nullable(),
     coverPhotoId: id.nullable(),
     upNext: z.number().int().nullable(),
+    archivedAt: epoch.nullable().optional().describe("When the idea was archived (decision 0094), or null."),
+    archivedBy: id.nullable().optional().describe("Who archived it."),
     forWhom: z.string().nullable(),
     twistId: z.string().nullable(),
     parts: z.array(Part),

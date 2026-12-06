@@ -76,6 +76,10 @@ export interface UpNextMenu {
   onMoveDown?: () => void;
   /** Offer "Add to your wishlist" for this idea; the menu (loaded on demand) reads and changes your list itself. */
   wish?: Pick<ItemView, "id" | "pending">;
+  /** Put the idea away (decision 0094). On an archived idea's menu `onBringBack` stands in for it, and Up next and the wishlist are left out. */
+  /** Offer "Archive" (the menu, loaded on demand, does it itself). */
+  canArchive?: boolean;
+  onBringBack?: () => void;
 }
 
 interface IdeaCardProps {

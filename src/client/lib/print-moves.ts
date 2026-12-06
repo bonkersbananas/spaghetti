@@ -178,7 +178,9 @@ export function moveAttempt(
       patchCachedItem(queryClient, targetId, (cached) => ({
         ...cached,
         // An idea becomes a build by its first print.
-        ...(cached.stage === "idea" ? { stage: "building", startedAt: Date.now(), upNext: null } : {}),
+        ...(cached.stage === "idea"
+          ? { stage: "building", startedAt: Date.now(), upNext: null, archivedAt: null }
+          : {}),
         attempts: [...cached.attempts.filter((one) => one.id !== attempt.id), moved],
         photos: [...cached.photos, ...moving],
         updatedAt: Date.now(),

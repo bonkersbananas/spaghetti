@@ -37,12 +37,13 @@ async function loadRows(db: Db, userId: string): Promise<Row[]> {
       addedAt: wishlistEntries.addedAt,
       stage: items.stage,
       deletedAt: items.deletedAt,
+      archivedAt: items.archivedAt,
     })
     .from(wishlistEntries)
     .innerJoin(items, eq(items.id, wishlistEntries.itemId))
     .where(eq(wishlistEntries.userId, userId))
     .orderBy(asc(wishlistEntries.position), asc(wishlistEntries.addedAt));
-  return rows.map((row) => ({ ...row, live: row.stage === "idea" && !row.deletedAt }));
+  return rows.map((row) => ({ ...row, live: row.stage === "idea" && !row.deletedAt && !row.archivedAt }));
 }
 
 function toWishlist(personId: string, isPrivate: boolean, rows: Row[]): Wishlist {
@@ -104,7 +105,7 @@ export const wishlistRoutes = new Hono<AppEnv>()
     const me = c.var.user.id;
     const itemId = c.req.param("itemId");
     const item = await db
-      .select({ stage: items.stage, deletedAt: items.deletedAt })
+      .select({ stage: items.stage, deletedAt: items.deletedAt, archivedAt: items.archivedAt })
       .from(items)
       .where(eq(items.id, itemId))
       .get();
@@ -114,6 +115,7 @@ export const wishlistRoutes = new Hono<AppEnv>()
       return c.json<WishlistResponse>({ wishlist: await loadMine(db, me) });
     if (item.stage !== "idea")
       return apiError(c, 409, "not_an_idea", "Only ideas go on a wishlist; that one is a build now.");
+    if (item.archivedAt) return apiError(c, 409, "archived", "That idea is archived. Bring it back first.");
     const live = rows.filter((row) => row.live);
     if (live.length >= WISHLIST_MAX) {
       return apiError(c, 409, "full", `A wishlist holds ${WISHLIST_MAX} ideas. Take one off first.`);
