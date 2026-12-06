@@ -297,6 +297,7 @@ async function itemHits(
           createdAt: item.createdAt.getTime(),
           startedAt: item.startedAt?.getTime() ?? null,
           finishedAt: item.finishedAt?.getTime() ?? null,
+          archivedAt: item.archivedAt?.getTime() ?? null,
           linkTitle: pageTitles.get(item.id) ?? null,
         },
         attempts: own.length,

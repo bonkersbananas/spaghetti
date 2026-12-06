@@ -80,6 +80,8 @@ const updateItem = z.object({
   upNext: z.union([z.boolean(), z.number().int().min(1).max(10_000), z.null()]).optional(),
   /** The twist this prints; null lets it go. */
   twistId: id.nullable().optional(),
+  /** true puts an idea away (decision 0094: off Up next and out of the lists, found by search); false brings it back. */
+  archived: z.boolean().optional(),
   /** Who it is for; empty clears it. */
   forWhom: z
     .string()
@@ -134,6 +136,8 @@ const listQuery = z.object({
     .transform((value) => value.split(","))
     .pipe(z.array(z.enum(ITEM_STAGES)).min(1))
     .optional(),
+  /** Archived ideas (decision 0094) are left out; "include" adds them, "only" lists just them. */
+  archived: z.enum(["include", "only"]).optional(),
 });
 
 const photoFields = z.object({
@@ -424,7 +428,15 @@ export const itemRoutes = new Hono<AppEnv>()
     const stages = query.data.stage;
     const list = await loadItems(
       c.var.db,
-      and(isNull(items.deletedAt), stages ? inArray(items.stage, [...new Set(stages)]) : undefined),
+      and(
+        isNull(items.deletedAt),
+        stages ? inArray(items.stage, [...new Set(stages)]) : undefined,
+        query.data.archived === "only"
+          ? isNotNull(items.archivedAt)
+          : query.data.archived === "include"
+            ? undefined
+            : isNull(items.archivedAt),
+      ),
     );
     return c.json<ItemsResponse>({ items: list });
   })
@@ -542,7 +554,7 @@ export const itemRoutes = new Hono<AppEnv>()
   .patch("/:id", async (c) => {
     const parsed = updateItem.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return apiError(c, 400, "invalid", "That change couldn't be read.");
-    const { stage, coverPhotoId, upNext, ...changes } = parsed.data;
+    const { stage, coverPhotoId, upNext, archived, ...changes } = parsed.data;
     // Title and note are "capture"; moving a build along or picking its final photo is work on its attempts.
     if ((stage !== undefined || coverPhotoId !== undefined) && !canUse(c, "attempts")) {
       return missingScope(c, ["attempts"]);
@@ -552,6 +564,7 @@ export const itemRoutes = new Hono<AppEnv>()
         changes.note !== undefined ||
         changes.forWhom !== undefined ||
         changes.twistId !== undefined ||
+        archived !== undefined ||
         upNext !== undefined) &&
       !canUse(c, "capture")
     ) {
@@ -565,6 +578,9 @@ export const itemRoutes = new Hono<AppEnv>()
       .where(and(eq(items.id, itemId), isNull(items.deletedAt)))
       .get();
     if (!current) return apiError(c, 404, "not_found", notFound);
+    if (archived && (stage ?? current.stage) !== "idea") {
+      return apiError(c, 409, "not_an_idea", "Only an idea is archived.");
+    }
     if (coverPhotoId) {
       // The cover is one of the item's photos that is shown: not removed, and not of a removed attempt.
       const photo = await db
@@ -595,6 +611,12 @@ export const itemRoutes = new Hono<AppEnv>()
           // Starting a build takes the idea off the queue (unless this same change puts it back: the undo).
           ...(stage && stage !== "idea" ? { upNext: null } : {}),
           ...(upNext !== undefined && (stage ?? current.stage) === "idea" ? { upNext: upNextValue(upNext) } : {}),
+          // Archiving takes the idea off the queue; Undo and Bring back leave the queue to the caller's `upNext`.
+          ...(archived
+            ? { archivedAt: current.archivedAt ?? now, archivedBy: current.archivedBy ?? c.var.user.id }
+            : {}),
+          ...(archived === true && upNext === undefined ? { upNext: null } : {}),
+          ...(archived === false ? { archivedAt: null, archivedBy: null } : {}),
           ...(coverPhotoId !== undefined ? { coverPhotoId } : {}),
           updatedAt: now,
         })

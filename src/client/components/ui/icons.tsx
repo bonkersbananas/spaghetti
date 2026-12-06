@@ -112,6 +112,7 @@ export {
   Timer as PrintingIcon,
   Toolbox as WorkshopIcon,
   Trash as TrashIcon,
+  Tray as ArchiveIcon,
   UserPlus as InviteIcon,
   WarningCircle as WarningIcon,
   WebhooksLogo as WebhookIcon,

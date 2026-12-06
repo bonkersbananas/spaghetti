@@ -57,16 +57,18 @@ export function IdeaTitleChips({ item, forWhom, setForWhom, readOnly }: IdeaTitl
         There the row (a scroller, which clips) is as tall as the chips' 44 px tap areas, its padding cancelled by margins. */}
       <div className="-ml-2.5">
         <ChipRow label="About this idea" className="items-center max-md:-my-2 max-md:py-2 md:gap-1 md:py-0">
-          <ToggleChip
-            selected={item.upNext !== null}
-            appearance="quiet"
-            tone="semolina"
-            icon={UpNextIcon}
-            disabled={locked}
-            onClick={() => setUpNext(queryClient, item, item.upNext === null)}
-          >
-            Up next
-          </ToggleChip>
+          {!item.archivedAt && (
+            <ToggleChip
+              selected={item.upNext !== null}
+              appearance="quiet"
+              tone="semolina"
+              icon={UpNextIcon}
+              disabled={locked}
+              onClick={() => setUpNext(queryClient, item, item.upNext === null)}
+            >
+              Up next
+            </ToggleChip>
+          )}
           <ToggleChip
             selected={wished}
             appearance="quiet"

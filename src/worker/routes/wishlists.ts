@@ -37,12 +37,13 @@ async function loadRows(db: Db, userId: string): Promise<Row[]> {
       addedAt: wishlistEntries.addedAt,
       stage: items.stage,
       deletedAt: items.deletedAt,
+      archivedAt: items.archivedAt,
     })
     .from(wishlistEntries)
     .innerJoin(items, eq(items.id, wishlistEntries.itemId))
     .where(eq(wishlistEntries.userId, userId))
     .orderBy(asc(wishlistEntries.position), asc(wishlistEntries.addedAt));
-  return rows.map((row) => ({ ...row, live: row.stage === "idea" && !row.deletedAt }));
+  return rows.map((row) => ({ ...row, live: row.stage === "idea" && !row.deletedAt && !row.archivedAt }));
 }
 
 function toWishlist(personId: string, isPrivate: boolean, rows: Row[]): Wishlist {

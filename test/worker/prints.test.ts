@@ -181,6 +181,24 @@ describe("a print the bridge files", () => {
     expect(suggestions[0]?.reasons[0]).toMatchObject({ kind: "file", file: "UOBF-fit-test-ring.3mf" });
   });
 
+  it("never files a print into an archived idea on its own, nor offers it (decision 0094)", async () => {
+    const ring = await build("Flexy ring", "idea");
+    expect((await request(`/api/items/${ring}`, { method: "PATCH", cookie, json: { archived: true } })).status).toBe(
+      200,
+    );
+    const { ownId, attempt } = await bridgePrints("Flexy ring");
+    expect(attempt.itemId).toBe(ownId);
+    expect(attempt.print).toMatchObject({ placed: "new" });
+    const { suggestions } = await (
+      await request(`/api/attempts/${attempt.id}/suggestions`, { cookie })
+    ).json<PrintSuggestionsResponse>();
+    expect(suggestions.map((one) => one.itemId)).not.toContain(ring);
+    // Brought back, the same name files the print into it.
+    await request(`/api/items/${ring}`, { method: "PATCH", cookie, json: { archived: false } });
+    const next = await bridgePrints("Flexy ring");
+    expect(next.attempt.itemId).toBe(ring);
+  });
+
   it("starts a build of its own for a print nothing knows, quietly asking", async () => {
     await glassMarkers();
     const { ownId, attempt } = await bridgePrints("cable-clip");

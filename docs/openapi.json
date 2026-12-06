@@ -4331,7 +4331,7 @@
     "/api/items": {
       "get": {
         "operationId": "getItems",
-        "summary": "Ideas and builds, newest first; `stage` narrows it.",
+        "summary": "Ideas and builds, newest first; `stage` narrows it. Archived ideas are left out unless `archived=include` (or `only`).",
         "description": "Needs the \"read\" scope. A route may narrow this by what the body asks for; see docs/api.md.",
         "tags": [
           "items"
@@ -4343,6 +4343,18 @@
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "archived",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "include",
+                "only"
+              ]
             }
           }
         ],
@@ -4743,7 +4755,7 @@
       },
       "patch": {
         "operationId": "patchItemsById",
-        "summary": "Changes an item's title, note, stage, cover photo, Up next place or recipient.",
+        "summary": "Changes an item's title, note, stage, cover photo, Up next place, recipient, or archives an idea (`archived`).",
         "description": "Needs the \"capture\" or \"attempts\" scope. A route may narrow this by what the body asks for; see docs/api.md.",
         "tags": [
           "items"
@@ -4830,6 +4842,9 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "archived": {
+                    "type": "boolean"
                   },
                   "forWhom": {
                     "anyOf": [
@@ -22026,6 +22041,32 @@
                 "type": "integer",
                 "minimum": -9007199254740991,
                 "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "archivedAt": {
+            "description": "When the idea was archived (decision 0094), or null.",
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Epoch milliseconds."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "archivedBy": {
+            "description": "Who archived it.",
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "A UUID."
               },
               {
                 "type": "null"

@@ -23,7 +23,16 @@ import { ClaudeLine } from "@/components/ui/ClaudeLine";
 import { ConfirmDelete } from "@/components/ui/ConfirmDelete";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { TextArea } from "@/components/ui/Field";
-import { BuildsIcon, CommentIcon, MoveIntoIcon, SlicerFileIcon, TrashIcon, TwistIcon } from "@/components/ui/icons";
+import {
+  ArchiveIcon,
+  BuildsIcon,
+  CommentIcon,
+  MoveIntoIcon,
+  ReopenIcon,
+  SlicerFileIcon,
+  TrashIcon,
+  TwistIcon,
+} from "@/components/ui/icons";
 import { LinkCard } from "@/components/ui/LinkCard";
 import { NameSourceLine } from "@/components/ui/NameSourceLine";
 import { useNaming } from "@/components/ui/NamingSign";
@@ -35,6 +44,7 @@ import { ShareLinkButton } from "@/components/ui/ShareLinkButton";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { toast } from "@/components/ui/Toast";
 import { useVia } from "@/lib/agents";
+import { archiveIdea, bringBackIdea } from "@/lib/archive";
 import { startBuild } from "@/lib/builds";
 import { useCaptureHere } from "@/lib/capture";
 import { cn } from "@/lib/cn";
@@ -185,6 +195,15 @@ const Idea = memo(function Idea({ item }: { item: ItemView }) {
     void navigate({ to: "/ideas" });
   }
 
+  const archived = !!item.archivedAt;
+  function archive() {
+    if (!canEdit(item.pending)) return;
+    if (archived) return bringBackIdea(queryClient, item);
+    archiveIdea(queryClient, item);
+    // Away from the inbox it left: back to where this idea was opened from.
+    backTo.go();
+  }
+
   function build() {
     if (!canEdit(item.pending) || startedHere.has(item.id)) return;
     // The page swap is most of the work (the build's whole page mounts): it starts once the toast has painted.
@@ -264,6 +283,14 @@ const Idea = memo(function Idea({ item }: { item: ItemView }) {
       keywords: "comment message talk write reply chat",
       run: comment,
     },
+    {
+      id: "archive",
+      label: archived ? "Bring this idea back" : "Archive this idea",
+      icon: archived ? ReopenIcon : ArchiveIcon,
+      shortcut: "ideaArchive",
+      keywords: "archive put away hide bring back restore",
+      run: archive,
+    },
   ]);
   useRememberItem({
     id: item.id,
@@ -293,6 +320,7 @@ const Idea = memo(function Idea({ item }: { item: ItemView }) {
     ideaBack: backTo.go,
     ideaPhotoPrevious: () => select(selectedIndex - 1),
     ideaPhotoNext: () => select(selectedIndex + 1),
+    ideaArchive: item.pending ? undefined : archive,
     ideaDelete: () => (deleting ? remove() : canEdit(item.pending) && setDeleting(true)),
     ideaBuild: build,
     ideaMove: move,
@@ -337,6 +365,16 @@ const Idea = memo(function Idea({ item }: { item: ItemView }) {
         <DetailBar back={back} title={name.text}>
           {!deleting && <SaveStatus state={saveState} className="mr-2" />}
           {!deleting && <ShareLinkButton kind="item" id={item.id} title={name.text} what="idea" />}
+          {!deleting && (
+            <IconButton
+              icon={archived ? ReopenIcon : ArchiveIcon}
+              label={archived ? "Bring back" : "Archive"}
+              title={`${archived ? "Bring back" : "Archive idea"} (${shortcutCaps("ideaArchive").join("")})`}
+              onClick={archive}
+              disabled={readOnly}
+              aria-keyshortcuts={ariaShortcuts("ideaArchive")}
+            />
+          )}
           <ConfirmDelete
             asking={deleting}
             onAskingChange={setDeleting}
@@ -448,6 +486,20 @@ const Idea = memo(function Idea({ item }: { item: ItemView }) {
             )}
             {named && (
               <ClaudeLine className={cn("-mt-2 md:-mt-1.5", untitled && "sg-arrive")}>Named by Claude</ClaudeLine>
+            )}
+            {archived && (
+              <p className="text-small text-ink-soft -mt-1 flex flex-wrap items-center gap-x-2">
+                <ArchiveIcon size={16} aria-hidden /> Archived, out of the inbox.
+                <Button
+                  variant="quiet"
+                  size="sm"
+                  icon={ReopenIcon}
+                  onClick={archive}
+                  disabled={readOnly || item.pending}
+                >
+                  Bring back
+                </Button>
+              </p>
             )}
             <IdeaTitleChips item={item} forWhom={forWhom} setForWhom={setForWhom} readOnly={readOnly} />
             {/* No photo and no plate picture: on a phone one slim line, here under the title instead of two tiles above it. */}
