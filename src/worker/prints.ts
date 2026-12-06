@@ -119,7 +119,8 @@ export async function loadCandidates(
    */
   placedUntil = at + MINUTE,
 ): Promise<MatchCandidate[]> {
-  const open = and(isNull(items.deletedAt), inArray(items.stage, ["idea", "building"]));
+  // An archived idea is put away (decision 0094): a print is never filed into it on its own, nor offered for it.
+  const open = and(isNull(items.deletedAt), isNull(items.archivedAt), inArray(items.stage, ["idea", "building"]));
   const [rows, kept, printed, sends, moved, answered] = await Promise.all([
     db
       .select({

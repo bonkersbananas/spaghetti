@@ -202,6 +202,13 @@ export const items = sqliteTable(
     coverPhotoId: text("cover_photo_id"),
     /** Its place in the Up next queue (1 is first), or null when it isn't queued. Only ideas are queued. */
     upNext: integer("up_next"),
+    /**
+     * When it was put away (decision 0094): an idea nobody wants now, kept but out of every list of ideas to do and
+     * found again by search. Only ideas are archived; a trigger clears it (and `archivedBy`) when the item stops being
+     * an idea, so starting an archived idea brings it back whichever route starts it.
+     */
+    archivedAt: integer("archived_at", { mode: "timestamp_ms" }),
+    archivedBy: text("archived_by").references(() => users.id),
     /** Who it is for ("Mila"): optional, shown quietly under the title and searchable. */
     forWhom: text("for_whom"),
     /** The twist this build prints (decision 0043). Not a foreign key: the twist may go, and the link goes quiet. */

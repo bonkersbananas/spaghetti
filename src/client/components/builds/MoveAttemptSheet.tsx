@@ -11,7 +11,7 @@ import { MetaList } from "@/components/ui/MetaList";
 import { Overline } from "@/components/ui/Overline";
 import { PickRow } from "@/components/ui/PickRow";
 import { Sheet } from "@/components/ui/Sheet";
-import { type AttemptView, type ItemView, useBuilds, useIdeas } from "@/lib/items";
+import { type AttemptView, type ItemView, useArchivedIdeas, useBuilds, useIdeas } from "@/lib/items";
 import { pickArrows } from "@/lib/pick-arrows";
 import { type MoveTarget, offerLines, suggestionsQuery, useMoveAttempt } from "@/lib/print-moves";
 import { itemName } from "@/lib/recent";
@@ -44,6 +44,7 @@ export function MoveAttemptSheet({ open, onOpenChange, item, attempt, notThis, f
   const isDesktop = useIsDesktop();
   const { items: builds } = useBuilds();
   const { items: ideas } = useIdeas();
+  const { items: archivedIdeas } = useArchivedIdeas();
   const [search, setSearch] = useState("");
   const { data: suggestions } = useQuery({ ...suggestionsQuery(attempt.id), enabled: open });
   const print = attempt.print;
@@ -74,10 +75,14 @@ export function MoveAttemptSheet({ open, onOpenChange, item, attempt, notThis, f
       finished: ready.filter((build) => build.stage !== "building").sort(byRecent),
       // Ideas only by name: a print can start one, but the list would be long to scroll.
       foundIdeas: query
-        ? ideas.filter((idea) => !idea.pending && !offered.has(idea.id) && matches(idea)).sort(byRecent)
+        ? [
+            ...ideas.filter((idea) => !idea.pending && !offered.has(idea.id) && matches(idea)).sort(byRecent),
+            // Put away (decision 0094): picked by hand, a step quieter, after the rest and only when searched for.
+            ...archivedIdeas.filter((idea) => matches(idea)).sort(byRecent),
+          ]
         : [],
     };
-  }, [builds, ideas, suggestions, item.id, search, notThis]);
+  }, [builds, ideas, archivedIdeas, suggestions, item.id, search, notThis]);
 
   function close(next: boolean) {
     onOpenChange(next);
@@ -220,7 +225,8 @@ export function MoveAttemptSheet({ open, onOpenChange, item, attempt, notThis, f
                 photo={pictureOf(idea)}
                 glyph={{ icon: IdeasIcon }}
                 title={nameOf(idea)}
-                meta={`Saved ${relativeTime(idea.createdAt)}`}
+                meta={`${idea.archivedAt ? "Archived · " : ""}Saved ${relativeTime(idea.createdAt)}`}
+                quiet={!!idea.archivedAt}
                 current={enterTakes(idea)}
                 onSelect={() => moveTo({ item: idea })}
               />

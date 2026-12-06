@@ -498,7 +498,7 @@ function itemEntry(
   const isIdea = hit.item.stage === "idea";
   const file = printNameMatch(hit.printNames ?? [], [name, hit.item.note], terms);
   const meta: ReactNode = isIdea
-    ? `Idea · captured ${inlineTime(hit.item.createdAt)}`
+    ? `${hit.item.archivedAt ? "Archived idea" : "Idea"} · captured ${inlineTime(hit.item.createdAt)}`
     : `${stageWords[hit.item.stage]}${hit.attempts ? ` · ${hit.attempts} ${hit.attempts === 1 ? "attempt" : "attempts"}` : ""}`;
   // Found only by the name the printer gave a print: the line says so, cut around the match.
   const subtitle: ReactNode = file ? <Highlight text={`${meta} · ${excerpt(file, terms, 26)}`} terms={terms} /> : meta;

@@ -1,0 +1,133 @@
+import { expect, type Page, test } from "@playwright/test";
+import { SEED_USERS } from "../scripts/lib/local-app.ts";
+import { clearIdeas, signIn } from "./helpers";
+
+const [, sam] = SEED_USERS;
+const origin = (page: Page) => new URL(page.url()).origin;
+
+async function makeIdea(page: Page, title: string) {
+  const id = crypto.randomUUID();
+  const response = await page.request.post("/api/items", {
+    headers: { Origin: origin(page) },
+    data: { id, title, note: `${title} note` },
+  });
+  expect(response.ok()).toBe(true);
+  return id;
+}
+
+const archivedOnServer = async (page: Page) =>
+  (await (await page.request.get("/api/items?stage=idea&archived=only")).json()).items.map(
+    (item: { title: string }) => item.title,
+  );
+
+test.beforeEach(async ({ page }) => {
+  await signIn(page);
+  await clearIdeas(page);
+});
+test.afterEach(async ({ page }) => {
+  await clearIdeas(page);
+});
+
+test("archives from the card menu with an undo, and the foot says how many are put away", async ({ page }) => {
+  await makeIdea(page, "Hose clip");
+  await makeIdea(page, "Cable chain");
+  await page.goto("/ideas");
+  // Nothing archived: nothing drawn at the foot.
+  await expect(page.getByRole("heading", { name: "Hose clip" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Archived/ })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Options for Hose clip" }).click();
+  await page.getByRole("button", { name: "Archive", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Hose clip" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
+  await expect.poll(() => archivedOnServer(page)).toEqual(["Hose clip"]);
+  await expect(page.getByRole("button", { name: "Archived · 1" })).toBeVisible();
+
+  // Undo puts it straight back.
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByRole("heading", { name: "Hose clip" })).toBeVisible();
+  await expect.poll(() => archivedOnServer(page)).toEqual([]);
+  await expect(page.getByRole("button", { name: /^Archived ·/ })).toHaveCount(0);
+});
+
+test("an archived idea is found by search, says so, and is brought back from its page", async ({ page }) => {
+  const id = await makeIdea(page, "Tangerine peeler");
+  await page.request.patch(`/api/items/${id}`, { headers: { Origin: origin(page) }, data: { archived: true } });
+  await page.goto("/ideas");
+  await expect(page.getByRole("heading", { level: 1, name: "Ideas" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Tangerine peeler" })).toHaveCount(0);
+
+  await page.goto("/search?q=tangerine");
+  const found = page.getByRole("link", { name: /Tangerine peeler/ });
+  await expect(found).toBeVisible();
+  await expect(found).toContainText("Archived");
+  await found.click();
+  await expect(page.getByText("Archived, out of the inbox.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Up next" })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Bring back" }).first().click();
+  await expect(page.getByText("Archived, out of the inbox.")).toHaveCount(0);
+  await expect.poll(() => archivedOnServer(page)).toEqual([]);
+  await page.goto("/ideas");
+  await expect(page.getByRole("heading", { name: "Tangerine peeler" })).toBeVisible();
+});
+
+test("the archived list at the foot opens the tiles, newest archived first, and Bring back leaves it", async ({
+  page,
+}) => {
+  const ids = [await makeIdea(page, "First away"), await makeIdea(page, "Second away"), await makeIdea(page, "Kept")];
+  for (const id of ids.slice(0, 2)) {
+    await page.request.patch(`/api/items/${id}`, { headers: { Origin: origin(page) }, data: { archived: true } });
+    await new Promise((done) => setTimeout(done, 20));
+  }
+  await page.goto("/ideas");
+  const foot = page.getByRole("button", { name: "Archived · 2" });
+  await expect(foot).toBeVisible();
+  await foot.click();
+  const list = page.getByRole("list", { name: "Archived" });
+  await expect(list.getByRole("heading")).toHaveText(["Second away", "First away"]);
+
+  await list.getByRole("link", { name: /First away/ }).hover();
+  await page.getByRole("button", { name: "Options for First away" }).click();
+  await page.getByRole("button", { name: "Bring back" }).click();
+  await expect(page.getByRole("button", { name: "Archived · 1" })).toBeVisible();
+  await expect.poll(() => archivedOnServer(page)).toEqual(["Second away"]);
+});
+
+test("starting an archived idea brings it back as it becomes a build", async ({ page }) => {
+  const id = await makeIdea(page, "Old plan");
+  await page.request.patch(`/api/items/${id}`, { headers: { Origin: origin(page) }, data: { archived: true } });
+  await page.request.patch(`/api/items/${id}`, { headers: { Origin: origin(page) }, data: { stage: "building" } });
+  const { item } = await (await page.request.get(`/api/items/${id}`)).json();
+  expect(item.stage).toBe("building");
+  expect(item.archivedAt).toBeNull();
+});
+
+test("the other person's open Ideas page drops an idea when it is archived", async ({ page, browser }) => {
+  await makeIdea(page, "Shared idea");
+  await page.goto("/ideas");
+  await expect(page.getByRole("heading", { name: "Shared idea" })).toBeVisible();
+
+  const samContext = await browser.newContext({ viewport: page.viewportSize(), baseURL: origin(page) });
+  const samPage = await samContext.newPage();
+  await signIn(samPage, sam, origin(page));
+  await samPage.getByRole("button", { name: "Options for Shared idea" }).click();
+  await samPage.getByRole("button", { name: "Archive", exact: true }).click();
+
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(page.getByRole("heading", { name: "Shared idea" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Archived · 1" })).toBeVisible();
+  await samContext.close();
+});
+
+test("E archives the focused idea on a laptop", async ({ page, isMobile }) => {
+  test.skip(isMobile, "keys are for the laptop");
+  await makeIdea(page, "Keyed idea");
+  await page.goto("/ideas");
+  await expect(page.getByRole("heading", { name: "Keyed idea" })).toBeVisible();
+  await page.getByRole("link", { name: /Keyed idea/ }).focus();
+  await page.keyboard.press("e");
+  await expect(page.getByRole("heading", { name: "Keyed idea" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
+  await expect.poll(() => archivedOnServer(page)).toEqual(["Keyed idea"]);
+});

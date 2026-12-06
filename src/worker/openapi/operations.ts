@@ -451,7 +451,8 @@ export const operations: Record<string, Operation> = {
     errors: { 404: notFound("idea") },
   },
   "GET /items": {
-    summary: "Ideas and builds, newest first; `stage` narrows it.",
+    summary:
+      "Ideas and builds, newest first; `stage` narrows it. Archived ideas are left out unless `archived=include` (or `only`).",
     query: listQuery,
     response: list("items", Item),
   },
@@ -475,7 +476,8 @@ export const operations: Record<string, Operation> = {
     errors: { 404: notFound("item") },
   },
   "PATCH /items/:id": {
-    summary: "Changes an item's title, note, stage, cover photo, Up next place or recipient.",
+    summary:
+      "Changes an item's title, note, stage, cover photo, Up next place, recipient, or archives an idea (`archived`).",
     body: updateItem,
     response: one("item", Item),
     errors: { 404: notFound("item"), 403: "missing_scope: a stage move or cover photo needs attempts." },

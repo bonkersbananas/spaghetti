@@ -13,13 +13,14 @@ import { Button } from "@/components/ui/Button";
 import { ToggleChip } from "@/components/ui/Chip";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ChipRow } from "@/components/ui/FilterChips";
+import { FootButton, TrayGlyph } from "@/components/ui/FootButton";
 import { PlusIcon } from "@/components/ui/icons";
 import { Section } from "@/components/ui/Section";
 import { CardSkeleton } from "@/components/ui/Skeleton";
 import { useVia } from "@/lib/agents";
 import { useCapture } from "@/lib/capture";
 import { shortcutCaps, useHotkeys } from "@/lib/hotkeys";
-import { useBuilds, useIdeas } from "@/lib/items";
+import { useArchivedIdeas, useBuilds, useIdeas } from "@/lib/items";
 import { useListPicker } from "@/lib/list-picker";
 import { useArrived } from "@/lib/live";
 import { scrollBehavior } from "@/lib/motion";
@@ -31,6 +32,10 @@ import { useIsDesktop } from "@/lib/use-media-query";
 const WishlistLink = lazy(() =>
   import("@/components/wishlist/WishlistLink").then((m) => ({ default: m.WishlistLink })),
 );
+
+// The archived tiles (decision 0094) load when the foot is opened: they are not in the inbox's first load.
+const ArchivedIdeas = lazy(() => import("@/components/ideas/ArchivedIdeas"));
+const loadArchived = () => void import("@/components/ideas/ArchivedIdeas");
 
 export const Route = createFileRoute("/_app/ideas/")({
   component: Ideas,
@@ -84,6 +89,7 @@ function Ideas() {
     onMoveUp: index > 0 ? () => moveUpNext(queryClient, queue, item.id, -1) : undefined,
     onMoveDown: index >= 0 && index < queue.length - 1 ? () => moveUpNext(queryClient, queue, item.id, 1) : undefined,
     wish: item,
+    canArchive: true,
   });
   // U, [ and ] act on the card J and K stopped on: the keyboard's way to the card's menu. A moved card keeps the focus.
   const picked = () => {
@@ -117,6 +123,9 @@ function Ideas() {
   useHotkeys({
     listUpNext: isDesktop
       ? onPicked((idea) => setUpNext(queryClient, idea, !queue.some((queued) => queued.id === idea.id)), true)
+      : undefined,
+    listArchive: isDesktop
+      ? onPicked((idea) => void import("@/lib/archive").then((m) => m.archiveIdea(queryClient, idea)))
       : undefined,
     listMoveEarlier: isDesktop ? onPicked((idea) => moveUpNext(queryClient, queue, idea.id, -1)) : undefined,
     listMoveLater: isDesktop ? onPicked((idea) => moveUpNext(queryClient, queue, idea.id, 1)) : undefined,
@@ -239,6 +248,7 @@ function Ideas() {
       ) : (
         <IdeasEmpty />
       )}
+      {!isPending && <ArchivedFoot />}
       {!isPending && <RecentlyDeletedLink />}
     </>
   );
@@ -282,5 +292,24 @@ function IdeasEmpty() {
     >
       Snap a photo of something that could be printed, or jot down a line. Titles can wait; tidy up later.
     </EmptyState>
+  );
+}
+
+/** The one quiet way to the archived ideas, at the foot of the inbox (decision 0094): nothing is drawn while there are none. */
+function ArchivedFoot() {
+  const { items } = useArchivedIdeas();
+  const [open, setOpen] = useState(false);
+  if (!items.length) return null;
+  return (
+    <div className="mt-10">
+      <FootButton icon={TrayGlyph} open={open} onOpen={() => setOpen(!open)} onPrefetch={loadArchived}>
+        Archived · {items.length}
+      </FootButton>
+      {open && (
+        <Suspense fallback={null}>
+          <ArchivedIdeas />
+        </Suspense>
+      )}
+    </div>
   );
 }

@@ -141,6 +141,8 @@ A build may be made of parts ("Hull half" ×2, "Deck" ×1); most builds have non
 
 An idea can be queued as **Up next**: `upNext` on an item is its place in the queue (1 is first) or `null`. `PATCH /items/:id { "upNext": true }` puts it at the end, `false` or `null` takes it off, a number puts it at that place (the undo of taking it off). Only ideas are queued, and a stage change to a build takes the idea off the queue. `PUT /items/up-next/order { "ids": [...] }` sets the order (those first, in that order; queued ideas not listed follow) and answers with the queue. `forWhom` ("Mila", up to 80 characters, empty clears it) is optional and searchable. All of these are `capture` scope.
 
+An idea can be **archived** ([0094](decisions/0094-an-idea-can-be-archived.md)): `PATCH /items/:id { "archived": true }` puts it away (off Up next; only ideas, else 409 `not_an_idea`), `false` brings it back, and `archivedAt` / `archivedBy` say when and who. `GET /items` leaves archived ideas out unless `archived=include` (with the rest) or `archived=only` (just them); search still finds them, with `archivedAt` set; a build's stage change (starting it) clears it. `capture` scope.
+
 
 ## Wishlists
 

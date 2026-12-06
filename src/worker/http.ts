@@ -190,6 +190,8 @@ export function toApiItem(
     finishedAt: item.finishedAt?.getTime() ?? null,
     coverPhotoId: item.coverPhotoId,
     upNext: item.upNext,
+    archivedAt: item.archivedAt?.getTime() ?? null,
+    archivedBy: item.archivedBy,
     forWhom: item.forWhom,
     twistId: item.twistId,
     parts: itemParts.map(toApiPart),

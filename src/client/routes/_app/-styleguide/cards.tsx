@@ -1,3 +1,4 @@
+import { useState } from "react";
 import dragonPhoto from "@/assets/samples/dragon.svg";
 import planterPhoto from "@/assets/samples/planter.svg";
 import vasePhoto from "@/assets/samples/vase.svg";
@@ -5,6 +6,7 @@ import { Card, PhotoDots } from "@/components/ui/Card";
 import { Chip } from "@/components/ui/Chip";
 import { ClaudeLine } from "@/components/ui/ClaudeLine";
 import { FoldButton } from "@/components/ui/FoldButton";
+import { FootButton } from "@/components/ui/FootButton";
 import * as Icons from "@/components/ui/icons";
 import { LinkCard } from "@/components/ui/LinkCard";
 import { MiniCard } from "@/components/ui/MiniCard";
@@ -373,6 +375,14 @@ export function CardSection() {
       </div>
       <div className="mt-10">
         <Label>
+          The foot of a list (decision 0094): one quiet `FootButton` for a small side of the page that is not its point,
+          “Archived · 12” under the inbox. It opens the archived ideas in place, as the same tiles, and draws nothing
+          while there are none
+        </Label>
+        <StyleguideFoot />
+      </div>
+      <div className="mt-10">
+        <Label>
           Link cards, under a note: the page's title and site once known, the address until then (and for good when
           there is none)
         </Label>
@@ -382,5 +392,14 @@ export function CardSection() {
         </div>
       </div>
     </Section>
+  );
+}
+
+function StyleguideFoot() {
+  const [open, setOpen] = useState(false);
+  return (
+    <FootButton icon={Icons.ArchiveIcon} open={open} onOpen={() => setOpen(!open)}>
+      Archived · 12
+    </FootButton>
   );
 }

@@ -346,6 +346,10 @@ export interface Item {
   coverPhotoId: string | null;
   /** Its place in the Up next queue (1 is first), or null. Only ideas are queued; starting a build takes it off. */
   upNext: number | null;
+  /** When it was archived (decision 0094), or null: an archived idea is out of the lists and found by search. Absent in a copy saved by an older version. */
+  archivedAt?: number | null;
+  /** Who archived it. */
+  archivedBy?: string | null;
   /** Who it is for ("Mila"), if anyone. */
   forWhom: string | null;
   /** The twist this build prints, if it prints one. */
@@ -717,7 +721,16 @@ export interface FixHit extends AttemptHit {
 export interface ItemHit {
   item: Pick<
     Item,
-    "id" | "stage" | "title" | "note" | "createdBy" | "createdAt" | "startedAt" | "finishedAt" | "linkTitle"
+    | "id"
+    | "stage"
+    | "title"
+    | "note"
+    | "createdBy"
+    | "createdAt"
+    | "startedAt"
+    | "finishedAt"
+    | "linkTitle"
+    | "archivedAt"
   >;
   /** How many attempts it has, and how the last one went. */
   attempts: number;
