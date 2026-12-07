@@ -1,9 +1,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Outlet, redirect, useNavigate, useRouter } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useState } from "react";
-import { DropOverlay } from "@/components/shell/DropOverlay";
 import { LazyAnswerRun } from "@/components/shell/LazyAnswerRun";
 import { LazyCaptureSheet } from "@/components/shell/LazyCaptureSheet";
+import { LazyDropOverlay } from "@/components/shell/LazyDropOverlay";
 import { OfflineNotice } from "@/components/shell/OfflineNotice";
 import { Sidebar } from "@/components/shell/Sidebar";
 import { StatusBarCap } from "@/components/shell/StatusBarCap";
@@ -208,7 +208,7 @@ function Shell() {
         </Suspense>
       )}
       {isDesktop && <DesktopOverlays />}
-      <DropOverlay visible={dragging} />
+      <LazyDropOverlay visible={dragging} />
     </div>
   );
 }

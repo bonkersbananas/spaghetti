@@ -4,11 +4,11 @@ import { captureNote, captureTitle, MAX_CAPTURE_PHOTOS } from "@shared/capture";
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "@/components/ui/Toast";
-import { queueFinish, saveAttemptChanges } from "./builds";
+import { queueFinish, saveAttemptChanges } from "./attempt-saves";
 import { isOnline } from "./connection";
 import { couldnt } from "./couldnt";
 import { openStore } from "./idb";
-import { type ProcessedPhoto, processPhoto, UnreadablePhotoError } from "./images";
+import type { ProcessedPhoto } from "./images";
 import { cachedItem, type ItemView, ideasQuery, saveItemChanges } from "./items";
 import { outbox } from "./outbox";
 import { setPreview } from "./previews";
@@ -151,33 +151,40 @@ export function useDraftPhotos({
   const addAgain = useRef<(files: Iterable<File>, trusted?: boolean) => Promise<void>>(async () => undefined);
   const resize = useCallback(
     (photo: DraftPhoto) => {
-      processPhoto(photo.file).then(
-        (processed) => {
-          setPreview(photo.id, processed.thumb, processed.large);
-          setPhotos((current) => current.map((p) => (p.id === photo.id ? { ...p, processed } : p)));
-        },
-        (error) => {
-          setPhotos((current) => current.filter((p) => p.id !== photo.id));
-          if (keep) void kept.delete(photo.id).catch(() => undefined);
-          // Never gone without a word, and one tap from another try with the same file.
-          toast.action(
-            "Couldn't open that photo",
-            {
-              label: "Try again",
-              // The same file, as it was named: one that came with no type (HEIC) still gets its try.
-              onClick: () =>
-                void addAgain.current(
-                  [
-                    new File([photo.file], photo.file instanceof File ? photo.file.name : "photo", {
-                      type: photo.file.type,
-                    }),
-                  ],
-                  true,
-                ),
+      // The resizer (lib/images.ts) loads here, not with every screen. A chunk that can't load (offline, a new build) is
+      // no unreadable photo: it stays in the draft and in the kept copy as it is, and the outbox resizes it when it is
+      // saved (and parks if the chunk is still missing). The next photo tries the import again.
+      import("./images").then(
+        (images) =>
+          images.processPhoto(photo.file).then(
+            (processed) => {
+              setPreview(photo.id, processed.thumb, processed.large);
+              setPhotos((current) => current.map((p) => (p.id === photo.id ? { ...p, processed } : p)));
             },
-            error instanceof UnreadablePhotoError ? error.message : "Try another one.",
-          );
-        },
+            (error) => {
+              setPhotos((current) => current.filter((p) => p.id !== photo.id));
+              if (keep) void kept.delete(photo.id).catch(() => undefined);
+              // Never gone without a word, and one tap from another try with the same file.
+              toast.action(
+                "Couldn't open that photo",
+                {
+                  label: "Try again",
+                  // The same file, as it was named: one that came with no type (HEIC) still gets its try.
+                  onClick: () =>
+                    void addAgain.current(
+                      [
+                        new File([photo.file], photo.file instanceof File ? photo.file.name : "photo", {
+                          type: photo.file.type,
+                        }),
+                      ],
+                      true,
+                    ),
+                },
+                error instanceof Error && error.name === "UnreadablePhotoError" ? error.message : "Try another one.",
+              );
+            },
+          ),
+        () => undefined,
       );
     },
     [keep, kept],

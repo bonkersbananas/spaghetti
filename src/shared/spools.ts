@@ -5,7 +5,10 @@
  * docs/printer.md.
  */
 import type { AttemptFilament, AttemptSettings, Nozzle } from "./attempts.ts";
+import { DEFAULT_PRINTER } from "./default-printer.ts";
 import type { SlicingDefaults } from "./slicing/settings.ts";
+
+export { DEFAULT_PRINTER };
 
 /** Roughly how much is left on a spool. Never grams. */
 export const REMAINING = ["full", "half", "low", "empty"] as const;
@@ -240,15 +243,6 @@ export interface PrinterSetup {
   /** How a model nobody set up is sliced here (decision 0051); Spaghetti's own defaults when there are none. */
   slicing?: SlicingDefaults;
 }
-
-export const DEFAULT_PRINTER: PrinterSetup = {
-  nozzles: {
-    main: { diameter: 0.4, hardened: true },
-    auxiliary: { diameter: 0.4, hardened: true },
-  },
-  plates: ["Textured PEI Plate"],
-  amsUnits: 1,
-};
 
 /** The external spool holder's slot id. */
 export const EXTERNAL_SLOT = "Ext";

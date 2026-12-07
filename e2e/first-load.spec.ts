@@ -49,6 +49,11 @@ import { SEED_PASSWORD, SEED_USERS } from "../scripts/lib/local-app.ts";
  * avatar's place (about 0.5 kB gzip, with the print's question from the same pull request). Kept small: the mark and its
  * glyph are CSS (printer-mark, printer-glyph), the line and the "Who started it?" tap load with the card's other printer
  * parts (print-place-lazy.ts), and none of it is in the avatar every screen loads. Main's /journal was already 1.0 over.
+ * 2026-12-07: /ideas -10.2 (269.7 to 259.5 kB; ceiling 270 to 263), nothing people see moved: the default printer setup left shared/spools.ts
+ * (-3.2 on every screen that reads the printer, the shell), the capture sheet's attempt writes left lib/builds.ts (-2), the settings diffs
+ * (shared/attempt-changes.ts) left shared/attempts.ts (-1.5), the photo resizer loads when a photo is processed (-1.5), the drop overlay
+ * and the Started rows load once the screen has drawn (-0.7, -1.3). Other screens fell 0.2 to 3.9 or stayed. The next addition to Ideas
+ * needs room of its own: look at PERF_FILES=1 before raising this.
  * 2026-12-04: /ideas +4: the inbox in time (decision 0092), all drawn at once: the groups and their cut by Stockholm's calendar (shared/idea-groups.ts
  * with week.ts, about 1 kB), the tile with its note face and its hold (IdeaTile, tile-words, lib/long-press, about 1.5 kB), the fold with its
  * history-entry memory and focus (IdeaGroups, FoldButton, about 1.3 kB). The menus the tile opens stay in the card menu's lazy chunk.
@@ -69,7 +74,7 @@ import { SEED_PASSWORD, SEED_USERS } from "../scripts/lib/local-app.ts";
 const CEILING_KB = {
   "/sign-in": 185,
   "/today": 294,
-  "/ideas": 270,
+  "/ideas": 263,
   "/builds": 268,
   "/journal": 280,
   "/search": 277,

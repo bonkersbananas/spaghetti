@@ -115,6 +115,31 @@ test("captures a photo from a file, uploads it in the background and keeps its c
   ).toBeVisible();
 });
 
+test("a photo whose resizer chunk can't load stays in the draft, with no 'Couldn't open' toast, and still uploads", async ({
+  page,
+  isMobile,
+}) => {
+  let blocked = true;
+  await page.route(/\/assets\/images-[^/]*\.js$/, (route) => (blocked ? route.abort() : route.continue()));
+  const sheet = await openCapture(page, isMobile);
+  await page.getByTestId("photo-input").setInputFiles("e2e/fixtures/tugboat.jpg");
+  await expect(sheet.getByRole("img", { name: "Photo 1" })).toBeVisible();
+  // Long enough for the failed import and the handler that used to drop the photo.
+  await page.waitForTimeout(1000);
+  await expect(page.getByText("Couldn't open that photo")).toHaveCount(0);
+  await expect(sheet.getByRole("img", { name: "Photo 1" })).toBeVisible();
+  blocked = false;
+  await sheet.getByRole("textbox", { name: "Note" }).fill("Tugboat, resizer late");
+  if (isMobile) await sheet.getByRole("button", { name: "Save idea" }).click();
+  else await sheet.getByRole("textbox", { name: "Note" }).press("Enter");
+  await expect(sheet).toBeHidden();
+  await expect
+    .poll(async () => (await (await page.request.get("/api/items")).json()).items[0]?.photos.length ?? 0, {
+      timeout: 30_000,
+    })
+    .toBe(1);
+});
+
 test("edits the title and note with autosave", async ({ page, isMobile }) => {
   const sheet = await openCapture(page, isMobile);
   await sheet.getByRole("textbox", { name: "Note" }).fill("Spool holder");

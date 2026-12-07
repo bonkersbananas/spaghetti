@@ -1,5 +1,4 @@
-import { isOutcome } from "@shared/attempts";
-import { beganAsIdea } from "@shared/deleted";
+import { isOutcome } from "@shared/outcomes";
 import { Link } from "@tanstack/react-router";
 import { coverPhoto } from "@/components/ui/Card";
 import { ArrowRightIcon, BuildsIcon } from "@/components/ui/icons";
@@ -10,16 +9,10 @@ import { cn } from "@/lib/cn";
 import { itemName } from "@/lib/item-name";
 import type { ItemView } from "@/lib/items";
 import { coverOf } from "@/lib/previews";
+import { startedIdeas } from "./started";
 
 /** How many started ideas Ideas shows before it points at Builds. */
 const MOST = 6;
-
-/** The ideas that were started, newest start first: builds that were captured as an idea before. */
-export function startedIdeas(builds: ItemView[]): ItemView[] {
-  return builds
-    .filter((build) => beganAsIdea(build))
-    .sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0) || (b.id > a.id ? 1 : -1));
-}
 
 /** Where a started idea stands, in a few words: in progress (with its newest attempt), printed, or on the shelf. */
 export function startedStatus(item: ItemView): { stage: string; detail?: string; tone?: "good" | "bad" } {

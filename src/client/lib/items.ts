@@ -11,7 +11,8 @@ import type {
   PhotoResponse,
   UnscrapRequest,
 } from "@shared/api";
-import { byPrintTime, changesSince, isOutcome, mergeNote, unionTags } from "@shared/attempts";
+import { byPrintTime, changesSince, mergeNote, unionTags } from "@shared/attempt-changes";
+import { isOutcome } from "@shared/outcomes";
 import { type InfiniteData, type QueryClient, queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { toast } from "@/components/ui/Toast";

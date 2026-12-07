@@ -4,7 +4,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useState } from "react";
 import type { UpNextMenu } from "@/components/ideas/IdeaCard";
 import { IdeaGroups } from "@/components/ideas/IdeaGroups";
-import { StartedIdeas, startedIdeas } from "@/components/ideas/StartedIdeas";
+import { LazyStartedIdeas, useStartedDrawn } from "@/components/ideas/LazyStartedIdeas";
+import { startedIdeas } from "@/components/ideas/started";
 import { UpNextStrip } from "@/components/ideas/UpNextStrip";
 import { EmptyPot } from "@/components/illustrations/EmptyPot";
 import { PageHeader } from "@/components/shell/PageHeader";
@@ -60,6 +61,7 @@ function Ideas() {
   // Ideas that were started stay here, after the rest: they are the builds that began as an idea.
   const { items: builds } = useBuilds();
   const started = startedIdeas(builds);
+  const startedDrawn = useStartedDrawn();
   const { data: people } = useQuery(peopleQuery);
   const { data: user } = useQuery(sessionQuery);
   const me = user?.id;
@@ -225,7 +227,7 @@ function Ideas() {
               />
             </Section>
           )}
-          {!all.length && (
+          {!all.length && startedDrawn && (
             <p className="text-body text-ink-soft mb-2">Nothing new in the pot. What you started is below.</p>
           )}
           {inbox.length > 0 &&
@@ -241,7 +243,7 @@ function Ideas() {
                 {grid}
               </>
             ))}
-          <StartedIdeas builds={builds} />
+          <LazyStartedIdeas builds={builds} />
         </>
       ) : error ? (
         <IdeasUnreachable onRetry={() => void refetch()} />

@@ -9,7 +9,6 @@ import type {
   TagResponse,
   TagsResponse,
 } from "@shared/api";
-import type { SettingsMerge } from "@shared/attempt-fields";
 import {
   type AttemptSettings,
   asksWhichBuild,
@@ -29,19 +28,17 @@ import { toast } from "@/components/ui/Toast";
 import { couldnt } from "@/lib/couldnt";
 import { ApiError, api, wasAnswered } from "./api";
 import type { DraftPhoto } from "./capture";
-import { itemKeys } from "./item-keys";
 import {
   type AttemptView,
   cachedItem,
   type ItemView,
   markFresh,
-  noteAttemptEdit,
   type PhotoView,
   patchCachedItem,
   useBuilds,
 } from "./items";
 import { scrollBehavior } from "./motion";
-import { outbox, type PendingAttemptChanges } from "./outbox";
+import { outbox } from "./outbox";
 import { canEdit } from "./read-only";
 
 /** The fields of a stage change, as the server sets them. */
@@ -250,90 +247,6 @@ export function logAttempt(item: Pick<ItemView, "id">, draft: AttemptDraft, crea
     queuedAt: now,
   });
   return id;
-}
-
-/** What someone added to a note in a form that started from `base`: the rest after it, or all of it if it was rewritten. */
-function addedNote(base: string, next: string): string {
-  const before = base.trim();
-  const after = next.trim();
-  if (after === before) return "";
-  return before && after.startsWith(before) ? after.slice(before.length).trim() : after;
-}
-
-/**
- * Finishes a print that is saved on the server while it can't be reached: the
- * finish waits in the outbox (outcome, when, note and tags) and goes up with
- * its photos when the connection is back. The server only fills what is empty,
- * so it can't overwrite what someone else did meanwhile.
- */
-export function queueFinish(
-  itemId: string,
-  attempt: Pick<AttemptView, "id" | "note">,
-  draft: { outcome: Outcome; note: string; failureTags: string[]; successNotes: string[] },
-) {
-  void outbox.addFinish(itemId, {
-    attemptId: attempt.id,
-    outcome: draft.outcome,
-    finishedAt: Date.now(),
-    note: addedNote(attempt.note, draft.note),
-    failureTags: draft.failureTags,
-    successNotes: draft.successNotes,
-  });
-}
-
-/** Saves edits to an attempt (autosave): the cache first, then the server or the outbox. */
-export async function saveAttemptChanges(
-  queryClient: QueryClient,
-  itemId: string,
-  attemptId: string,
-  changes: PendingAttemptChanges,
-  /** Which settings `changes.settings` changes, when only some did: the server applies just those to its own copy. */
-  settingsMerge?: SettingsMerge,
-  /** The change's own key, the same on its retries (lib/pending-key.ts); a new one for each call otherwise. */
-  idempotencyKey?: string,
-) {
-  const now = Date.now();
-  noteAttemptEdit(attemptId, changes);
-  patchCachedItem(queryClient, itemId, (item) => ({
-    ...item,
-    attempts: item.attempts.map((attempt) =>
-      attempt.id === attemptId
-        ? {
-            ...attempt,
-            ...changes,
-            finishedAt:
-              changes.outcome === undefined ? attempt.finishedAt : changes.outcome ? (attempt.finishedAt ?? now) : null,
-          }
-        : attempt,
-    ),
-  }));
-  if (outbox.updatePendingAttempt(attemptId, changes)) return { replayed: false };
-  const { settings: _whole, ...rest } = changes;
-  let replayed = false;
-  const { attempt: saved } = await api<AttemptResponse>(`/attempts/${attemptId}`, {
-    method: "PATCH",
-    // Settings go as the settings that changed (merged on the server), unless the whole object is the change.
-    json: settingsMerge ? { ...rest, settingsMerge } : changes,
-    keepalive: true,
-    idempotencyKey,
-    onReplayed: () => {
-      replayed = true;
-    },
-  });
-  // An earlier send of these changes had landed (its answer was lost): the server may have newer words since.
-  if (replayed) void queryClient.invalidateQueries({ queryKey: itemKeys.detail(itemId) });
-  // The outcome, filaments or spools may have changed what a spool has left.
-  void queryClient.invalidateQueries({ queryKey: ["spools"] });
-  // Only what the server works out itself: later local edits stay.
-  patchCachedItem(queryClient, itemId, (item) => ({
-    ...item,
-    attempts: item.attempts.map((attempt) =>
-      attempt.id === attemptId
-        ? { ...attempt, finishedAt: saved.finishedAt, updatedAt: saved.updatedAt, coach: saved.coach }
-        : attempt,
-    ),
-  }));
-  return { replayed };
 }
 
 /** Deletes an attempt and its photos at once, with Undo. */
