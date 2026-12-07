@@ -420,12 +420,13 @@ function statusOf(
     quiet?: boolean;
   },
 ): { lines: ReactNode; primary: ReactNode; quiet?: ReactNode } {
-  // What helps is the filled button; going back is a quiet one.
+  // What helps is a button; going back is a quiet one. On a file's card it is the secondary style, so the page's
+  // one tomato stays "Log attempt"; in the settings sheet's tray (`quiet`) it is the filled one.
   const button = (
     label: ReactNode,
     onClick: () => void,
     icon?: typeof UndoIcon,
-    variant: "primary" | "quiet" = "primary",
+    variant: "primary" | "secondary" | "quiet" = quiet ? "primary" : "secondary",
     name?: string,
   ) => (
     <Button

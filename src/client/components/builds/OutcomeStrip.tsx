@@ -45,7 +45,7 @@ export function OutcomeStrip({ attempts, most = MAX_DOTS, className }: OutcomeSt
   return (
     <span className={cn("inline-flex items-center gap-1.5", className)}>
       {hidden > 0 && (
-        <span aria-hidden className="text-caption text-ink-faint tabular">
+        <span aria-hidden className="text-caption text-ink-faint tabular mr-1.5">
           +{hidden}
         </span>
       )}
