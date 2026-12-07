@@ -46,7 +46,10 @@ function Row({ item }: { item: ItemView }) {
       />
       <span className="flex min-w-0 flex-1 flex-col">
         <span
-          className={cn("text-body truncate", name.titled ? "text-ink font-semibold" : "text-ink-soft font-medium")}
+          className={cn(
+            "text-body line-clamp-2 break-words",
+            name.titled ? "text-ink font-semibold" : "text-ink-soft font-medium",
+          )}
         >
           {name.text}
         </span>
@@ -67,6 +70,7 @@ function Row({ item }: { item: ItemView }) {
             number: attempt.number,
             outcome: attempt.outcome,
           }))}
+          most={3}
           className="shrink-0"
         />
       )}

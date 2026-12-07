@@ -1,7 +1,7 @@
 import { fileUrl, MAX_SLICER_FILE_BYTES } from "@shared/api";
 import type { AttemptFilament } from "@shared/attempts";
 import type { Plate } from "@shared/threemf/types.ts";
-import { lazy, type ReactNode, Suspense, useMemo } from "react";
+import { Fragment, lazy, type ReactNode, Suspense, useMemo } from "react";
 import { ActionMenuItem, MoreMenu } from "@/components/ui/ActionMenu";
 import { Button, IconButton } from "@/components/ui/Button";
 import { Caution } from "@/components/ui/Caution";
@@ -87,6 +87,24 @@ interface FileCardProps {
   className?: string;
 }
 
+/** A file's name with a place to break after each "_" and ".", so snake_case names wrap between words, not mid-word. */
+export function breakable(name: string): ReactNode {
+  let at = 0;
+  return name.split(/(?<=[_.])/).map((part) => {
+    // The offset the part starts at: a key that stays with its part.
+    const key = at;
+    at += part.length;
+    return key === 0 ? (
+      part
+    ) : (
+      <Fragment key={key}>
+        <wbr />
+        {part}
+      </Fragment>
+    );
+  });
+}
+
 /** A slicer file on an attempt: the plate that was meant to print, the file's name, and a way to get it back. */
 export function FileCard({
   name,
@@ -163,16 +181,19 @@ export function FileCard({
               ))}
             </MetaList>
           )}
-          <span className="text-small text-ink-faint truncate" title={name}>
-            {name}
+          <span className="text-small text-ink-faint line-clamp-4 wrap-anywhere" title={name}>
+            {breakable(name)}
           </span>
         </>
       ) : (
         <span
-          className={cn("text-small truncate", compact ? "text-ink-soft font-medium" : "text-ink font-semibold")}
+          className={cn(
+            "text-small wrap-anywhere",
+            compact ? "text-ink-soft truncate font-medium" : "text-ink line-clamp-4 font-semibold",
+          )}
           title={name}
         >
-          {name}
+          {compact ? name : breakable(name)}
         </span>
       )}
       {meta.length > 0 && (
@@ -214,8 +235,8 @@ export function FileCard({
           <MoreMenu
             label={`More for ${name}`}
             title="File"
-            // A file's name has no spaces to wrap at: one line, cut short (the card above says it whole).
-            description={<span className="block truncate">{name}</span>}
+            // The card above says the name whole; here it wraps, so the sheet or menu names the file it is about.
+            description={<span className="block wrap-anywhere">{breakable(name)}</span>}
             inSheet={inSheet}
           >
             <ActionMenuItem icon={TrashIcon} tone="danger" onSelect={onRemove}>

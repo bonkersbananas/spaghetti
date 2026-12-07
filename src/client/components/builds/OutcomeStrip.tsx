@@ -17,6 +17,8 @@ export interface StripAttempt {
 interface OutcomeStripProps {
   /** Oldest first. */
   attempts: StripAttempt[];
+  /** Dots shown at most (12): a narrow row asks for fewer, so a long build doesn't take the room of its title. */
+  most?: number;
   className?: string;
 }
 
@@ -35,15 +37,15 @@ export function outcomeSentence(attempts: StripAttempt[]): string {
  * use pairs it with a sentence. Long builds show the latest twelve and a
  * "+5" for the rest. The build page's summary draws them as a control instead: AttemptTrail.
  */
-export function OutcomeStrip({ attempts, className }: OutcomeStripProps) {
+export function OutcomeStrip({ attempts, most = MAX_DOTS, className }: OutcomeStripProps) {
   if (attempts.length === 0) return null;
-  const hidden = Math.max(0, attempts.length - MAX_DOTS);
+  const hidden = Math.max(0, attempts.length - most);
   const shown = attempts.slice(hidden);
   const sentence = outcomeSentence(attempts);
   return (
     <span className={cn("inline-flex items-center gap-1.5", className)}>
       {hidden > 0 && (
-        <span aria-hidden className="text-caption text-ink-faint tabular">
+        <span aria-hidden className="text-caption text-ink-faint tabular mr-1.5">
           +{hidden}
         </span>
       )}
