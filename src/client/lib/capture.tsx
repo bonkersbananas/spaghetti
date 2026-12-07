@@ -152,34 +152,36 @@ export function useDraftPhotos({
   const resize = useCallback(
     (photo: DraftPhoto) => {
       // The resizer (lib/images.ts) loads here, not with every screen: the capture sheet's chunk brings it with it.
-      import("./images").then((images) => images.processPhoto(photo.file)).then(
-        (processed) => {
-          setPreview(photo.id, processed.thumb, processed.large);
-          setPhotos((current) => current.map((p) => (p.id === photo.id ? { ...p, processed } : p)));
-        },
-        (error) => {
-          setPhotos((current) => current.filter((p) => p.id !== photo.id));
-          if (keep) void kept.delete(photo.id).catch(() => undefined);
-          // Never gone without a word, and one tap from another try with the same file.
-          toast.action(
-            "Couldn't open that photo",
-            {
-              label: "Try again",
-              // The same file, as it was named: one that came with no type (HEIC) still gets its try.
-              onClick: () =>
-                void addAgain.current(
-                  [
-                    new File([photo.file], photo.file instanceof File ? photo.file.name : "photo", {
-                      type: photo.file.type,
-                    }),
-                  ],
-                  true,
-                ),
-            },
-            error instanceof Error && error.name === "UnreadablePhotoError" ? error.message : "Try another one.",
-          );
-        },
-      );
+      import("./images")
+        .then((images) => images.processPhoto(photo.file))
+        .then(
+          (processed) => {
+            setPreview(photo.id, processed.thumb, processed.large);
+            setPhotos((current) => current.map((p) => (p.id === photo.id ? { ...p, processed } : p)));
+          },
+          (error) => {
+            setPhotos((current) => current.filter((p) => p.id !== photo.id));
+            if (keep) void kept.delete(photo.id).catch(() => undefined);
+            // Never gone without a word, and one tap from another try with the same file.
+            toast.action(
+              "Couldn't open that photo",
+              {
+                label: "Try again",
+                // The same file, as it was named: one that came with no type (HEIC) still gets its try.
+                onClick: () =>
+                  void addAgain.current(
+                    [
+                      new File([photo.file], photo.file instanceof File ? photo.file.name : "photo", {
+                        type: photo.file.type,
+                      }),
+                    ],
+                    true,
+                  ),
+              },
+              error instanceof Error && error.name === "UnreadablePhotoError" ? error.message : "Try another one.",
+            );
+          },
+        );
     },
     [keep, kept],
   );

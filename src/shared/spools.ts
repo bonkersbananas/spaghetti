@@ -244,7 +244,6 @@ export interface PrinterSetup {
   slicing?: SlicingDefaults;
 }
 
-
 /** The external spool holder's slot id. */
 export const EXTERNAL_SLOT = "Ext";
 export const SLOT_PATTERN = /^(?:[A-D][1-4]|Ext)$/;
