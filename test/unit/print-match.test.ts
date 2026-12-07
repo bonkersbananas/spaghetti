@@ -1035,6 +1035,10 @@ describe("Dec 5-6: prints a person moved by hand, six shapes (decision 0093, ame
       const glued = build({ id: "glued", title: "Spicejar rack" });
       expect(place("Spice_jar_lid", [glued])).toMatchObject({ kind: "ask", suggestions: [{ itemId: "glued" }] });
     });
+    it("leaves an uppercase file ending alone", () => {
+      const glued = build({ id: "glued", title: "Spicejar rack" });
+      expect(place("Spice_jar_lid.3MF", [glued])).toMatchObject({ kind: "ask", suggestions: [{ itemId: "glued" }] });
+    });
     it("does not make one word of two ordinary ones that happen to join", () => {
       const other = build({ id: "other", title: "Top hat stand" });
       expect(place("Tophat_lid", [other]).kind).toBe("none");

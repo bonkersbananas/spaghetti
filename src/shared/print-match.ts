@@ -343,7 +343,7 @@ const phraseWord = (word: string) => word.length >= 3 && /^\p{L}+$/u.test(word) 
  * words printKey would glue together. Only for finding words in common: never for comparing whole names.
  */
 export function spacedName(name: string | null | undefined): string {
-  return name ? lastPart(name).replace(/(\p{Ll}|\d)(\p{Lu})/gu, "$1 $2") : "";
+  return name ? shownName(name).replace(/(\p{Ll})(\p{Lu})/gu, "$1 $2") : "";
 }
 
 /** One thing a print's name has in common with a title or a file's name. */
