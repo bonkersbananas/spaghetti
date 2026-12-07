@@ -33,6 +33,7 @@ import { stlTriangles } from "@shared/slicing/model-weight.ts";
 import { colourHex, type ModelColourRun, readModel3mf, readOwnPicture } from "@shared/slicing/model3mf.ts";
 import { presetRecord, STAND_IN_COLOURS } from "@shared/slicing/orca.ts";
 import { type ModelPaint, paintBetween, paintLeaves, paintParts, paintWithin } from "@shared/slicing/paint.ts";
+import { optionDefsOf, withinRanges } from "@shared/slicing/ranges.ts";
 import { renderPlate } from "@shared/slicing/render.ts";
 import { COPIES_MAX, type SlicerId, type SlicingSettings, slicingFor } from "@shared/slicing/settings.ts";
 import { type Size, sizeOfBoxes } from "@shared/slicing/size.ts";
@@ -1020,6 +1021,10 @@ async function sliceWithEngine(engine: SliceRequest["engine"], setup: SliceSetup
 
   await call("hello", { protocol: { major: 2 }, client: { name: "spaghetti", version: engine.version } });
   await call("load", { variant: "st" });
+  // A project's value the engine would refuse as out of range (Bambu Studio's -1 for "not set") falls back to the
+  // preset's: the sliced file keeps what the project said, only what the engine slices with changes.
+  const defs = optionDefsOf(await call("settings.catalogue", {}).catch(() => null));
+  const process = withinRanges(setup.process, setup.processBase, defs);
   progress("slicing", 0);
   const multi = setup.filaments.length > 1;
   const supported = supportsOn(setup);
@@ -1027,7 +1032,7 @@ async function sliceWithEngine(engine: SliceRequest["engine"], setup: SliceSetup
   const result = (await call(
     "slice",
     {
-      configs: { machine: setup.machine, process: setup.process, filaments: setup.filaments },
+      configs: { machine: setup.machine, process, filaments: setup.filaments },
       objects: engineObjects(objects).map((object) => ({
         name: object.name,
         mesh: { positions: object.positions },

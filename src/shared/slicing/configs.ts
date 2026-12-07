@@ -60,6 +60,9 @@ export function withinRange(
 export interface SliceSetup {
   machine: Config;
   process: Config;
+  /** The process preset the slice starts from, before the project's values: what a value of the project's the engine
+   *  refuses falls back to (ranges.ts). */
+  processBase: Config;
   /** One per filament the plate uses, in order (filament 1 first). */
   filaments: Config[];
   /** Each filament's colour, "#RRGGBB". */
@@ -208,7 +211,8 @@ export function sliceSetup(
       ? projectProcess
       : processPreset(presets, machineName, layer);
   if (!processName || !presets.process[processName]) throw new MissingPreset(`a process for ${machineName}`);
-  const process: Config = { ...(presets.process[processName] as Config) };
+  const processBase = presets.process[processName] as Config;
+  const process: Config = { ...processBase };
   const machine: Config = { ...machineBase, printer_settings_id: machineName };
 
   // What the project says: all of its settings when it is for this printer, else only how its model should print.
@@ -304,6 +308,7 @@ export function sliceSetup(
   return {
     machine,
     process,
+    processBase,
     filaments: filamentConfigs,
     colours,
     chosen: colourChosen,

@@ -64,6 +64,9 @@ describe("what a model's card says", () => {
   it("knows when trying again could help, and when a computer should finish what a phone couldn't", () => {
     expect(worthRetrying(failed({ problem: "engine" }))).toBe(true);
     expect(worthRetrying(failed({ problem: "too-big" }))).toBe(false);
+    const refused = "Invalid setting values: raft_first_layer_expansion: -1 not in range [0, 3.40282e+38].";
+    expect(worthRetrying(failed({ problem: "orca", message: refused }))).toBe(true);
+    expect(worthRetrying(failed({ problem: "orca", message: "Something else broke" }))).toBe(false);
     expect(finishesOnComputer(failed({ problem: "memory", device: "phone" }))).toBe(true);
     expect(finishesOnComputer(failed({ problem: "memory", device: "computer" }))).toBe(false);
     expect(finishesOnComputer(null)).toBe(false);
