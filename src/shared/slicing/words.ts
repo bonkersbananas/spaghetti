@@ -157,8 +157,15 @@ export function problemSentence(slice: FileSlice, options: { phone?: boolean } =
   }
 }
 
-/** Whether slicing it again the same way could go differently (the engine or memory), so "Try again" makes sense. */
-export const worthRetrying = (slice: FileSlice) => slice.problem === "engine" || slice.problem === "memory";
+/**
+ * Whether slicing it again the same way could go differently, so "Try again" makes sense: the engine or memory, and
+ * the engine refusing the settings it was given ("Invalid setting values: …"), which a newer Spaghetti hands over
+ * differently (a project's value out of Orca's range now falls back to the preset's).
+ */
+export const worthRetrying = (slice: FileSlice) =>
+  slice.problem === "engine" ||
+  slice.problem === "memory" ||
+  (slice.problem === "orca" && /^Invalid setting values/i.test(slice.message ?? ""));
 
 /** A phone that ran out of memory: a laptop or desktop that shows the file slices it by itself. */
 export const finishesOnComputer = (slice: FileSlice | null | undefined) =>
