@@ -119,7 +119,7 @@ export function nozzleSentence(settings: Pick<SlicingSettings, "nozzle">, mainNo
 const mm = (value: number) => `${Math.round(value)} mm`;
 
 /** Why a model couldn't be sliced, in one short sentence. `phone` says it about the device in hand. */
-export function problemSentence(slice: FileSlice, options: { phone?: boolean } = {}): string {
+export function problemSentence(slice: FileSlice, options: { phone?: boolean; advice?: boolean } = {}): string {
   const printer = `the ${printerName(slice.settings.machine)}`;
   const [x = 0, y = 0, z = 0] = slice.dimensions ?? [];
   const [width = 256, depth = 256, height = 256] = slice.volume ?? [];
@@ -151,10 +151,27 @@ export function problemSentence(slice: FileSlice, options: { phone?: boolean } =
       return `This slicer has no presets for ${size ? `the ${size} mm` : "this"} nozzle.`;
     }
     default: {
+      // The engine refusing a setting says it in its own keys and ranges: a person gets what went wrong and what to do,
+      // and the engine's words stay under it (`problemDetail`) for whoever has to look.
+      if (refusedSetting(slice)) {
+        return `The slicer didn't accept one of this file's settings.${options.advice ? " Try again, or change a setting." : ""}`;
+      }
       const said = (slice.message ?? "").trim().replace(/\s+/g, " ");
       return said ? `OrcaSlicer couldn't slice it: ${said.replace(/[.!]*$/, "")}.` : "OrcaSlicer couldn't slice it.";
     }
   }
+}
+
+/** The engine refused a value ("Invalid setting values: key: -1 not in range [0, 3]"). */
+const refusedSetting = (slice: FileSlice) =>
+  slice.problem === "orca" && /^Invalid setting values/i.test(slice.message ?? "");
+
+/**
+ * The engine's own words for a failure the sentence puts plainly, to show quietly under it; null where the sentence
+ * already says it all.
+ */
+export function problemDetail(slice: FileSlice): string | null {
+  return refusedSetting(slice) ? (slice.message ?? "").trim().replace(/\s+/g, " ") : null;
 }
 
 /**
@@ -163,9 +180,7 @@ export function problemSentence(slice: FileSlice, options: { phone?: boolean } =
  * differently (a project's value out of Orca's range now falls back to the preset's).
  */
 export const worthRetrying = (slice: FileSlice) =>
-  slice.problem === "engine" ||
-  slice.problem === "memory" ||
-  (slice.problem === "orca" && /^Invalid setting values/i.test(slice.message ?? ""));
+  slice.problem === "engine" || slice.problem === "memory" || refusedSetting(slice);
 
 /** A phone that ran out of memory: a laptop or desktop that shows the file slices it by itself. */
 export const finishesOnComputer = (slice: FileSlice | null | undefined) =>

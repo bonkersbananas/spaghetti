@@ -19,6 +19,7 @@ import type { FileSlice, SliceOptions } from "@shared/slicing/types.ts";
 import {
   finishesOnComputer,
   nozzleSentence,
+  problemDetail,
   problemSentence,
   sliceSummary,
   standInSentence,
@@ -561,7 +562,15 @@ function statusOf(
     case "failed": {
       const help = remedy(state.slice, phone);
       return {
-        lines: <Caution className="px-0">{problemSentence(state.slice, { phone })}</Caution>,
+        lines: (
+          <>
+            <Caution className="px-0">{problemSentence(state.slice, { phone, advice: true })}</Caution>
+            {problemDetail(state.slice) && (
+              // The engine's own words, for whoever has to debug it: small, faint and under the sentence, in line with it.
+              <span className="text-caption text-ink-faint pl-6 break-words">{problemDetail(state.slice)}</span>
+            )}
+          </>
+        ),
         primary: onSlice && help ? button(help.label, () => onSlice(help.change)) : null,
         quiet:
           state.change?.failed && onUndo

@@ -8,6 +8,7 @@ import {
   materialsText,
   nozzleSentence,
   printerName,
+  problemDetail,
   problemSentence,
   sliceSummary,
   slicingDetail,
@@ -59,6 +60,25 @@ describe("what a model's card says", () => {
       problemSentence(failed({ problem: "orca", message: "Nothing to be sliced, either the print is empty." })),
     ).toBe("OrcaSlicer couldn't slice it: Nothing to be sliced, either the print is empty.");
     expect(problemSentence(failed({ problem: "orca" }))).toBe("OrcaSlicer couldn't slice it.");
+  });
+
+  it("puts a refused setting plainly and keeps the engine's own words apart", () => {
+    const refused = failed({
+      problem: "orca",
+      message: "Invalid setting values: key: raft_first_layer_expansion -1 not in range [0, 3.40282e+38]",
+    });
+    expect(problemSentence(refused)).toBe("The slicer didn't accept one of this file's settings.");
+    expect(problemSentence(refused, { advice: true })).toBe(
+      "The slicer didn't accept one of this file's settings. Try again, or change a setting.",
+    );
+    expect(problemDetail(refused)).toBe(
+      "Invalid setting values: key: raft_first_layer_expansion -1 not in range [0, 3.40282e+38]",
+    );
+    // Words that are already plain have no detail.
+    expect(
+      problemDetail(failed({ problem: "orca", message: "Nothing to be sliced, either the print is empty." })),
+    ).toBe(null);
+    expect(problemDetail(failed({ problem: "too-big" }))).toBe(null);
   });
 
   it("knows when trying again could help, and when a computer should finish what a phone couldn't", () => {
