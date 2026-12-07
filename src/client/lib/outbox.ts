@@ -19,7 +19,7 @@ import { ApiError, api, notifyReplay } from "./api";
 import { discardUpload, dropUpload, isRefusal, setUpload, uploadInParts } from "./big-upload";
 import { isFlapping, isOnline, reportReachable, reportUnreachable, subscribeConnection } from "./connection";
 import { openStore } from "./idb";
-import { type ProcessedPhoto, processPhoto, UnreadablePhotoError } from "./images";
+import type { ProcessedPhoto } from "./images";
 import { setPreview } from "./previews";
 
 /** A photo waiting to reach the server: the original until it is resized, then its variants. */
@@ -989,12 +989,15 @@ class Outbox {
     let processed = pending.processed;
     if (!processed) {
       this.setProgress(pending.id, { status: "processing", progress: 0 });
+      // The resizer loads here, not with every screen. Outside the try below: a chunk that can't load (offline, a new
+      // build) is no unreadable photo, it must not drop it; the entry is tried again, as with big-upload's parts.
+      const images = await import("./images");
       try {
-        processed = await processPhoto(pending.file ?? new Blob());
+        processed = await images.processPhoto(pending.file ?? new Blob());
       } catch (error) {
         this.dropPhoto(entry.itemId, pending.id);
         this.handlers.photoDropped?.(
-          error instanceof UnreadablePhotoError ? error.message : "A photo couldn't be prepared for upload.",
+          error instanceof images.UnreadablePhotoError ? error.message : "A photo couldn't be prepared for upload.",
         );
         return;
       }

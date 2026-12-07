@@ -8,7 +8,7 @@ import { queueFinish, saveAttemptChanges } from "./attempt-saves";
 import { isOnline } from "./connection";
 import { couldnt } from "./couldnt";
 import { openStore } from "./idb";
-import { type ProcessedPhoto, processPhoto, UnreadablePhotoError } from "./images";
+import type { ProcessedPhoto } from "./images";
 import { cachedItem, type ItemView, ideasQuery, saveItemChanges } from "./items";
 import { outbox } from "./outbox";
 import { setPreview } from "./previews";
@@ -151,7 +151,8 @@ export function useDraftPhotos({
   const addAgain = useRef<(files: Iterable<File>, trusted?: boolean) => Promise<void>>(async () => undefined);
   const resize = useCallback(
     (photo: DraftPhoto) => {
-      processPhoto(photo.file).then(
+      // The resizer (lib/images.ts) loads here, not with every screen: the capture sheet's chunk brings it with it.
+      import("./images").then((images) => images.processPhoto(photo.file)).then(
         (processed) => {
           setPreview(photo.id, processed.thumb, processed.large);
           setPhotos((current) => current.map((p) => (p.id === photo.id ? { ...p, processed } : p)));
@@ -175,7 +176,7 @@ export function useDraftPhotos({
                   true,
                 ),
             },
-            error instanceof UnreadablePhotoError ? error.message : "Try another one.",
+            error instanceof Error && error.name === "UnreadablePhotoError" ? error.message : "Try another one.",
           );
         },
       );
