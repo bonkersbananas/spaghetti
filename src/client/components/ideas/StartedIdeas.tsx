@@ -74,7 +74,7 @@ function Row({ item }: { item: ItemView }) {
     <Link
       to="/builds/$buildId"
       params={{ buildId: item.id }}
-      className="pressable focus-ring hover:bg-ink/4 -mx-1.5 flex items-center gap-3.5 rounded-lg p-1.5"
+      className="pressable focus-ring hover:bg-ink/4 -mx-1.5 flex items-start gap-3.5 rounded-lg p-1.5"
     >
       {/* Its cover, small (a render on the tile ground), else the build glyph: no room for a note at 48 px. */}
       {picture ? (
@@ -90,7 +90,10 @@ function Row({ item }: { item: ItemView }) {
       )}
       <span className="flex min-w-0 flex-1 flex-col">
         <span
-          className={cn("text-body truncate", name.titled ? "text-ink font-semibold" : "text-ink-soft font-medium")}
+          className={cn(
+            "text-body line-clamp-2 leading-snug text-balance break-words",
+            name.titled ? "text-ink font-semibold" : "text-ink-soft font-medium",
+          )}
         >
           {name.text}
         </span>

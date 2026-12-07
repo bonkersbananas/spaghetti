@@ -87,13 +87,29 @@ interface FileCardProps {
   className?: string;
 }
 
-/** A file's name with a place to break after each "_" and ".", so snake_case names wrap between words, not mid-word. */
+/**
+ * A file's name with a place to break after each "_" and ".", so snake_case names wrap between words, not mid-word.
+ * Not after a "." that only leads into the extensions ("4x.3mf.stl", ".gcode.3mf"), which stay with the word before.
+ */
 export function breakable(name: string): ReactNode {
-  let at = 0;
-  return name.split(/(?<=[_.])/).map((part) => {
+  const parts: string[] = [];
+  let from = 0;
+  for (let at = 0; at < name.length; at++) {
+    const mark = name[at];
+    if (mark !== "_" && mark !== ".") continue;
+    // After a "." only when more than the extensions follows.
+    if (mark === "." && /^[a-z0-9]{1,5}(\.[a-z0-9]{1,5})*$/i.test(name.slice(at + 1))) continue;
+    if (at + 1 < name.length) {
+      parts.push(name.slice(from, at + 1));
+      from = at + 1;
+    }
+  }
+  parts.push(name.slice(from));
+  let offset = 0;
+  return parts.map((part) => {
     // The offset the part starts at: a key that stays with its part.
-    const key = at;
-    at += part.length;
+    const key = offset;
+    offset += part.length;
     return key === 0 ? (
       part
     ) : (
@@ -169,7 +185,7 @@ export function FileCard({
       </MetaList>
     </span>
   ) : (
-    <div className={cn("flex min-w-0 flex-1 flex-col gap-0.5", !!status && "md:self-end")}>
+    <div className={cn("flex min-w-0 flex-1 flex-col gap-0.5", !!status && raised && "md:self-start md:pt-2")}>
       {named ? (
         <>
           {leadNode ?? (
