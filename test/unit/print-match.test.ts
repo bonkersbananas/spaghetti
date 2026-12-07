@@ -998,3 +998,99 @@ describe("a reopened printer build is scored on what a person put in it (decisio
     expect(scored?.reasons).toContainEqual(expect.objectContaining({ kind: "run", waiting: true }));
   });
 });
+
+describe("Dec 5-6: prints a person moved by hand, six shapes (decision 0093, amended)", () => {
+  const idea = (id: string, title: string, over: Partial<MatchCandidate> = {}) =>
+    build({ id, title, stage: "idea", startedAt: null, madeAt: START - 11 * 60 * MINUTE, attempts: 0, ...over });
+  const place = (name: string, candidates: MatchCandidate[]) =>
+    placePrint(scorePrint({ name, startedAt: START }, candidates));
+
+  describe("the exact title of an idea made an hour and a half before, with a fresher rival", () => {
+    const organiser = idea("organiser", "Stackable Spice Jar Rack", { madeAt: START - 94 * MINUTE });
+    const rival = idea("rival", "Cozy Spice House Dispenser", { madeAt: START - 60 * MINUTE });
+    it("files it in the idea", () => {
+      expect(place("Stackable Spice Jar Rack", [tugboat, organiser, rival])).toMatchObject({
+        kind: "match",
+        best: { itemId: "organiser" },
+      });
+    });
+  });
+
+  describe("a compound written as two words, in camelCase", () => {
+    const rack = build({
+      id: "rack",
+      title: "Stackable Spice Jar Rack",
+      attempts: 1,
+      startedAt: START - 30 * 60 * MINUTE,
+      prints: [{ name: "Stackable Spice Jar Rack", attempt: 1 }],
+    });
+    it("asks about the build instead of starting a new one, and never files it", () => {
+      const placement = place("LidSpicejarBox", [tugboat, hooks, rack]);
+      expect(placement).toMatchObject({
+        kind: "ask",
+        suggestions: [{ itemId: "rack", score: 25, reasons: [{ kind: "kin", word: "spice jar", phrase: true }] }],
+      });
+    });
+    it("reads the other way round: 'Spice Jar' in the name, 'spicejar' in the title", () => {
+      const glued = build({ id: "glued", title: "Spicejar rack" });
+      expect(place("Spice_jar_lid", [glued])).toMatchObject({ kind: "ask", suggestions: [{ itemId: "glued" }] });
+    });
+    it("does not make one word of two ordinary ones that happen to join", () => {
+      const other = build({ id: "other", title: "Top hat stand" });
+      expect(place("Tophat_lid", [other]).kind).toBe("none");
+    });
+  });
+
+  describe("two words in a row in common", () => {
+    const tie = idea("tie", "Holiday bow tie - snowflake version", { madeAt: START - 4 * 24 * 60 * MINUTE });
+    const bowl = idea("bowl", "Silk Bow Makeup Brush Holder", { madeAt: START - 4 * 24 * 60 * MINUTE });
+    it("offers the idea that has both, and not one that has only the first", () => {
+      const placement = place("Bow_tie_1_slide_print_plate-1", [bowl, tie]);
+      expect(placement).toMatchObject({
+        kind: "ask",
+        suggestions: [{ itemId: "tie", reasons: [{ kind: "kin", word: "bow tie", phrase: true }] }],
+      });
+    });
+    it("never files it, even when it is fresh and the only one", () => {
+      const fresh = idea("fresh", "Holiday bow tie - snowflake version", { madeAt: START - 20 * MINUTE });
+      expect(place("Bow_tie_1_slide_print_plate-1", [fresh]).kind).toBe("ask");
+    });
+    it("does not count words that say nothing (a size or a part)", () => {
+      const other = idea("other", "Small base for lamp");
+      expect(place("Small_base_plate", [other]).kind).toBe("none");
+    });
+  });
+
+  describe("a model added just before, and the printer's own earlier build for it", () => {
+    const lotus = build({
+      id: "lotus",
+      title: "Lotus white yellow",
+      attempts: 1,
+      startedAt: START - 11 * 60 * MINUTE,
+      unplaced: true,
+      reopened: true,
+      files: [
+        { id: "lf1", name: "lotus_holder_recessed.3mf", addedAt: START - 5 * MINUTE },
+        { id: "lf2", name: "lotus_holder_flat.3mf", addedAt: START - 5 * MINUTE },
+      ],
+      sends: [{ fileId: "lf1", at: START - 3 * MINUTE, how: "studio" }],
+      placedAt: START - 10 * 60 * MINUTE,
+    });
+    it("files it there: the file of its name, opened in Studio minutes before", () => {
+      expect(place("lotus_holder_recessed", [tugboat, lotus])).toMatchObject({
+        kind: "match",
+        best: { itemId: "lotus" },
+      });
+    });
+  });
+
+  describe("a name in another language shares nothing with its idea", () => {
+    const gnome = idea("gnome", "Gnome fireplace for tealights", { madeAt: START - 12 * 60 * MINUTE });
+    const bowl = idea("bowl", "Peanut bowl with hidden shell bin", { madeAt: START - 3 * 60 * MINUTE });
+    it("scores nothing, so Claude is asked (the Worker shows it the newest ideas)", () => {
+      for (const name of ["Wichtel_Kamin_Rohr M=40mm", "Taca_-_amendoins_plate_2"]) {
+        expect(place(name, [tugboat, hooks, gnome, bowl])).toEqual({ kind: "none" });
+      }
+    });
+  });
+});

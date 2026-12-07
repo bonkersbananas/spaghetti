@@ -111,8 +111,12 @@ export type MatchReason =
    * nobody did: it is the printer's own build for another print, still asking which build that is.
    */
   | { kind: "run"; minutes: number; after?: boolean; waiting?: boolean }
-  /** The build's title (or a file of it) has one word in common with the print's name. */
-  | { kind: "kin"; word: string };
+  /**
+   * The build's title (or a file of it) has one word in common with the print's name; `phrase` when it is more than
+   * one: two words next to each other in both ("bow tie"), or one name's word written as two in the other
+   * ("teabag", "tea bag"). Enough to ask with, never to file.
+   */
+  | { kind: "kin"; word: string; phrase?: true };
 
 export interface ScoredCandidate {
   itemId: string;
@@ -150,6 +154,8 @@ export const POINTS = {
   run: 15,
   /** One word in common with the build's title or file: little alone, enough to ask with a fresh build or a run. */
   kin: 15,
+  /** Two words in a row, or a compound and its two words, in common: enough to offer the build as a question. */
+  kinPhrase: 25,
 } as const;
 
 /** A print put in a build by a person is part of the run for this long, before or after the print began. */
@@ -329,29 +335,64 @@ const STOPWORDS = new Set(
 /** A word of the print's name this long is one written without separators ("letrasbubblecursivaa1"), not a word. */
 const GLUED_LENGTH = 14;
 
+/** A word that may be one half of a compound or one word of a phrase: letters only, three or more, and not a stop word. */
+const phraseWord = (word: string) => word.length >= 3 && /^\p{L}+$/u.test(word) && !STOPWORDS.has(word);
+
 /**
- * The first word (a letter word of three or more letters, in its simplest form) that a print's name has in common
- * with any of these names; null when none.
+ * A job name with its camelCase split into words ("LidTeabagBox" is "Lid Teabag Box"): a name written that way holds
+ * words printKey would glue together. Only for finding words in common: never for comparing whole names.
  */
-function sharedWord(printKeyValue: string, names: ReadonlyArray<string | null | undefined>): string | null {
-  const all = coreKey(printKeyValue)
-    .split(" ")
-    .filter((word) => word.length >= 3 && /^\p{L}/u.test(word) && !STOPWORDS.has(word));
+export function spacedName(name: string | null | undefined): string {
+  return name ? lastPart(name).replace(/(\p{Ll}|\d)(\p{Lu})/gu, "$1 $2") : "";
+}
+
+/** One thing a print's name has in common with a title or a file's name. */
+interface SharedWord {
+  word: string;
+  /** More than one word: two in a row, or a compound against its two words. */
+  phrase?: true;
+}
+
+/**
+ * What a print's name has in common with any of these names, the strongest first: two words in a row ("bow tie"), a
+ * compound against its two words ("teabag" for "tea bag", either way round), else the first single word (a letter word
+ * of three or more letters, in its simplest form). Null when there is none.
+ */
+function sharedWord(printKeyValue: string, names: ReadonlyArray<string | null | undefined>): SharedWord | null {
+  const ours = coreKey(printKeyValue).split(" ").filter(Boolean);
+  const all = ours.filter((word) => word.length >= 3 && /^\p{L}/u.test(word) && !STOPWORDS.has(word));
   const words = all.filter((word) => !/\d/.test(word));
   if (!all.length) return null;
   const keys = names.flatMap((name) => {
     const key = printKey(name);
     return key && !meaningless(key) && !numbersDiffer(printKeyValue, key) ? [coreKey(key).split(" ")] : [];
   });
+  const pairs = (list: string[]) => list.slice(1).map((word, i) => [list[i] as string, word] as const);
+  /** Each two words in a row of a name that may be a compound written apart, with the compound. */
+  const compounds = (list: string[]) =>
+    pairs(list).flatMap(([a, b]) =>
+      phraseWord(a) && phraseWord(b) && a.length + b.length >= 6 ? [{ glued: a + b, spaced: `${a} ${b}` }] : [],
+    );
+  for (const theirs of keys) {
+    // Two words in a row in both.
+    for (const [a, b] of pairs(ours)) {
+      if (phraseWord(a) && phraseWord(b) && pairs(theirs).some(([x, y]) => x === a && y === b)) {
+        return { word: `${a} ${b}`, phrase: true };
+      }
+    }
+    // A compound in one, its two words in the other: "teabag" and "tea bag".
+    for (const { glued, spaced } of compounds(theirs)) if (ours.includes(glued)) return { word: spaced, phrase: true };
+    for (const { glued } of compounds(ours)) if (theirs.includes(glued)) return { word: glued, phrase: true };
+  }
   for (const theirs of keys) {
     const found = words.find((word) => theirs.includes(word));
-    if (found) return found;
+    if (found) return { word: found };
   }
   // A name written without separators ("letrasbubblecursivaa1") holds a long word of theirs ("bubble") whole.
   for (const theirs of keys) {
     for (const word of theirs) {
       if (word.length < 5 || !/^\p{L}+$/u.test(word) || STOPWORDS.has(word)) continue;
-      if (all.some((glued) => glued.length >= GLUED_LENGTH && glued.includes(word))) return word;
+      if (all.some((glued) => glued.length >= GLUED_LENGTH && glued.includes(word))) return { word };
     }
   }
   return null;
@@ -429,7 +470,7 @@ const reasonWeight = (reason: MatchReason): number => {
     case "run":
       return POINTS.run;
     case "kin":
-      return POINTS.kin;
+      return reason.phrase ? POINTS.kinPhrase : POINTS.kin;
   }
 };
 
@@ -530,10 +571,10 @@ export function scoreCandidate(print: PrintFacts, candidate: MatchCandidate): Sc
 
   // One word in common with the title or a file, when no name agreed more (a part's name has a thing's name in it).
   if (named && !reasons.some((one) => one.kind !== "run")) {
-    const word = sharedWord(key, [title, ...candidate.files.map((file) => file.name)]);
-    if (word) {
-      reasons.push({ kind: "kin", word });
-      score += POINTS.kin;
+    const shared = sharedWord(printKey(spacedName(print.name)), [title, ...candidate.files.map((file) => file.name)]);
+    if (shared) {
+      reasons.push({ kind: "kin", word: shared.word, ...(shared.phrase ? { phrase: true as const } : {}) });
+      score += shared.phrase ? POINTS.kinPhrase : POINTS.kin;
     }
   }
 

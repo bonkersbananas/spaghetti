@@ -29,8 +29,13 @@ export const PRINT_MATCHES_PER_DAY = 30;
 export const WAIT_UNTIL_TIMEOUT_MS = 26_000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MINUTE = 60_000;
-/** At most this many builds and ideas are shown: those the matcher found something for, then the latest touched. */
-const MAX_SHOWN = 30;
+/**
+ * At most this many builds and ideas are shown: those the matcher found something for, then the latest touched ideas
+ * and builds, each kind with room of its own (a workspace with 40 builds in progress must not crowd out the idea made
+ * three hours before the print: a name in another language has nothing but its age to go on).
+ */
+const MAX_SHOWN = 60;
+const RECENT_PER_KIND = 25;
 const MAX_NAMES = 8;
 
 /** The feature exists only where the key is set. */
@@ -89,8 +94,11 @@ function pickShown(
   for (const one of scored) if (!onlyWaiting(one)) add(byId.get(one.itemId));
   const latest = (list: MatchCandidate[]) =>
     [...list].sort((a, b) => (touched.get(b.id) ?? 0) - (touched.get(a.id) ?? 0));
-  for (const one of latest(candidates.filter((one) => one.stage === "building"))) add(one);
-  for (const one of latest(candidates.filter((one) => one.stage === "idea"))) add(one);
+  const ideas = latest(candidates.filter((one) => one.stage === "idea"));
+  const builds = latest(candidates.filter((one) => one.stage === "building"));
+  for (const one of ideas.slice(0, RECENT_PER_KIND)) add(one);
+  for (const one of builds.slice(0, RECENT_PER_KIND)) add(one);
+  for (const one of latest(candidates)) add(one);
   return shown;
 }
 
