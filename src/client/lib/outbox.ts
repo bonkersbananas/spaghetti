@@ -9,8 +9,9 @@ import type {
   PhotoResponse,
 } from "@shared/api";
 import { ONE_REQUEST_FILE_BYTES } from "@shared/api";
-import { type AttemptSettings, isOutcome, type Outcome } from "@shared/attempts";
+import type { AttemptSettings } from "@shared/attempts";
 import { IDEMPOTENCY_KEY_HEADER, REPLAYED_HEADER } from "@shared/idempotency";
+import { isOutcome, type Outcome } from "@shared/outcomes";
 import type { AttemptPart } from "@shared/parts";
 import type { FileKind } from "@shared/slicing/types.ts";
 import { useSyncExternalStore } from "react";

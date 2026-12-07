@@ -1,4 +1,4 @@
-import { isOutcome } from "@shared/attempts";
+import { isOutcome } from "@shared/outcomes";
 import { beganAsIdea } from "@shared/deleted";
 import { Link } from "@tanstack/react-router";
 import { coverPhoto } from "@/components/ui/Card";

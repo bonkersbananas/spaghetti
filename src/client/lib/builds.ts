@@ -9,7 +9,6 @@ import type {
   TagResponse,
   TagsResponse,
 } from "@shared/api";
-import type { SettingsMerge } from "@shared/attempt-fields";
 import {
   type AttemptSettings,
   asksWhichBuild,
@@ -29,19 +28,17 @@ import { toast } from "@/components/ui/Toast";
 import { couldnt } from "@/lib/couldnt";
 import { ApiError, api, wasAnswered } from "./api";
 import type { DraftPhoto } from "./capture";
-import { itemKeys } from "./item-keys";
 import {
   type AttemptView,
   cachedItem,
   type ItemView,
   markFresh,
-  noteAttemptEdit,
   type PhotoView,
   patchCachedItem,
   useBuilds,
 } from "./items";
 import { scrollBehavior } from "./motion";
-import { outbox, type PendingAttemptChanges } from "./outbox";
+import { outbox } from "./outbox";
 import { canEdit } from "./read-only";
 
 /** The fields of a stage change, as the server sets them. */
