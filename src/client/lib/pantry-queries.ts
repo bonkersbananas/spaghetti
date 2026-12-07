@@ -1,5 +1,6 @@
 import type { PrinterResponse, Spool, SpoolAttemptsResponse, SpoolsResponse, SpoolUsageResponse } from "@shared/api";
-import { DEFAULT_PRINTER, type PrinterSetup, type SpoolLike } from "@shared/spools";
+import { DEFAULT_PRINTER } from "@shared/default-printer";
+import type { PrinterSetup, SpoolLike } from "@shared/spools";
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { api } from "./api";
 
