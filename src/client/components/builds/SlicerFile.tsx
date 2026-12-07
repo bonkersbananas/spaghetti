@@ -163,13 +163,16 @@ export function FileCard({
               ))}
             </MetaList>
           )}
-          <span className="text-small text-ink-faint truncate" title={name}>
+          <span className="text-small text-ink-faint wrap-anywhere line-clamp-2" title={name}>
             {name}
           </span>
         </>
       ) : (
         <span
-          className={cn("text-small truncate", compact ? "text-ink-soft font-medium" : "text-ink font-semibold")}
+          className={cn(
+            "text-small wrap-anywhere",
+            compact ? "text-ink-soft truncate font-medium" : "text-ink line-clamp-2 font-semibold",
+          )}
           title={name}
         >
           {name}

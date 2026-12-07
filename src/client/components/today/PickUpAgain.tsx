@@ -67,6 +67,7 @@ function Row({ item }: { item: ItemView }) {
             number: attempt.number,
             outcome: attempt.outcome,
           }))}
+          most={5}
           className="shrink-0"
         />
       )}
