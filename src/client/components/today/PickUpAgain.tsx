@@ -35,7 +35,7 @@ function Row({ item }: { item: ItemView }) {
     <Link
       to="/builds/$buildId"
       params={{ buildId: item.id }}
-      className="pressable focus-ring hover:bg-ink/4 -mx-1.5 flex items-center gap-3.5 rounded-lg p-1.5"
+      className="pressable focus-ring hover:bg-ink/4 -mx-1.5 flex items-start gap-3.5 rounded-lg p-1.5"
     >
       <CoverPicture
         small
@@ -47,7 +47,7 @@ function Row({ item }: { item: ItemView }) {
       <span className="flex min-w-0 flex-1 flex-col">
         <span
           className={cn(
-            "text-body line-clamp-2 break-words",
+            "text-body line-clamp-2 leading-snug text-balance break-words",
             name.titled ? "text-ink font-semibold" : "text-ink-soft font-medium",
           )}
         >
@@ -71,7 +71,7 @@ function Row({ item }: { item: ItemView }) {
             outcome: attempt.outcome,
           }))}
           most={3}
-          className="shrink-0"
+          className="mt-1.5 shrink-0"
         />
       )}
     </Link>

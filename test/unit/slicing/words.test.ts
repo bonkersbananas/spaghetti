@@ -67,12 +67,10 @@ describe("what a model's card says", () => {
       problem: "orca",
       message: "Invalid setting values: key: raft_first_layer_expansion -1 not in range [0, 3.40282e+38]",
     });
-    expect(problemSentence(refused)).toBe("The slicer didn't accept one of this file's settings.");
-    expect(problemSentence(refused, { advice: true })).toBe(
-      "The slicer didn't accept one of this file's settings. Try again, or change a setting.",
-    );
+    expect(problemSentence(refused)).toBe("The slicer refused a setting that came with this file.");
+    // The minus sign stays with its number (a no-break space), so a line never starts with "-1" like a list dash.
     expect(problemDetail(refused)).toBe(
-      "Invalid setting values: key: raft_first_layer_expansion -1 not in range [0, 3.40282e+38]",
+      "Invalid setting values: key: raft_first_layer_expansion\u00A0-1 not in range [0, 3.40282e+38]",
     );
     // Words that are already plain have no detail.
     expect(

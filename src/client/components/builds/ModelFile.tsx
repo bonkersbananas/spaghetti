@@ -373,6 +373,7 @@ export function ModelStatus({
   const {
     lines,
     primary,
+    detail,
     quiet: aside,
   } = statusOf(state, {
     phone,
@@ -385,7 +386,7 @@ export function ModelStatus({
     materialNote,
     nozzlePicked,
   });
-  // The lines change with the state; the actions keep their places. What helps (the filled buttons) sits above the
+  // The lines change with the state; the actions keep their places. What helps (the buttons) sits above the
   // settings row, which every state renders, with a quiet Undo beside it, so the row keeps its place while the card
   // changes under it.
   return (
@@ -393,6 +394,7 @@ export function ModelStatus({
       {lines}
       <div className="flex w-full min-w-0 flex-col gap-2 empty:hidden">
         <div className="flex flex-wrap items-center gap-2 empty:hidden">{primary}</div>
+        {detail}
         <div className="flex items-center gap-1 empty:hidden">
           {settings}
           {aside}
@@ -420,7 +422,7 @@ function statusOf(
     line?: ReactNode;
     quiet?: boolean;
   },
-): { lines: ReactNode; primary: ReactNode; quiet?: ReactNode } {
+): { lines: ReactNode; primary: ReactNode; detail?: ReactNode; quiet?: ReactNode } {
   // What helps is a button; going back is a quiet one. On a file's card it is the secondary style, so the page's
   // one tomato stays "Log attempt"; in the settings sheet's tray (`quiet`) it is the filled one.
   const button = (
@@ -562,16 +564,12 @@ function statusOf(
     case "failed": {
       const help = remedy(state.slice, phone);
       return {
-        lines: (
-          <>
-            <Caution className="px-0">{problemSentence(state.slice, { phone, advice: true })}</Caution>
-            {problemDetail(state.slice) && (
-              // The engine's own words, for whoever has to debug it: small, faint and under the sentence, in line with it.
-              <span className="text-caption text-ink-faint pl-6 break-words">{problemDetail(state.slice)}</span>
-            )}
-          </>
-        ),
+        lines: <Caution className="px-0">{problemSentence(state.slice, { phone })}</Caution>,
         primary: onSlice && help ? button(help.label, () => onSlice(help.change)) : null,
+        // The engine's own words, for whoever has to look: under the button, small and faint.
+        detail: problemDetail(state.slice) ? (
+          <span className="text-caption text-ink-faint break-words">{problemDetail(state.slice)}</span>
+        ) : null,
         quiet:
           state.change?.failed && onUndo
             ? button("Back to the last slice", onUndo, UndoIcon, "quiet")

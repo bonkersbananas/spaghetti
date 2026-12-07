@@ -119,7 +119,7 @@ export function nozzleSentence(settings: Pick<SlicingSettings, "nozzle">, mainNo
 const mm = (value: number) => `${Math.round(value)} mm`;
 
 /** Why a model couldn't be sliced, in one short sentence. `phone` says it about the device in hand. */
-export function problemSentence(slice: FileSlice, options: { phone?: boolean; advice?: boolean } = {}): string {
+export function problemSentence(slice: FileSlice, options: { phone?: boolean } = {}): string {
   const printer = `the ${printerName(slice.settings.machine)}`;
   const [x = 0, y = 0, z = 0] = slice.dimensions ?? [];
   const [width = 256, depth = 256, height = 256] = slice.volume ?? [];
@@ -151,10 +151,10 @@ export function problemSentence(slice: FileSlice, options: { phone?: boolean; ad
       return `This slicer has no presets for ${size ? `the ${size} mm` : "this"} nozzle.`;
     }
     default: {
-      // The engine refusing a setting says it in its own keys and ranges: a person gets what went wrong and what to do,
-      // and the engine's words stay under it (`problemDetail`) for whoever has to look.
+      // The engine refusing a setting says it in its own keys and ranges: a person gets what happened, and the
+      // engine's words stay under the card's button (`problemDetail`) for whoever has to look.
       if (refusedSetting(slice)) {
-        return `The slicer didn't accept one of this file's settings.${options.advice ? " Try again, or change a setting." : ""}`;
+        return "The slicer refused a setting that came with this file.";
       }
       const said = (slice.message ?? "").trim().replace(/\s+/g, " ");
       return said ? `OrcaSlicer couldn't slice it: ${said.replace(/[.!]*$/, "")}.` : "OrcaSlicer couldn't slice it.";
@@ -171,7 +171,13 @@ const refusedSetting = (slice: FileSlice) =>
  * already says it all.
  */
 export function problemDetail(slice: FileSlice): string | null {
-  return refusedSetting(slice) ? (slice.message ?? "").trim().replace(/\s+/g, " ") : null;
+  // A no-break space before a value's minus sign, so a line never starts with "-1" like a list dash.
+  return refusedSetting(slice)
+    ? (slice.message ?? "")
+        .trim()
+        .replace(/\s+/g, " ")
+        .replace(/ (?=-\d)/g, "\u00A0")
+    : null;
 }
 
 /**
