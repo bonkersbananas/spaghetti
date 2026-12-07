@@ -329,9 +329,37 @@ describe("Claude's second opinion on a print", () => {
     const { attemptId } = await bridgePrints("Shelf-bracket-v2-print");
     const run = await settled();
     expect(run).toMatchObject({ status: "picked", item_id: desk });
-    expect(JSON.parse(String(run?.candidate_ids))).toHaveLength(30);
+    expect(JSON.parse(String(run?.candidate_ids))).toHaveLength(60);
     expect(web.prompts).toHaveLength(1);
     expect((await suggestions(attemptId))[0]?.itemId).toBe(desk);
+  });
+
+  it("shows the newest idea even when many builds are in progress (a name in another language has only its age)", async () => {
+    const web = stubClaude({ pick: null });
+    const now = Date.now();
+    const user = await env.DB.prepare("SELECT id FROM users LIMIT 1").first<{ id: string }>();
+    // 40 builds, started days ago, and an idea made hours ago that nothing in the print's name matches.
+    await env.DB.batch([
+      ...Array.from({ length: 40 }, (_, i) =>
+        env.DB.prepare(
+          "INSERT INTO items (id, title, stage, note, created_by, created_at, updated_at, started_at) VALUES (?, ?, 'building', '', ?, ?, ?, ?)",
+        ).bind(
+          uuid(),
+          `Old build ${i}`,
+          user?.id,
+          now - 9 * 86_400_000,
+          now - 5 * 86_400_000 - i * 60_000,
+          now - 9 * 86_400_000,
+        ),
+      ),
+      env.DB.prepare(
+        "INSERT INTO items (id, title, stage, note, created_by, created_at, updated_at) VALUES (?, 'Gnome fireplace for tealights', 'idea', '', ?, ?, ?)",
+      ).bind(uuid(), user?.id, now - 3 * 3_600_000, now - 3 * 3_600_000),
+    ]);
+    await bridgePrints("Wichtel_Kamin_Rohr");
+    await settled();
+    expect(web.prompts).toHaveLength(1);
+    expect(web.prompts[0]).toContain("Gnome fireplace for tealights");
   });
 
   it("stops at the day's cap, and says so in the run", async () => {
