@@ -4,7 +4,7 @@ import { captureNote, captureTitle, MAX_CAPTURE_PHOTOS } from "@shared/capture";
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "@/components/ui/Toast";
-import { queueFinish, saveAttemptChanges } from "./builds";
+import { queueFinish, saveAttemptChanges } from "./attempt-saves";
 import { isOnline } from "./connection";
 import { couldnt } from "./couldnt";
 import { openStore } from "./idb";
