@@ -8,6 +8,9 @@ import { startedIdeas } from "./started";
 // React.lazy: see lib/preloaded.ts). A chunk that can't load (offline, a new build) leaves the section out for now.
 const rows = preloaded(() => import("./StartedIdeas"));
 
+/** Whether the rows have drawn (or can): the line that points at them waits for it, so it never points at nothing. */
+export const useStartedDrawn = () => !!rows.use();
+
 export function LazyStartedIdeas({ builds }: { builds: ItemView[] }) {
   const any = startedIdeas(builds).length > 0;
   useEffect(() => {
