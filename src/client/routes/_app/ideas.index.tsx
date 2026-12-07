@@ -4,7 +4,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useState } from "react";
 import type { UpNextMenu } from "@/components/ideas/IdeaCard";
 import { IdeaGroups } from "@/components/ideas/IdeaGroups";
-import { StartedIdeas, startedIdeas } from "@/components/ideas/StartedIdeas";
+import { LazyStartedIdeas } from "@/components/ideas/LazyStartedIdeas";
+import { startedIdeas } from "@/components/ideas/started";
 import { UpNextStrip } from "@/components/ideas/UpNextStrip";
 import { EmptyPot } from "@/components/illustrations/EmptyPot";
 import { PageHeader } from "@/components/shell/PageHeader";
@@ -241,7 +242,7 @@ function Ideas() {
                 {grid}
               </>
             ))}
-          <StartedIdeas builds={builds} />
+          <LazyStartedIdeas builds={builds} />
         </>
       ) : error ? (
         <IdeasUnreachable onRetry={() => void refetch()} />
