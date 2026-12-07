@@ -1,7 +1,7 @@
 import { fileUrl, MAX_SLICER_FILE_BYTES } from "@shared/api";
 import type { AttemptFilament } from "@shared/attempts";
 import type { Plate } from "@shared/threemf/types.ts";
-import { lazy, type ReactNode, Suspense, useMemo } from "react";
+import { Fragment, lazy, type ReactNode, Suspense, useMemo } from "react";
 import { ActionMenuItem, MoreMenu } from "@/components/ui/ActionMenu";
 import { Button, IconButton } from "@/components/ui/Button";
 import { Caution } from "@/components/ui/Caution";
@@ -89,7 +89,20 @@ interface FileCardProps {
 
 /** A file's name with a place to break after each "_" and ".", so snake_case names wrap between words, not mid-word. */
 export function breakable(name: string): ReactNode {
-  return name.split(/(?<=[_.])/).flatMap((part, index) => (index === 0 ? [part] : [<wbr key={index} />, part]));
+  let at = 0;
+  return name.split(/(?<=[_.])/).map((part) => {
+    // The offset the part starts at: a key that stays with its part.
+    const key = at;
+    at += part.length;
+    return key === 0 ? (
+      part
+    ) : (
+      <Fragment key={key}>
+        <wbr />
+        {part}
+      </Fragment>
+    );
+  });
 }
 
 /** A slicer file on an attempt: the plate that was meant to print, the file's name, and a way to get it back. */
