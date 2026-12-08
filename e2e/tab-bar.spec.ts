@@ -112,7 +112,7 @@ for (const name of ["Ideas", "Builds", "Journal", "Workshop"]) {
     // Quick: from its first step to the top it ran about 250 ms, not the browser's own slow smooth scroll.
     const steps = await scrolls(page);
     expect(steps.length).toBeGreaterThan(1);
-    expect(steps[steps.length - 1][0] - steps[0][0]).toBeLessThan(600);
+    expect((steps.at(-1)?.[0] ?? 0) - (steps[0]?.[0] ?? 0)).toBeLessThan(600);
     await expect(page).toHaveURL(new RegExp(`/${name.toLowerCase()}$`));
     // At the top, a second tap does nothing new.
     await tabs.getByRole("link", { name }).tap();
