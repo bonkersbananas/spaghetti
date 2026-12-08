@@ -129,28 +129,48 @@ export function formatHours(hours: number): string {
 /** "Clean the build plate" → "clean the build plate", for use inside a sentence. */
 export const lowerFirst = (text: string) => (text ? text[0]?.toLowerCase() + text.slice(1) : text);
 
-/** "it's been 19 days" or "it's been 42 print hours": how long since, the way a person would say it. */
-export function sinceSentence(status: UpkeepStatus, sinceHours: number, sinceDays: number): string {
-  if (status.by === "days") {
-    const days = Math.floor(sinceDays);
-    return days === 0 ? "it's been less than a day" : `it's been ${days} ${days === 1 ? "day" : "days"}`;
-  }
-  const hours = Math.floor(sinceHours);
-  return `it's been ${hours} print ${hours === 1 ? "hour" : "hours"}`;
+/** What a task needs to say how far off it is. */
+export interface UpkeepGapTask extends UpkeepInterval {
+  by: "hours" | "days" | null;
+  sinceHours: number;
+  sinceDays: number;
+}
+
+/** How far past (positive) or short of (negative) its interval a task is, in the unit of its nearer limit. */
+function gap(task: UpkeepGapTask): { amount: number; unit: "h" | "days" } {
+  if (task.by === "hours" && task.intervalHours) return { amount: task.sinceHours - task.intervalHours, unit: "h" };
+  return { amount: task.sinceDays - (task.intervalDays ?? 0), unit: "days" };
+}
+
+const daysWord = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
+
+/** How late a due task is, short: "110 h overdue", "10 days overdue", "due now" in its first hour or day. */
+export function overdueWords(task: UpkeepGapTask): string {
+  const { amount, unit } = gap(task);
+  const n = Math.floor(amount);
+  if (n < 1) return "due now";
+  return unit === "h" ? `${n} h overdue` : `${daysWord(n)} overdue`;
+}
+
+/** How long a task that is not due has left, short: "in 40 h", "in 5 days", "in 3 weeks", "in 4 months". */
+export function comingWords(task: UpkeepGapTask): string {
+  const { amount, unit } = gap(task);
+  const left = Math.max(1, Math.ceil(-amount));
+  if (unit === "h") return `in ${left} h`;
+  if (left < 14) return `in ${daysWord(left)}`;
+  if (left < 70) return `in ${Math.round(left / 7)} weeks`;
+  return `in ${Math.round(left / 30)} months`;
 }
 
 /**
- * The one quiet line for Today, or null when nothing is due: "Clean the build plate: it's been 19 days", and when
- * more are due, `more` says so ("1 more due") for a quiet second part.
+ * The one quiet line for Today, or null when nothing is due: "Clean the build plate: 19 days overdue" (the most
+ * overdue first, the Printer page's words), and when more are due, `more` says so ("1 more due") for a second part.
  */
 export function dueLine(
-  due: ReadonlyArray<{ name: string; status: UpkeepStatus; sinceHours: number; sinceDays: number }>,
+  due: ReadonlyArray<UpkeepGapTask & { name: string; fraction: number }>,
 ): { text: string; more: string | null } | null {
-  const [first] = [...due].sort((a, b) => b.status.fraction - a.status.fraction);
+  const [first] = [...due].sort((a, b) => b.fraction - a.fraction);
   if (!first) return null;
   const more = due.length - 1;
-  return {
-    text: `${first.name}: ${sinceSentence(first.status, first.sinceHours, first.sinceDays)}`,
-    more: more > 0 ? `${more} more due` : null,
-  };
+  return { text: `${first.name}: ${overdueWords(first)}`, more: more > 0 ? `${more} more due` : null };
 }

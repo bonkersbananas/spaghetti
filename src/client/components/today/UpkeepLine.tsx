@@ -11,14 +11,7 @@ import { useDueUpkeep } from "@/lib/upkeep";
  */
 export default function UpkeepLine({ oneLine = false }: { oneLine?: boolean }) {
   const due = useDueUpkeep();
-  const line = dueLine(
-    due.map((task) => ({
-      name: task.name,
-      status: { fraction: task.fraction, due: task.due, by: task.by },
-      sinceHours: task.sinceHours,
-      sinceDays: task.sinceDays,
-    })),
-  );
+  const line = dueLine(due);
   if (!line) return null;
   return (
     <Link to="/printer" className={quietRowClass}>

@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   attemptMinutes,
+  comingWords,
   dueLine,
   type HoursAttempt,
+  overdueWords,
   printHours,
   sinceDone,
   sinceWords,
@@ -99,13 +101,38 @@ describe("what is due", () => {
     const status = upkeepStatus({ intervalHours: 20, intervalDays: null }, 42.6, 3);
     expect(sinceWords(status, 42.6, 3)).toBe("42 print hours since");
     expect(sinceWords(upkeepStatus({ intervalHours: null, intervalDays: 14 }, 1, 63), 1, 63)).toBe("63 days since");
-    const plate = { name: "Clean the build plate", status, sinceHours: 42.6, sinceDays: 3 };
-    expect(dueLine([plate])).toEqual({ text: "Clean the build plate: it's been 42 print hours", more: null });
-    expect(dueLine([plate, { ...plate, name: "Check the belts", status: { ...status, fraction: 1.1 } }])).toEqual({
-      text: "Clean the build plate: it's been 42 print hours",
+    const plate = {
+      name: "Clean the build plate",
+      by: "hours" as const,
+      intervalHours: 20,
+      intervalDays: null,
+      fraction: 2.1,
+      sinceHours: 42.6,
+      sinceDays: 3,
+    };
+    expect(dueLine([plate])).toEqual({ text: "Clean the build plate: 22 h overdue", more: null });
+    expect(dueLine([plate, { ...plate, name: "Check the belts", fraction: 1.1 }])).toEqual({
+      text: "Clean the build plate: 22 h overdue",
       more: "1 more due",
     });
     expect(dueLine([])).toBeNull();
+  });
+});
+
+describe("how far off a task is, short", () => {
+  const hours = { by: "hours" as const, intervalHours: 50, intervalDays: 30 };
+  const days = { by: "days" as const, intervalHours: null, intervalDays: 14 };
+  it("says how late a due task is", () => {
+    expect(overdueWords({ ...hours, sinceHours: 160, sinceDays: 10 })).toBe("110 h overdue");
+    expect(overdueWords({ ...days, sinceHours: 0, sinceDays: 24.5 })).toBe("10 days overdue");
+    expect(overdueWords({ ...days, sinceHours: 0, sinceDays: 15.2 })).toBe("1 day overdue");
+    expect(overdueWords({ ...hours, sinceHours: 50.2, sinceDays: 1 })).toBe("due now");
+  });
+  it("says how long a task that is not due has left", () => {
+    expect(comingWords({ ...hours, sinceHours: 10, sinceDays: 2 })).toBe("in 40 h");
+    expect(comingWords({ ...days, sinceHours: 0, sinceDays: 11.5 })).toBe("in 3 days");
+    expect(comingWords({ ...days, intervalDays: 90, sinceHours: 0, sinceDays: 69 })).toBe("in 3 weeks");
+    expect(comingWords({ ...days, intervalDays: 180, sinceHours: 0, sinceDays: 10 })).toBe("in 6 months");
   });
 });
 
