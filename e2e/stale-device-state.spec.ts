@@ -156,3 +156,24 @@ test("@phone the error screen's Copy details says where it broke", async ({ page
   expect(copied).toContain("Route: /styleguide");
   expect(copied).toContain("Stack:");
 });
+
+test("@phone Reload on the error screen opens with no saved copy, not the same one saved again", async ({ page }) => {
+  await page.request.post("/api/items", {
+    headers: { Origin: origin(page) },
+    data: { id: crypto.randomUUID(), title: "Misread ideas" },
+  });
+  await page.goto("/ideas");
+  await expect(page.getByRole("link", { name: /Misread ideas/ })).toBeVisible();
+  await expect.poll(() => cacheHolds(page, "Misread ideas")).toBe(true);
+
+  // The reload is called off (a leave-page prompt, dismissed), so the page is still there to hide, as it does a
+  // moment before a reload takes over.
+  await page.goto("/styleguide");
+  await page.evaluate(() => addEventListener("beforeunload", (event) => event.preventDefault()));
+  page.on("dialog", (dialog) => void dialog.dismiss());
+  await page.locator("section#error").getByRole("button", { name: "Reload" }).first().click();
+  await expect.poll(() => cacheHolds(page, "Misread ideas")).toBe(false);
+  await page.evaluate(() => dispatchEvent(new Event("pagehide")));
+  await page.waitForTimeout(500);
+  expect(await cacheHolds(page, "Misread ideas")).toBe(false);
+});

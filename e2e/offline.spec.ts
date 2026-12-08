@@ -375,6 +375,35 @@ test("what a page has just learned is written when it is hidden, without waiting
   await expect.poll(saved, { timeout: 2000 }).toContain("Fresh idea");
 });
 
+test("a page back from the back/forward cache saves again", async ({ page }) => {
+  await signIn(page);
+  const headers = { Origin: new URL(page.url()).origin };
+  await page.request.post("/api/items", { headers, data: { id: crypto.randomUUID(), title: "Cached idea" } });
+  await page.goto("/ideas");
+  await expect(page.getByRole("link", { name: /Cached idea/ })).toBeVisible();
+  // Hidden, then restored from the cache with no visibilitychange (only pageshow, persisted).
+  await page.evaluate(() => {
+    dispatchEvent(new Event("pagehide"));
+    dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
+  });
+  await page.request.post("/api/items", { headers, data: { id: crypto.randomUUID(), title: "Later idea" } });
+  // The list answers again (the live feed or a return to the tab) and is saved without the page being left.
+  await page.evaluate(() => dispatchEvent(new Event("focus")));
+  await expect(page.getByRole("link", { name: /Later idea/ })).toBeVisible();
+  const holds = () =>
+    page.evaluate(
+      () =>
+        new Promise<boolean>((resolve) => {
+          const open = indexedDB.open("spaghetti-cache", 1);
+          open.onsuccess = () => {
+            const get = open.result.transaction("queries").objectStore("queries").get("client");
+            get.onsuccess = () => resolve(JSON.stringify(get.result ?? null).includes("Later idea"));
+          };
+        }),
+    );
+  await expect.poll(holds).toBe(true);
+});
+
 /** A build whose attempt 1 failed and attempt 2 is still printing, opened online and then read with no signal. */
 async function printingBuild(page: Page) {
   const headers = { Origin: new URL(page.url()).origin };
