@@ -48,7 +48,9 @@ export default function ItemFiles({
   const pressed = useRef(false);
   // The button pressed goes, the other comes: the keyboard keeps its place.
   useEffect(() => {
-    if (pressed.current) (all ? fewer : more).current?.focus();
+    if (!pressed.current) return;
+    pressed.current = false;
+    (all ? fewer : more).current?.focus();
   }, [all]);
   if (!files.length) return null;
   const rows = !!folded && files.length > 1;
@@ -210,7 +212,9 @@ function FileLine({ file, folded, children }: { file: AttemptFile; folded?: bool
   // The control that was pressed goes; the other takes the focus, so the keyboard keeps its place.
   const moved = useRef(false);
   useEffect(() => {
-    if (moved.current) (open ? fold : row).current?.focus();
+    if (!moved.current) return;
+    moved.current = false;
+    (open ? fold : row).current?.focus();
   }, [open]);
   if (!folded || !isSettled(file)) return children;
   if (!open) {
