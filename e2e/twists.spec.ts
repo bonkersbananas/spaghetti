@@ -13,6 +13,8 @@ test("makes a twist from an idea with a model, writes what changed, finds it in 
   page,
 }) => {
   await signIn(page);
+  // The list must be empty but for this twist: deleted-things.spec keeps the twist it brought back, in the same worker.
+  await clearTwists(page);
   const ideaId = crypto.randomUUID();
   await page.request.post("/api/items", {
     headers: { Origin: origin(page) },

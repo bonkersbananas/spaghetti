@@ -100,6 +100,9 @@ test("the idea page gives the photo two parts and the text three, as the build p
   await page.getByRole("button", { name: "Start building" }).click();
   await expect(page).toHaveURL(new RegExp(`/builds/${id}$`));
   const buildPhoto = page.getByRole("region", { name: "Photos" });
+  // The build page's own parts first: until its chunk and data are in, the screen is a skeleton with no Photos region
+  // (or still the idea's), and a box taken then reads 0 (it did on a slow runner: a "difference" of the photo's width).
+  await expect(page.getByRole("region", { name: "Attempts" })).toBeVisible();
   await expect(buildPhoto).toBeVisible();
   await page.waitForTimeout(400);
   expect(Math.abs((await widthOf(buildPhoto)) - ideaPhoto)).toBeLessThan(2);
