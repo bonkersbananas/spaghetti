@@ -490,7 +490,7 @@ export async function fileThePrint(
   if (!(await isFreshPrinterBuild(db, item, via, now.getTime()))) return null;
   // The printer's own calibration run (flow dynamics and the like): nothing to judge, so no build and no question. The
   // attempt the bridge asks for is kept out of sight with its build, as if they had never been, and the print's row
-  // stays as history.
+  // stays with them for as long as deleted things are kept (the daily purge takes them all together).
   if (isAutoCalibration(print?.name) || isAutoCalibration(print?.gcodeFile)) {
     return {
       calibration: true as const,
