@@ -1,11 +1,25 @@
+import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { Chip, MoreChip, ToggleChip } from "@/components/ui/Chip";
 import { ClaudeLine } from "@/components/ui/ClaudeLine";
 import * as Icons from "@/components/ui/icons";
 import { SectionHeading } from "@/components/ui/SectionHeading";
 import { toast } from "@/components/ui/Toast";
+import { type NameChip, NameChips } from "@/components/ui/NameChips";
 import { ValueChip } from "@/components/ui/ValueChip";
 import { Label, Panel, Section } from "./shared";
+
+const names = ["Tugboat", "Cable comb", "Soap dish", "Jar lid tags", "Phone stand", "Drawer divider", "Plant label"].map(
+  (label): NameChip => ({
+    id: label,
+    label,
+    link: ({ className, children }) => (
+      <Link to="/styleguide" className={className}>
+        {children}
+      </Link>
+    ),
+  }),
+);
 
 export function ChipSection() {
   const [selected, setSelected] = useState("PLA");
@@ -35,6 +49,15 @@ export function ChipSection() {
               {m}
             </ToggleChip>
           ))}
+        </div>
+        <Label>
+          Name chips (`NameChips`): the names a sentence counts, as quiet link pills under it ("Worked on 7 builds") and
+          not underlined inside it. Four show; "3 more" (the shared `FoldButton`) opens the rest in place and moves the
+          focus to the first one it added. One style for every name that links on the week page.
+        </Label>
+        <div className="max-w-content">
+          <p className="text-body text-ink-soft mb-2.5">Worked on 7 builds.</p>
+          <NameChips label="Builds worked on" items={names} />
         </div>
         <Label>
           Value chips (`ValueChip`): a setting as an editable value, a pencil at its end and a ring while its field is

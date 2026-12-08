@@ -5,55 +5,60 @@ import type { Week, WeekStage } from "@shared/week";
 import { commentsLine, ideasLine } from "@shared/week-lines";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Fragment, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { BuildsIcon, CommentIcon, IdeasIcon, PrintingIcon, SpoolIcon } from "@/components/ui/icons";
+import { type NameChip, NameChips } from "@/components/ui/NameChips";
 import { Section } from "@/components/ui/Section";
 import { sessionQuery } from "@/lib/queries";
 
-const sentenceLink = "text-ink decoration-ink/30 hover:decoration-ink underline underline-offset-4";
 const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
-/** One quiet line: a small mark, then a sentence. */
-export function Line({ icon: Icon, children }: { icon: typeof BuildsIcon; children: ReactNode }) {
+/** One quiet line: a small mark, a short sentence, and the names it counts as chips under it. */
+export function Line({
+  icon: Icon,
+  chips,
+  single,
+  children,
+}: {
+  icon: typeof BuildsIcon;
+  chips?: ReactNode;
+  /** Only one name: it sits after the sentence, not on a row of its own. */
+  single?: boolean;
+  children: ReactNode;
+}) {
   return (
     <li className="flex items-start gap-3">
       <Icon size={20} className="text-ink-faint mt-0.5 shrink-0" aria-hidden />
-      <p className="text-body text-ink-soft min-w-0 text-pretty">{children}</p>
+      <div className={single ? "flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2" : "flex min-w-0 flex-col gap-2.5"}>
+        <p className="text-body text-ink-soft text-pretty">{children}</p>
+        {chips}
+      </div>
     </li>
   );
 }
 
-/** "A, B and C", and "and 2 more" after three. */
-export function Listed({ items, total = items.length }: { items: ReactNode[]; total?: number }) {
-  const more = total - items.length;
-  const all = more > 0 ? [...items, `${more} more`] : items;
-  return (
-    <>
-      {all.map((entry, index) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: the pieces of a sentence have no identity.
-        <Fragment key={index}>
-          {index > 0 && (index === all.length - 1 ? " and " : ", ")}
-          {entry}
-        </Fragment>
-      ))}
-    </>
-  );
-}
-
-/** An idea opens as an idea and everything started opens as a build. */
-export function ItemLink({ id, stage, children }: { id: string; stage: WeekStage; children: ReactNode }) {
-  return stage === "idea" ? (
-    <Link to="/ideas/$ideaId" params={{ ideaId: id }} className={sentenceLink}>
+/** A build, idea or spool as a chip that opens it. An idea opens as an idea and everything started as a build. */
+export const buildChip = (id: string, title: string | null, fallback = "Untitled"): NameChip => ({
+  id,
+  label: title?.trim() || fallback,
+  link: ({ className, children }) => (
+    <Link to="/builds/$buildId" params={{ buildId: id }} className={className}>
       {children}
     </Link>
-  ) : (
-    <Link to="/builds/$buildId" params={{ buildId: id }} className={sentenceLink}>
-      {children}
-    </Link>
-  );
-}
-
-export { sentenceLink };
+  ),
+});
+export const itemChip = (id: string, stage: WeekStage, label: string): NameChip =>
+  stage === "idea"
+    ? {
+        id,
+        label,
+        link: ({ className, children }) => (
+          <Link to="/ideas/$ideaId" params={{ ideaId: id }} className={className}>
+            {children}
+          </Link>
+        ),
+      }
+    : { ...buildChip(id, label), label };
 
 /** A long note stands in for a title: its first words. */
 const short = (text: string) => {
@@ -88,7 +93,6 @@ export function WeekLines({ week, people }: WeekLinesProps) {
   const builds = new Map<string, string | null>();
   for (const print of [...week.made, ...week.onTheBed].sort((a, b) => a.at - b.at))
     builds.set(print.itemId, print.title);
-  const printed = [...builds].slice(0, 3);
 
   const ideasBy = new Map<string, number>();
   for (const idea of week.ideas) ideasBy.set(idea.by, (ideasBy.get(idea.by) ?? 0) + 1);
@@ -99,73 +103,68 @@ export function WeekLines({ week, people }: WeekLinesProps) {
   const who = [...ideasBy].map(([id, count]) => ({ who: whoIs(id), count }));
 
   const talkers = Object.keys(week.comments.byPerson);
-  const topThread = week.comments.threads[0];
 
   return (
     <Section id="week-lines" title="The week in a few lines" size="overline" className="max-w-content">
-      <ul className="m-0 flex list-none flex-col gap-3.5 p-0">
+      <ul className="m-0 flex list-none flex-col gap-5 p-0">
         {prints.total > 0 && (
           <Line icon={PrintingIcon}>
             {plural(prints.total, "print")}
             {how.length > 0 && `: ${how.join(", ")}`}.
           </Line>
         )}
-        {printed.length > 0 && (
-          <Line icon={BuildsIcon}>
-            Worked on{" "}
-            <Listed
-              total={builds.size}
-              items={printed.map(([id, title]) => (
-                <Link key={id} to="/builds/$buildId" params={{ buildId: id }} className={sentenceLink}>
-                  {name(title)}
-                </Link>
-              ))}
-            />
-            .
+        {builds.size > 0 && (
+          <Line
+            icon={BuildsIcon}
+            single={builds.size === 1}
+            chips={
+              <NameChips label="Builds worked on" items={[...builds].map(([id, title]) => buildChip(id, title))} />
+            }
+          >
+            {builds.size === 1 ? "Worked on" : `Worked on ${builds.size} builds.`}
           </Line>
         )}
         {week.buildsFinished.length > 0 && (
-          <Line icon={BuildsIcon}>
-            Finished{" "}
-            <Listed
-              total={week.buildsFinished.length}
-              items={week.buildsFinished.slice(0, 3).map((build) => (
-                <Link key={build.id} to="/builds/$buildId" params={{ buildId: build.id }} className={sentenceLink}>
-                  {name(build.title)}
-                </Link>
-              ))}
-            />
-            .
+          <Line
+            icon={BuildsIcon}
+            single={week.buildsFinished.length === 1}
+            chips={
+              <NameChips label="Builds finished" items={week.buildsFinished.map((b) => buildChip(b.id, b.title))} />
+            }
+          >
+            {week.buildsFinished.length === 1 ? "Finished" : `Finished ${week.buildsFinished.length} builds.`}
           </Line>
         )}
         {week.ideas.length > 0 && (
-          <Line icon={IdeasIcon}>
-            {ideasLine(who, me)}:{" "}
-            <Listed
-              total={week.ideas.length}
-              items={week.ideas.slice(0, 2).map((idea) => (
-                <ItemLink key={idea.id} id={idea.id} stage={idea.stage}>
-                  {short(nameOf({ ...idea, stage: "idea" }))}
-                </ItemLink>
-              ))}
-            />
-            .
+          <Line
+            icon={IdeasIcon}
+            single={week.ideas.length === 1}
+            chips={
+              <NameChips
+                label="Ideas captured"
+                items={week.ideas.map((idea) =>
+                  itemChip(idea.id, idea.stage, short(nameOf({ ...idea, stage: "idea" }))),
+                )}
+              />
+            }
+          >
+            {ideasLine(who, me)}.
           </Line>
         )}
         {week.comments.total > 0 && (
-          <Line icon={CommentIcon}>
-            {commentsLine(week.comments.total, talkers.map(whoIs), me)}
-            {topThread && (
-              <>
-                {" "}
-                on{" "}
-                <ItemLink id={topThread.itemId} stage={topThread.stage}>
-                  {name(topThread.title)}
-                </ItemLink>
-                {week.comments.threads.length > 1 && ` and ${week.comments.threads.length - 1} more`}
-              </>
-            )}
-            .
+          <Line
+            icon={CommentIcon}
+            single={week.comments.threads.length === 1}
+            chips={
+              week.comments.threads.length > 0 && (
+                <NameChips
+                  label="Where the comments are"
+                  items={week.comments.threads.map((t) => itemChip(t.itemId, t.stage, name(t.title)))}
+                />
+              )
+            }
+          >
+            {commentsLine(week.comments.total, talkers.map(whoIs), me)}.
           </Line>
         )}
         {week.grams !== null && (

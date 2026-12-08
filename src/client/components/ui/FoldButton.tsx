@@ -15,12 +15,12 @@ export function FoldButton({
   /** How many things opening it adds. */
   count: number;
   /** Where they are from, lower-cased by the caller where it reads as a phrase: "November", "last week". */
-  from: string;
+  from?: string;
   onOpen: () => void;
 }) {
   return (
     <Button variant="quiet" size="sm" className="-ml-3 self-start" aria-expanded={false} onClick={onOpen} data-fold>
-      {count} more from {from}
+      {count} more{from && ` from ${from}`}
       <ExpandIcon size={14} weight="bold" aria-hidden />
     </Button>
   );
