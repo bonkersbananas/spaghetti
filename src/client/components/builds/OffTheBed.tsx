@@ -42,6 +42,8 @@ interface OffTheBedProps {
    * suggestion on its own line under them, as on phones, so the answer rows of cards side by side line up whatever the lines above.
    */
   pinned?: boolean;
+  /** The outcomes as one flat row (`OutcomePicker`'s `flat`), for a card that is itself the raised surface. */
+  flat?: boolean;
   className?: string;
 }
 
@@ -62,6 +64,7 @@ export function OffTheBed({
   reasonHidden = false,
   shortcut,
   pinned = false,
+  flat = false,
   className,
 }: OffTheBedProps) {
   // Its own small input rather than PhotoTiles' picker: the question shows on screens (search, journal) that
@@ -86,7 +89,7 @@ export function OffTheBed({
           </span>
           {shortcut && <Kbd keys={shortcut} />}
         </p>
-        {snap && <div className="shrink-0">{snap}</div>}
+        {snap && <div className="-m-1.5 shrink-0">{snap}</div>}
         {onPhotos && !snap && !photoRead && (
           <>
             <Button
@@ -122,6 +125,7 @@ export function OffTheBed({
               onPick(outcome);
             }}
             size="md"
+            flat={flat}
             suggested={photoRead?.outcome ?? null}
           />
           {/* A grid card: Claude's line sits under the buttons, in room kept for two lines on every card, so the rows line up. */}

@@ -92,6 +92,7 @@ export function ButtonSection() {
         <div className="flex flex-wrap items-center gap-3">
           <IconButton icon={Icons.CloseIcon} label="Close" />
           <IconButton icon={Icons.CameraIcon} label="Take photo" variant="secondary" />
+          <IconButton icon={Icons.CameraIcon} label="Snap this print" variant="soft" size="sm" />
           <IconButton icon={Icons.PlusIcon} label="New idea" variant="primary" size="lg" />
           {/* Over a picture or the 3D view's stage: round, 44 px on phones (play on the viewer). */}
           <span className="sg-stage flex items-center self-stretch rounded-md px-3">
