@@ -7,10 +7,8 @@ import { resolvesPublic } from "../link-preview.ts";
  * User-Agent 403 (a Cloudflare challenge) and the same request with any name 200; the name is the one the page
  * fetches and link cards use.
  */
-export const PICTURE_HEADERS = {
-  Accept: "image/jpeg,image/webp,image/*;q=0.8",
-  "User-Agent": "SpaghettiLinkPreview/1.0",
-};
+const AGENT_NAME = "SpaghettiLinkPreview/1.0";
+export const PICTURE_HEADERS = { Accept: "image/jpeg,image/webp,image/*;q=0.8", "User-Agent": AGENT_NAME };
 
 /** What a transfer is of, for its error messages, and how much of it is taken. */
 export interface Transfer {
@@ -164,7 +162,11 @@ export async function fromPublicUrl(url: string, transfer: Transfer = PHOTO): Pr
     let response: Response;
     try {
       if (!(await resolvesPublic(next.hostname.replace(/\.$/, ""), signal))) throw new Error(NOT_PUBLIC);
-      response = await fetch(next, { signal, redirect: "manual", headers: PICTURE_HEADERS });
+      response = await fetch(next, {
+        signal,
+        redirect: "manual",
+        headers: transfer === PHOTO ? PICTURE_HEADERS : { "User-Agent": AGENT_NAME },
+      });
     } catch (error) {
       if (error instanceof Error && error.message === NOT_PUBLIC) throw error;
       throw new Error(`The ${what} couldn't be fetched from that URL.`);

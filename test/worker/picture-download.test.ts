@@ -14,7 +14,9 @@ function stubCdn() {
     }
     const headers = new Headers(init?.headers);
     seen.push(headers);
-    return headers.get("user-agent") ? new Response(new Uint8Array([0xff, 0xd8, 0xff])) : new Response("", { status: 403 });
+    return headers.get("user-agent")
+      ? new Response(new Uint8Array([0xff, 0xd8, 0xff]))
+      : new Response("", { status: 403 });
   });
   return seen;
 }
