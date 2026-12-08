@@ -5,7 +5,7 @@ import { type ReactNode, useState } from "react";
 import { breakable, PlateThumb, SavedFileCard } from "@/components/builds/SlicerFile";
 import { formatMinutes } from "@/components/builds/settings";
 import { Button } from "@/components/ui/Button";
-import { NextIcon, SlicerFileIcon } from "@/components/ui/icons";
+import { ExpandIcon, SlicerFileIcon } from "@/components/ui/icons";
 import { MetaList } from "@/components/ui/MetaList";
 import { Overline } from "@/components/ui/Overline";
 import { removeItemFile } from "@/lib/item-files";
@@ -71,7 +71,13 @@ export default function ItemFiles({
         ))}
       </ul>
       {hidden > 0 && (
-        <Button variant="quiet" onClick={() => setAll(true)} className="-mx-3 self-start">
+        <Button
+          variant="secondary"
+          size="sm"
+          icon={ExpandIcon}
+          onClick={() => setAll(true)}
+          className="mb-2 self-start"
+        >
           Show {hidden} more files
         </Button>
       )}
@@ -110,6 +116,7 @@ function FileLine({ file, folded, children }: { file: AttemptFile; folded?: bool
     <button
       type="button"
       onClick={() => setOpen(true)}
+      aria-expanded={false}
       aria-label={`Show file ${[name, ...foldedPieces(file)].join(" ")}`}
       className="pressable focus-ring bg-cream shadow-soft hover:shadow-raised text-small text-ink-soft flex min-h-16 w-full min-w-0 items-center gap-3 rounded-lg p-2 pr-3 text-left"
     >
@@ -126,7 +133,7 @@ function FileLine({ file, folded, children }: { file: AttemptFile; folded?: bool
           ))}
         </MetaList>
       </span>
-      <NextIcon size={14} weight="bold" className="text-ink-ghost shrink-0" aria-hidden />
+      <ExpandIcon size={14} weight="bold" className="text-ink-faint shrink-0" aria-hidden />
     </button>
   );
 }

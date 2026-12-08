@@ -160,7 +160,7 @@ export function FileCard({
             ? // Nothing to show yet (not sliced): a small tile on a phone, not a big empty plate.
               thumbSrc
               ? "size-24"
-              : "size-14 md:size-24"
+              : "size-12 md:size-24"
             : "size-16"
       }
     />
