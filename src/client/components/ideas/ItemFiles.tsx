@@ -43,13 +43,22 @@ export default function ItemFiles({
     setSeen(files.length);
     setAll(true);
   } else if (files.length < seen) setSeen(files.length);
+  const more = useRef<HTMLButtonElement>(null);
+  const fewer = useRef<HTMLButtonElement>(null);
+  const pressed = useRef(false);
+  // The button pressed goes, the other comes: the keyboard keeps its place.
+  useEffect(() => {
+    if (pressed.current) (all ? fewer : more).current?.focus();
+  }, [all]);
   if (!files.length) return null;
   const rows = !!folded && files.length > 1;
   // Past the fifth only settled files fold away: one that needs a look (failed, not sliced, saving) stays in view.
   const folding = rows && !all && files.length > FOLD_AFTER + 1;
   const shown = folding ? files.filter((file, at) => at < FOLD_AFTER || !isSettled(file)) : files;
   const hidden = files.length - shown.length;
-  const canFold = rows && files.length > FOLD_AFTER + 1;
+  // "Show fewer" only where folding would hide something: a settled file past the fifth.
+  const canFold =
+    rows && files.length > FOLD_AFTER + 1 && files.some((file, at) => at >= FOLD_AFTER && isSettled(file));
   return (
     <section aria-labelledby={`files-${itemId}`} className="my-1 flex flex-col gap-2">
       <Overline as="h2" id={`files-${itemId}`} count={files.length}>
@@ -74,11 +83,31 @@ export default function ItemFiles({
         ))}
       </ul>
       {hidden > 0 && (
-        <Button variant="quiet" size="sm" icon={ExpandIcon} onClick={() => setAll(true)} className="-ml-3 self-start">
+        <Button
+          ref={more}
+          variant="quiet"
+          size="sm"
+          icon={ExpandIcon}
+          onClick={() => {
+            pressed.current = true;
+            setAll(true);
+          }}
+          className="-ml-3 self-start"
+        >
           Show {hidden} more files
         </Button>
       )}
-      {all && canFold && <FoldButton onClick={() => setAll(false)}>Show fewer files</FoldButton>}
+      {all && canFold && (
+        <FoldButton
+          ref={fewer}
+          onClick={() => {
+            pressed.current = true;
+            setAll(false);
+          }}
+        >
+          Show fewer files
+        </FoldButton>
+      )}
       {onAdd && (
         <Button
           variant="quiet"
@@ -199,7 +228,7 @@ function FileLine({ file, folded, children }: { file: AttemptFile; folded?: bool
   return (
     <div className="flex flex-col gap-1">
       {children}
-      <FoldButton ref={fold} aria-label={`Fold ${file.name}`} onClick={() => setOpen(false)}>
+      <FoldButton ref={fold} onClick={() => setOpen(false)}>
         Show less
       </FoldButton>
     </div>
