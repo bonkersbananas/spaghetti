@@ -137,19 +137,23 @@ export function saveWhenLeaving(queryClient: QueryClient) {
     clientState: dehydrate(queryClient, persistOptions.dehydrateOptions),
   });
   const leave = () => {
-    // Before what was kept is back in the cache, it would be overwritten by an empty one.
-    if (!restored) return;
+    // Before what was kept is back in the cache, it would be overwritten by an empty one; a page that was hidden
+    // has written already (a reload fires both events: once per hide).
+    if (!restored || last || cleared()) return;
     last = snapshot();
     void save(last).catch(() => undefined);
   };
   addEventListener("pagehide", leave);
-  addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden") return leave();
-    // Shown again: what changed while it was hidden (a live refresh) is saved too, as the hidden page left it dropped.
-    if (last) {
-      last = null;
-      void persister.persistClient(snapshot());
-    }
+  // Shown again: what changed while it was hidden (a live refresh) is saved too, as the hidden page left it dropped.
+  // A page back from the back/forward cache is shown with no visibilitychange, so pageshow does the same.
+  const shown = () => {
+    if (!last) return;
+    last = null;
+    void persister.persistClient(snapshot());
+  };
+  addEventListener("visibilitychange", () => (document.visibilityState === "hidden" ? leave() : shown()));
+  addEventListener("pageshow", (event: PageTransitionEvent) => {
+    if (event.persisted) shown();
   });
 }
 
@@ -157,6 +161,7 @@ export function saveWhenLeaving(queryClient: QueryClient) {
 let waiting: { client: PersistedClient; done: Promise<void> } | null = null;
 
 async function save(client: PersistedClient) {
+  if (cleared()) return;
   if (last && client !== last) return;
   const user = rememberedUser();
   if (!user) return store.clear();
@@ -172,6 +177,14 @@ async function save(client: PersistedClient) {
 }
 
 let restored = false;
+
+/**
+ * Who the saved copy was cleared for, until a person signs in (or another does). A page that clears it and then
+ * reloads (the error screen's Reload) hides on the way out, and must not write back the cache that is in memory:
+ * it is the very data that crashed it.
+ */
+let clearedFor: { user: string | null } | null = null;
+const cleared = () => !!clearedFor && clearedFor.user === (rememberedUser()?.id ?? null);
 
 export const persister: Persister = {
   persistClient: (client) => {
@@ -208,7 +221,8 @@ export const persister: Persister = {
       .finally(() => {
         restored = true;
       }),
-  removeClient: () => clearPersistedQueries(),
+  // The library asks for this itself when the stored copy is expired or from another build: saving carries on.
+  removeClient: () => wipe(),
 };
 
 export const persistOptions = {
@@ -220,6 +234,11 @@ export const persistOptions = {
 
 /** Forgets everything kept for offline reading. Signing out calls it, like the photo cache. */
 export function clearPersistedQueries(): Promise<void> {
+  clearedFor = { user: rememberedUser()?.id ?? null };
+  return wipe();
+}
+
+function wipe(): Promise<void> {
   fetchedAt.clear();
   changed();
   return enqueue(() => store.clear()).catch(() => undefined);
