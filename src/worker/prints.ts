@@ -8,6 +8,7 @@ import type { AttemptMoved, AttemptPrint } from "../shared/api.ts";
 import { byPrintTime } from "../shared/attempts.ts";
 import type { ChangeActor } from "../shared/changes.ts";
 import {
+  bridgeTitle,
   type CandidateFile,
   type CandidatePrint,
   type MatchCandidate,
@@ -492,13 +493,15 @@ export async function fileThePrint(
     estimateMinutes: print?.estimateMinutes ?? null,
     fileId: print?.fileId ?? null,
   };
-  // A bridge before the whole-name rule titled its build from the name cut at its last slash ("X2D" for a title with
-  // " / " in it): the build gets the name's own title, so no bridge release is needed.
+  // The bridge bundles the title rules it was installed with: a build titled as an older rule would ("X2D" from a name
+  // cut at its last slash, "Robot+ramp+3+mf" before '+' was a space) gets the name's own title, so no release is needed.
   const retitle = (() => {
     const name = print?.name;
-    if (!name || item.title?.trim() !== (readableTitle(name.split(/[\\/]/).pop() ?? name)?.slice(0, 120) ?? null)) {
-      return null;
-    }
+    if (!name) return null;
+    const made = [bridgeTitle(name.split(/[\\/]/).pop() ?? name), bridgeTitle(name)].map(
+      (t) => t?.slice(0, 120) ?? null,
+    );
+    if (!item.title || !made.includes(item.title.trim())) return null;
     const whole = readableTitle(name)?.slice(0, 120) ?? null;
     return whole && whole !== item.title ? whole : null;
   })();

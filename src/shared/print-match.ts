@@ -746,9 +746,22 @@ export function shownName(name: string): string {
  * title: the print is matched on its name as the printer said it (`printKey`).
  */
 export function readableTitle(name: string): string | null {
-  const last = lastPart(name);
+  return titleFrom(name, true);
+}
+
+/**
+ * The title `readableTitle` made before '+' between words read as a space: a printer bridge not yet reinstalled still
+ * makes these, so the Worker recognizes them to retitle its fresh build. Not for anything else.
+ */
+export function bridgeTitle(name: string): string | null {
+  return titleFrom(name, false);
+}
+
+function titleFrom(name: string, plus: boolean): string | null {
+  let last = lastPart(name).replace(/\.(gcode\.3mf|3mf|gcode|bgcode|stl|step|stp|obj)$/i, "");
+  // Model sites name words with '+', and the printer's name for "x.3mf" can come as "x+3+mf": that tail is the ending.
+  if (plus) last = last.replace(/(\+gcode)?\+3\+?mf$/i, "").replace(/(?<=[^\s+])\+(?=[^\s+])/g, " ");
   const words = last
-    .replace(/\.(gcode\.3mf|3mf|gcode|bgcode|stl|step|stp|obj)$/i, "")
     .replace(/(\s*\(\d+\))+\s*$/, "")
     .replace(/[-_\s]+/g, " ")
     .trim();
