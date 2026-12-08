@@ -21,7 +21,7 @@ export const weekRoutes = new Hono<AppEnv>().get("/:monday", async (c) => {
   if (await claimWeekNote(c.env, monday, now, c.var.db).catch(() => false)) {
     c.executionCtx.waitUntil(runWeekNote(c.env, monday, { now, db: c.var.db }));
   }
-  return c.json<WeekResponse>({ week: await loadWeek(c.env, monday, now, c.var.db) });
+  return c.json<WeekResponse>({ week: await loadWeek(c.env, monday, now, c.var.db, true) });
 });
 
 export { params as weekParams };

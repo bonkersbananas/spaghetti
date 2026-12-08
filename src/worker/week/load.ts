@@ -59,7 +59,14 @@ export async function loadWeekNote(db: Db, monday: string, now: number): Promise
  * deleted prints, builds, ideas, comments and photos are left out. `waiting` is what is waiting right now, so
  * only the current week has it.
  */
-export async function loadWeek(env: Env, monday: string, now = Date.now(), db: Db = getDb(env.DB)): Promise<Week> {
+export async function loadWeek(
+  env: Env,
+  monday: string,
+  now = Date.now(),
+  db: Db = getDb(env.DB),
+  // The small pictures are for the page only: the push and Claude's note don't read them.
+  withCovers = false,
+): Promise<Week> {
   const timeZone = WORKSPACE_TIME_ZONE;
   const { start, end } = weekBounds(monday, timeZone);
   const startDate = new Date(start);
@@ -303,7 +310,7 @@ export async function loadWeek(env: Env, monday: string, now = Date.now(), db: D
     note: await loadWeekNote(db, monday, now),
     empty: false,
   };
-  week.covers = await coverPhotos(db, refs);
+  if (withCovers) week.covers = await coverPhotos(db, refs);
   week.empty = !week.prints.total && !week.buildsFinished.length && !week.ideas.length && !week.comments.total;
   // A quiet week has nothing for Claude to say; whatever a row holds, the page doesn't show it.
   if (week.empty) week.note = null;

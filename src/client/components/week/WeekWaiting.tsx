@@ -12,7 +12,8 @@ export const somethingWaiting = (waiting: Waiting | null): waiting is Waiting =>
   !!waiting && waiting.upNext.length + waiting.failedLast.length + waiting.low.length + waiting.upkeep.length > 0;
 
 const name = (title: string | null) => title?.trim() || "Untitled";
-const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
+/** "Clean the build plate" reads on in a sentence as "clean the build plate"; "AMS dryer check" keeps its capitals. */
+const lower = (text: string) => (/^[A-Z][a-z]/.test(text) ? text.charAt(0).toLowerCase() + text.slice(1) : text);
 
 /**
  * What is waiting right now, on this week's page only, one line for each kind: the queue ("Up next", the app's own
