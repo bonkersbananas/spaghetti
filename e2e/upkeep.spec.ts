@@ -111,7 +111,7 @@ test("what is due comes first and says how late it is; the rest rest quietly und
   // Most overdue first, each in a few words.
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(0)).toContainText("Clean the nozzle and wiper");
-  await expect(rows.nth(0)).toContainText("110 h overdue");
+  await expect(rows.nth(0)).toContainText("110 print hours overdue");
   await expect(rows.nth(1)).toContainText("Replace the AMS desiccant");
   await expect(rows.nth(1)).toContainText("10 days overdue");
   // The four that are fine sit under one line, shut until it is opened in place.
@@ -123,7 +123,7 @@ test("what is due comes first and says how late it is; the rest rest quietly und
   await expect(quiet.getByRole("listitem")).toHaveCount(4);
   // The nearest first, in the same few words.
   await expect(quiet.getByRole("listitem").first()).toContainText("Clean the build plate");
-  await expect(quiet.getByRole("listitem").first()).toContainText("in 10 h");
+  await expect(quiet.getByRole("listitem").first()).toContainText("in 10 print hours");
   await expect(page.getByRole("button", { name: "Done: Check the belts" })).toBeVisible();
 });
 
@@ -135,7 +135,9 @@ test("with nothing due the section says so in one line, with the next one due", 
     daysTask("Replace the air filter", 5, 90),
   ]);
   await page.goto("/printer");
-  await expect(page.getByTestId("upkeep-calm")).toHaveText("Nothing due. Clean the build plate is next, in 15 h.");
+  await expect(page.getByTestId("upkeep-calm")).toHaveText(
+    "Nothing due. Clean the build plate is next, in 15 print hours.",
+  );
   await expect(page.getByRole("list", { name: "Upkeep tasks" })).toHaveCount(0);
   await page.getByRole("button", { name: "All 4 tasks, all fine" }).click();
   await expect(page.getByRole("button", { name: "Done: Check the belts" })).toBeVisible();
@@ -207,5 +209,7 @@ test("the Journal's upkeep line says it in the Printer page's words", { tag: "@p
   test.skip(!isMobile, "the line is the phone Journal's Now block");
   await stubTasks(page, [hoursTask("Clean the nozzle and wiper", 160, 50), hoursTask("Check the belts", 70, 60)]);
   await page.goto("/journal");
-  await expect(page.getByRole("link", { name: /Clean the nozzle and wiper: 110 h overdue/ })).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: /Clean the nozzle and wiper\s*: 110 print hours overdue/ }),
+  ).toBeVisible();
 });

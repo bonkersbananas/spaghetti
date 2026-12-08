@@ -2,11 +2,10 @@ import type { UpkeepTask } from "@shared/api";
 import { comingWords, formatHours, overdueWords } from "@shared/upkeep";
 import { useQuery } from "@tanstack/react-query";
 import { lazy, Suspense, useState } from "react";
-import { Button, IconButton } from "@/components/ui/Button";
+import { Button } from "@/components/ui/Button";
 import { FootButton } from "@/components/ui/FootButton";
 import { CheckIcon, PlusIcon } from "@/components/ui/icons";
 import { Section } from "@/components/ui/Section";
-import { UpkeepMeter } from "@/components/ui/UpkeepMeter";
 import { useReadOnly } from "@/lib/read-only";
 import { upkeepQuery } from "@/lib/upkeep";
 import { UpkeepSkeleton } from "./UpkeepSkeleton";
@@ -88,52 +87,58 @@ export function Upkeep() {
               ))}
             </ul>
           )}
-          {due.length === 0 && next && (
-            <p className="text-body text-ink-soft" data-testid="upkeep-calm">
-              Nothing due. <span className="text-ink font-semibold">{next.name}</span> is next, {comingWords(next)}.
-            </p>
-          )}
-          {fold && (
-            <FootButton open={folded} onOpen={() => setFolded(!folded)}>
-              {due.length > 0 ? `${quiet.length} more, all fine` : `All ${quiet.length} tasks, all fine`}
-            </FootButton>
-          )}
-          {(folded || !fold) && quiet.length > 0 && (
-            <ul className="flex flex-col" aria-label={due.length > 0 ? "Tasks not due yet" : "Upkeep tasks"}>
-              {quiet.map((task) => (
-                <li key={task.id} className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => edit(task)}
-                    className="focus-ring hover:bg-ink/4 duration-fast -mx-2 flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-md px-2 text-left transition-colors"
-                  >
-                    <span className="text-body text-ink-soft min-w-0 flex-1 truncate">{task.name}</span>
-                    <span className="text-small text-ink-faint tabular shrink-0">{comingWords(task)}</span>
-                    <UpkeepMeter mark fraction={task.fraction} label={comingWords(task)} className="max-md:hidden" />
-                  </button>
-                  <IconButton
-                    size="sm"
-                    icon={CheckIcon}
-                    label={`Done: ${task.name}`}
-                    disabled={readOnly}
-                    onClick={() => done(task)}
-                  />
-                </li>
-              ))}
-            </ul>
-          )}
+          {/* Everything under the card sits on its text edge (16 px in), evenly spaced. */}
+          <div className="flex flex-col gap-1 px-4">
+            {due.length === 0 && next && (
+              <p className="text-body text-ink-soft pb-2" data-testid="upkeep-calm">
+                Nothing due. <span className="text-ink font-semibold">{next.name}</span> is next, {comingWords(next)}.
+              </p>
+            )}
+            {fold && (
+              <FootButton open={folded} onOpen={() => setFolded(!folded)}>
+                {due.length > 0 ? `${quiet.length} more, all fine` : `All ${quiet.length} tasks, all fine`}
+              </FootButton>
+            )}
+            {(folded || !fold) && quiet.length > 0 && (
+              <ul className="flex flex-col" aria-label={due.length > 0 ? "Tasks not due yet" : "Upkeep tasks"}>
+                {quiet.map((task) => (
+                  <li key={task.id} className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => edit(task)}
+                      className="focus-ring hover:bg-ink/4 duration-fast -mx-2 flex min-h-12 min-w-0 flex-1 flex-col justify-center rounded-md px-2 py-1 text-left transition-colors"
+                    >
+                      <span className="text-body text-ink-soft truncate">{task.name}</span>
+                      <span className="text-small text-ink-faint tabular truncate">{comingWords(task)}</span>
+                    </button>
+                    {/* The word as well as the check: a bare tick reads as "this one is fine", not as a button. */}
+                    <Button
+                      variant="quiet"
+                      size="sm"
+                      icon={CheckIcon}
+                      disabled={readOnly}
+                      aria-label={`Done: ${task.name}`}
+                      onClick={() => done(task)}
+                    >
+                      Done
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <Button
+              variant="quiet"
+              size="sm"
+              icon={PlusIcon}
+              disabled={readOnly}
+              className="-ml-3 self-start"
+              onClick={() => setOpen({ kind: "new" })}
+            >
+              Add a task
+            </Button>
+          </div>
         </>
       )}
-      <Button
-        variant="quiet"
-        size="sm"
-        icon={PlusIcon}
-        disabled={readOnly}
-        className="self-start"
-        onClick={() => setOpen({ kind: "new" })}
-      >
-        Add a task
-      </Button>
       <Suspense fallback={null}>
         {current && open?.kind === "done" && (
           <DoneSheet task={current} onOpenChange={(next) => !next && setOpen(null)} />

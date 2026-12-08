@@ -142,23 +142,24 @@ function gap(task: UpkeepGapTask): { amount: number; unit: "h" | "days" } {
   return { amount: task.sinceDays - (task.intervalDays ?? 0), unit: "days" };
 }
 
+const hoursWord = (n: number) => `${n} print ${n === 1 ? "hour" : "hours"}`;
 const daysWord = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
 
-/** How late a due task is, short: "110 h overdue", "10 days overdue", "12 months overdue", "due now" in its first hour or day. */
+/** How late a due task is, short: "110 print hours overdue", "10 days overdue", "12 months overdue", "due now" in its first hour or day. */
 export function overdueWords(task: UpkeepGapTask): string {
   const { amount, unit } = gap(task);
   const n = Math.floor(amount);
   if (n < 1) return "due now";
-  if (unit === "h") return `${n} h overdue`;
+  if (unit === "h") return `${hoursWord(n)} overdue`;
   // A long neglect reads as months, not as a number that means nothing.
   return n >= 60 ? `${Math.round(n / 30)} months overdue` : `${daysWord(n)} overdue`;
 }
 
-/** How long a task that is not due has left, short: "in 40 h", "in 5 days", "in 3 weeks", "in 4 months". */
+/** How long a task that is not due has left, short: "in 40 print hours", "in 5 days", "in 3 weeks", "in 4 months". */
 export function comingWords(task: UpkeepGapTask): string {
   const { amount, unit } = gap(task);
   const left = Math.max(1, Math.ceil(-amount));
-  if (unit === "h") return `in ${left} h`;
+  if (unit === "h") return `in ${hoursWord(left)}`;
   if (left < 14) return `in ${daysWord(left)}`;
   if (left < 70) return `in ${Math.round(left / 7)} weeks`;
   return `in ${Math.round(left / 30)} months`;
@@ -167,12 +168,19 @@ export function comingWords(task: UpkeepGapTask): string {
 /**
  * The one quiet line for Today, or null when nothing is due: "Clean the build plate: 19 days overdue" (the most
  * overdue first, the Printer page's words), and when more are due, `more` says so ("1 more due") for a second part.
+ * `name` and `words` are the two halves of `text`, for a line that must keep the words whole and cut the name.
  */
 export function dueLine(
   due: ReadonlyArray<UpkeepGapTask & { name: string; fraction: number }>,
-): { text: string; more: string | null } | null {
+): { text: string; name: string; words: string; more: string | null } | null {
   const [first] = [...due].sort((a, b) => b.fraction - a.fraction);
   if (!first) return null;
   const more = due.length - 1;
-  return { text: `${first.name}: ${overdueWords(first)}`, more: more > 0 ? `${more} more due` : null };
+  const words = overdueWords(first);
+  return {
+    text: `${first.name}: ${words}`,
+    name: first.name,
+    words,
+    more: more > 0 ? `${more} more due` : null,
+  };
 }

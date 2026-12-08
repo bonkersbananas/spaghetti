@@ -2,6 +2,7 @@ import { useState } from "react";
 import dragonPhoto from "@/assets/samples/dragon.svg";
 import planterPhoto from "@/assets/samples/planter.svg";
 import vasePhoto from "@/assets/samples/vase.svg";
+import { Button } from "@/components/ui/Button";
 import { Card, PhotoDots } from "@/components/ui/Card";
 import { Chip } from "@/components/ui/Chip";
 import { ClaudeLine } from "@/components/ui/ClaudeLine";
@@ -16,7 +17,6 @@ import { Reflow } from "@/components/ui/Reflow";
 import { Section as GroupSection } from "@/components/ui/Section";
 
 import { toast } from "@/components/ui/Toast";
-import { UpkeepMeter } from "@/components/ui/UpkeepMeter";
 import { UploadBadge } from "@/components/ui/UploadBadge";
 import { Label, people, Section } from "./shared";
 
@@ -384,20 +384,25 @@ export function CardSection() {
       </div>
       <div className="mt-10">
         <Label>
-          Upkeep on the Printer page: what is due is a row on a card with how late it is in `semolina-ink` words (“110 h
-          overdue”) and a Done button; what is not due rests below as quiet rows, “in 40 h”, a short `UpkeepMeter` mark
-          and a check, and more than three fold under one `FootButton` (“4 more, all fine”)
+          Upkeep on the Printer page: what is due is a row on a card with how late it is in `semolina-ink` words (“110
+          print hours overdue”) and a `secondary` Done; what is not due rests below on the card's text edge as quiet
+          rows, “in 40 print hours”, with a `quiet` Done (word and check: a bare tick reads as “fine”), and more than
+          three fold under one `FootButton` (“4 more, all fine”)
         </Label>
-        <div className="max-w-content flex flex-col gap-1">
+        <div className="max-w-content flex flex-col gap-1 px-4">
           {[
-            ["Replace the air filter", "in 6 weeks", 0.2],
-            ["Check the belts", "in 2 months", 0.4],
-            ["Lubricate the rods", "in 15 h", 0.7],
-          ].map(([name, when, fraction]) => (
-            <div key={String(name)} className="flex min-h-11 items-center gap-3">
-              <span className="text-body text-ink-soft min-w-0 flex-1 truncate">{name}</span>
-              <span className="text-small text-ink-faint tabular shrink-0">{when}</span>
-              <UpkeepMeter mark fraction={Number(fraction)} label={String(when)} />
+            ["Replace the air filter", "in 6 weeks"],
+            ["Check the belts", "in 2 months"],
+            ["Lubricate the rods", "in 155 print hours"],
+          ].map(([name, when]) => (
+            <div key={name} className="flex min-h-12 items-center gap-3">
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="text-body text-ink-soft truncate">{name}</span>
+                <span className="text-small text-ink-faint tabular truncate">{when}</span>
+              </span>
+              <Button variant="quiet" size="sm" icon={Icons.CheckIcon}>
+                Done
+              </Button>
             </div>
           ))}
         </div>
