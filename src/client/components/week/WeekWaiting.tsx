@@ -1,95 +1,112 @@
 import { gramsText } from "@shared/ledger";
-import type { WeekWaiting as Waiting } from "@shared/week";
+import type { WeekWaiting as Waiting, WeekCover } from "@shared/week";
 import { Link } from "@tanstack/react-router";
 import { PrinterIcon, SpaghettiIcon, SpoolIcon, UpNextIcon } from "@/components/ui/icons";
-import { type NameChip, NameChips } from "@/components/ui/NameChips";
+import { type NameChip, NameChips, nameLink } from "@/components/ui/NameChips";
 import { Section } from "@/components/ui/Section";
-import { buildChip, Line } from "./WeekLines";
+import { Swatch } from "@/components/ui/Swatch";
+import { ItemLink, itemChip, Line } from "./WeekLines";
 
 /** True when there is anything to say. */
 export const somethingWaiting = (waiting: Waiting | null): waiting is Waiting =>
   !!waiting && waiting.upNext.length + waiting.failedLast.length + waiting.low.length + waiting.upkeep.length > 0;
 
-const ideaChip = (id: string, title: string | null): NameChip => ({
-  id,
-  label: title?.trim() || "Untitled",
-  link: ({ className, children }) => (
-    <Link to="/ideas/$ideaId" params={{ ideaId: id }} className={className}>
-      {children}
-    </Link>
-  ),
-});
+const name = (title: string | null) => title?.trim() || "Untitled";
+const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
 /**
- * What is waiting right now, on this week's page only, one line for each kind (the builds to try again are one
- * sentence naming them as chips, not one sentence each): the queue, builds to try again, low spools, upkeep.
+ * What is waiting right now, on this week's page only, one line for each kind: the queue ("Up next", the app's own
+ * name for it), builds to try again, low spools, upkeep. Several names are chips under the sentence, one is a link in
+ * it, and upkeep is one sentence that links to the Printer page.
  */
-export function WeekWaiting({ waiting }: { waiting: Waiting }) {
-  const again = waiting.failedLast.length;
+export function WeekWaiting({ waiting, covers }: { waiting: Waiting; covers: Record<string, WeekCover> }) {
+  const [oneIdea] = waiting.upNext;
+  const [oneBuild] = waiting.failedLast;
+  const [oneSpool] = waiting.low;
+  const left = (grams: number | null) => (grams !== null ? `, about ${gramsText(Math.max(0, grams))} left` : "");
+  const spoolLink = ({ className, children }: { className: string; children: React.ReactNode }, id: string) => (
+    <Link to="/pantry/$spoolId" params={{ spoolId: id }} className={className}>
+      {children}
+    </Link>
+  );
   return (
     <Section id="week-waiting" title="Waiting" size="overline" className="max-w-content">
       <ul className="m-0 flex list-none flex-col gap-5 p-0">
-        {waiting.upNext.length > 0 && (
-          <Line
-            icon={UpNextIcon}
-            chips={<NameChips label="Up next" items={waiting.upNext.map((idea) => ideaChip(idea.id, idea.title))} />}
-          >
-            Lined up to start next.
+        {waiting.upNext.length === 1 && oneIdea && (
+          <Line icon={UpNextIcon}>
+            Up next:{" "}
+            <ItemLink id={oneIdea.id} stage="idea">
+              {name(oneIdea.title)}
+            </ItemLink>
+            .
           </Line>
         )}
-        {again > 0 && (
+        {waiting.upNext.length > 1 && (
+          <Line
+            icon={UpNextIcon}
+            chips={
+              <NameChips
+                label="Up next"
+                items={waiting.upNext.map((idea) => itemChip(idea.id, "idea", name(idea.title), covers[idea.id]))}
+              />
+            }
+          >
+            Up next.
+          </Line>
+        )}
+        {waiting.failedLast.length === 1 && oneBuild && (
+          <Line icon={SpaghettiIcon}>
+            <ItemLink id={oneBuild.id} stage="building">
+              {name(oneBuild.title)}
+            </ItemLink>{" "}
+            is waiting for another go after spaghetti.
+          </Line>
+        )}
+        {waiting.failedLast.length > 1 && (
           <Line
             icon={SpaghettiIcon}
             chips={
               <NameChips
                 label="Waiting for another go"
-                items={waiting.failedLast.map((b) => buildChip(b.id, b.title))}
+                items={waiting.failedLast.map((b) => itemChip(b.id, "building", name(b.title), covers[b.id]))}
               />
             }
           >
-            {again === 1 ? "One build is" : `${again} builds are`} waiting for another go after spaghetti.
+            {waiting.failedLast.length} builds are waiting for another go after spaghetti.
           </Line>
         )}
-        {waiting.low.length > 0 && (
+        {waiting.low.length === 1 && oneSpool && (
+          <Line icon={SpoolIcon}>
+            {spoolLink({ className: nameLink, children: oneSpool.name }, oneSpool.id)} is running low
+            {left(oneSpool.gramsLeft)}.
+          </Line>
+        )}
+        {waiting.low.length > 1 && (
           <Line
             icon={SpoolIcon}
             chips={
               <NameChips
                 label="Spools running low"
-                items={waiting.low.map((spool) => ({
-                  id: spool.id,
-                  label: `${spool.name}${spool.gramsLeft !== null ? `, ${gramsText(Math.max(0, spool.gramsLeft))} left` : ""}`,
-                  link: ({ className, children }) => (
-                    <Link to="/pantry/$spoolId" params={{ spoolId: spool.id }} className={className}>
-                      {children}
-                    </Link>
-                  ),
-                }))}
+                items={waiting.low.map(
+                  (spool): NameChip => ({
+                    id: spool.id,
+                    label: `${spool.name}${left(spool.gramsLeft).replace(", about", ",")}`,
+                    link: (props) => spoolLink(props, spool.id),
+                    lead: spool.color ? <Swatch color={spool.color} /> : undefined,
+                  }),
+                )}
               />
             }
           >
-            {waiting.low.length === 1 ? "A spool is" : `${waiting.low.length} spools are`} running low.
+            {waiting.low.length} spools are running low.
           </Line>
         )}
         {waiting.upkeep.length > 0 && (
-          <Line
-            icon={PrinterIcon}
-            chips={
-              <NameChips
-                label="Upkeep due"
-                items={waiting.upkeep.map((task) => ({
-                  id: task.id,
-                  label: task.name,
-                  link: ({ className, children }) => (
-                    <Link to="/printer" className={className}>
-                      {children}
-                    </Link>
-                  ),
-                }))}
-              />
-            }
-          >
-            The printer is due some care.
+          <Line icon={PrinterIcon}>
+            <Link to="/printer" className={nameLink}>
+              The printer
+            </Link>{" "}
+            is due some care: {waiting.upkeep.map((task) => lower(task.name)).join(", ")}.
           </Line>
         )}
       </ul>

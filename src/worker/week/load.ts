@@ -2,12 +2,13 @@ import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, sql } from "dr
 import { creditedTo, type Outcome } from "../../shared/attempts.ts";
 import { itemName } from "../../shared/item-name.ts";
 import { isRunningLow } from "../../shared/ledger.ts";
-import { spoolName } from "../../shared/spools.ts";
+import { spoolColors, spoolName } from "../../shared/spools.ts";
 import {
   attemptGrams,
   mondayOf,
   sundayOf,
   type Week,
+  type WeekCover,
   type WeekNote,
   type WeekPhoto,
   type WeekPrint,
@@ -21,6 +22,7 @@ import { attempts, comments, items, photos, spools, weeks } from "../db/schema.t
 import { gramsFor } from "../ledger.ts";
 import { linkTitles } from "../link-titles.ts";
 import { printerAgents } from "../prints.ts";
+import { itemPhoto, liveAttempts, livePhotos } from "../routes/search.ts";
 import { toApiSpool } from "../routes/spools.ts";
 import { loadUpkeep } from "../routes/upkeep.ts";
 
@@ -77,6 +79,7 @@ export async function loadWeek(env: Env, monday: string, now = Date.now(), db: D
       title: items.title,
       note: items.note,
       stage: items.stage,
+      coverPhotoId: items.coverPhotoId,
     })
     .from(attempts)
     .innerJoin(items, eq(items.id, attempts.itemId))
@@ -174,7 +177,14 @@ export async function loadWeek(env: Env, monday: string, now = Date.now(), db: D
 
   const [finished, captured, talk] = await Promise.all([
     db
-      .select({ id: items.id, title: items.title, note: items.note, stage: items.stage, at: items.finishedAt })
+      .select({
+        id: items.id,
+        title: items.title,
+        note: items.note,
+        stage: items.stage,
+        coverPhotoId: items.coverPhotoId,
+        at: items.finishedAt,
+      })
       .from(items)
       .where(
         and(
@@ -193,6 +203,7 @@ export async function loadWeek(env: Env, monday: string, now = Date.now(), db: D
         title: items.title,
         note: items.note,
         by: items.createdBy,
+        coverPhotoId: items.coverPhotoId,
         at: items.createdAt,
       })
       .from(items)
@@ -246,6 +257,11 @@ export async function loadWeek(env: Env, monday: string, now = Date.now(), db: D
     threads.set(comment.itemId, thread);
   }
 
+  // Every build and idea the page names, with the photo picked as its cover: the small pictures come from one pair of queries.
+  const refs = new Map<string, string | null>();
+  for (const row of rows) refs.set(row.itemId, row.coverPhotoId);
+  for (const row of [...finished, ...captured]) refs.set(row.id, row.coverPhotoId);
+
   const week: Week = {
     monday,
     sunday: sundayOf(monday),
@@ -282,10 +298,12 @@ export async function loadWeek(env: Env, monday: string, now = Date.now(), db: D
     },
     grams: gramsKnown ? Math.round(grams) : null,
     gramsApproximate,
-    waiting: current ? await loadWaiting(env, db, now) : null,
+    covers: {},
+    waiting: current ? await loadWaiting(env, db, now, refs) : null,
     note: await loadWeekNote(db, monday, now),
     empty: false,
   };
+  week.covers = await coverPhotos(db, refs);
   week.empty = !week.prints.total && !week.buildsFinished.length && !week.ideas.length && !week.comments.total;
   // A quiet week has nothing for Claude to say; whatever a row holds, the page doesn't show it.
   if (week.empty) week.note = null;
@@ -293,26 +311,33 @@ export async function loadWeek(env: Env, monday: string, now = Date.now(), db: D
 }
 
 /** What is waiting right now: the queue, builds whose last print failed, spools running low, upkeep due. */
-async function loadWaiting(env: Env, db: Db, now: number): Promise<WeekWaiting> {
+async function loadWaiting(env: Env, db: Db, now: number, refs: Map<string, string | null>): Promise<WeekWaiting> {
   const [upNext, failedLast, spoolRows, upkeep] = await Promise.all([
     db
-      .select({ id: items.id, title: items.title, note: items.note, stage: items.stage })
+      .select({
+        id: items.id,
+        title: items.title,
+        note: items.note,
+        stage: items.stage,
+        coverPhotoId: items.coverPhotoId,
+      })
       .from(items)
       .where(and(isNull(items.deletedAt), eq(items.stage, "idea"), isNotNull(items.upNext)))
       .orderBy(asc(items.upNext))
       .limit(WAITING_SHOWN),
     env.DB.prepare(
-      `SELECT i.id AS id, i.title AS title, i.note AS note, i.stage AS stage FROM items AS i
+      `SELECT i.id AS id, i.title AS title, i.note AS note, i.stage AS stage, i.cover_photo_id AS coverPhotoId FROM items AS i
         WHERE i.deleted_at IS NULL AND i.stage = 'building'
           AND (SELECT a.outcome FROM attempts AS a WHERE a.item_id = i.id AND a.deleted_at IS NULL
                 ORDER BY a.printed_at DESC LIMIT 1) = 'failed'
         ORDER BY i.updated_at DESC LIMIT ?`,
     )
       .bind(WAITING_SHOWN)
-      .all<{ id: string; title: string | null; note: string; stage: string }>(),
+      .all<{ id: string; title: string | null; note: string; stage: string; coverPhotoId: string | null }>(),
     db.select().from(spools).where(isNull(spools.deletedAt)),
     loadUpkeep(db, now),
   ]);
+  for (const row of [...upNext, ...failedLast.results]) refs.set(row.id, row.coverPhotoId);
   const waitingLinked = await linkTitles(db, [...upNext, ...failedLast.results]);
   const ledger = await gramsFor(db, env.DB, spoolRows);
   const low = spoolRows
@@ -320,7 +345,12 @@ async function loadWaiting(env: Env, db: Db, now: number): Promise<WeekWaiting> 
     .filter((spool) => isRunningLow(spool))
     .sort((a, b) => (a.gramsLeft ?? 1e9) - (b.gramsLeft ?? 1e9))
     .slice(0, WAITING_SHOWN)
-    .map((spool) => ({ id: spool.id, name: spoolName(spool).title, gramsLeft: spool.gramsLeft }));
+    .map((spool) => ({
+      id: spool.id,
+      name: spoolName(spool).title,
+      gramsLeft: spool.gramsLeft,
+      color: spoolColors(spool)[0] ?? null,
+    }));
   return {
     upNext: upNext.map((row) => ({ id: row.id, title: named(row, row.id, waitingLinked) })),
     failedLast: failedLast.results.map((row) => ({ id: row.id, title: named(row, row.id, waitingLinked) })),
@@ -330,4 +360,26 @@ async function loadWaiting(env: Env, db: Db, now: number): Promise<WeekWaiting> 
       .slice(0, WAITING_SHOWN)
       .map((task) => ({ id: task.id, name: task.name })),
   };
+}
+
+/** The cover photo of each build or idea (the one cover rule), for a chip's small picture; those without one are left out. */
+async function coverPhotos(db: Db, refs: Map<string, string | null>): Promise<Record<string, WeekCover>> {
+  const covers: Record<string, WeekCover> = {};
+  const ids = [...refs.keys()];
+  for (let i = 0; i < ids.length; i += 50) {
+    const chunk = ids.slice(i, i + 50);
+    const siblings = await liveAttempts(db, chunk);
+    const pictures = await livePhotos(db, chunk, new Set(siblings.map((row) => row.id)));
+    for (const id of chunk) {
+      const own = pictures.filter((photo) => photo.itemId === id);
+      const wanted = refs.get(id) ?? null;
+      const cover = itemPhoto(
+        own,
+        siblings.filter((row) => row.itemId === id),
+        own.some((photo) => photo.id === wanted) ? wanted : null,
+      );
+      if (cover) covers[id] = { id: cover.id, color: cover.color };
+    }
+  }
+  return covers;
 }

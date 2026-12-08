@@ -183,6 +183,9 @@ describe("GET /api/weeks/:monday", () => {
     // The print with a picture leads, within its outcome.
     expect(result.made.map((print) => print.attemptId)).toEqual([printed, bare]);
     expect(result.made[1]?.photo).toBeNull();
+    // The build's small picture for its name's chip comes with the week (builds without one have none).
+    expect(result.covers[tug]?.color).toBe("#aabbcc");
+    expect(Object.keys(result.covers)).toEqual([tug]);
   });
 
   it("cuts weeks at Sunday midnight in Stockholm, not UTC", async () => {
