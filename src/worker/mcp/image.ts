@@ -2,6 +2,14 @@ import { MAX_PHOTO_BYTES } from "../../shared/api.ts";
 import { checkLinkUrl } from "../../shared/link-safety.ts";
 import { resolvesPublic } from "../link-preview.ts";
 
+/**
+ * What every picture download sends. Thingiverse's image host (cdn.thingiverse.com) answers a request with no
+ * User-Agent 403 (a Cloudflare challenge) and the same request with any name 200; the name is the one the page
+ * fetches and link cards use.
+ */
+const AGENT_NAME = "SpaghettiLinkPreview/1.0";
+export const PICTURE_HEADERS = { Accept: "image/jpeg,image/webp,image/*;q=0.8", "User-Agent": AGENT_NAME };
+
 /** What a transfer is of, for its error messages, and how much of it is taken. */
 export interface Transfer {
   what: string;
@@ -130,7 +138,7 @@ export async function fromUrl(
     throw new Error("The photo URL must be https.");
   let response: Response;
   try {
-    response = await fetch(parsed, { signal: AbortSignal.timeout(10_000), redirect });
+    response = await fetch(parsed, { signal: AbortSignal.timeout(10_000), redirect, headers: PICTURE_HEADERS });
   } catch {
     throw new Error("The photo couldn't be fetched from that URL.");
   }
@@ -154,7 +162,11 @@ export async function fromPublicUrl(url: string, transfer: Transfer = PHOTO): Pr
     let response: Response;
     try {
       if (!(await resolvesPublic(next.hostname.replace(/\.$/, ""), signal))) throw new Error(NOT_PUBLIC);
-      response = await fetch(next, { signal, redirect: "manual" });
+      response = await fetch(next, {
+        signal,
+        redirect: "manual",
+        headers: transfer === PHOTO ? PICTURE_HEADERS : { "User-Agent": AGENT_NAME },
+      });
     } catch (error) {
       if (error instanceof Error && error.message === NOT_PUBLIC) throw error;
       throw new Error(`The ${what} couldn't be fetched from that URL.`);
