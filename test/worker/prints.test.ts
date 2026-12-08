@@ -99,6 +99,42 @@ const move = (attemptId: string, json: Record<string, unknown>, as: "person" | "
     : asBridge(`/api/attempts/${attemptId}/move`, { method: "POST", json });
 
 describe("a print the bridge files", () => {
+  it("keeps the printer's own calibration run out of the builds, the journal and the questions", async () => {
+    const printerBefore = await (await request("/api/items?stage=building", { cookie })).json<{ items: Item[] }>();
+    const { ownId, attemptId, attempt } = await bridgePrints("auto_cali_for_user_param.gcode", {
+      name: "auto_cali_for_user_param.gcode",
+      gcodeFile: "Metadata/plate_1.gcode",
+    });
+    // The bridge gets its answer, and goes on: it ends the print and sends the frame as for any print.
+    expect(attempt.id).toBe(attemptId);
+    const ended = await asBridge(`/api/attempts/${attemptId}`, { method: "PATCH", json: { endedAt: Date.now() } });
+    expect(ended.status).toBe(404);
+    const retried = await asBridge(`/api/items/${ownId}/attempts`, {
+      method: "POST",
+      json: { id: attemptId, printedAt: Date.now(), print: { name: "auto_cali_for_user_param.gcode" } },
+    });
+    expect(retried.status).toBe(201);
+
+    // No build, nothing waiting for an answer, nothing to undo in Deleted.
+    const builds = await (await request("/api/items?stage=building", { cookie })).json<{ items: Item[] }>();
+    expect(builds.items.map((one) => one.id)).toEqual(printerBefore.items.map((one) => one.id));
+    const deleted = await (await request("/api/deleted", { cookie })).json<DeletedResponse>();
+    expect(deleted.items.map((one) => one.id)).not.toContain(ownId);
+    expect(deleted.attempts.map((one) => one.id)).not.toContain(attemptId);
+
+    // The print's row stays as history, said plainly.
+    const row = await env.DB.prepare("SELECT placed, asking, name FROM print_jobs WHERE attempt_id = ?")
+      .bind(attemptId)
+      .first<{ placed: string; asking: number; name: string }>();
+    expect(row).toEqual({ placed: "calibration", asking: 0, name: "auto_cali_for_user_param.gcode" });
+  });
+
+  it("files a calibration print a person judges, such as a calibration cube, like any other", async () => {
+    const { ownId, attempt } = await bridgePrints("Calibration cube", { name: "Calibration cube" });
+    expect(attempt.print).toMatchObject({ placed: "new", asking: true });
+    expect((await itemOf(ownId)).attempts).toHaveLength(1);
+  });
+
   it("goes straight into the build that keeps its file, and the printer's own build goes", async () => {
     const glass = await glassMarkers();
     const { ownId, attemptId, attempt } = await bridgePrints("UOBF-fit-test-ring(2)");

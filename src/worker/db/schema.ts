@@ -878,7 +878,7 @@ export const printJobs = sqliteTable("print_jobs", {
   filled: text("filled", { mode: "json" }).$type<AttemptSettings>(),
   /** The bridge sent the settings of the print's own file with it: complete, so the fill adds no other attempt's keys. */
   ownSettings: integer("own_settings", { mode: "boolean" }).notNull().default(false),
-  placed: text("placed").$type<"matched" | "new">().notNull(),
+  placed: text("placed").$type<"matched" | "new" | "calibration">().notNull(),
   reasons: text("reasons", { mode: "json" }).$type<MatchReason[]>().notNull().default(sql`'[]'`),
   itemId: text("item_id").notNull(),
   /** The build the bridge made for it, when it was matched into another (merged away, and brought back by "a new build"). */

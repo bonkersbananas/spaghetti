@@ -226,6 +226,13 @@ export const itemAttemptRoutes = new Hono<AppEnv>().post("/:id/attempts", async 
     ) {
       return apiError(c, 409, "conflict", "That attempt belongs to something else.");
     }
+    // The printer's own calibration run was filed out of sight on purpose: the bridge's retry gets its answer.
+    const calibration = await db
+      .select({ attemptId: printJobs.attemptId })
+      .from(printJobs)
+      .where(and(eq(printJobs.attemptId, existing.id), eq(printJobs.placed, "calibration")))
+      .get();
+    if (calibration) return c.json<AttemptResponse>({ attempt: await loadAttempt(db, existing) }, 201);
     // Deleting a build soft-deletes only its row: an attempt of a deleted build is gone with it (as findLive says).
     if (existing.deletedAt || existing.buildDeleted) return apiError(c, 409, "deleted", "That attempt was deleted.");
     return c.json<AttemptResponse>({ attempt: await loadAttempt(db, existing) }, 201);
@@ -305,7 +312,7 @@ export const itemAttemptRoutes = new Hono<AppEnv>().post("/:id/attempts", async 
     await db.update(printJobs).set({ ownSettings: true }).where(eq(printJobs.attemptId, attempt.id));
   }
   // A print from the printer, placed in a build: what it lacks comes from the file or the build's last attempt.
-  const filled = filing ? await fillPrinterAttempt(db, attempt.id, c.var.actor) : false;
+  const filled = filing && !filing.calibration ? await fillPrinterAttempt(db, attempt.id, c.var.actor) : false;
   const placed = filled
     ? ((await db.select().from(attempts).where(eq(attempts.id, attempt.id)).get()) ?? attempt)
     : attempt;
