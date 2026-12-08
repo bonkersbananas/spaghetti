@@ -57,6 +57,9 @@ function Workshop() {
   const loaded = bays.filter((bay) => bay.spool).length;
   // Two or more units: smaller discs so eight stay on one row, even on a phone.
   const tight = units.length > 1;
+  // Three or four units (twelve or sixteen slots) can't carry labels on a phone: discs only, as small as it takes to fit one row.
+  const dense = units.length > 2;
+  const denseSize = units.length > 3 ? "xs" : "sm";
   const pictured = toBuy.filter((thing) => thing.picture);
   const shown = pictured.slice(0, PICTURES);
 
@@ -127,12 +130,17 @@ function Workshop() {
           summary={printerLine}
           visual={
             loaded > 0 ? (
-              <span className={cn("flex w-full justify-center", tight ? "max-w-md gap-6 md:gap-8" : "max-w-sm")}>
+              <span
+                className={cn(
+                  "flex w-full justify-center",
+                  dense ? "gap-2" : tight ? "max-w-md gap-6 md:gap-8" : "max-w-sm",
+                )}
+              >
                 {units.map((unitBays) => (
                   <span
                     key={unitBays[0]?.slot}
                     data-unit={unitBays[0]?.slot[0]}
-                    className={cn("grid grid-cols-4", tight ? "gap-1 md:gap-2" : "w-full gap-2")}
+                    className={cn("grid grid-cols-4", dense ? "gap-px" : tight ? "gap-1 md:gap-2" : "w-full gap-2")}
                   >
                     {unitBays.map(({ slot, spool }) => (
                       <span
@@ -142,18 +150,24 @@ function Workshop() {
                       >
                         {spool ? (
                           <SpoolDisc
-                            size={tight ? "bay" : isDesktop ? "lg" : "md"}
+                            size={dense ? denseSize : tight ? "bay" : isDesktop ? "lg" : "md"}
                             color={spool.colorHex}
                             colors={spool.colors}
                             // A firmer rim at this size, so a black spool doesn't vanish on the dark well.
-                            className="ring-2 md:ring-1"
+                            className={dense ? "ring-1" : "ring-2 md:ring-1"}
                           />
                         ) : (
                           // A free bay: a faint dot where its spool would sit, as tall as a disc so the labels line up.
                           <span
                             className={cn(
                               "flex items-center justify-center",
-                              tight ? "size-8 md:size-12" : "size-11 md:size-16",
+                              dense
+                                ? units.length > 3
+                                  ? "size-4"
+                                  : "size-6"
+                                : tight
+                                  ? "size-8 md:size-12"
+                                  : "size-11 md:size-16",
                             )}
                           >
                             <span className="bg-ink/15 size-1.5 rounded-full" />
@@ -161,6 +175,7 @@ function Workshop() {
                         )}
                         <span
                           className={cn(
+                            dense && "hidden",
                             "text-caption tabular font-semibold tracking-wider uppercase",
                             spool ? "text-ink-faint" : "text-ink-ghost",
                           )}
