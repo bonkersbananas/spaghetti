@@ -133,11 +133,16 @@ export interface IconButtonProps extends Omit<ComponentPropsWithRef<"button">, "
    * `shadow-soft` by day, lit glass with a lit top edge at night (`sg-on-stage` in app.css), the icon in full ink. At
    * `md` it is 44 px on phones and 36 px with a mouse, with a 44 px hit area on any touch screen.
    */
-  variant?: "quiet" | "secondary" | "primary" | "stage";
+  variant?: "quiet" | "soft" | "secondary" | "primary" | "stage";
   size?: ButtonSize;
 }
 
-const iconVariants = { ...variants, stage: "sg-on-stage text-ink" };
+/** `soft`: a quiet icon with a round wash at rest, for the one button on a line of words (no border, no shadow). */
+const iconVariants = {
+  ...variants,
+  stage: "sg-on-stage text-ink",
+  soft: "bg-ink/6 text-ink-soft hover:bg-ink/10 hover:text-ink disabled:text-ink-ghost",
+};
 
 const iconButtonSizes: Record<ButtonSize, string> = { sm: "size-8", md: "size-11 md:size-9", lg: "size-14" };
 const iconButtonRadii: Record<ButtonSize, string> = { sm: "rounded-sm", md: "rounded-md", lg: "rounded-lg" };
@@ -156,7 +161,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
         "pressable focus-ring inline-flex shrink-0 items-center justify-center",
         iconVariants[variant],
         iconButtonSizes[size],
-        variant === "stage" ? "rounded-full" : iconButtonRadii[size],
+        variant === "stage" || variant === "soft" ? "rounded-full" : iconButtonRadii[size],
         // Over a stage it may sit on a touch laptop at its desktop size: the 44 px hit area at every size.
         hitArea(variant === "stage" ? "sm" : size, className),
         className,

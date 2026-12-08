@@ -193,9 +193,8 @@ export function PrintingCard({
     <IconButton
       icon={CameraIcon}
       label="Snap this print"
-      variant="quiet"
+      variant="soft"
       size="sm"
-      className="bg-ink/6! rounded-full!"
       onClick={() => (hasCamera ? camera.current?.click() : snapPrint(aim))}
     />
   );
