@@ -491,7 +491,8 @@ export async function fileThePrint(
   // The printer's own calibration run (flow dynamics and the like): nothing to judge, so no build and no question. The
   // attempt the bridge asks for is kept out of sight with its build, as if they had never been, and the print's row
   // stays with them for as long as deleted things are kept (the daily purge takes them all together).
-  if (isAutoCalibration(print?.name) || isAutoCalibration(print?.gcodeFile)) {
+  // The name alone: the bridge's gcode file comes from state merged across partial reports, and may be the last job's.
+  if (isAutoCalibration(print?.name)) {
     return {
       calibration: true as const,
       unsure: false,

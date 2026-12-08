@@ -109,11 +109,12 @@ describe("a print the bridge files", () => {
     expect(attempt.id).toBe(attemptId);
     const ended = await asBridge(`/api/attempts/${attemptId}`, { method: "PATCH", json: { endedAt: Date.now() } });
     expect(ended.status).toBe(404);
-    const retried = await asBridge(`/api/items/${ownId}/attempts`, {
+    // What the bridge does when the answer to its attempt is lost: it makes the build again, and is told it is gone.
+    const again = await asBridge("/api/items", {
       method: "POST",
-      json: { id: attemptId, printedAt: Date.now(), print: { name: "auto_cali_for_user_param.gcode" } },
+      json: { id: ownId, title: "Auto cali for user param", stage: "building" },
     });
-    expect(retried.status).toBe(201);
+    expect(again.status).toBe(409);
 
     // No build, nothing waiting for an answer, nothing to undo in Deleted.
     const builds = await (await request("/api/items?stage=building", { cookie })).json<{ items: Item[] }>();
@@ -127,6 +128,14 @@ describe("a print the bridge files", () => {
       .bind(attemptId)
       .first<{ placed: string; asking: number; name: string }>();
     expect(row).toEqual({ placed: "calibration", asking: 0, name: "auto_cali_for_user_param.gcode" });
+  });
+
+  it("files a print by its name, though the gcode file the bridge still holds is the last calibration's", async () => {
+    const { attempt } = await bridgePrints("Herb planter", {
+      name: "Herb planter",
+      gcodeFile: "/usr/etc/print/auto_cali_for_user_param.gcode",
+    });
+    expect(attempt.print).toMatchObject({ placed: "new", asking: true });
   });
 
   it("files a calibration print a person judges, such as a calibration cube, like any other", async () => {

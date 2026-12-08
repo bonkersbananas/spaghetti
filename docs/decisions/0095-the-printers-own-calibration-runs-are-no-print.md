@@ -6,4 +6,6 @@ Status: Accepted (Tuesday Dec 8, 2026)
 
 **Why:** the printer draws lines and measures them itself, so there is nothing to judge. The first one in production (Dec 8, flow dynamics, 46 minutes) left a build nobody wanted and a print asking "how did it go?".
 
-**Consequences:** no bridge release or reinstall is needed. Only the job's name and gcode file name are checked, so a calibration run under another name still files as a print. The row is not kept beyond the purge's 30 days.
+**Consequences:** no bridge release or reinstall is needed. Only the job's name is checked (the bridge's gcode file comes from state merged across partial reports, and a real print started right after a calibration could still carry the old `/usr/etc/print/auto_cali…` path), so a calibration run under another name still files as a print. The row is not kept beyond the purge's 30 days.
+
+**What the bridge does** (0.2.x, as installed): the bridge never retries the attempt first. When the answer to the attempt is lost it POSTs the build again, which is now deleted, so it gets 409 `deleted` and the start job is set aside in `failed/`: harmless. Its end call gets a 404, which `endJob` treats as done. Its camera frame went to `failed/` for good too, since `photoJob` didn't treat a 404 as done; it does now (`bridge/jobs.ts`), but that reaches the Mac only with the next bridge release, which is not made for it. Until then each calibration run leaves one frame in `failed/`.
