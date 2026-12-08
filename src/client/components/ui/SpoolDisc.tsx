@@ -9,6 +9,8 @@ const sizes = {
   md: "size-11",
   lg: "size-16",
   xl: "size-24",
+  /** Eight to a row: the Workshop tile with two AMS units. */
+  bay: "size-8 md:size-12",
   hero: "size-40",
   /** Three fifths of a square parent, which centers it: for a card with no photo. */
   fill: "size-3/5",

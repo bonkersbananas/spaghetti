@@ -44,15 +44,22 @@ function Workshop() {
   // The pictures are drawn smaller on a phone, where the tile is as wide as the screen but short (72 px wells), so all four tiles show at once.
   const isDesktop = useIsDesktop();
 
-  // The first AMS unit's four slots in their places, as on the machine: a loaded one as its spool's disc, a free one
-  // as a faint dot (never a dashed ring), so the tile shows what is in the printer and where. With nothing loaded
-  // (or no AMS) it is the printer's glyph.
-  const unit = printer ? amsUnitLetters(printer.setup.amsUnits)[0] : undefined;
-  const bays = (unit ? unitSlots(unit) : []).map((slot) => ({
-    slot,
-    spool: spools?.find((candidate) => candidate.id === printer?.slots[slot]),
-  }));
+  // Every AMS unit's four slots in their places, as on the machine (units side by side, a little air between): a
+  // loaded one as its spool's disc, a free one as a faint dot (never a dashed ring), so the tile shows what is in
+  // the printer and where. With nothing loaded (or no AMS) it is the printer's glyph.
+  const units = (printer ? amsUnitLetters(printer.setup.amsUnits) : []).map((letter) =>
+    unitSlots(letter).map((slot) => ({
+      slot,
+      spool: spools?.find((candidate) => candidate.id === printer?.slots[slot]),
+    })),
+  );
+  const bays = units.flat();
   const loaded = bays.filter((bay) => bay.spool).length;
+  // Two or more units: smaller discs so eight stay on one row, even on a phone.
+  const tight = units.length > 1;
+  // Three or four units (twelve or sixteen slots) can't carry labels on a phone: discs only, as small as it takes to fit one row.
+  const dense = units.length > 2;
+  const denseSize = units.length > 3 ? "xs" : "sm";
   const pictured = toBuy.filter((thing) => thing.picture);
   const shown = pictured.slice(0, PICTURES);
 
@@ -79,9 +86,9 @@ function Workshop() {
     )
   ) : null;
   const printerLine =
-    printer && spools && unit ? (
+    printer && spools && units.length ? (
       <>
-        {loaded ? `${loaded} of 4 loaded` : "AMS empty"}
+        {loaded ? `${loaded} of ${bays.length} loaded` : "AMS empty"}
         {" · "}
         {chores}
       </>
@@ -123,31 +130,60 @@ function Workshop() {
           summary={printerLine}
           visual={
             loaded > 0 ? (
-              <span className="grid w-full max-w-sm grid-cols-4 gap-2">
-                {bays.map(({ slot, spool }) => (
-                  <span key={slot} data-slot-disc={spool ? "" : undefined} className="flex flex-col items-center gap-1">
-                    {spool ? (
-                      <SpoolDisc
-                        size={isDesktop ? "lg" : "md"}
-                        color={spool.colorHex}
-                        colors={spool.colors}
-                        // A firmer rim at this size, so a black spool doesn't vanish on the dark well.
-                        className="ring-2 md:ring-1"
-                      />
-                    ) : (
-                      // A free bay: a faint dot where its spool would sit, as tall as a disc so the labels line up.
-                      <span className="flex size-11 items-center justify-center md:size-16">
-                        <span className="bg-ink/15 size-1.5 rounded-full" />
+              <span
+                className={cn(
+                  "flex w-full justify-center",
+                  dense ? "gap-2" : tight ? "max-w-md gap-6 md:gap-8" : "max-w-sm",
+                )}
+              >
+                {units.map((unitBays) => (
+                  <span
+                    key={unitBays[0]?.slot}
+                    data-unit={unitBays[0]?.slot[0]}
+                    className={cn("grid grid-cols-4", dense ? "gap-px" : tight ? "gap-1 md:gap-2" : "w-full gap-2")}
+                  >
+                    {unitBays.map(({ slot, spool }) => (
+                      <span
+                        key={slot}
+                        data-slot-disc={spool ? "" : undefined}
+                        className="flex flex-col items-center gap-1"
+                      >
+                        {spool ? (
+                          <SpoolDisc
+                            size={dense ? denseSize : tight ? "bay" : isDesktop ? "lg" : "md"}
+                            color={spool.colorHex}
+                            colors={spool.colors}
+                            // A firmer rim at this size, so a black spool doesn't vanish on the dark well.
+                            className={dense ? "ring-1" : "ring-2 md:ring-1"}
+                          />
+                        ) : (
+                          // A free bay: a faint dot where its spool would sit, as tall as a disc so the labels line up.
+                          <span
+                            className={cn(
+                              "flex items-center justify-center",
+                              dense
+                                ? units.length > 3
+                                  ? "size-4"
+                                  : "size-6"
+                                : tight
+                                  ? "size-8 md:size-12"
+                                  : "size-11 md:size-16",
+                            )}
+                          >
+                            <span className="bg-ink/15 size-1.5 rounded-full" />
+                          </span>
+                        )}
+                        <span
+                          className={cn(
+                            dense && "hidden",
+                            "text-caption tabular font-semibold tracking-wider uppercase",
+                            spool ? "text-ink-faint" : "text-ink-ghost",
+                          )}
+                        >
+                          {slot}
+                        </span>
                       </span>
-                    )}
-                    <span
-                      className={cn(
-                        "text-caption tabular font-semibold tracking-wider uppercase",
-                        spool ? "text-ink-faint" : "text-ink-ghost",
-                      )}
-                    >
-                      {slot}
-                    </span>
+                    ))}
                   </span>
                 ))}
               </span>
