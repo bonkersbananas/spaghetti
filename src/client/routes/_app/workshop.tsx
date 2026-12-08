@@ -127,7 +127,7 @@ function Workshop() {
           summary={printerLine}
           visual={
             loaded > 0 ? (
-              <span className={cn("flex w-full justify-center", tight ? "max-w-md gap-4 md:gap-5" : "max-w-sm")}>
+              <span className={cn("flex w-full justify-center", tight ? "max-w-md gap-6 md:gap-8" : "max-w-sm")}>
                 {units.map((unitBays) => (
                   <span
                     key={unitBays[0]?.slot}
