@@ -1,11 +1,39 @@
+import { Link } from "@tanstack/react-router";
 import { useState } from "react";
+import dragon from "@/assets/samples/dragon.svg";
 import { Chip, MoreChip, ToggleChip } from "@/components/ui/Chip";
 import { ClaudeLine } from "@/components/ui/ClaudeLine";
 import * as Icons from "@/components/ui/icons";
+import { ChipThumb, type NameChip, NameChips, nameLink } from "@/components/ui/NameChips";
 import { SectionHeading } from "@/components/ui/SectionHeading";
+import { Swatch } from "@/components/ui/Swatch";
 import { toast } from "@/components/ui/Toast";
 import { ValueChip } from "@/components/ui/ValueChip";
 import { Label, Panel, Section } from "./shared";
+
+const PHOTO = "#c9b8a6"; // design-lint-ignore: sample data, a photo's average colour
+const FILAMENT = "#f0b323"; // design-lint-ignore: sample data, a filament's colour
+
+const names = [
+  "Tugboat",
+  "Cable comb",
+  "Soap dish",
+  "Jar lid tags",
+  "Phone stand",
+  "Drawer divider",
+  "Plant label",
+].map(
+  (label): NameChip => ({
+    id: label,
+    label,
+    lead: label !== "Plant label" ? <ChipThumb src={dragon} color={PHOTO} /> : <Swatch color={FILAMENT} />,
+    link: ({ className, children }) => (
+      <Link to="/styleguide" className={className}>
+        {children}
+      </Link>
+    ),
+  }),
+);
 
 export function ChipSection() {
   const [selected, setSelected] = useState("PLA");
@@ -35,6 +63,25 @@ export function ChipSection() {
               {m}
             </ToggleChip>
           ))}
+        </div>
+        <Label>
+          Name chips (`NameChips`): several things a sentence counts ("Worked on 7 builds"), as pills under it, in
+          `ink`. A build or idea starts with its cover as a small round picture (`ChipThumb`: the thumb size, loaded
+          lazily), a spool with its `Swatch`, so a pill reads as a place to go and not as a tag. Four show; the rest are
+          the row's last chip, "3 more" (`MoreChip`), which opens them in place and moves the focus to the first one it
+          added (never for two or fewer). One name alone is not a pill: it is a calm `nameLink` in its sentence, ending
+          with its full stop.
+        </Label>
+        <div className="max-w-content">
+          <p className="text-body text-ink-soft mb-2.5">Worked on 7 builds and finished 2.</p>
+          <NameChips label="Builds of the week" items={names} />
+          <p className="text-body text-ink-soft mt-5">
+            Worked on{" "}
+            <Link to="/styleguide" className={nameLink}>
+              Tugboat
+            </Link>
+            .
+          </p>
         </div>
         <Label>
           Value chips (`ValueChip`): a setting as an editable value, a pencil at its end and a ring while its field is

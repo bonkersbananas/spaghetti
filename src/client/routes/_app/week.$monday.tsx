@@ -104,7 +104,7 @@ function WeekPage({ monday }: { monday: string }) {
                 <ScoutSection where="week" showEmpty={!week.empty} />
               </Suspense>
             )}
-            {somethingWaiting(week.waiting) && <WeekWaiting waiting={week.waiting} />}
+            {somethingWaiting(week.waiting) && <WeekWaiting waiting={week.waiting} covers={week.covers} />}
           </>
         )}
       </div>

@@ -191,10 +191,16 @@ export interface WeekThread {
   count: number;
 }
 
+/** The small picture a name leads with: the photo its build or idea shows first. */
+export interface WeekCover {
+  id: string;
+  color: string;
+}
+
 export interface WeekWaiting {
   upNext: Array<{ id: string; title: string | null }>;
   failedLast: Array<{ id: string; title: string | null }>;
-  low: Array<{ id: string; name: string; gramsLeft: number | null }>;
+  low: Array<{ id: string; name: string; gramsLeft: number | null; color: string | null }>;
   upkeep: Array<{ id: string; name: string }>;
 }
 
@@ -235,6 +241,8 @@ export interface Week {
   grams: number | null;
   /** True when a failed print's share is a guess. */
   gramsApproximate: boolean;
+  /** The cover photo of each build and idea the page names, by id (one query for all, not one for each). */
+  covers: Record<string, WeekCover>;
   /** What is waiting right now: only on the current week. */
   waiting: WeekWaiting | null;
   note: WeekNote | null;

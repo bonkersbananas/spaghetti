@@ -147,7 +147,7 @@ async function all<T>(env: Env, clause: Clause): Promise<T[]> {
 }
 
 /** Photos of these items that are shown: not removed, and not of a removed attempt. */
-async function livePhotos(db: Db, itemIds: string[], liveAttemptIds: Set<string>): Promise<Photo[]> {
+export async function livePhotos(db: Db, itemIds: string[], liveAttemptIds: Set<string>): Promise<Photo[]> {
   if (!itemIds.length) return [];
   const rows = await db
     .select()
@@ -158,7 +158,7 @@ async function livePhotos(db: Db, itemIds: string[], liveAttemptIds: Set<string>
 }
 
 /** The live attempts of these items. */
-function liveAttempts(db: Db, itemIds: string[]): Promise<Attempt[]> {
+export function liveAttempts(db: Db, itemIds: string[]): Promise<Attempt[]> {
   if (!itemIds.length) return Promise.resolve([]);
   return db
     .select()
@@ -167,7 +167,7 @@ function liveAttempts(db: Db, itemIds: string[]): Promise<Attempt[]> {
 }
 
 /** What a build or idea leads with: the one cover rule (shared/cover.ts bestPhoto), its attempts in print order. */
-function itemPhoto(itemPhotos: Photo[], itemAttempts: Attempt[], coverPhotoId: string | null): Photo | null {
+export function itemPhoto(itemPhotos: Photo[], itemAttempts: Attempt[], coverPhotoId: string | null): Photo | null {
   const ordered = byPrintTime(
     itemAttempts.map((row) => ({ ...row, printedAt: row.printedAt.getTime(), createdAt: row.createdAt.getTime() })),
   );
