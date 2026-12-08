@@ -128,27 +128,28 @@ const idle = () =>
 let last: PersistedClient | null = null;
 
 /**
- * Called once with the app's query client: when the page hides, the cache is written as it is (before the
- * library's own short wait has run).
+ * Called once with the app's query client: when the page hides, the cache is written as it is, at once.
  */
 export function saveWhenLeaving(queryClient: QueryClient) {
+  const snapshot = (): PersistedClient => ({
+    buster: CACHE_VERSION,
+    timestamp: Date.now(),
+    clientState: dehydrate(queryClient, persistOptions.dehydrateOptions),
+  });
   const leave = () => {
     // Before what was kept is back in the cache, it would be overwritten by an empty one.
     if (!restored) return;
-    last = {
-      buster: CACHE_VERSION,
-      timestamp: Date.now(),
-      clientState: dehydrate(queryClient, persistOptions.dehydrateOptions),
-    };
+    last = snapshot();
     void save(last).catch(() => undefined);
   };
   addEventListener("pagehide", leave);
   addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden") leave();
-    else last = null;
-  });
-  addEventListener("pageshow", () => {
-    last = null;
+    if (document.visibilityState === "hidden") return leave();
+    // Shown again: what changed while it was hidden (a live refresh) is saved too, as the hidden page left it dropped.
+    if (last) {
+      last = null;
+      void persister.persistClient(snapshot());
+    }
   });
 }
 
@@ -213,9 +214,6 @@ export const persister: Persister = {
 export const persistOptions = {
   persister,
   maxAge: MAX_AGE,
-  // The library's own wait before it hands over a snapshot (1 s by default) comes before the idle wait and can't be
-  // cut short when the page goes away: keep it short, the persister already folds a burst into one write.
-  throttleTime: 200,
   buster: CACHE_VERSION,
   dehydrateOptions: { shouldDehydrateQuery: shouldPersist },
 };

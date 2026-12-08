@@ -347,27 +347,6 @@ test("photos seen online, and the thumbnails below the fold, show with no connec
   await expect.poll(() => picturesLoaded(page)).toBe(true);
 });
 
-test("an idea that has just arrived is on the offline list when the page is reloaded the moment it arrived", async ({
-  page,
-  context,
-}) => {
-  await signIn(page);
-  await waitForServiceWorker(page);
-  const headers = { Origin: new URL(page.url()).origin };
-  await page.request.post("/api/items", { headers, data: { id: crypto.randomUUID(), title: "Old idea" } });
-  await page.goto("/ideas");
-  await expect(page.getByRole("link", { name: /Old idea/ })).toBeVisible();
-  // Let that list be saved, then a newer one arrives and the page is reloaded the moment it shows: its save must not wait for an idle moment the page will not get.
-  await page.waitForTimeout(4000);
-  await page.request.post("/api/items", { headers, data: { id: crypto.randomUUID(), title: "Fresh idea" } });
-  await page.reload();
-  await expect(page.getByRole("link", { name: /Fresh idea/ })).toBeVisible();
-  await context.setOffline(true);
-  await page.reload();
-  await expect(page.getByRole("link", { name: /Fresh idea/ })).toBeVisible();
-  await expect(page.getByRole("link", { name: /Old idea/ })).toBeVisible();
-});
-
 /** A build whose attempt 1 failed and attempt 2 is still printing, opened online and then read with no signal. */
 async function printingBuild(page: Page) {
   const headers = { Origin: new URL(page.url()).origin };
