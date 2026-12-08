@@ -252,6 +252,9 @@ export function BuildsSection() {
           <Label>A suggested worked, and a suggested partly</Label>
           <OutcomePicker value={null} onChange={() => undefined} suggested="success" />
           <OutcomePicker value={null} onChange={() => undefined} suggested="partial" />
+          <Label>Flat outcome picker: one soft track inside a card that is already raised (the print card)</Label>
+          <OutcomePicker value={null} onChange={() => undefined} size="md" flat suggested="success" />
+          <OutcomePicker value="partial" onChange={() => undefined} size="md" flat />
           <PhotoReadNote read={sampleRead} />
           <PhotoReadNote read={{ ...sampleRead, status: "reading", outcome: null, reason: null, failureTags: [] }} />
           <Label>

@@ -193,7 +193,7 @@ export function PrintingCard({
     <IconButton
       icon={CameraIcon}
       label="Snap this print"
-      variant="secondary"
+      variant="quiet"
       size="sm"
       onClick={() => (hasCamera ? camera.current?.click() : snapPrint(aim))}
     />
@@ -427,6 +427,7 @@ export function PrintingCard({
               picked={picked}
               photoRead={attempt.photoRead}
               withTags={false}
+              flat
               brief={inRow && !!lead}
               reasonHidden={inRow}
               pinned={desktop === "wide" || desktop === "stack"}
@@ -517,6 +518,7 @@ export function PrintingCard({
                       finish(outcome);
                     }}
                     size="md"
+                    flat
                     suggested={attempt.photoRead?.outcome ?? null}
                   />
                   {/* Left for the sheet in Now's row: the suggested answer keeps its sparkle. */}

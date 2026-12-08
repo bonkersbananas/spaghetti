@@ -75,6 +75,11 @@ interface OutcomePickerProps {
   /** "lg" in the attempt sheet (one tap, thumb-sized); "md" where it is a secondary choice. */
   size?: "md" | "lg";
   /**
+   * One calm row for inside a card (the print card's "How did it go?"): the three choices share one soft track, flat,
+   * with no raised tile of their own, so the card stays the only raised thing. Same targets, icons, words and colors.
+   */
+  flat?: boolean;
+  /**
    * The outcome Claude suggests from the photo (decision 0023): hinted on its button, never picked. Tapping it picks it
    * like any other; nothing is saved until then.
    */
@@ -87,13 +92,24 @@ interface OutcomePickerProps {
  * picked one in its color. A failure is recorded with the same care as a
  * success, so spaghetti is never styled as an error.
  */
-export function OutcomePicker({ value, onChange, size = "lg", suggested = null, className }: OutcomePickerProps) {
+export function OutcomePicker({
+  value,
+  onChange,
+  size = "lg",
+  flat = false,
+  suggested = null,
+  className,
+}: OutcomePickerProps) {
   // The picked icon springs in, but only for a pick made here: opening an attempt that already has an outcome doesn't.
   const [picked, setPicked] = useState(false);
   const kind = picked && value === "failed";
   return (
     <>
-      <div role="radiogroup" aria-label="How did it go?" className={cn("grid grid-cols-3 gap-2.5", className)}>
+      <div
+        role="radiogroup"
+        aria-label="How did it go?"
+        className={cn(flat ? "bg-ink/5 grid grid-cols-3 gap-1 rounded-lg p-1" : "grid grid-cols-3 gap-2.5", className)}
+      >
         {OUTCOMES.map((outcome) => {
           const OutcomeIcon = outcomeIcons[outcome];
           const selected = value === outcome;
@@ -112,12 +128,18 @@ export function OutcomePicker({ value, onChange, size = "lg", suggested = null, 
               }}
               className={cn(
                 "pressable focus-ring relative flex flex-col items-center justify-center gap-1.5 rounded-lg font-semibold",
-                size === "lg" ? "text-body h-22 md:h-20" : "text-small h-16 gap-1",
+                flat
+                  ? "text-small h-14 gap-1 rounded-md"
+                  : size === "lg"
+                    ? "text-body h-22 md:h-20"
+                    : "text-small h-16 gap-1",
                 selected
                   ? cn(selectedStyles[outcome], "ring-2 ring-inset")
                   : hinted
-                    ? cn(suggestedStyles[outcome], "hover:bg-ink/4")
-                    : "bg-tile text-ink-soft shadow-soft hover:text-ink hover:shadow-raised",
+                    ? cn(suggestedStyles[outcome], "hover:bg-ink/4", flat && "rounded-md")
+                    : flat
+                      ? "text-ink-soft hover:text-ink hover:bg-ink/5"
+                      : "bg-tile text-ink-soft shadow-soft hover:text-ink hover:shadow-raised",
               )}
             >
               {/* Picked is the bold weight, not duotone: duotone redraws "Partly" as a circle with one slash, which reads as a prohibited sign.
@@ -132,7 +154,11 @@ export function OutcomePicker({ value, onChange, size = "lg", suggested = null, 
                 transition={outcome === "failed" ? spring.gentle : spring.snappy}
                 className={cn("relative flex", hinted && suggestedIcons[outcome])}
               >
-                <OutcomeIcon size={size === "lg" ? 30 : 24} weight={selected ? "bold" : "regular"} aria-hidden />
+                <OutcomeIcon
+                  size={flat ? 22 : size === "lg" ? 30 : 24}
+                  weight={selected ? "bold" : "regular"}
+                  aria-hidden
+                />
                 {selected && picked && outcome === "success" && <Sprinkle />}
               </m.span>
               {OUTCOME_LABELS[outcome]}
