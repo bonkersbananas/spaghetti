@@ -285,6 +285,11 @@ test("the rest of the screens and the settings sheets open", async ({ page, isMo
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
   await screen(page, "/printer", /X2D|Printer/);
+  await expect(page.getByText("of printing so far")).toBeVisible();
+  await page
+    .getByRole("button", { name: /more, all fine|tasks, all fine/ })
+    .click({ timeout: 2000 })
+    .catch(() => {});
   await page
     .getByRole("button", { name: /Check the belts/ })
     .first()
