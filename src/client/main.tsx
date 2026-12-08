@@ -8,7 +8,7 @@ import { StrictMode } from "react";
 import { focusContentAfterMoves } from "./lib/focus-content";
 import { followTextSize, stopPageZoom } from "./lib/no-page-zoom";
 import { registerServiceWorker } from "./lib/offline";
-import { MAX_AGE, persistOptions, recordFetch, refetchRestored } from "./lib/persist";
+import { MAX_AGE, persistOptions, recordFetch, refetchRestored, saveWhenLeaving } from "./lib/persist";
 import { isBackMove, trackMoves } from "./lib/previous-path";
 import { createRoot } from "./lib/react-root";
 import { RouterError } from "./lib/router-error";
@@ -65,6 +65,7 @@ stopPageZoom();
 followTouchPress();
 followTextSize();
 registerServiceWorker();
+saveWhenLeaving(queryClient);
 
 const root = document.getElementById("root");
 if (!root) throw new Error("#root is missing from index.html");
