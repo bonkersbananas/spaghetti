@@ -1,7 +1,7 @@
 import { sanitizeCached } from "@shared/sanitize-cache";
 import { trimCache } from "@shared/trim-cache";
 import type { Query, QueryClient } from "@tanstack/react-query";
-import { useQueryClient } from "@tanstack/react-query";
+import { dehydrate, useQueryClient } from "@tanstack/react-query";
 import type { PersistedClient, Persister } from "@tanstack/react-query-persist-client";
 import { useCallback, useSyncExternalStore } from "react";
 import { appVersion } from "./app-version";
@@ -109,20 +109,55 @@ const enqueue = <T>(job: () => Promise<T>): Promise<T> => {
 };
 
 /**
- * Resolves when the browser has nothing to do (or after 2 s). Trimming the cache measures it with JSON.stringify and
+ * Resolves when the browser has nothing to do (or after 0.6 s). Trimming the cache measures it with JSON.stringify and
  * the write clones it: tens of milliseconds on a phone, and the throttled save lands wherever the clock says, so a
  * tap that changed the screen would wait for it. The snapshot is already taken; only the work waits.
  */
 const idle = () =>
   new Promise<void>((resolve) => {
-    if ("requestIdleCallback" in window) requestIdleCallback(() => resolve(), { timeout: 2000 });
+    if ("requestIdleCallback" in window) requestIdleCallback(() => resolve(), { timeout: 600 });
     else setTimeout(resolve, 500);
   });
+
+/**
+ * The snapshot written as the page was hidden or left. A page that is going gets no idle moment, and a save that waits
+ * for one (or behind another write) is lost with it: a list that arrived a moment before a reload or a lost signal
+ * would open offline as it was one visit earlier. This one starts its write at once, and any older save still
+ * waiting is dropped, so it can't land over it.
+ */
+let last: PersistedClient | null = null;
+
+/**
+ * Called once with the app's query client: when the page hides, the cache is written as it is, at once.
+ */
+export function saveWhenLeaving(queryClient: QueryClient) {
+  const snapshot = (): PersistedClient => ({
+    buster: CACHE_VERSION,
+    timestamp: Date.now(),
+    clientState: dehydrate(queryClient, persistOptions.dehydrateOptions),
+  });
+  const leave = () => {
+    // Before what was kept is back in the cache, it would be overwritten by an empty one.
+    if (!restored) return;
+    last = snapshot();
+    void save(last).catch(() => undefined);
+  };
+  addEventListener("pagehide", leave);
+  addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") return leave();
+    // Shown again: what changed while it was hidden (a live refresh) is saved too, as the hidden page left it dropped.
+    if (last) {
+      last = null;
+      void persister.persistClient(snapshot());
+    }
+  });
+}
 
 /** The newest snapshot waiting for an idle moment, and the save that will write it (older ones are dropped). */
 let waiting: { client: PersistedClient; done: Promise<void> } | null = null;
 
 async function save(client: PersistedClient) {
+  if (last && client !== last) return;
   const user = rememberedUser();
   if (!user) return store.clear();
   const trimmed = trimCache(client, fetchedAt, { limits: LIMITS, maxBytes: MAX_BYTES });
@@ -135,6 +170,8 @@ async function save(client: PersistedClient) {
     fetchedAt: Object.fromEntries([...fetchedAt].filter(([hash]) => hashes.has(hash))),
   });
 }
+
+let restored = false;
 
 export const persister: Persister = {
   persistClient: (client) => {
@@ -166,7 +203,11 @@ export const persister: Persister = {
       }
       changed();
       return sanitizeCached(stored.client);
-    }).catch(() => undefined),
+    })
+      .catch(() => undefined)
+      .finally(() => {
+        restored = true;
+      }),
   removeClient: () => clearPersistedQueries(),
 };
 
