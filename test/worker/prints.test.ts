@@ -328,6 +328,24 @@ describe("a print the bridge files", () => {
     expect((await itemOf(ownId)).title).toBe(name);
   });
 
+  it("retitles a build the bridge made before '+' was a space, and leaves a title a person changed", async () => {
+    for (const [title, expected] of [
+      ["Robot+ramp+3+mf", "Robot ramp"],
+      ["Robot+ramp+3+mf (mine)", "Robot+ramp+3+mf (mine)"],
+    ] as const) {
+      const ownId = uuid();
+      expect(
+        (await asBridge("/api/items", { method: "POST", json: { id: ownId, title, stage: "building" } })).status,
+      ).toBe(201);
+      const response = await asBridge(`/api/items/${ownId}/attempts`, {
+        method: "POST",
+        json: { id: uuid(), printedAt: Date.now(), print: { name: "robot+ramp+3+mf" } },
+      });
+      expect(response.status).toBe(201);
+      expect((await itemOf(ownId)).title).toBe(expected);
+    }
+  });
+
   it("leaves a person's attempts and other agents' alone", async () => {
     const glass = await glassMarkers();
     const own = await build("UOBF-fit-test-ring(2)");

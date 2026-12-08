@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  bridgeTitle,
   coreKey,
   filedWords,
   looseKey,
@@ -129,6 +130,14 @@ describe("Carl Oscar's fit-test ring", () => {
     // Only a trailing number in parentheses is a copy: words in parentheses stay, and so does the rest's case.
     ["Smiley Box (print in place)", "Smiley Box (print in place)"],
     ["3DBenchy", "3DBenchy"],
+    // '+' joining words is a space; ' + ' with spaces is a real plus; a mangled ".3mf" ending ("+3+mf") goes.
+    ["X+and+P+Series+Poop+Tray.3mf", "X and P Series Poop Tray"],
+    ["Contenitori+Impilabili+v2+altezze.3mf", "Contenitori Impilabili v2 altezze"],
+    ["Keychain Chain + Key Ring", "Keychain Chain + Key Ring"],
+    ["Base - salt keeper + Lid - rimming dish", "Base salt keeper + Lid rimming dish"],
+    ["robot+ramp+3+mf", "Robot ramp"],
+    ["robot+ramp+3mf", "Robot ramp"],
+    ["C++ holder", "C++ holder"],
     ["Model (2) of the bridge", "Model (2) of the bridge"],
   ])("titles a build the printer makes for %s as %s", (name, title) => {
     expect(readableTitle(name)).toBe(title);
@@ -1096,5 +1105,12 @@ describe("Dec 5-6: prints a person moved by hand, six shapes (decision 0093, ame
         expect(place(name, [tugboat, hooks, gnome, bowl])).toEqual({ kind: "none" });
       }
     });
+  });
+});
+
+describe("bridgeTitle", () => {
+  it("is the title before '+' read as a space", () => {
+    expect(bridgeTitle("robot+ramp+3+mf")).toBe("Robot+ramp+3+mf");
+    expect(bridgeTitle("bath-boat(2)")).toBe("Bath boat");
   });
 });
