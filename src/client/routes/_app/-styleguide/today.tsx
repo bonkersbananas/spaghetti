@@ -247,7 +247,7 @@ export function TodaySection() {
             <Panel className="flex flex-col gap-1">
               <Link to="/printer" className={quietRowClass}>
                 <QuietRowContent icon={ClockIcon}>
-                  <span className="text-ink font-semibold">Clean the build plate: it's been 19 days</span>
+                  <span className="text-ink font-semibold">Clean the build plate: 19 days overdue</span>
                   <span className="text-ink-faint">. 1 more due</span>
                 </QuietRowContent>
               </Link>
