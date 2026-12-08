@@ -29,7 +29,7 @@ export function NameChips({ items, visible = 4, label }: { items: NameChip[]; vi
     <div className="flex flex-col gap-1">
       <ul ref={list} aria-label={label} className="m-0 flex list-none flex-wrap gap-x-2 gap-y-2 p-0">
         {shown.map((item) => (
-          <li key={item.id} className="flex min-w-0 max-w-full">
+          <li key={item.id} className="flex max-w-full min-w-0">
             {item.link({ className: cn(chip), children: <span className="truncate">{item.label}</span> })}
           </li>
         ))}

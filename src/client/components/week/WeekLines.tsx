@@ -164,7 +164,8 @@ export function WeekLines({ week, people }: WeekLinesProps) {
               )
             }
           >
-            {commentsLine(week.comments.total, talkers.map(whoIs), me)}.
+            {commentsLine(week.comments.total, talkers.map(whoIs), me)}
+            {week.comments.threads.length > 0 ? " on" : "."}
           </Line>
         )}
         {week.grams !== null && (

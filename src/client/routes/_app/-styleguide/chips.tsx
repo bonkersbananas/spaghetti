@@ -3,13 +3,21 @@ import { useState } from "react";
 import { Chip, MoreChip, ToggleChip } from "@/components/ui/Chip";
 import { ClaudeLine } from "@/components/ui/ClaudeLine";
 import * as Icons from "@/components/ui/icons";
+import { type NameChip, NameChips } from "@/components/ui/NameChips";
 import { SectionHeading } from "@/components/ui/SectionHeading";
 import { toast } from "@/components/ui/Toast";
-import { type NameChip, NameChips } from "@/components/ui/NameChips";
 import { ValueChip } from "@/components/ui/ValueChip";
 import { Label, Panel, Section } from "./shared";
 
-const names = ["Tugboat", "Cable comb", "Soap dish", "Jar lid tags", "Phone stand", "Drawer divider", "Plant label"].map(
+const names = [
+  "Tugboat",
+  "Cable comb",
+  "Soap dish",
+  "Jar lid tags",
+  "Phone stand",
+  "Drawer divider",
+  "Plant label",
+].map(
   (label): NameChip => ({
     id: label,
     label,
