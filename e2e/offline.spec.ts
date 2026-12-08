@@ -347,6 +347,34 @@ test("photos seen online, and the thumbnails below the fold, show with no connec
   await expect.poll(() => picturesLoaded(page)).toBe(true);
 });
 
+test("what a page has just learned is written when it is hidden, without waiting for an idle moment", async ({
+  page,
+}) => {
+  // No idle moment ever comes (a busy phone), so only the write on hiding can save the newer list.
+  await page.addInitScript(() => {
+    window.requestIdleCallback = () => 0;
+  });
+  await signIn(page);
+  const headers = { Origin: new URL(page.url()).origin };
+  await page.request.post("/api/items", { headers, data: { id: crypto.randomUUID(), title: "Fresh idea" } });
+  await page.goto("/ideas");
+  await expect(page.getByRole("link", { name: /Fresh idea/ })).toBeVisible();
+  const saved = () =>
+    page.evaluate(
+      () =>
+        new Promise<string>((resolve) => {
+          const open = indexedDB.open("spaghetti-cache", 1);
+          open.onsuccess = () => {
+            const get = open.result.transaction("queries").objectStore("queries").get("client");
+            get.onsuccess = () => resolve(JSON.stringify(get.result ?? null));
+          };
+        }),
+    );
+  expect(await saved()).not.toContain("Fresh idea");
+  await page.evaluate(() => dispatchEvent(new Event("pagehide")));
+  await expect.poll(saved, { timeout: 2000 }).toContain("Fresh idea");
+});
+
 /** A build whose attempt 1 failed and attempt 2 is still printing, opened online and then read with no signal. */
 async function printingBuild(page: Page) {
   const headers = { Origin: new URL(page.url()).origin };
