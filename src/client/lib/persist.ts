@@ -152,7 +152,7 @@ export function saveWhenLeaving(queryClient: QueryClient) {
     void persister.persistClient(snapshot());
   };
   addEventListener("visibilitychange", () => (document.visibilityState === "hidden" ? leave() : shown()));
-  addEventListener("pageshow", (event) => {
+  addEventListener("pageshow", (event: PageTransitionEvent) => {
     if (event.persisted) shown();
   });
 }
