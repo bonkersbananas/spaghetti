@@ -232,7 +232,13 @@ function FileLine({ file, folded, children }: { file: AttemptFile; folded?: bool
   return (
     <div className="flex flex-col gap-1">
       {children}
-      <FoldButton ref={fold} onClick={() => setOpen(false)}>
+      <FoldButton
+        ref={fold}
+        onClick={() => {
+          moved.current = true;
+          setOpen(false);
+        }}
+      >
         Show less
       </FoldButton>
     </div>
