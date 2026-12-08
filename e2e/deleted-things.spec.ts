@@ -139,6 +139,11 @@ test("a deleted comment, spool, recipe and upkeep task come back where they live
     await back(made.upkeep.name).click();
     await view(page, "Upkeep task back");
     await expect(page).toHaveURL(/\/printer$/);
+    await expect(page.getByText("of printing so far")).toBeVisible();
+    await page
+      .getByRole("button", { name: /more, all fine|tasks, all fine/ })
+      .click({ timeout: 2000 })
+      .catch(() => {});
     await expect(page.getByText(made.upkeep.name).first()).toBeVisible();
   } finally {
     await putAway(page, made);

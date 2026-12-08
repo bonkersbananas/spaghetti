@@ -45,6 +45,11 @@ test("shopping: a name typed and not entered is still there after a reload", asy
 
 test("upkeep: a note typed in Done and the sheet closed comes back", async ({ page }) => {
   await page.goto("/printer");
+  await expect(page.getByText("of printing so far")).toBeVisible();
+  await page
+    .getByRole("button", { name: /more, all fine|tasks, all fine/ })
+    .click({ timeout: 2000 })
+    .catch(() => {});
   const task = "Empty the purge chute";
   await page.getByRole("button", { name: `Done: ${task}` }).click();
   await page.getByRole("dialog", { name: task }).getByLabel("A note (optional)").fill("Audit note");
@@ -78,6 +83,11 @@ test("a comment edit left by a reload without leaving the field is saved", async
 
 test("upkeep: an interval typed in a task and the sheet closed with Escape is saved", async ({ page }) => {
   await page.goto("/printer");
+  await expect(page.getByText("of printing so far")).toBeVisible();
+  await page
+    .getByRole("button", { name: /more, all fine|tasks, all fine/ })
+    .click({ timeout: 2000 })
+    .catch(() => {});
   await page
     .getByRole("button", { name: /Check the belts/ })
     .first()
