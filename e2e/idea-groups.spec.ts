@@ -53,7 +53,7 @@ test("@phone the inbox is in time: a card for two days ago, a tile under last we
   // Last week's Wednesday at noon in Stockholm: in last week whatever day it is now, and more than three days ago.
   const lastWednesday = startOfZonedDay(addWeeks(mondayOf(now), -1)) + 2 * DAY + 12 * 3_600_000;
   await seed(page, [
-    { title: "Two days ago", createdAt: recently(2 * DAY) },
+    { title: "Two days ago", createdAt: now - 2 * DAY },
     { title: "Last week's model", createdAt: lastWednesday, note: MODEL },
   ]);
   const oldMonth = await seedOldMonth(page);
