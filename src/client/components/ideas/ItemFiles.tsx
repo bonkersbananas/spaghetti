@@ -29,7 +29,7 @@ export default function ItemFiles({
   /**
    * On a phone: with several files, each sliced one is a compact row (plate, its whole name over two lines, time,
    * grams, quality) that opens its full card; a file that needs a look (failed, not sliced) keeps its card. Past
-   * `FOLD_AFTER` rows the rest wait behind "Show all".
+   * `FOLD_AFTER` rows the rest wait behind "Show N more files".
    */
   folded?: boolean;
   /** Opens the picker: a quiet "Add a file" ends the list (a build, where the file list is the place to add one). */
@@ -45,8 +45,10 @@ export default function ItemFiles({
   } else if (files.length < seen) setSeen(files.length);
   if (!files.length) return null;
   const rows = !!folded && files.length > 1;
-  const hidden = rows && !all && files.length > FOLD_AFTER + 1 ? files.length - FOLD_AFTER : 0;
-  const shown = hidden ? files.slice(0, FOLD_AFTER) : files;
+  // Past the fifth only settled files fold away: one that needs a look (failed, not sliced, saving) stays in view.
+  const folding = rows && !all && files.length > FOLD_AFTER + 1;
+  const shown = folding ? files.filter((file, at) => at < FOLD_AFTER || !isSettled(file)) : files;
+  const hidden = files.length - shown.length;
   return (
     <section aria-labelledby={`files-${itemId}`} className="my-1 flex flex-col gap-2">
       <Overline as="h2" id={`files-${itemId}`} count={files.length}>
@@ -108,8 +110,7 @@ function foldedPieces(file: AttemptFile): string[] {
 
 function FileLine({ file, folded, children }: { file: AttemptFile; folded?: boolean; children: ReactNode }) {
   const [open, setOpen] = useState(false);
-  const settled =
-    !(file as { pending?: boolean }).pending && (file.kind !== "model" || file.slice?.status === "sliced");
+  const settled = isSettled(file);
   const name = file.name.replace(/(\.gcode)?\.(3mf|stl|obj|step)$/i, "");
   if (!folded || open || !settled) return children;
   return (
