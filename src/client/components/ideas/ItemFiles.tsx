@@ -92,10 +92,14 @@ export default function ItemFiles({
   );
 }
 
-/** What a folded file's second line says: "est. 36 min · 10.6 g · Standard". */
 /** Rows shown before "Show N more files" (a phone, a page with many files). */
 const FOLD_AFTER = 5;
 
+/** A file with nothing to do: not saving, and a model that is sliced. Only these fold to a row. */
+const isSettled = (file: AttemptFile) =>
+  !(file as { pending?: boolean }).pending && (file.kind !== "model" || file.slice?.status === "sliced");
+
+/** What a folded file's second line says: "est. 36 min · 10.6 g · Standard". */
 function foldedPieces(file: AttemptFile): string[] {
   const slicing = file.slice?.settings;
   const quality = slicing ? qualityOf(slicing.layerHeight, slicing.slicing?.nozzle)?.label : undefined;
