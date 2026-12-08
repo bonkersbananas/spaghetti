@@ -533,7 +533,7 @@ const Idea = memo(function Idea({ item }: { item: ItemView }) {
             <DraftNote item={item} title={title} note={note} readOnly={readOnly} />
             {files.length > 0 && (
               <Suspense fallback={null}>
-                <ItemFiles itemId={item.id} files={files} readOnly={readOnly || item.pending} />
+                <ItemFiles itemId={item.id} files={files} readOnly={readOnly || item.pending} folded={!isDesktop} />
               </Suspense>
             )}
             <div className="-mx-3 -mt-1 flex flex-wrap items-center gap-x-1">

@@ -20,7 +20,9 @@ import { OutcomeChip, OutcomePicker } from "@/components/builds/Outcome";
 import { OutcomeStrip } from "@/components/builds/OutcomeStrip";
 import { PhotoReadNote } from "@/components/builds/PhotoReadNote";
 import { PartLine } from "@/components/builds/parts/PartsSection";
+import { FileCard } from "@/components/builds/SlicerFile";
 import { TagPicker } from "@/components/builds/TagPicker";
+import { FileRow, FoldButton } from "@/components/ideas/ItemFiles";
 import { ACTION_ROOM, ActionCard } from "@/components/ui/ActionCard";
 import { Button } from "@/components/ui/Button";
 import * as Icons from "@/components/ui/icons";
@@ -219,6 +221,36 @@ const sampleProgress = partProgress(sampleParts, [
   { outcome: "success", parts: [{ partId: "bins", count: 5 }] },
 ]);
 
+const sampleFile = {
+  id: "sample-file",
+  name: "Parametric_Stackable_Bins_Gridfinity_Compatible_42x42x21.stl",
+  size: 120_000,
+  stored: true,
+  hasThumb: false,
+  plate: 1,
+  plateCount: 1,
+  slicer: null,
+  prefill: { estimatedMinutes: 96, weightGrams: 24.5 },
+  objects: [],
+  createdAt: 0,
+};
+
+function SampleFiles() {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="flex max-w-sm flex-col gap-1">
+      {open ? (
+        <>
+          <FileCard name={sampleFile.name} meta={["plate 1 of 1", "est. 1 h 36 min", "120 KB"]} raised />
+          <FoldButton onClick={() => setOpen(false)}>Show less</FoldButton>
+        </>
+      ) : (
+        <FileRow file={sampleFile} onOpen={() => setOpen(true)} />
+      )}
+    </div>
+  );
+}
+
 export function BuildsSection() {
   const [outcome, setOutcome] = useState<Outcome | null>("failed");
   const [failureTags, setFailureTags] = useState(["spaghetti"]);
@@ -371,6 +403,8 @@ export function BuildsSection() {
           </ol>
           <Label>Earlier attempts fold to rows: tap one to open it in place, the caret folds it back</Label>
           <EarlierAttempts />
+          <Label>Files on a phone: a sliced file is a row, tap it to open its card, "Show less" folds it back</Label>
+          <SampleFiles />
           <Label>PhotoRow: the compact row (sm, md, lg; no photo shows a tile)</Label>
           <div className="flex flex-col">
             <PhotoRow link={{ to: "/styleguide" }} photo={null} tile={<Icons.BuildsIcon size={24} />} size="md">
