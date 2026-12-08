@@ -404,6 +404,46 @@ test("a page back from the back/forward cache saves again", async ({ page }) => 
   await expect.poll(holds).toBe(true);
 });
 
+test("a copy from another build is dropped and the first visit saves a new one", async ({ page }) => {
+  await signIn(page);
+  const headers = { Origin: new URL(page.url()).origin };
+  await page.request.post("/api/items", { headers, data: { id: crypto.randomUUID(), title: "After deploy" } });
+  await page.goto("/ideas");
+  const copy = () =>
+    page.evaluate(
+      () =>
+        new Promise<string>((resolve) => {
+          const open = indexedDB.open("spaghetti-cache", 1);
+          open.onsuccess = () => {
+            const get = open.result.transaction("queries").objectStore("queries").get("client");
+            get.onsuccess = () => resolve(JSON.stringify(get.result ?? null));
+          };
+        }),
+    );
+  await expect.poll(copy).toContain("After deploy");
+  // As a deploy leaves it: a copy with another build's buster.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const open = indexedDB.open("spaghetti-cache", 1);
+        open.onsuccess = () => {
+          const store = open.result.transaction("queries", "readwrite").objectStore("queries");
+          const get = store.get("client");
+          get.onsuccess = () => {
+            const row = get.result;
+            row.client.buster = "an older build";
+            row.client.clientState.queries = [];
+            const put = store.put(row);
+            put.onsuccess = () => resolve();
+          };
+        };
+      }),
+  );
+  await page.reload();
+  await expect(page.getByRole("link", { name: /After deploy/ })).toBeVisible();
+  await expect.poll(copy).toContain("After deploy");
+});
+
 /** A build whose attempt 1 failed and attempt 2 is still printing, opened online and then read with no signal. */
 async function printingBuild(page: Page) {
   const headers = { Origin: new URL(page.url()).origin };

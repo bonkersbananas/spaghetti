@@ -221,7 +221,8 @@ export const persister: Persister = {
       .finally(() => {
         restored = true;
       }),
-  removeClient: () => clearPersistedQueries(),
+  // The library asks for this itself when the stored copy is expired or from another build: saving carries on.
+  removeClient: () => wipe(),
 };
 
 export const persistOptions = {
@@ -234,6 +235,10 @@ export const persistOptions = {
 /** Forgets everything kept for offline reading. Signing out calls it, like the photo cache. */
 export function clearPersistedQueries(): Promise<void> {
   clearedFor = { user: rememberedUser()?.id ?? null };
+  return wipe();
+}
+
+function wipe(): Promise<void> {
   fetchedAt.clear();
   changed();
   return enqueue(() => store.clear()).catch(() => undefined);
