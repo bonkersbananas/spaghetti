@@ -108,7 +108,10 @@ export function OutcomePicker({
       <div
         role="radiogroup"
         aria-label="How did it go?"
-        className={cn(flat ? "bg-ink/5 grid grid-cols-3 gap-1 rounded-lg p-1" : "grid grid-cols-3 gap-2.5", className)}
+        className={cn(
+          flat ? "bg-channel grid grid-cols-3 gap-1 rounded-lg p-1" : "grid grid-cols-3 gap-2.5",
+          className,
+        )}
       >
         {OUTCOMES.map((outcome) => {
           const OutcomeIcon = outcomeIcons[outcome];
@@ -138,7 +141,7 @@ export function OutcomePicker({
                   : hinted
                     ? cn(suggestedStyles[outcome], "hover:bg-ink/4", flat && "rounded-md")
                     : flat
-                      ? "text-ink-soft hover:text-ink hover:bg-ink/5"
+                      ? "text-ink-soft hover:text-ink hover:bg-lifted hover:shadow-soft active:bg-lifted active:shadow-soft"
                       : "bg-tile text-ink-soft shadow-soft hover:text-ink hover:shadow-raised",
               )}
             >

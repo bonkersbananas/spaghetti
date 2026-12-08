@@ -195,6 +195,7 @@ export function PrintingCard({
       label="Snap this print"
       variant="quiet"
       size="sm"
+      className="bg-ink/6! rounded-full!"
       onClick={() => (hasCamera ? camera.current?.click() : snapPrint(aim))}
     />
   );

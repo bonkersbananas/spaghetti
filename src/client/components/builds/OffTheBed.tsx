@@ -89,7 +89,7 @@ export function OffTheBed({
           </span>
           {shortcut && <Kbd keys={shortcut} />}
         </p>
-        {snap && <div className="shrink-0">{snap}</div>}
+        {snap && <div className="-m-1.5 shrink-0">{snap}</div>}
         {onPhotos && !snap && !photoRead && (
           <>
             <Button
