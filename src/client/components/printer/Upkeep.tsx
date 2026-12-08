@@ -109,7 +109,7 @@ export function Upkeep() {
                   >
                     <span className="text-body text-ink-soft min-w-0 flex-1 truncate">{task.name}</span>
                     <span className="text-small text-ink-faint tabular shrink-0">{comingWords(task)}</span>
-                    <UpkeepMeter mark fraction={task.fraction} label={comingWords(task)} />
+                    <UpkeepMeter mark fraction={task.fraction} label={comingWords(task)} className="max-md:hidden" />
                   </button>
                   <IconButton
                     size="sm"

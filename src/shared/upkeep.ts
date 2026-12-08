@@ -144,12 +144,14 @@ function gap(task: UpkeepGapTask): { amount: number; unit: "h" | "days" } {
 
 const daysWord = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
 
-/** How late a due task is, short: "110 h overdue", "10 days overdue", "due now" in its first hour or day. */
+/** How late a due task is, short: "110 h overdue", "10 days overdue", "12 months overdue", "due now" in its first hour or day. */
 export function overdueWords(task: UpkeepGapTask): string {
   const { amount, unit } = gap(task);
   const n = Math.floor(amount);
   if (n < 1) return "due now";
-  return unit === "h" ? `${n} h overdue` : `${daysWord(n)} overdue`;
+  if (unit === "h") return `${n} h overdue`;
+  // A long neglect reads as months, not as a number that means nothing.
+  return n >= 60 ? `${Math.round(n / 30)} months overdue` : `${daysWord(n)} overdue`;
 }
 
 /** How long a task that is not due has left, short: "in 40 h", "in 5 days", "in 3 weeks", "in 4 months". */

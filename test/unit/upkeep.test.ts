@@ -126,6 +126,7 @@ describe("how far off a task is, short", () => {
     expect(overdueWords({ ...hours, sinceHours: 160, sinceDays: 10 })).toBe("110 h overdue");
     expect(overdueWords({ ...days, sinceHours: 0, sinceDays: 24.5 })).toBe("10 days overdue");
     expect(overdueWords({ ...days, sinceHours: 0, sinceDays: 15.2 })).toBe("1 day overdue");
+    expect(overdueWords({ ...days, sinceHours: 0, sinceDays: 400 })).toBe("13 months overdue");
     expect(overdueWords({ ...hours, sinceHours: 50.2, sinceDays: 1 })).toBe("due now");
   });
   it("says how long a task that is not due has left", () => {
