@@ -194,7 +194,16 @@ export async function photoJob(ctx: JobContext, payload: Extract<JobPayload, { t
   form.set("takenAt", String(payload.takenAt));
   form.set("large", new File([bytes as BlobPart], "frame.jpg", { type: "image/jpeg" }));
   form.set("thumb", new File([bytes as BlobPart], "frame.jpg", { type: "image/jpeg" }));
-  await ctx.api.putPhoto(ref.itemId, stableId(ref.attemptId, "photo"), form);
+  try {
+    await ctx.api.putPhoto(ref.itemId, stableId(ref.attemptId, "photo"), form);
+  } catch (error) {
+    // The attempt or its build is gone (the app keeps the printer's own calibration runs out of sight): nothing to show.
+    if (error instanceof HttpError && error.status === 404) {
+      ctx.log(`No place for the frame of "${payload.job.name}": its build is gone.`);
+      return;
+    }
+    throw error;
+  }
 }
 
 /** Runs the plan against the app. Returns the trays nobody could match, for the Printer page. */
