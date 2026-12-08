@@ -6,6 +6,7 @@
 import { and, desc, eq, gte, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
 import type { AttemptMoved, AttemptPrint } from "../shared/api.ts";
 import { byPrintTime } from "../shared/attempts.ts";
+import { isAutoCalibration } from "../shared/calibration.ts";
 import type { ChangeActor } from "../shared/changes.ts";
 import {
   bridgeTitle,
@@ -395,7 +396,7 @@ export async function printViews(
       print: job
         ? {
             name: job.name,
-            placed: job.placed,
+            placed: job.placed === "calibration" ? "new" : job.placed,
             reasons: here && job.placed === "matched" ? job.reasons : [],
             asking: here && job.asking,
             ownItemId: ownBuildOf(job),
@@ -487,6 +488,43 @@ export async function fileThePrint(
   // Only the printer bridge's own print: another agent sending print facts files its attempt where it says.
   if (!via || !(await isBridgeAgent(db, via))) return null;
   if (!(await isFreshPrinterBuild(db, item, via, now.getTime()))) return null;
+  // The printer's own calibration run (flow dynamics and the like): nothing to judge, so no build and no question. The
+  // attempt the bridge asks for is kept out of sight with its build, as if they had never been, and the print's row
+  // stays as history.
+  if (isAutoCalibration(print?.name) || isAutoCalibration(print?.gcodeFile)) {
+    return {
+      calibration: true as const,
+      unsure: false,
+      target: item,
+      statements: (attemptId: string, actor: ChangeActor) => [
+        // Hidden from Deleted like a build merged away: it points at itself, so there is no other build.
+        db
+          .update(items)
+          .set({ deletedAt: now, mergedInto: item.id })
+          .where(and(eq(items.id, item.id), isNull(items.deletedAt))),
+        recordChange(db, { entity: "item", id: item.id, itemId: item.id, action: "deleted", actor }),
+        db.update(attempts).set({ deletedAt: now }).where(eq(attempts.id, attemptId)),
+        db
+          .insert(printJobs)
+          .values({
+            trays: null,
+            name: print?.name ?? item.title,
+            gcodeFile: print?.gcodeFile ?? null,
+            plate: print?.plate ?? null,
+            estimateMinutes: print?.estimateMinutes ? Math.round(print.estimateMinutes) : null,
+            fileId: null,
+            createdAt: now,
+            attemptId,
+            placed: "calibration",
+            reasons: [],
+            itemId: item.id,
+            ownTitle: item.title,
+            asking: false,
+          })
+          .onConflictDoNothing(),
+      ],
+    };
+  }
   const facts: PrintFacts = {
     name: print?.name ?? item.title,
     startedAt: printedAt,
@@ -526,6 +564,7 @@ export async function fileThePrint(
     createdAt: now,
   };
   return {
+    calibration: false as const,
     /** The matcher couldn't place it: the print asks, and Claude may be asked for a second opinion (decision 0080). */
     unsure: placement.kind !== "match" || !target,
     /** Where the attempt goes: the build it matched, or the printer's own. */
