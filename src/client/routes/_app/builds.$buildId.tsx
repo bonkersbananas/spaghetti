@@ -895,7 +895,7 @@ function Build({ item }: { item: ItemView }) {
                   itemId={item.id}
                   files={item.files}
                   readOnly={readOnly || item.pending}
-                  folded={item.attempts.length > 0 && !isDesktop}
+                  folded={!isDesktop}
                   onAdd={filePicker.open}
                 />
               )}
