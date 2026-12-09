@@ -108,8 +108,8 @@ export function MoveAttemptSheet({ open, onOpenChange, item, attempt, notThis, f
     "Its photos, note and outcome go with it. You can undo it."
   );
 
-  // The sheet's frame (title, search, "Its own build") is drawn first and the long list right after it.
-  const listed = useDeferredValue(true, false);
+  // The sheet's frame (title, search, "Its own build") is drawn first and the long list right after it, on every open (the sheet stays mounted while closed).
+  const listed = useDeferredValue(open, false);
   const empty = !suggested.length && !active.length && !finished.length && !foundIdeas.length;
   const first = suggested[0]?.build ?? active[0] ?? foundIdeas[0] ?? finished[0];
   // While searching on desktop, the row Enter takes is marked as the one in hand.
