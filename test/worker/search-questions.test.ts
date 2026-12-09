@@ -420,3 +420,63 @@ describe("did anything go wrong", () => {
     expect((await search("hinge")).failureFound).toBeUndefined();
   });
 });
+
+describe("did it help", () => {
+  it("reads 'did the brim help last time?' as the brim, not as the word 'help'", async () => {
+    const box = await createItem({ title: "Drawer divider set", stage: "building" });
+    const fixed = await logAttempt(box.id, {
+      outcome: "success",
+      note: "A 5 mm brim fixed the lifting",
+      settings: petg({ brim: true }),
+    });
+    expect(ids((await search("did the brim help last time")).attempts)).toEqual([fixed.id]);
+    expect(ids((await search("brim hjälpte")).attempts)).toEqual([fixed.id]);
+    // Alone, the word is still searched for as typed.
+    const alone = await logAttempt(box.id, { outcome: "success", note: "The fan helped" });
+    expect(ids((await search("helped")).attempts)).toEqual([alone.id]);
+  });
+});
+
+describe("title first", () => {
+  it("ranks a build whose title has the word above one that only has it in a note, though the word is rarer there", async () => {
+    const stand = await createItem({ title: "Headphone stand", stage: "building" });
+    const standTry = await logAttempt(stand.id, {
+      outcome: "success",
+      note: "A hook, one hook only: the hook held the headphones, hook after hook",
+    });
+    // Several builds with the word in their titles make it common there, which is what bm25 then holds against it.
+    const hallway = await createItem({ title: "Hook for the hallway", stage: "building" });
+    const hallwayTry = await logAttempt(hallway.id, {
+      outcome: "success",
+      note: "Held a coat and a very long story about everything else that this print did and how it went on the bed that day",
+    });
+    for (const title of [
+      "Towel hook",
+      "Hook for the bike helmet",
+      "Hook for the desiccant bag",
+      "Hook two",
+      "Hook three",
+      "Hook four",
+      "Hook five",
+    ]) {
+      const other = await createItem({ title, stage: "building" });
+      await logAttempt(other.id, { outcome: "success", note: "Fine" });
+    }
+    const found = await search("hook");
+    const titled = ids(found.attempts).indexOf(hallwayTry.id);
+    const noted = ids(found.attempts).indexOf(standTry.id);
+    expect(titled).toBeGreaterThanOrEqual(0);
+    expect(titled).toBeLessThan(noted);
+    expect(found.builds.at(-1)?.item.id).not.toBe(hallway.id);
+    expect(found.builds.map((hit) => hit.item.id)).not.toContain(stand.id);
+  });
+
+  it("keeps what the question prefers first: a failed print on a titled build does not lead 'what worked'", async () => {
+    const stand = await createItem({ title: "Headphone stand", stage: "building" });
+    const worked = await logAttempt(stand.id, { outcome: "success", note: "The hook held" });
+    const hook = await createItem({ title: "Hook for the hallway", stage: "building" });
+    const failed = await logAttempt(hook.id, { outcome: "failed", note: "Snapped" });
+    expect(ids((await search("what worked hook")).attempts)).toEqual([worked.id, failed.id]);
+    expect(ids((await search("what failed hook")).attempts)[0]).toBe(failed.id);
+  });
+});

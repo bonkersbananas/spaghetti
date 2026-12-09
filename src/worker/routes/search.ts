@@ -29,6 +29,7 @@ import { attemptPartsLabel } from "../../shared/parts.ts";
 import { recipesFor } from "../../shared/recipes.ts";
 import {
   ftsQuery,
+  highlight,
   matchesTerm,
   type SearchTerm,
   SNIPPET_CLOSE,
@@ -768,10 +769,40 @@ async function searchWith(
     findTwists(),
     findSpools(),
   ]);
+  // A word in the title says more than one in a note, however rare it is there (bm25 weighs a word by how rare it is in
+  // its column, and "hook" is common in titles): within what was found, titles that match come first, order kept.
+  const inTitle = <T extends { item: { title: string | null }; attempt?: { outcome: string | null } }>(
+    hits: T[],
+  ): T[] => {
+    const titled = (hit: T) => (highlight(hit.item.title ?? "", terms).some((piece) => piece.match) ? 0 : 1);
+    // An attempt's place by outcome stays as the query ordered it (what worked, or failed, leads by its weight): the
+    // attempts of one outcome only trade places among themselves, titles first.
+    const groups = new Map<string | null, T[]>();
+    for (const hit of hits) {
+      const key = hit.attempt ? hit.attempt.outcome : null;
+      groups.set(key, [...(groups.get(key) ?? []), hit]);
+    }
+    for (const [key, group] of groups) {
+      groups.set(
+        key,
+        group
+          .map((hit, order) => ({ hit, order }))
+          .sort((x, y) => titled(x.hit) - titled(y.hit) || x.order - y.order)
+          .map(({ hit }) => hit),
+      );
+    }
+    const next = new Map<string | null, number>();
+    return hits.map((hit) => {
+      const key = hit.attempt ? hit.attempt.outcome : null;
+      const at = next.get(key) ?? 0;
+      next.set(key, at + 1);
+      return groups.get(key)?.[at] as T;
+    });
+  };
   return {
-    builds: itemList.filter((hit) => hit.item.stage !== "idea").slice(0, LIMIT.items),
-    ideas: itemList.filter((hit) => hit.item.stage === "idea").slice(0, LIMIT.items),
-    attempts: attemptList,
+    builds: inTitle(itemList.filter((hit) => hit.item.stage !== "idea")).slice(0, LIMIT.items),
+    ideas: inTitle(itemList.filter((hit) => hit.item.stage === "idea")).slice(0, LIMIT.items),
+    attempts: inTitle(attemptList),
     recipes: recipeList,
     twists: twistList,
     spools: spoolList,

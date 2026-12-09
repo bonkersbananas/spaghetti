@@ -1,4 +1,5 @@
 import type { AttemptHit, FixHit, ItemHit, SearchResponse, Spool } from "@shared/api";
+import { tagLabel } from "@shared/attempts";
 import { isFailure } from "@shared/fixes";
 import { NOTHING_WENT_WRONG, nothingWentWrong } from "@shared/outcomes";
 import { isOffTheBed } from "@shared/print-progress";
@@ -547,7 +548,15 @@ function attemptEntry(
   const name = itemName(hit.item, "build");
   // The settings the words matched ("bed 70 °C"), so the row shows why it was found.
   const all = summarizeSettings(hit.attempt.settings);
-  const matched = all.filter((part) => highlight(part, terms).some((piece) => piece.match)).slice(0, 2);
+  const hits = (part: string) => highlight(part, terms).some((piece) => piece.match);
+  const matched = all.filter(hits).slice(0, 2);
+  // Matched through a tag or the note: that part, cut around the match, so the row says why even on one line.
+  const tags = [
+    ...hit.attempt.failureTags.map((slug) => tagLabel("failure", slug)),
+    ...hit.attempt.successNotes.map((slug) => tagLabel("success", slug)),
+  ].filter(hits);
+  if (!matched.length) matched.push(...tags.slice(0, 1));
+  if (!matched.length && hits(hit.attempt.note)) matched.push(excerpt(hit.attempt.note, terms, 40));
   // Found only by the name the printer gave the print: say so, cut around the match (the row is one line).
   const file = printNameMatch(hit.printName ? [hit.printName] : [], [name, hit.attempt.note, ...all], terms);
   if (file) matched.push(excerpt(file, terms, 26));
@@ -578,6 +587,10 @@ function fixEntry(fix: FixHit, terms: ReturnType<typeof searchTerms>, navigate: 
   const name = itemName(fix.item, "build");
   // The problem is what was typed: the line says when, and what changed.
   const after = afterWords(fix.after, []);
+  const hits = (part: string) => highlight(part, terms).some((piece) => piece.match);
+  // The change the words matched goes first, then the rest; when none did, the note around the match.
+  const changes = [...fix.changes.filter(hits), ...fix.changes.filter((change) => !hits(change))];
+  const why = !fix.changes.some(hits) && hits(fix.attempt.note) ? [excerpt(fix.attempt.note, terms, 40)] : [];
   return {
     id,
     group: "What fixed it",
@@ -587,7 +600,14 @@ function fixEntry(fix: FixHit, terms: ReturnType<typeof searchTerms>, navigate: 
       label: `${name}, attempt ${fix.number}`,
       title: <Highlight text={name} terms={terms} />,
       // What changed comes before when it came after: the row is one line, and the end is what gets cut.
-      subtitle: [`Attempt ${fix.number}`, ...fix.changes, after.charAt(0).toLowerCase() + after.slice(1)].join(" · "),
+      subtitle: (
+        <Highlight
+          text={[`Attempt ${fix.number}`, ...why, ...changes, after.charAt(0).toLowerCase() + after.slice(1)].join(
+            " · ",
+          )}
+          terms={terms}
+        />
+      ),
       photo: attemptPicture(fix.photo, cached),
       icon: BuildsIcon,
       trailing: <OutcomeChip outcome={fix.attempt.outcome} offTheBed={isOffTheBed(fix.attempt)} />,

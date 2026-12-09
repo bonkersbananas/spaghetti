@@ -80,6 +80,8 @@ function Search() {
   const { q = "", ...filters } = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const inputRef = useRef<HTMLInputElement>(null);
+  // Arriving with words already in the box (Back from a result, a reload): on a phone the keyboard would cover the answers.
+  const [focusAtOpen] = useState(() => !q || window.matchMedia("(min-width: 48rem)").matches);
 
   // What's in the box answers at once; the URL (and so the search) follows a beat later.
   // Opened from the header's search on a phone, the keyboard came up on a stand-in inside the tap
@@ -240,7 +242,8 @@ function Search() {
     setText(query);
     pushed.current = query;
     void navigate({ search: (current: SearchParams) => ({ ...current, q: query }), replace: true });
-    inputRef.current?.focus();
+    // A phone's keyboard would hide the answers the tap was after.
+    if (window.matchMedia("(min-width: 48rem)").matches) inputRef.current?.focus();
   };
 
   const total = groups.reduce((sum, group) => sum + (group.total ?? group.rows.length), 0);
@@ -373,7 +376,7 @@ function Search() {
             autoComplete="off"
             value={text}
             // Opened from the tab bar or with "/": the keyboard comes up, ready to type.
-            autoFocus
+            autoFocus={focusAtOpen}
             onChange={(event) => setText(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === "ArrowDown" || event.key === "ArrowUp") {

@@ -27,6 +27,25 @@ test.afterEach(async ({ page }) => {
 test.describe("on a laptop", () => {
   test.skip(({ isMobile }) => isMobile, "phones have no palette");
 
+  test("a row says why it was found: the note around the word, though the line is one line long", async ({ page }) => {
+    const id = await create(page, { title: "Drawer divider set", stage: "building" });
+    const note =
+      "Printed in two goes with the corners lifting both times, then a wide brim fixed the lifting and the dividers fit the drawer";
+    const response = await page.request.post(`/api/items/${id}/attempts`, {
+      headers: { Origin: origin(page) },
+      data: { id: crypto.randomUUID(), outcome: "success", note, printedAt: Date.now() - 3_600_000, settings: {} },
+    });
+    expect(response.ok()).toBe(true);
+    await page.goto("/ideas");
+    await expect(page.getByRole("button", { name: /Jump to/ })).toBeVisible();
+    await page.keyboard.press(open);
+    const palette = page.getByRole("dialog", { name: "Command palette" });
+    await palette.getByRole("combobox").fill("brim");
+    const row = palette.getByRole("option", { name: /Drawer divider set Attempt 1/ });
+    await expect(row).toContainText("a wide brim fixed");
+    await expect(row.locator("mark", { hasText: "brim" })).toBeVisible();
+  });
+
   test("Escape puts focus back on what opened the palette", async ({ page }) => {
     await page.goto("/ideas");
     const palette = page.getByRole("dialog", { name: "Command palette" });

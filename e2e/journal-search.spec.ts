@@ -104,6 +104,25 @@ test("a search no print has every word of shows the closest, and a word on its o
   await expect(page.getByRole("heading", { name: "Not a single strand" })).toBeVisible();
 });
 
+test("keeps the keyboard down where the answers are: on a phone, a search that arrives with words", {
+  tag: "@phone",
+}, async ({ page, isMobile }) => {
+  await build(page, "Drawer divider", [
+    { outcome: "success", ago: 3 * HOUR, note: "A brim fixed the lifting", failureTags: [], settings: petg(70) },
+  ]);
+  const box = page.getByRole("searchbox", { name: "Search" });
+  // An empty box opens ready to type; one that arrives with words (Back, a reload) does so only with a keyboard to spare.
+  await page.goto("/search");
+  await expect(box).toBeFocused();
+  await page.goto("/search?q=brim");
+  await expect(page.getByText("A brim fixed the lifting")).toBeVisible();
+  if (isMobile) await expect(box).not.toBeFocused();
+  else await expect(box).toBeFocused();
+  // The question as it is asked: "help" is not a word to find.
+  await box.fill("did the brim help last time?");
+  await expect(page.getByText("A brim fixed the lifting")).toBeVisible();
+});
+
 test("filters the journal to failures", async ({ page, isMobile }) => {
   await build(page, "Hook", [
     { outcome: "failed", ago: 5 * HOUR, note: "Nest of noodles", failureTags: ["spaghetti"], settings: pla },

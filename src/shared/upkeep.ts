@@ -155,6 +155,13 @@ export function overdueWords(task: UpkeepGapTask): string {
   return n >= 60 ? `${Math.round(n / 30)} months overdue` : `${daysWord(n)} overdue`;
 }
 
+/** The same, shorter, for a line with little room: "25 h overdue" for "25 print hours overdue" (days and "due now" are already short). */
+export function overdueWordsShort(task: UpkeepGapTask): string {
+  const { amount, unit } = gap(task);
+  const n = Math.floor(amount);
+  return unit === "h" && n >= 1 ? `${n} h overdue` : overdueWords(task);
+}
+
 /** How long a task that is not due has left, short: "in 40 print hours", "in 5 days", "in 3 weeks", "in 4 months". */
 export function comingWords(task: UpkeepGapTask): string {
   const { amount, unit } = gap(task);
@@ -172,7 +179,7 @@ export function comingWords(task: UpkeepGapTask): string {
  */
 export function dueLine(
   due: ReadonlyArray<UpkeepGapTask & { name: string; fraction: number }>,
-): { text: string; name: string; words: string; more: string | null } | null {
+): { text: string; name: string; words: string; shortWords: string; more: string | null } | null {
   const [first] = [...due].sort((a, b) => b.fraction - a.fraction);
   if (!first) return null;
   const more = due.length - 1;
@@ -181,6 +188,33 @@ export function dueLine(
     text: `${first.name}: ${words}`,
     name: first.name,
     words,
+    shortWords: overdueWordsShort(first),
     more: more > 0 ? `${more} more due` : null,
   };
+}
+
+/**
+ * What a one-line due line says when room is short, most important last to go: first "· 2 more due" goes, then the
+ * time words shorten ("25 h overdue"), and only then the name is cut, at a word boundary ("Clean the nozzle…: 25 h
+ * overdue"). `fits` says whether a candidate fits the line. The name's first word is the least that is ever kept whole:
+ * past it the line's own ellipsis takes over.
+ */
+export function fitDueLine(
+  line: { name: string; words: string; shortWords: string; more: string | null },
+  fits: (text: string) => boolean,
+) {
+  const candidates = [
+    ...(line.more ? [{ name: line.name, words: line.words, more: line.more }] : []),
+    { name: line.name, words: line.words, more: null },
+    { name: line.name, words: line.shortWords, more: null },
+  ];
+  for (const candidate of candidates) {
+    if (fits(`${candidate.name}: ${candidate.words}${candidate.more ? ` · ${candidate.more}` : ""}`)) return candidate;
+  }
+  const parts = line.name.split(" ");
+  for (let count = parts.length - 1; count >= 1; count--) {
+    const name = `${parts.slice(0, count).join(" ")}…`;
+    if (fits(`${name}: ${line.shortWords}`)) return { name, words: line.shortWords, more: null };
+  }
+  return { name: line.name, words: line.shortWords, more: null };
 }
