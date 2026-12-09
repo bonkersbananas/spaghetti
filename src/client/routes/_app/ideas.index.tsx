@@ -343,7 +343,12 @@ function IdeasEmpty() {
 function ArchivedWayIn() {
   const { items } = useArchivedIdeas();
   const [open, setOpen] = useState(false);
-  if (!items.length) return null;
+  const none = items.length === 0;
+  // The sheet closes itself when the last idea is brought back; forget that it was open, or the next archive reopens it.
+  useEffect(() => {
+    if (none) setOpen(false);
+  }, [none]);
+  if (none) return null;
   return (
     <div className="-mt-4 mb-2">
       <WayIn
