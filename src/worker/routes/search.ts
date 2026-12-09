@@ -771,11 +771,16 @@ async function searchWith(
   ]);
   // A word in the title says more than one in a note, however rare it is there (bm25 weighs a word by how rare it is in
   // its column, and "hook" is common in titles): within what was found, titles that match come first, order kept.
-  const inTitle = <T extends { item: { title: string | null } }>(hits: T[]): T[] => {
+  // An attempt keeps the outcome the question prefers first (what worked, or what failed): titles only order within it.
+  const preferred: readonly (string | null)[] = intent === "failed" ? ["failed", "partial"] : ["success", "partial"];
+  const inTitle = <T extends { item: { title: string | null }; attempt?: { outcome: string | null } }>(
+    hits: T[],
+  ): T[] => {
+    const outcomeRank = (hit: T) => (hit.attempt ? (preferred.indexOf(hit.attempt.outcome) + 3) % 3 : 0);
     const titled = (hit: T) => (highlight(hit.item.title ?? "", terms).some((piece) => piece.match) ? 0 : 1);
     return hits
       .map((hit, order) => ({ hit, order }))
-      .sort((x, y) => titled(x.hit) - titled(y.hit) || x.order - y.order)
+      .sort((x, y) => outcomeRank(x.hit) - outcomeRank(y.hit) || titled(x.hit) - titled(y.hit) || x.order - y.order)
       .map(({ hit }) => hit);
   };
   return {

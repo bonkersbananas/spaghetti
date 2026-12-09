@@ -470,4 +470,13 @@ describe("title first", () => {
     expect(found.builds.at(-1)?.item.id).not.toBe(hallway.id);
     expect(found.builds.map((hit) => hit.item.id)).not.toContain(stand.id);
   });
+
+  it("keeps what the question prefers first: a failed print on a titled build does not lead 'what worked'", async () => {
+    const stand = await createItem({ title: "Headphone stand", stage: "building" });
+    const worked = await logAttempt(stand.id, { outcome: "success", note: "The hook held" });
+    const hook = await createItem({ title: "Hook for the hallway", stage: "building" });
+    const failed = await logAttempt(hook.id, { outcome: "failed", note: "Snapped" });
+    expect(ids((await search("what worked hook")).attempts)).toEqual([worked.id, failed.id]);
+    expect(ids((await search("what failed hook")).attempts)[0]).toBe(failed.id);
+  });
 });
