@@ -7,8 +7,7 @@ import { CheckCircleIcon, WarningIcon } from "./icons";
 function useDialogOpen(watch: boolean) {
   const [open, setOpen] = useState(false);
   useEffect(() => {
-    // Only phones move the toasts over a sheet: on a laptop a dialog opening must not re-render the Toaster (its
-    // direction lookup forces a style recalculation in the middle of ⌘K's first frame).
+    // Only phones move the toasts over a sheet: on a laptop a dialog opening must not re-render the Toaster at all.
     if (!watch) return;
     const check = () => setOpen(!!document.querySelector("[role=dialog]"));
     const observer = new MutationObserver(check);
@@ -43,6 +42,10 @@ export default function ToastHost({ onReady }: { onReady: () => void }) {
         top: "calc(var(--sg-safe-top, 0px) + 0.75rem)",
       }}
       gap={8}
+      // The app is left to right. Sonner's own default reads the document's direction on every render, which forces
+      // a style recalculation of the whole page: ~50 ms at 4x CPU in the first frames of a sheet opening on a phone
+      // (the Toaster re-renders as the sheet appears, above), where it is the tap's first response.
+      dir="ltr"
       icons={{
         success: <CheckCircleIcon size={18} weight="fill" />,
         error: <WarningIcon size={18} weight="fill" />,

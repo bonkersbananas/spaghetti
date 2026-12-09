@@ -2,7 +2,7 @@ import { asksWhichBuild } from "@shared/attempts";
 import { readableTitle } from "@shared/print-match";
 import { relativeTime } from "@shared/time";
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { Chip } from "@/components/ui/Chip";
 import { TextField } from "@/components/ui/Field";
 import { BuildsIcon, IdeasIcon, SearchIcon } from "@/components/ui/icons";
@@ -108,6 +108,8 @@ export function MoveAttemptSheet({ open, onOpenChange, item, attempt, notThis, f
     "Its photos, note and outcome go with it. You can undo it."
   );
 
+  // The sheet's frame (title, search, "Its own build") is drawn first and the long list right after it.
+  const listed = useDeferredValue(true, false);
   const empty = !suggested.length && !active.length && !finished.length && !foundIdeas.length;
   const first = suggested[0]?.build ?? active[0] ?? foundIdeas[0] ?? finished[0];
   // While searching on desktop, the row Enter takes is marked as the one in hand.
@@ -196,7 +198,7 @@ export function MoveAttemptSheet({ open, onOpenChange, item, attempt, notThis, f
           </>
         )}
         {asking && <div className="mb-4">{ownRow}</div>}
-        {active.length > 0 && (
+        {listed && active.length > 0 && (
           <>
             <Overline className="mb-1" count={active.length}>
               In progress
@@ -214,7 +216,7 @@ export function MoveAttemptSheet({ open, onOpenChange, item, attempt, notThis, f
             ))}
           </>
         )}
-        {foundIdeas.length > 0 && (
+        {listed && foundIdeas.length > 0 && (
           <>
             <Overline className={active.length || suggested.length ? "mt-3 mb-1" : "mb-1"} count={foundIdeas.length}>
               Ideas
@@ -237,7 +239,7 @@ export function MoveAttemptSheet({ open, onOpenChange, item, attempt, notThis, f
         {!asking && (
           <div className={active.length || suggested.length || foundIdeas.length ? "mt-3" : undefined}>{ownRow}</div>
         )}
-        {finished.length > 0 && (
+        {listed && finished.length > 0 && (
           <>
             <Overline className="mt-5 mb-1" count={finished.length}>
               Done and shelved
