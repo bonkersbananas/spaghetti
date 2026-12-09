@@ -10,6 +10,7 @@ import { OpenLarge, openLarge } from "@/components/ui/OpenLarge";
 import { Photo } from "@/components/ui/Photo";
 import { rowHover, rowSelected } from "@/components/ui/PhotoRow";
 import { PrinterMark } from "@/components/ui/PrinterMark";
+import { useAfterFirstPaint } from "@/lib/after-paint";
 import { useTagOptions } from "@/lib/builds";
 import { cn } from "@/lib/cn";
 import type { AttemptView, PhotoView } from "@/lib/items";
@@ -72,10 +73,13 @@ export const AttemptRow = forwardRef<HTMLLIElement, AttemptRowProps>(function At
     </time>
   );
 
+  // Entries slide when the story changes, not in the frame the page opens in (its measuring costs a forced layout).
+  const settled = useAfterFirstPaint();
+
   return (
     <m.li
       ref={ref}
-      layout="position"
+      layout={settled ? "position" : false}
       transition={spring.gentle}
       className="relative flex list-none gap-3.5 md:gap-4"
       aria-current={selected || undefined}
