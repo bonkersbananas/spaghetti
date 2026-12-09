@@ -11222,6 +11222,41 @@ shots.push(
       cleanup: removeFiledPrints,
     },
     {
+      // The same with the camera's frame on the card (a 16:9 photo of the print): the picture is never cropped by the words.
+      name: "builds-which-build-photo",
+      path: "/builds",
+      prepare: async (page) => {
+        const { ownId, attemptId } = await printToAskAbout(page);
+        const headers = { Origin: new URL(page.url()).origin };
+        const seed = (await (await page.request.get(`/api/items/${SEED_BUILD_IDS.drawerDivider}`)).json()) as {
+          item: { photos: Array<{ id: string; width: number; height: number; color: string; attemptId: string | null }> };
+        };
+        const frame = seed.item.photos.find((photo) => photo.attemptId) ?? seed.item.photos[0];
+        if (!frame) throw new Error("The seed's drawer divider has no photo");
+        const large = await (await page.request.get(`/api/photos/${frame.id}/large`)).body();
+        const thumb = await (await page.request.get(`/api/photos/${frame.id}/thumb`)).body();
+        await page.request.put(`/api/items/${ownId}/photos/${crypto.randomUUID()}`, {
+          headers,
+          multipart: {
+            width: String(frame.width),
+            height: String(frame.height),
+            color: frame.color,
+            attemptId,
+            large: { name: "large.jpg", mimeType: "image/jpeg", buffer: large },
+            thumb: { name: "thumb.jpg", mimeType: "image/jpeg", buffer: thumb },
+          },
+        });
+        await page.reload({ waitUntil: "networkidle" });
+        await onlyOnTheBed(page, [ownId]);
+        await page
+          .getByRole("region", { name: /^Is this / })
+          .first()
+          .waitFor();
+        await page.waitForTimeout(800);
+      },
+      cleanup: removeFiledPrints,
+    },
+    {
       // The same on Today (desktop): the question sits on the print's own card.
       name: "today-which-build",
       path: "/today",
