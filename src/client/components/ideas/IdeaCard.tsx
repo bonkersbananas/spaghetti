@@ -36,6 +36,12 @@ export function plateCover(item: Pick<ItemView, "files">): AttemptFile | undefin
   return newestPlate({ files: item.files, attempts: [] });
 }
 
+/** A name taken from a note ends with its first sentence ("Found this on the bed this morning"), never half of the next. */
+function firstSentence(text: string): string {
+  const [first = text] = text.split(/(?<=[.!?])\s+/);
+  return first.replace(/(?<!\.)\.$/, "");
+}
+
 /**
  * What an idea's card calls it, by the one rule (shared/item-name.ts), as Card's and MiniCard's props. A note that is
  * only its link, on the card's face, says the name over its site, and nothing repeats it below; a photo or a file and
@@ -54,7 +60,7 @@ export function cardName(
   if (faceIsNote && onlyLink && name.from === "none") return { linkName: name.text, standIn: true };
   // A note-only card is the note itself, on its face. Under a photo the note's first line is the name, in the title
   // face like a typed one: one voice on every card (docs/design.md, "One voice").
-  if (name.from === "note") return faceIsNote ? {} : { title: name.text };
+  if (name.from === "note") return faceIsNote ? {} : { title: firstSentence(name.text) };
   return { title: name.text, standIn: name.from === "none" };
 }
 

@@ -135,8 +135,12 @@ export function NoteFace({
             <p
               className={cn(
                 "font-display text-ink line-clamp-3 font-normal break-words whitespace-pre-line",
-                compact === "fill" ? miniSizes[face] : sizes[face],
-                quietName && "text-ink-faint font-sans font-medium",
+                // A stand-in name is a quiet label, not the face's headline: body size, not the note's step.
+                quietName
+                  ? "text-ink-faint text-small font-sans font-medium"
+                  : compact === "fill"
+                    ? miniSizes[face]
+                    : sizes[face],
               )}
             >
               {/* A number keeps its unit on the line ("42 mm"); an address may break after its slashes. */}
