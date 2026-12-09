@@ -267,7 +267,13 @@ export function IdeaGroups({ items, person, via, menuFor, landed, section, filte
               <div
                 key={group.key}
                 style={{ "--col": `${starts.get(group.key) ?? 1} / span ${group.tiles.length}` } as CSSProperties}
-                className="min-w-0 md:[grid-column:var(--col)] [&_h2]:whitespace-nowrap [&_h3]:whitespace-nowrap"
+                className={cn(
+                  "min-w-0 md:[grid-column:var(--col)]",
+                  // A heading may run on into the empty column after its group; the last group of a row has none, so
+                  // its heading wraps inside its tiles rather than past the page's edge.
+                  (starts.get(group.key) ?? 1) + group.tiles.length - 1 < columns &&
+                    "[&_h2]:whitespace-nowrap [&_h3]:whitespace-nowrap",
+                )}
               >
                 {drawGroup(group, index, true)}
               </div>

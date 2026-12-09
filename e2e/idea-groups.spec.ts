@@ -260,3 +260,28 @@ test("small older months share a row on a laptop, a big one keeps its own, and a
     expect(big.left).toBe(first.left);
   }
 });
+
+test("at 768 px three one-idea months fill five columns and no heading runs past the page", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "desktop layout");
+  await page.setViewportSize({ width: 768, height: 900 });
+  const here = zonedParts(Date.now());
+  const middle = (back: number) => Date.UTC(here.year, here.month - 1 - back, 15, 12);
+  await seed(page, [
+    { title: "One", createdAt: middle(2) },
+    { title: "Two", createdAt: middle(3) },
+    { title: "Three", createdAt: middle(4) },
+  ]);
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1, name: "Ideas" })).toBeVisible();
+  const headings = page.getByRole("heading", { level: 2 }).filter({ hasText: /\d$/ });
+  await expect(headings).toHaveCount(3);
+  const right = await headings.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().right));
+  const tops = await headings.evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)));
+  expect(tops[1]).toBe(tops[0]);
+  expect(tops[2]).toBe(tops[0]);
+  for (const edge of right) expect(edge).toBeLessThanOrEqual(768);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
