@@ -36,9 +36,9 @@ const FILLER = new Set(
     "in on to at from when where show find tell last time times again idea ideas build builds print prints printed " +
     "attempt attempts try tries thing things some any said say says wrote write told think thought " +
     "settings setting profile profiles parameters parameter params config configuration " +
-    "should could would please went use used uses using " +
+    "should could would please went use used uses using help helps helped helping helpful " +
     "anvande anvander vad hur som med av en ett det den de vi jag mitt vart min mina om till fran och eller senast sist gang gangen " +
-    "ide ideer bygge bygget utskrift forsok installning installningar installningarna profil profiler"
+    "ide ideer bygge bygget utskrift forsok installning installningar installningarna profil profiler hjalp hjalper hjalpte"
   ).split(" "),
 );
 

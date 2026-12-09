@@ -420,3 +420,19 @@ describe("did anything go wrong", () => {
     expect((await search("hinge")).failureFound).toBeUndefined();
   });
 });
+
+describe("did it help", () => {
+  it("reads 'did the brim help last time?' as the brim, not as the word 'help'", async () => {
+    const box = await createItem({ title: "Drawer divider set", stage: "building" });
+    const fixed = await logAttempt(box.id, {
+      outcome: "success",
+      note: "A 5 mm brim fixed the lifting",
+      settings: petg({ brim: true }),
+    });
+    expect(ids((await search("did the brim help last time")).attempts)).toEqual([fixed.id]);
+    expect(ids((await search("brim hjälpte")).attempts)).toEqual([fixed.id]);
+    // Alone, the word is still searched for as typed.
+    const alone = await logAttempt(box.id, { outcome: "success", note: "The fan helped" });
+    expect(ids((await search("helped")).attempts)).toEqual([alone.id]);
+  });
+});
