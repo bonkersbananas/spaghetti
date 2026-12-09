@@ -173,7 +173,7 @@ function Setup({ initial }: { initial: PrinterSetup }) {
         <div className="bg-cream shadow-soft flex flex-col gap-5 rounded-xl p-5 md:p-6">
           <div className="flex items-start justify-between gap-3">
             <div className="flex flex-col">
-              <span className="font-display text-headline text-ink font-semibold">{X2D.name}</span>
+              <span className="font-display text-title text-ink font-semibold">{X2D.name}</span>
               <span className="text-small text-ink-faint">
                 Combo · {units === 0 ? "no AMS" : `${units} AMS 2 Pro`} · two nozzles
               </span>

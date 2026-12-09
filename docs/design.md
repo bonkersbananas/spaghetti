@@ -144,7 +144,7 @@ The scale has one set of names and two sets of sizes: phones read slightly large
 | --------------- | ----- | ------- | ---------------------------------------------------- |
 | `text-display`  | 36    | 44      | Page titles                                          |
 | `text-figure`   | 56    | 96      | A few large figures on the Year so far (display face) |
-| `text-headline` | 28    | 30      | A page's first-level group, empty-state titles                   |
+| `text-headline` | 28    | 30      | A page's first-level group, empty-state titles|
 | `text-headline-sm` | 22 | 24      | A long title (over 40 characters) on a build or idea page |
 | `text-title`    | 20    | 20      | Sheet titles, card titles in detail                  |
 | `text-lead`     | 18    | 17      | Intros, writing surfaces on phones                   |
