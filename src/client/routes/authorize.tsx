@@ -127,10 +127,10 @@ function Authorize() {
           <p className="text-body text-ink-soft mt-4">
             It will work as you, {me}. Everything it does shows up as “via {info.app} for {me}”.
           </p>
-          <Overline as="h3" className="mt-5 block">
+          <Overline as="h3" className="mt-6 mb-2 block">
             It will be able to
           </Overline>
-          <ul className="mt-2.5 flex flex-col gap-2.5">
+          <ul className="flex flex-col gap-2.5">
             {info.scopes.map((scope) => (
               <li key={scope} className="flex gap-2.5">
                 <CheckIcon weight="bold" className="text-basil-ink mt-0.5 shrink-0" size={18} aria-hidden />

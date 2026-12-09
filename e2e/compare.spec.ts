@@ -51,7 +51,7 @@ async function buildWithThreeAttempts(page: Page) {
 test("the summary adds the attempts up, and its dots pick an attempt", async ({ page }) => {
   const { id, ids } = await buildWithThreeAttempts(page);
   await page.goto(`/builds/${id}`);
-  const summary = page.getByRole("region", { name: "Summary" });
+  const summary = page.getByRole("region", { name: "So far" });
   await expect(summary.getByRole("heading", { name: "So far" })).toBeVisible();
   await expect(summary.getByText("1 spaghetti, 1 worked, printing now")).toBeVisible();
   // 120 min measured + 90 min estimated; one attempt has no weight, and the print on the bed counts for nothing yet.
@@ -66,7 +66,7 @@ test("the summary adds the attempts up, and its dots pick an attempt", async ({ 
   // Once the build is done the overline says so.
   await page.request.patch(`/api/items/${id}`, { headers: { Origin: origin(page) }, data: { stage: "done" } });
   await page.reload();
-  await expect(page.getByRole("region", { name: "Summary" }).getByRole("heading", { name: "In all" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "In all" }).getByRole("heading", { name: "In all" })).toBeVisible();
 });
 
 test("a build with one attempt has no summary", async ({ page }) => {
@@ -79,7 +79,7 @@ test("a build with one attempt has no summary", async ({ page }) => {
   });
   await page.goto(`/builds/${id}`);
   await expect(page.getByRole("heading", { level: 2, name: /^Attempts/ })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Summary" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: /^(So far|In all)$/ })).toHaveCount(0);
 });
 
 test("compares two attempts from the changes line and from the keyboard", async ({ page, isMobile }) => {

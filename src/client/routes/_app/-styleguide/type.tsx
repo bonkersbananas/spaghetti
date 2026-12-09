@@ -52,20 +52,37 @@ export function TypeSection() {
           </div>
         </div>
       </Panel>
-      <Label>Section: the heading, its count and aside, and one distance to what it holds</Label>
+      <Label>Section headings: one size for each role, and one distance to what the section holds</Label>
       <Panel className="flex flex-col gap-10">
         <PageSection
           id="specimen-headline"
-          title="A page section"
+          title="A first-level group"
           count={3}
           aside={<span className="text-small text-ink-faint">52 h of printing so far</span>}
+          description={<span className="text-small text-ink-faint">headline: Ideas, Builds, Pantry, Printer</span>}
         >
           <div className="bg-paper h-16 rounded-lg" />
         </PageSection>
-        <PageSection id="specimen-title" title="A quieter group" size="title" count={7}>
+        <PageSection
+          id="specimen-title"
+          title="A quieter group"
+          size="title"
+          count={7}
+          description={
+            <span className="text-small text-ink-faint">
+              title: after the first-level groups, settings groups, every section of an idea, build, spool or twist
+            </span>
+          }
+        >
           <div className="bg-paper h-16 rounded-lg" />
         </PageSection>
-        <PageSection id="specimen-overline" title="A block on Today" size="overline">
+        <PageSection
+          id="specimen-overline"
+          title="A block of a dense page"
+          size="overline"
+          count={2}
+          aside={<span className="text-small text-ink-faint">a link, hint or figure</span>}
+        >
           <div className="bg-paper h-16 rounded-lg" />
         </PageSection>
       </Panel>

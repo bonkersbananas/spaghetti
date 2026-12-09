@@ -588,6 +588,7 @@ function PrintedWith({ spool }: { spool: Spool }) {
     <Section
       id="printed-with"
       title="Printed with it"
+      size="title"
       count={hits?.length || undefined}
       description={
         counts.length > 0 && (

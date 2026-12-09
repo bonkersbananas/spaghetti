@@ -87,7 +87,7 @@ export function SlicingDefaults() {
   // Offline, the setup is only for reading (lib/read-only.ts).
   const readOnly = useReadOnly();
   return (
-    <Section id="printer-slicing" title="Slicing" size="title" aside={<SaveStatus state={saveState} />}>
+    <Section id="printer-slicing" title="Slicing" size="overline" as="h3" aside={<SaveStatus state={saveState} />}>
       <Disclosure
         open={open}
         onOpenChange={setOpen}

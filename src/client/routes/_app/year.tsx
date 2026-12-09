@@ -10,8 +10,8 @@ import { Mosaic } from "@/components/insights/Mosaic";
 import { RateRows } from "@/components/insights/RateRows";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { Overline } from "@/components/ui/Overline";
 import { Photo } from "@/components/ui/Photo";
+import { Section } from "@/components/ui/Section";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { insightsQuery } from "@/lib/insights";
 import { photoSrc } from "@/lib/previews";
@@ -77,22 +77,16 @@ function Story({ insights, current }: { insights: Insights; current: boolean }) 
 
       {insights.made.length > 0 && (
         <div className="contents lg:col-start-2 lg:row-start-3 lg:flex lg:flex-col lg:gap-12">
-          <section aria-labelledby="made" className="flex flex-col gap-4">
-            <Overline as="h2" id="made">
-              What got made
-            </Overline>
+          <Section id="made" title="What got made" size="overline">
             <Mosaic builds={insights.made} total={insights.madeTotal} />
-          </section>
+          </Section>
           {insights.longestBuilds.length > 0 && <Tries builds={insights.longestBuilds} />}
         </div>
       )}
 
-      <section aria-labelledby="by-month" className="flex flex-col gap-4 lg:col-span-2 lg:row-start-2">
-        <Overline as="h2" id="by-month">
-          Prints by month
-        </Overline>
+      <Section id="by-month" title="Prints by month" size="overline" className="lg:col-span-2 lg:row-start-2">
         <MonthBars months={insights.months} through={through} />
-      </section>
+      </Section>
 
       <div className="contents lg:col-start-1 lg:row-start-3 lg:flex lg:flex-col lg:gap-16">
         {(insights.byMaterial.length > 0 || insights.byPlate.length > 0) && (
@@ -105,10 +99,7 @@ function Story({ insights, current }: { insights: Insights; current: boolean }) 
         )}
 
         {insights.failures.length > 0 && (
-          <section aria-labelledby="went-wrong" className="flex flex-col gap-5">
-            <Overline as="h2" id="went-wrong">
-              What went wrong, and what helped
-            </Overline>
+          <Section id="went-wrong" title="What went wrong, and what helped" size="overline">
             <ul className="m-0 flex list-none flex-col gap-5 p-0">
               {insights.failures.map((failure, index) => {
                 const fixed = fixSentence(failure.fixes);
@@ -139,7 +130,7 @@ function Story({ insights, current }: { insights: Insights; current: boolean }) 
                 );
               })}
             </ul>
-          </section>
+          </Section>
         )}
       </div>
 
@@ -155,8 +146,7 @@ function Story({ insights, current }: { insights: Insights; current: boolean }) 
 /** The builds that took the most attempts: their picture, name and how each attempt went. */
 function Tries({ builds }: { builds: LongBuild[] }) {
   return (
-    <div className="flex flex-col gap-3">
-      <Overline as="h3">Took the most tries</Overline>
+    <Section id="tries" title="Took the most tries" size="overline" as="h3">
       <ul className="m-0 flex list-none flex-col gap-1 p-0">
         {builds.map((build) => (
           <li key={build.itemId}>
@@ -195,7 +185,7 @@ function Tries({ builds }: { builds: LongBuild[] }) {
           </li>
         ))}
       </ul>
-    </div>
+    </Section>
   );
 }
 
@@ -232,10 +222,7 @@ function Figure({ value, words, tone, dot }: { value: string; words: string; ton
 
 function Rates({ title, id, rows, link }: { title: string; id: string; rows: RateRow[]; link?: "material" }) {
   return (
-    <section aria-labelledby={id} className="flex min-w-0 flex-col gap-4">
-      <Overline as="h2" id={id}>
-        {title}
-      </Overline>
+    <Section id={id} title={title} size="overline" className="min-w-0">
       <RateRows
         rows={rows}
         label={
@@ -252,6 +239,6 @@ function Rates({ title, id, rows, link }: { title: string; id: string; rows: Rat
             : undefined
         }
       />
-    </section>
+    </Section>
   );
 }

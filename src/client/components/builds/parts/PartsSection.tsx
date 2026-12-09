@@ -10,8 +10,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useEffect, useMemo, useRef } from "react";
 import { Button } from "@/components/ui/Button";
 import { CheckCircleIcon, FinishIcon, PartsIcon, SlicerFileIcon } from "@/components/ui/icons";
-import { Overline } from "@/components/ui/Overline";
 import { Photo } from "@/components/ui/Photo";
+import { Section } from "@/components/ui/Section";
 import { cn } from "@/lib/cn";
 import type { ItemView } from "@/lib/items";
 import { saveParts } from "@/lib/parts";
@@ -83,7 +83,7 @@ export function PartsSection({
 }) {
   const queryClient = useQueryClient();
   const setEditing = onEditing;
-  const top = useRef<HTMLElement>(null);
+  const top = useRef<HTMLDivElement>(null);
   // Opened from the action row higher up the page: bring the editor into view.
   useEffect(() => {
     if (editing) top.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
@@ -121,10 +121,11 @@ export function PartsSection({
   if (!item.parts.length) {
     if (editing) {
       return (
-        <section ref={top} aria-label="Parts" className="mt-2 flex flex-col gap-2">
-          <Overline as="h2">Parts</Overline>
-          {editor}
-        </section>
+        <div ref={top}>
+          <Section id="build-parts" title="Parts" size="overline" className="mt-2">
+            {editor}
+          </Section>
+        </div>
       );
     }
     // Nothing to say: "Add parts" is in the build's action row, beside Twist.
@@ -159,15 +160,19 @@ export function PartsSection({
 
   const photoOf = (photoId: string | null) => item.photos.find((photo) => photo.id === photoId && !photo.upload);
   return (
-    <section aria-label="Parts" className="mt-2 flex flex-col gap-2.5">
-      <div className="flex items-center justify-between gap-3">
-        <Overline as="h2">Parts</Overline>
-        {!editing && (
+    <Section
+      id="build-parts"
+      title="Parts"
+      size="overline"
+      className="mt-2"
+      aside={
+        !editing && (
           <Button variant="quiet" size="sm" disabled={disabled} onClick={() => setEditing(true)}>
             Edit parts
           </Button>
-        )}
-      </div>
+        )
+      }
+    >
       {editing ? (
         editor
       ) : (
@@ -188,7 +193,7 @@ export function PartsSection({
           </Button>
         </div>
       )}
-    </section>
+    </Section>
   );
 }
 

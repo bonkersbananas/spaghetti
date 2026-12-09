@@ -7,7 +7,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
  */
 export function SlicingDefaultsSkeleton() {
   return (
-    <Section id="printer-slicing-loading" title="Slicing" size="title">
+    <Section id="printer-slicing-loading" title="Slicing" size="overline" as="h3">
       <Skeleton className="h-22 rounded-lg md:h-18" />
     </Section>
   );

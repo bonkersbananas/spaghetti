@@ -29,7 +29,7 @@ export function RecipeShelf({
       id={id}
       title={title}
       count={recipes.length}
-      size={heading === "overline" ? "overline" : "headline"}
+      size={heading === "overline" ? "overline" : "title"}
       as={heading === "overline" ? "h3" : "h2"}
       className={className}
     >

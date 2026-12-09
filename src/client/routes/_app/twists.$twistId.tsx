@@ -250,7 +250,7 @@ function TwistBody({ twist }: { twist: Twist }) {
               </section>
             )}
 
-            <Section id="changes" title="What we changed">
+            <Section id="changes" title="What we changed" size="title">
               <TwistChanges
                 changes={value.changes}
                 readOnly={readOnly}
@@ -343,7 +343,7 @@ function TwistBody({ twist }: { twist: Twist }) {
             </div>
 
             {printed.length > 0 && (
-              <Section id="printed" title="Printed" count={printed.length}>
+              <Section id="printed" title="Printed" size="title" count={printed.length}>
                 <ul className="flex flex-col gap-2.5">
                   {printed.map((build) => (
                     <PrintedRow key={build.id} build={build} fallback={photo} />

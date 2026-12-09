@@ -64,16 +64,20 @@ function PrinterSection({
   title,
   aside,
   description,
+  size = "headline",
+  as,
   children,
 }: {
   title: string;
   aside?: ReactNode;
   description?: string;
+  size?: "headline" | "title" | "overline";
+  as?: "h2" | "h3";
   children: ReactNode;
 }) {
   const id = `printer-${title.toLowerCase().replace(/\W+/g, "-")}`;
   return (
-    <Section id={id} title={title} aside={aside} size="title" description={description}>
+    <Section id={id} title={title} aside={aside} size={size} as={as} description={description}>
       {children}
     </Section>
   );
@@ -252,7 +256,7 @@ function Setup({ initial }: { initial: PrinterSetup }) {
       </div>
 
       <div className="xl:col-span-2">
-        <PrinterSection title="Setup">
+        <PrinterSection title="Setup" size="title">
           {/* What people change once and seldom again: folded, so the page leads with the printer and what it needs. */}
           <Disclosure
             open={setupOpen}
@@ -262,7 +266,7 @@ function Setup({ initial }: { initial: PrinterSetup }) {
           >
             {setupOpen && (
               <fieldset disabled={readOnly} className="flex flex-col gap-10 px-4 pt-2 pb-5">
-                <PrinterSection title="Nozzles">
+                <PrinterSection title="Nozzles" size="overline" as="h3">
                   <div className="grid gap-3 md:grid-cols-2">
                     {(["main", "auxiliary"] as const).map((nozzle) => {
                       const fitted = setup.nozzles[nozzle];
@@ -303,7 +307,7 @@ function Setup({ initial }: { initial: PrinterSetup }) {
                   </div>
                 </PrinterSection>
 
-                <PrinterSection title="Plates you own" description="Tap the ones you have.">
+                <PrinterSection title="Plates you own" size="overline" as="h3" description="Tap the ones you have.">
                   {/* biome-ignore lint/a11y/useSemanticElements: a row of chips, not a form field set. */}
                   <div className="flex flex-wrap gap-2" role="group" aria-label="Plates you own">
                     {[
@@ -329,7 +333,7 @@ function Setup({ initial }: { initial: PrinterSetup }) {
                   <SlicingDefaultsSkeleton />
                 )}
 
-                <PrinterSection title="Staying dry">
+                <PrinterSection title="Staying dry" size="overline" as="h3">
                   <Disclosure
                     open={dryingOpen}
                     onOpenChange={setDryingOpen}

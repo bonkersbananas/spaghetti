@@ -214,7 +214,7 @@ export function StartBuildSheet({ open, onOpenChange, onFromScratch }: StartBuil
   const section = (title: string, rows: ItemView[]) =>
     rows.length > 0 && (
       <section className="mt-5 first:mt-0" aria-label={title}>
-        <Overline className="mb-2.5" count={rows.length}>
+        <Overline className="mb-2" count={rows.length}>
           {title}
         </Overline>
         <ul className="grid grid-cols-3 gap-x-3 gap-y-4 md:grid-cols-5 md:gap-x-4 md:gap-y-5">{rows.map(tile)}</ul>

@@ -170,7 +170,7 @@ export function MoveToBuildSheet({ open, onOpenChange, idea, onMoved }: MoveToBu
               />
             );
           })}
-          <Overline className="mt-4 mb-1">Or</Overline>
+          <Overline className="mt-6 mb-2">Or</Overline>
           <PickRow
             photo={pictureOf(picked)}
             glyph={{ icon: BuildsIcon }}
@@ -207,7 +207,7 @@ export function MoveToBuildSheet({ open, onOpenChange, idea, onMoved }: MoveToBu
               {active.map((build) => row(build))}
               {finished.length > 0 && (
                 <>
-                  <Overline className="mt-5 mb-1" count={finished.length}>
+                  <Overline className="mt-6 mb-2" count={finished.length}>
                     Done and shelved
                   </Overline>
                   {finished.map((build) => row(build, true))}

@@ -1,5 +1,6 @@
 import type { Person } from "@shared/api";
 import type { ReactNode } from "react";
+import { Overline } from "@/components/ui/Overline";
 import { cn } from "@/lib/cn";
 
 export const people: Person[] = [
@@ -30,7 +31,11 @@ export function Section({
 }
 
 export function Label({ children }: { children: ReactNode }) {
-  return <p className="text-caption text-ink-faint mb-3 font-semibold tracking-wider uppercase">{children}</p>;
+  return (
+    <Overline className="mb-3 block" as="span">
+      {children}
+    </Overline>
+  );
 }
 
 export function Panel({ children, className }: { children: ReactNode; className?: string }) {
