@@ -310,6 +310,30 @@ const scenarios: Scenario[] = [
     },
   },
   {
+    // A build's own card on Builds, not a print's ("open a build" above taps the first card, a print on the bed when
+    // there is one, which opens its build at that attempt).
+    name: "open a build from its card",
+    run: async (env) => {
+      const card = 'main a[href^="/builds/"]:not([href*="attempt="])';
+      await goto(env, "/builds", card);
+      return tapLatency(env.page, () => env.press(env.page.locator(card).first()), buildOpen);
+    },
+  },
+  {
+    // The card of a print on the bed (Today on a laptop, the Journal's Now on a phone): its picture opens the build.
+    name: "open a build from a bed card",
+    run: async (env, _s, run) => {
+      const title = `Tap bed open ${env.profile} ${run}`;
+      const id = await printOnTheBed(env, title);
+      try {
+        const card = await openBedCard(env, title);
+        return tapLatency(env.page, () => env.press(card.locator('a[href^="/builds/"]').first()), buildOpen);
+      } finally {
+        await deleteItems(env, [id]);
+      }
+    },
+  },
+  {
     name: "start an attempt, log it",
     run: async (env) => {
       await goto(

@@ -210,6 +210,11 @@ async function capture(page: Page, shot: (typeof shots)[number], width: number, 
   // Route chunks can still be rendering at network idle: wait for the screen's
   // heading, so the images below are in the page before we load them.
   await page.locator("h1").first().waitFor();
+  // A page draws what is below the fold two frames after its first (useAfterPaint): let it come before a shot
+  // scrolls or taps, as no person could sooner.
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 50)))),
+  );
   await page.evaluate(() => document.fonts.ready);
   await shot.prepare?.(page);
   if (!shot.brokenImages) await loadAllImages(page, shot.name);

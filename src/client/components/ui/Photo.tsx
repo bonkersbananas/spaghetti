@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { startTransition, useState } from "react";
 import { cn } from "@/lib/cn";
 
 export interface PhotoProps {
@@ -91,12 +91,14 @@ export function Photo({
         />
       )}
       <img
-        // Decoded already (cached, or a local preview): no fade needed.
+        // Decoded already (cached, or a local preview): no fade needed. It shows in this frame, set on the element
+        // itself; the state follows in a transition, not as a second render inside the commit of the tap that drew it.
         ref={(img) => {
-          if (img?.complete && img.naturalWidth > 0 && loadedSrc !== img.src) {
-            shown.add(src);
-            setLoadedSrc(src);
-          }
+          if (!img || loaded || !img.complete || img.naturalWidth === 0) return;
+          shown.add(src);
+          img.classList.replace("opacity-0", "opacity-100");
+          img.classList.remove("transition-opacity");
+          startTransition(() => setLoadedSrc(src));
         }}
         src={src}
         alt={alt}

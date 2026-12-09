@@ -27,6 +27,28 @@ export function useIsWide(): boolean {
 /** The history entries whose page has been shown already: going back to one restores its scroll, so it renders whole. */
 const shown = new Set<string>();
 
+/** TanStack Router's saved scroll positions (its `storageKey`), by history entry key or else the location's href. */
+const SCROLL_STORAGE_KEY = "tsr-scroll-restoration-v1_3";
+let firstPageChecked = false;
+
+/**
+ * Whether this is the page the document opened on (a reload, a tab the phone brought back) and the router is about to
+ * put back a scroll position down it: that page needs its full height at once too. Asked once, by the first page.
+ */
+function opensScrolled(key: string) {
+  if (firstPageChecked) return false;
+  firstPageChecked = true;
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(SCROLL_STORAGE_KEY) ?? "{}");
+    const entry = saved[history.state?.__TSR_key ?? ""] ?? saved[location.pathname + location.search + location.hash];
+    if (!(entry?.window?.scrollY > 0)) return false;
+    shown.add(key);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * False for the first two frames of a page the person has just opened, true after (at once when it is a return to a
  * page already shown, where the router restores the scroll position and needs the page's full height). What a tap
@@ -36,7 +58,7 @@ const shown = new Set<string>();
  */
 export function useAfterPaint() {
   const key: string = history.state?.__TSR_key ?? location.href;
-  const [after, setAfter] = useState(() => shown.has(key));
+  const [after, setAfter] = useState(() => shown.has(key) || opensScrolled(key));
   useEffect(() => {
     shown.add(key);
     if (after) return;
