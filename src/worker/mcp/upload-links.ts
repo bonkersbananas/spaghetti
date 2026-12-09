@@ -198,9 +198,10 @@ export async function receiveUpload(request: Request, env: Env, ctx: ExecutionCo
   if (!claimed.meta.changes) return say(410, "That upload link was already used. Ask for a new one.");
   const release = () =>
     env.DB.prepare("UPDATE upload_links SET used_at = NULL, tries = tries + 1 WHERE id = ?").bind(link.id).run();
-  const refuse = async (status: number, text: string) => {
-    await release();
-    return say(status, text);
+  // A 5xx may come after the write was committed: the link stays spent then, so a retry can't add a second file.
+  const refuse = async (status = 409, text: string) => {
+    if (status < 500) await release();
+    return say(status < 500 ? status : 502, text);
   };
   try {
     const needs: AgentScope = link.attemptId ? "attempts" : "capture";
@@ -244,7 +245,7 @@ export async function receiveUpload(request: Request, env: Env, ctx: ExecutionCo
         );
       }
       const uploaded = await uploadPhoto(tool, link.itemId as string, image, link.attemptId ?? undefined);
-      if (!uploaded.ok) return await refuse(409, `${uploaded.text} Nothing was added.`);
+      if (!uploaded.ok) return await refuse(uploaded.status, `${uploaded.text} Nothing was added.`);
       return say(200, `Photo added. photo_id: ${uploaded.photo.id}.`);
     }
     let info: FileInfo;
@@ -262,7 +263,7 @@ export async function receiveUpload(request: Request, env: Env, ctx: ExecutionCo
         ? { path: `/api/twists/${link.twistId}/file/:file` }
         : { path: `/api/items/${link.itemId}/files/:file` };
     const uploaded = await uploadFile(tool, target, info);
-    if (!uploaded.ok) return await refuse(409, `${uploaded.text} Nothing was added.`);
+    if (!uploaded.ok) return await refuse(uploaded.status, `${uploaded.text} Nothing was added.`);
     const box = info.size ? `, about ${info.size.join(" × ")} mm` : "";
     return say(
       200,
@@ -274,7 +275,6 @@ export async function receiveUpload(request: Request, env: Env, ctx: ExecutionCo
     );
   } catch (error) {
     console.error("upload link failed", error instanceof Error ? error.message : "");
-    await release().catch(() => undefined);
     return say(500, "Something went wrong on our side. Nothing was added.");
   }
 }

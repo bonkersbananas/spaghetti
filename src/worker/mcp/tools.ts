@@ -235,7 +235,7 @@ export async function uploadPhoto(
   itemId: string,
   image: ReturnType<typeof readAgentImage>,
   attemptId?: string,
-): Promise<{ ok: true; photo: Photo } | { ok: false; text: string }> {
+): Promise<{ ok: true; photo: Photo } | { ok: false; text: string; status?: number }> {
   const form = new FormData();
   form.set("width", String(image.width));
   form.set("height", String(image.height));
@@ -249,7 +249,7 @@ export async function uploadPhoto(
   form.set("large", file());
   form.set("thumb", file());
   const uploaded = await ctx.call(`/api/items/${itemId}/photos/${crypto.randomUUID()}`, { method: "PUT", form });
-  if (!uploaded.ok) return { ok: false, text: failure(uploaded).text };
+  if (!uploaded.ok) return { ok: false, text: failure(uploaded).text, status: uploaded.status };
   return { ok: true, photo: (uploaded.json as { photo: Photo }).photo };
 }
 
@@ -258,7 +258,7 @@ export async function uploadFile(
   ctx: ToolContext,
   target: { path: string; id?: string },
   info: FileInfo,
-): Promise<{ ok: true; file: AttemptFile } | { ok: false; text: string }> {
+): Promise<{ ok: true; file: AttemptFile } | { ok: false; text: string; status?: number }> {
   const fileId = crypto.randomUUID();
   const form = new FormData();
   form.set("id", fileId);
@@ -274,10 +274,10 @@ export async function uploadFile(
   form.set("file", new File([info.bytes], info.name));
   const path = target.path.replace(":file", fileId);
   const uploaded = await ctx.call(path, { method: "PUT", form });
-  if (!uploaded.ok) return { ok: false, text: failure(uploaded).text };
+  if (!uploaded.ok) return { ok: false, text: failure(uploaded).text, status: uploaded.status };
   const body = uploaded.json as { file?: AttemptFile; attempt?: { file: AttemptFile | null } };
   const file = body.file ?? body.attempt?.file;
-  return file ? { ok: true, file } : { ok: false, text: "The file was sent but the answer was unclear." };
+  return file ? { ok: true, file } : { ok: false, text: "The file was sent but the answer was unclear.", status: 500 };
 }
 
 // --- the tools -----------------------------------------------------------------------------------

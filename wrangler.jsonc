@@ -63,5 +63,5 @@
     "WEBAUTHN_RP_ID": "spaghetti.day",
     "WEBAUTHN_ORIGINS": "https://spaghetti.day"
   },
-  "observability": { "enabled": true }
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } }
 }
