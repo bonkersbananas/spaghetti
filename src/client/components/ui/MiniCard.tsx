@@ -211,6 +211,7 @@ export function MiniCard({
                 <NoteFace
                   note={note}
                   linkName={linkName}
+                  quietName={standIn}
                   compact="fill"
                   className={tile ? undefined : "pt-7 [@media(hover:hover)_and_(pointer:fine)]:pt-0"}
                 />

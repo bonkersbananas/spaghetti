@@ -5,6 +5,7 @@ import { Link } from "@tanstack/react-router";
 import { coverPhoto } from "@/components/ui/Card";
 import { linkLetter, NoteCardThumb } from "@/components/ui/NoteCardThumb";
 import { Photo } from "@/components/ui/Photo";
+import { Sheet } from "@/components/ui/Sheet";
 import { bringBackIdea } from "@/lib/archive";
 import { cn } from "@/lib/cn";
 import { handOffFocus } from "@/lib/focus-handoff";
@@ -31,6 +32,31 @@ export default function ArchivedIdeas() {
         ))}
       </ul>
     </section>
+  );
+}
+
+/**
+ * The same rows in a bottom sheet, for the phone's way in at the top of Ideas ("Archived 4"): what is put away is a
+ * tap from the first screen, not three screens down. It closes itself when the last one is brought back.
+ */
+export function ArchivedSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const { items } = useArchivedIdeas();
+  return (
+    <Sheet
+      open={open && items.length > 0}
+      onOpenChange={onOpenChange}
+      title="Archived"
+      description="Put away, not gone. Search still finds them."
+    >
+      <ul data-picks aria-label="Archived" className="flex flex-col pb-2">
+        {items.map((item) => (
+          <li key={item.id} className="flex items-center gap-1">
+            <Row item={item} />
+            <BringBack item={item} />
+          </li>
+        ))}
+      </ul>
+    </Sheet>
   );
 }
 

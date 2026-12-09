@@ -118,3 +118,19 @@ export function noteAfterName(item: Nameable): string {
 
 /** Just the name's words. */
 export const nameOf = (item: Nameable) => itemName(item).text;
+
+/** The most a note-made card name shows: about a first sentence ("Found this on the bed this morning"). */
+const NOTE_NAME_MOST = 48;
+
+/**
+ * What a card calls an idea by its note (the note's first line, by itemName): its first sentence only, and if that is
+ * longer than a name should be, cut at a whole word with an ellipsis, never through the middle of one.
+ */
+export function noteName(text: string): string {
+  const [first = text] = text.split(/(?<=[.!?])\s+/);
+  const sentence = first.replace(/(?<!\.)\.$/, "");
+  if (sentence.length <= NOTE_NAME_MOST) return sentence;
+  const cut = sentence.slice(0, NOTE_NAME_MOST + 1);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > 12 ? cut.slice(0, space) : sentence.slice(0, NOTE_NAME_MOST)).replace(/[\s.,;:!?\-–—(/]+$/, "")}…`;
+}

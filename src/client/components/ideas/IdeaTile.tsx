@@ -66,6 +66,8 @@ export function IdeaTile({
         }
       : {
           note: tileFace(item) || undefined,
+          // A face that only says the quiet "Untitled idea" (a link with no words) says it quietly, as the card does.
+          standIn: name.from === "none",
           // With words of its own on the face, a typed title is the name under it; else the face is the name.
           title: item.title?.trim() && hasWords(item) ? item.title.trim() : undefined,
         };

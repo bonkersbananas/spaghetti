@@ -46,6 +46,8 @@ interface NoteFaceProps {
    * of the words in its address, so the face reads as the idea's name does everywhere else.
    */
   linkName?: string;
+  /** The name is a stand-in ("Untitled idea", a link with no words to read): said quietly, as on a card's title line. */
+  quietName?: boolean;
 }
 
 /**
@@ -92,9 +94,11 @@ export function NoteFace({
   doodle,
   onCut,
   linkName,
+  quietName,
 }: NoteFaceProps) {
   const measured = useWholeLines();
-  const bare = BARE_LINK.test(note.trim());
+  // A note that is only an address; one the card says is a link (it has a name for it) counts even with no path.
+  const bare = BARE_LINK.test(note.trim()) || (!!linkName && /^https?:\/\/\S+$/i.test(note.trim()));
   // Its site, as links.ts's shortUrl says it ("printables.com"), read here so the face needs nothing more.
   const site = bare
     ? note
@@ -131,7 +135,12 @@ export function NoteFace({
             <p
               className={cn(
                 "font-display text-ink line-clamp-3 font-normal break-words whitespace-pre-line",
-                compact === "fill" ? miniSizes[face] : sizes[face],
+                // A stand-in name is a quiet label, not the face's headline: body size, not the note's step.
+                quietName
+                  ? cn("text-ink-faint font-sans font-medium", compact === "fill" ? "text-small" : "text-body")
+                  : compact === "fill"
+                    ? miniSizes[face]
+                    : sizes[face],
               )}
             >
               {/* A number keeps its unit on the line ("42 mm"); an address may break after its slashes. */}
@@ -142,7 +151,7 @@ export function NoteFace({
           </div>
         )}
         {/* Only a note short enough to leave the foot empty: a title-only idea or a few words: most of the card is empty. */}
-        {doodle && !link && !compact && note.trim().length <= 32 && !/\n\s*\n/.test(note) && (
+        {doodle && !compact && (quietName || (!link && note.trim().length <= 32 && !/\n\s*\n/.test(note))) && (
           <span
             aria-hidden
             className="note-strand bg-tomato/25 pointer-events-none absolute bottom-[8cqi] left-[8cqi] aspect-[100/44] w-[34cqi]"

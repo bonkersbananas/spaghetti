@@ -23,6 +23,7 @@ export { ModelMark, photoAlt, plateAlt, shortenLinks };
 
 import { shortenLinks } from "@/lib/short-links";
 import { useUnreadCount, useUnreadThreadSearch } from "@/lib/unread-comments";
+import { noteName } from "./tile-words";
 
 // The menu's code (popover, sheet) arrives after the first screen: it is only needed once a card is touched.
 const CardMenu = lazy(() => import("./CardMenu").then((m) => ({ default: m.CardMenu })));
@@ -44,12 +45,17 @@ export function plateCover(item: Pick<ItemView, "files">): AttemptFile | undefin
 export function cardName(
   item: ItemView,
   faceIsNote: boolean,
-): { title?: string; standIn?: boolean; linkName?: string } {
+): { title?: string; standIn?: boolean; linkName?: string; longName?: boolean } {
   const name = itemName(item);
   const onlyLink = /^https?:\/\/\S+$/.test(item.note.trim());
   if (faceIsNote && onlyLink && (name.from === "link" || (name.from === "title" && modelOf(item)?.kind === "page")))
     return { linkName: name.text };
-  if (name.from === "note") return {};
+  // A link with no words to read: the face says the quiet name over its site (never the address large, and no second
+  // "Untitled idea" under the card).
+  if (faceIsNote && onlyLink && name.from === "none") return { linkName: name.text, standIn: true };
+  // A note-only card is the note itself, on its face. Under a photo the note's first line is the name, in the title
+  // face like a typed one: one voice on every card (docs/design.md, "One voice").
+  if (name.from === "note") return faceIsNote ? {} : { title: noteName(name.text), longName: true };
   return { title: name.text, standIn: name.from === "none" };
 }
 
