@@ -436,3 +436,38 @@ describe("did it help", () => {
     expect(ids((await search("helped")).attempts)).toEqual([alone.id]);
   });
 });
+
+describe("title first", () => {
+  it("ranks a build whose title has the word above one that only has it in a note, though the word is rarer there", async () => {
+    const stand = await createItem({ title: "Headphone stand", stage: "building" });
+    const standTry = await logAttempt(stand.id, {
+      outcome: "success",
+      note: "A hook, one hook only: the hook held the headphones, hook after hook",
+    });
+    // Several builds with the word in their titles make it common there, which is what bm25 then holds against it.
+    const hallway = await createItem({ title: "Hook for the hallway", stage: "building" });
+    const hallwayTry = await logAttempt(hallway.id, {
+      outcome: "success",
+      note: "Held a coat and a very long story about everything else that this print did and how it went on the bed that day",
+    });
+    for (const title of [
+      "Towel hook",
+      "Hook for the bike helmet",
+      "Hook for the desiccant bag",
+      "Hook two",
+      "Hook three",
+      "Hook four",
+      "Hook five",
+    ]) {
+      const other = await createItem({ title, stage: "building" });
+      await logAttempt(other.id, { outcome: "success", note: "Fine" });
+    }
+    const found = await search("hook");
+    const titled = ids(found.attempts).indexOf(hallwayTry.id);
+    const noted = ids(found.attempts).indexOf(standTry.id);
+    expect(titled).toBeGreaterThanOrEqual(0);
+    expect(titled).toBeLessThan(noted);
+    expect(found.builds.at(-1)?.item.id).not.toBe(hallway.id);
+    expect(found.builds.map((hit) => hit.item.id)).not.toContain(stand.id);
+  });
+});

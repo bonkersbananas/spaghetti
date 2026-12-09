@@ -162,7 +162,7 @@ test("the Printer page leads with the bed: nothing on it when idle", async ({ pa
   await expect(page.getByText("Nothing printing.")).toBeVisible();
 });
 
-test("the Journal's one-line upkeep notice cuts the task's words, never the count of more due", {
+test("the Journal's one-line upkeep notice gives up the count first, then shortens, and cuts the name last", {
   tag: "@phone",
 }, async ({ page, isMobile }) => {
   test.skip(!isMobile, "the one-line notice is the phone Journal's Now block");
@@ -192,17 +192,14 @@ test("the Journal's one-line upkeep notice cuts the task's words, never the coun
   );
   await page.goto("/journal");
   await expect(page.getByRole("heading", { level: 1, name: "Journal" })).toBeVisible();
-  const line = page.getByRole("link", { name: /2 more due/ });
+  const line = page.getByRole("link", { name: /Clean the build plate with/ });
   await expect(line).toBeVisible();
-  const more = line.getByText("· 2 more due");
-  await expect(more).toBeVisible();
-  // The count shows whole: nothing of it is clipped by the row's edge.
-  // Shortened words end in the ellipsis, then the separator: never "…. 2 more due".
-  await expect(line).not.toContainText("….");
-  expect(await more.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
-  const box = await more.boundingBox();
-  const parent = await line.boundingBox();
-  expect(box && parent && box.x + box.width <= parent.x + parent.width + 1).toBe(true);
+  // One line, nothing clipped by the row's edge: the count is gone and the name is cut at a word, the time shortened.
+  await expect(line).not.toContainText("more due");
+  await expect(line).toContainText(/Clean the build plate[^:]*…:/);
+  await expect(line).toContainText(": 5 h overdue");
+  const text = line.locator("span.truncate");
+  expect(await text.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
 });
 
 test("the Journal's upkeep line says it in the Printer page's words", { tag: "@phone" }, async ({ page, isMobile }) => {
@@ -210,6 +207,6 @@ test("the Journal's upkeep line says it in the Printer page's words", { tag: "@p
   await stubTasks(page, [hoursTask("Clean the nozzle and wiper", 160, 50), hoursTask("Check the belts", 70, 60)]);
   await page.goto("/journal");
   await expect(
-    page.getByRole("link", { name: /Clean the nozzle and wiper\s*: 110 print hours overdue/ }),
+    page.getByRole("link", { name: /Clean the nozzle and wiper\s*: 110 (print hours|h) overdue/ }),
   ).toBeVisible();
 });

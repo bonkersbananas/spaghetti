@@ -29,6 +29,7 @@ import { attemptPartsLabel } from "../../shared/parts.ts";
 import { recipesFor } from "../../shared/recipes.ts";
 import {
   ftsQuery,
+  highlight,
   matchesTerm,
   type SearchTerm,
   SNIPPET_CLOSE,
@@ -768,10 +769,19 @@ async function searchWith(
     findTwists(),
     findSpools(),
   ]);
+  // A word in the title says more than one in a note, however rare it is there (bm25 weighs a word by how rare it is in
+  // its column, and "hook" is common in titles): within what was found, titles that match come first, order kept.
+  const inTitle = <T extends { item: { title: string | null } }>(hits: T[]): T[] => {
+    const titled = (hit: T) => (highlight(hit.item.title ?? "", terms).some((piece) => piece.match) ? 0 : 1);
+    return hits
+      .map((hit, order) => ({ hit, order }))
+      .sort((x, y) => titled(x.hit) - titled(y.hit) || x.order - y.order)
+      .map(({ hit }) => hit);
+  };
   return {
-    builds: itemList.filter((hit) => hit.item.stage !== "idea").slice(0, LIMIT.items),
-    ideas: itemList.filter((hit) => hit.item.stage === "idea").slice(0, LIMIT.items),
-    attempts: attemptList,
+    builds: inTitle(itemList.filter((hit) => hit.item.stage !== "idea")).slice(0, LIMIT.items),
+    ideas: inTitle(itemList.filter((hit) => hit.item.stage === "idea")).slice(0, LIMIT.items),
+    attempts: inTitle(attemptList),
     recipes: recipeList,
     twists: twistList,
     spools: spoolList,

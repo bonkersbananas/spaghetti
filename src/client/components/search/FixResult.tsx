@@ -1,6 +1,6 @@
 import type { FixHit } from "@shared/api";
 import { tagLabel } from "@shared/attempts";
-import { excerpt, type SearchTerm } from "@shared/search";
+import { excerpt, highlight, type SearchTerm } from "@shared/search";
 import { relativeTime } from "@shared/time";
 import { forwardRef } from "react";
 import { OutcomeChip } from "@/components/builds/Outcome";
@@ -32,6 +32,9 @@ export const FixResult = forwardRef<HTMLAnchorElement, FixResultProps>(function 
   const { attempt, item, after } = fix;
   const plate = usePlateFallback(fix.photo, item.id);
   const title = item.title?.trim() || "Untitled build";
+  // The change the words matched leads, so the card says why it was found.
+  const hits = (part: string) => highlight(part, terms).some((piece) => piece.match);
+  const changes = [...fix.changes.filter(hits), ...fix.changes.filter((change) => !hits(change))];
   const tags = after.tags.map((slug) => tagLabel("failure", slug, failureOptions));
   return (
     <ActionCard
@@ -81,7 +84,7 @@ export const FixResult = forwardRef<HTMLAnchorElement, FixResultProps>(function 
         <span className="text-small text-ink-faint">{afterWords(after, tags)}</span>
         {fix.changes.length > 0 ? (
           <ChangeLine
-            changes={fix.changes.map((text) => ({ key: text, text }))}
+            changes={changes.map((text) => ({ key: text, text }))}
             label={`Changed since attempt ${after.number}: `}
           />
         ) : (
