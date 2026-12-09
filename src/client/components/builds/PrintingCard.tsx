@@ -243,9 +243,10 @@ export function PrintingCard({
         animate={{ opacity: 1, transition: { duration: duration.base } }}
         className={cn(
           "grid md:h-full md:grid-cols-5 md:grid-rows-[auto_1fr]",
-          // In Now's row on phones the cards stretch to one height: the name stays with its picture and the state and
-          // buttons sit at the foot, so a short name leaves its spare room between the two, not under itself.
-          inRow && "max-md:h-full max-md:grid-rows-[auto_auto_1fr]",
+          // In Now's row on phones the cards stretch to one height, and the spare room goes to the picture (a taller
+          // neighbour makes it a little taller, never a hole between the question and the time): the name, the state
+          // and the buttons keep their places under it.
+          inRow && "max-md:h-full max-md:grid-rows-[1fr_auto_auto]",
           layout.card,
           wide.card,
         )}
@@ -253,6 +254,8 @@ export function PrintingCard({
         <div
           className={cn(
             "relative overflow-hidden rounded-md md:col-span-2 md:row-span-2 md:h-auto md:w-full md:self-stretch",
+            // A picture with a fixed ratio would sit at the top of a taller row: it is told to fill it.
+            inRow && "max-md:self-stretch",
             // A big card with only a note keeps a shorter strip on phones: a 4:3 index card would only push the
             // print's state down; the slicer's plate picture (a render, not the result) gets a calmer 16:9.
             compact
