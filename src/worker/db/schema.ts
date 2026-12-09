@@ -1124,9 +1124,11 @@ export const uploadLinks = sqliteTable(
     agentId: text("agent_id")
       .notNull()
       .references(() => agents.id, { onDelete: "cascade" }),
-    tokenId: text("token_id")
-      .notNull()
-      .references(() => agentTokens.id, { onDelete: "cascade" }),
+    /**
+     * The agent token that asked, kept as plain text: a connected app's access token lasts an hour and is deleted by
+     * the daily tidy, and its link must outlive that for its own 15 minutes.
+     */
+    tokenId: text("token_id").notNull(),
     /** "model" (an .stl or .3mf) or "photo". */
     kind: text("kind").notNull(),
     /** The idea or build (a model or photo), or null for an attempt's or twist's model alone. */
@@ -1137,7 +1139,10 @@ export const uploadLinks = sqliteTable(
     name: text("name").notNull(),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
     expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+    /** When a request took the link; with `doneAt` empty it is in flight (or was cut off: stale after two minutes). */
     usedAt: integer("used_at", { mode: "timestamp_ms" }),
+    /** Set when the link is spent for good: the file was kept, or an error came after it may have been written. */
+    doneAt: integer("done_at", { mode: "timestamp_ms" }),
     /** Uploads that arrived but were no good (garbled, wrong type): a few are let through again, then the link is spent. */
     tries: integer("tries").notNull().default(0),
   },

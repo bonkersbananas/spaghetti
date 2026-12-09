@@ -20,6 +20,7 @@
       "/open/*",
       "/s/*",
       "/mcp",
+      "/up",
       "/oauth/*",
       "/.well-known/*"
     ]
@@ -63,5 +64,5 @@
     "WEBAUTHN_RP_ID": "spaghetti.day",
     "WEBAUTHN_ORIGINS": "https://spaghetti.day"
   },
-  "observability": { "enabled": true, "logs": { "invocation_logs": false } }
+  "observability": { "enabled": true }
 }

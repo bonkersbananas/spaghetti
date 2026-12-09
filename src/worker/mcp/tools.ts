@@ -40,42 +40,18 @@ import { mondayOf, printsWords, type WeekResponse } from "../../shared/week.ts";
 import { settings as attemptSettings } from "../routes/attempts.ts";
 import { FILE_TRANSFER, type FileInfo, MAX_AGENT_BASE64_BYTES, nameFromUrl, readModelFile } from "./file.ts";
 import { fromBase64, fromPublicUrl, readAgentImage, toBase64 } from "./image.ts";
-import { checkAsk, LINK_MINUTES, type MintArgs } from "./upload-links.ts";
+import {
+  type ApiResult,
+  failure,
+  type MintArgs,
+  type ToolContext,
+  type ToolResult,
+  uploadFile,
+  uploadPhoto,
+} from "./send.ts";
+import { checkAsk, LINK_MINUTES } from "./upload-links.ts";
 
-/** What a tool can do: call Spaghetti's own API as the agent (same token, same scopes, same "via"). */
-export interface ApiResult {
-  ok: boolean;
-  status: number;
-  json: unknown;
-  text: string;
-  /** The body of a `binary` call that succeeded. */
-  bytes?: Uint8Array;
-  contentType?: string;
-}
-export interface ToolContext {
-  call: (
-    path: string,
-    init?: { method?: string; json?: unknown; form?: FormData; binary?: boolean },
-  ) => Promise<ApiResult>;
-  /** The token's scopes, for a tool that must know before it fetches anything. */
-  scopes: readonly AgentScope[];
-  /** Makes one-time upload links for the calling token (upload_link, decision 0097). */
-  links?: {
-    mint: (args: MintArgs) => Promise<{ url: string; expiresAt: number } | { error: string }>;
-    host: string;
-  };
-}
-export interface ToolResult {
-  text: string;
-  isError?: boolean;
-  /** Pictures for Claude to look at, as MCP image content. */
-  images?: Array<{ data: string; mimeType: string }>;
-}
-
-const failure = (result: ApiResult): ToolResult => {
-  const message = (result.json as { error?: { message?: string } } | null)?.error?.message;
-  return { text: message ?? `The request failed (${result.status}).`, isError: true };
-};
+export type { ApiResult, ToolContext, ToolResult };
 
 export interface Tool {
   name: string;
@@ -228,56 +204,6 @@ async function readPhotoArgs(args: { photo_url?: string; photo_base64?: string }
   }
   if (args.photo_url) return readAgentImage(await fromPublicUrl(args.photo_url));
   return undefined;
-}
-
-export async function uploadPhoto(
-  ctx: ToolContext,
-  itemId: string,
-  image: ReturnType<typeof readAgentImage>,
-  attemptId?: string,
-): Promise<{ ok: true; photo: Photo } | { ok: false; text: string; status?: number }> {
-  const form = new FormData();
-  form.set("width", String(image.width));
-  form.set("height", String(image.height));
-  // The average color is worked out in the browser; a neutral one stands in until then.
-  form.set("color", "#a9a095");
-  // The next browser that sees the photo resizes it and replaces the two copies below.
-  form.set("needsResize", "1");
-  if (attemptId) form.set("attemptId", attemptId);
-  // Nothing here can resize: the one image serves as both sizes until a browser does it.
-  const file = () => new File([image.bytes], "photo", { type: image.contentType });
-  form.set("large", file());
-  form.set("thumb", file());
-  const uploaded = await ctx.call(`/api/items/${itemId}/photos/${crypto.randomUUID()}`, { method: "PUT", form });
-  if (!uploaded.ok) return { ok: false, text: failure(uploaded).text, status: uploaded.status };
-  return { ok: true, photo: (uploaded.json as { photo: Photo }).photo };
-}
-
-/** Uploads one model file the way the app does: the same fields, so it looks like a file added in a browser. */
-export async function uploadFile(
-  ctx: ToolContext,
-  target: { path: string; id?: string },
-  info: FileInfo,
-): Promise<{ ok: true; file: AttemptFile } | { ok: false; text: string; status?: number }> {
-  const fileId = crypto.randomUUID();
-  const form = new FormData();
-  form.set("id", fileId);
-  form.set("name", info.name);
-  form.set("size", String(info.bytes.length));
-  form.set("plate", String(info.plate));
-  form.set("plateCount", String(info.plateCount));
-  form.set("kind", info.kind);
-  form.set("prefill", JSON.stringify(info.prefill));
-  if (info.objects.length) form.set("objects", JSON.stringify(info.objects));
-  if (info.slicer) form.set("slicer", info.slicer);
-  if (info.thumb) form.set("thumb", new File([info.thumb.bytes], "thumb", { type: info.thumb.type }));
-  form.set("file", new File([info.bytes], info.name));
-  const path = target.path.replace(":file", fileId);
-  const uploaded = await ctx.call(path, { method: "PUT", form });
-  if (!uploaded.ok) return { ok: false, text: failure(uploaded).text, status: uploaded.status };
-  const body = uploaded.json as { file?: AttemptFile; attempt?: { file: AttemptFile | null } };
-  const file = body.file ?? body.attempt?.file;
-  return file ? { ok: true, file } : { ok: false, text: "The file was sent but the answer was unclear.", status: 500 };
 }
 
 // --- the tools -----------------------------------------------------------------------------------
@@ -604,7 +530,7 @@ export const tools: Tool[] = [
   tool({
     name: "upload_link",
     title: "Get a one-time address to upload a file or photo from a shell",
-    description: `Use this for a file or picture you can reach with a shell (a chat's uploaded files, or anything you made) instead of add_file or add_photo with base64, which a model can't copy faithfully past a few kB. It returns a URL on Spaghetti's own address, good for ${LINK_MINUTES} minutes and for exactly one file (it stops working after the first successful upload), and the curl command to send it: run that command in your shell with the file's real path and read what it prints. kind is "model" (an .stl or .3mf, up to 25 MB; give its name, and exactly one of build_id, attempt_id or twist_id as for add_file) or "photo" (JPEG, WebP or PNG up to 12 MB; give build_id, and attempt_id if it shows an attempt). What arrives is handled exactly as add_file or add_photo handle theirs. If the command can't reach the app (the connection is refused, or a proxy answers 403 or "blocked"), the sandbox's network settings are blocking the domain: tell the person in one sentence to allow the app's domain in Claude's settings (Settings, then Capabilities, then Code execution and file creation, then Allow network egress, adding the domain), or that they can add the file in the app themselves. Needs the "capture" scope for an idea, build or twist, the "attempts" scope for an attempt. Keep the URL out of anything shown to the person: it is a secret until used.`,
+    description: `Use this for a file or picture you can reach with a shell (a chat's uploaded files, or anything you made) instead of add_file or add_photo with base64, which a model can't copy faithfully past a few kB. It returns an address on Spaghetti's own origin and a one-time token (sent in a header), good for ${LINK_MINUTES} minutes and for exactly one file (it stops working after the first successful upload), and the curl command to send it: run that command in your shell with the file's real path and read what it prints. kind is "model" (an .stl or .3mf, up to 25 MB; give its name, and exactly one of build_id, attempt_id or twist_id as for add_file) or "photo" (JPEG, WebP or PNG up to 12 MB; give build_id, and attempt_id if it shows an attempt). What arrives is handled exactly as add_file or add_photo handle theirs. If the command can't reach the app (the connection is refused, or a proxy answers 403 or "blocked"), the sandbox's network settings are blocking the domain: tell the person in one sentence to allow the app's domain in Claude's settings (Settings, then Capabilities, then Code execution and file creation, then Allow network egress, adding the domain), or that they can add the file in the app themselves. Needs the "capture" scope for an idea, build or twist, the "attempts" scope for an attempt. Keep the token out of anything shown to the person: it is a secret until used.`,
     scopes: ["capture", "attempts"],
     readOnly: false,
     input: z.object({
@@ -636,17 +562,17 @@ export const tools: Tool[] = [
       }
       const link = await ctx.links.mint(ask);
       if ("error" in link) return { text: link.error, isError: true };
-      const file = args.name?.trim() || (args.kind === "photo" ? "photo.png" : "model.stl");
       return {
         text: [
-          `One-time upload link, good until ${new Date(link.expiresAt).toISOString()} (${LINK_MINUTES} minutes) and for one ${args.kind === "photo" ? "photo" : "file"} only:`,
-          link.url,
+          `One-time upload link, good until ${new Date(link.expiresAt).toISOString()} (${LINK_MINUTES} minutes) and for one ${args.kind === "photo" ? "photo" : "file"} only. The token is a secret: keep it out of anything shown to the person.`,
+          `address: ${link.url}`,
+          `X-Upload-Token: ${link.token}`,
           "",
-          "Send it from your shell (replace the path with where the file is):",
-          `curl -sS --fail-with-body -T "/path/to/${file}" "${link.url}"`,
+          "Send the file from your shell (put the file's real path where PATH is, in single quotes):",
+          `curl -sS --fail-with-body -H 'X-Upload-Token: ${link.token}' -T 'PATH' '${link.url}'`,
           "",
-          'It prints "File added" or "Photo added" when it worked, or says what was wrong (a bad file may be sent again, a few times; a used or expired link needs a new one from this tool). Do not use -F or POST: the file is the whole body of a PUT, which -T does.',
-          `If curl can't connect, or a proxy answers 403 or "blocked", the sandbox is stopping the app's domain (${ctx.links.host}). Tell the person in one sentence: "Please allow ${ctx.links.host} in Settings, Capabilities, Code execution and file creation, Allow network egress, or add the file in the app yourself." Don't try other ways round it.`,
+          'It prints "File added" or "Photo added" when it worked, or says what was wrong (a bad file may be sent again, a few times; a used or expired link needs a new one from this tool). The file is the whole body of a PUT, which -T does: not -F or POST.',
+          `Any answer that has words from Spaghetti (they begin "This answer is from Spaghetti, not a network block") is the app talking, so the network is fine: act on what it says. Only when curl can't connect at all, or a proxy (not Spaghetti) answers 403 or "blocked", is the sandbox stopping the app's domain (${ctx.links.host}): then tell the person in one sentence, "Please allow ${ctx.links.host} in Settings, Capabilities, Code execution and file creation, Allow network egress, or add the file in the app yourself." Don't try other ways round it.`,
         ].join("\n"),
       };
     },

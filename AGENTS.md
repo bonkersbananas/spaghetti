@@ -71,7 +71,7 @@ src/
     routes/               one Hono router per resource
     auth/session.ts       session cookie and D1 sessions
     auth/agent.ts, scopes.ts  agent bearer tokens, and which scope each route needs
-    mcp/                  the MCP server at /mcp: protocol (index.ts), tools, photo reading (image.ts), file reading (file.ts), upload-links.ts (the one-time `PUT /up/<token>` an agent with a shell sends a file to, decision 0097)
+    mcp/                  the MCP server at /mcp: protocol (index.ts), tools, photo reading (image.ts), file reading (file.ts), send.ts (the upload code the file and photo tools share), upload-links.ts (the one-time `PUT /up` an agent with a shell sends a file to, decision 0097)
     oauth/                OAuth for the MCP server: index.ts (metadata, register, token, revoke at /.well-known and /oauth), authorize.ts (the consent request and code), clients.ts, grants.ts (tokens, disconnect, tidy); the consent screen's calls are routes/oauth.ts and its page is client routes/authorize.tsx
     changes.ts            recordChange / actorOf: the change feed's writer (see "Change feed" below)
     openapi/              the OpenAPI 3.1 document at GET /api/openapi.json: operations.ts (one row per route), schemas.ts (answers), document.ts (builds it)

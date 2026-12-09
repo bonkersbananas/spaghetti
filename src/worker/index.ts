@@ -7,7 +7,7 @@ import { home } from "./home.ts";
 import { pruneIdempotent } from "./idempotency.ts";
 import { resumeLabelReads } from "./label-read/run.ts";
 import { mcpRoutes } from "./mcp/index.ts";
-import { LINK_PATH, receiveUpload } from "./mcp/upload-links.ts";
+import { LINK_PATH, pruneUploadLinks, receiveUpload } from "./mcp/upload-links.ts";
 import { pruneOauth } from "./oauth/grants.ts";
 import { oauthEndpoints } from "./oauth/index.ts";
 import { resumeReads } from "./photo-read/run.ts";
@@ -52,7 +52,7 @@ export default {
     if (read && pathname.startsWith("/og/")) return previewImage(request, env);
     const target = read ? previewTarget(pathname) : null;
     if (target) return previewPage(request, env, target);
-    if (pathname.startsWith(LINK_PATH)) return receiveUpload(request, env, ctx);
+    if (pathname === LINK_PATH) return receiveUpload(request, env, ctx);
     if (pathname === "/mcp") return mcpRoutes.fetch(request, env, ctx);
     if (pathname.startsWith("/.well-known/oauth-") || pathname.startsWith("/oauth/")) {
       return oauthEndpoints.fetch(request, env, ctx);
@@ -74,6 +74,7 @@ export default {
     if (controller.cron === DAILY) {
       ctx.waitUntil(purgeDeleted(env).then((result) => console.log("purged", result)));
       ctx.waitUntil(pruneOauth(getDb(env.DB)).catch((error) => console.error("oauth tidy failed", error)));
+      ctx.waitUntil(pruneUploadLinks(getDb(env.DB)).catch((error) => console.error("upload link tidy failed", error)));
       ctx.waitUntil(pruneDeliveries(env).catch((error) => console.error("webhook tidy failed", error)));
       ctx.waitUntil(purgeScoutPictures(env).catch((error) => console.error("scout tidy failed", error)));
       ctx.waitUntil(pruneDownloads(getDb(env.DB)).catch((error) => console.error("download tidy failed", error)));

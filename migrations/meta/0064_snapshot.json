@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "f911550b-459e-423f-b6a5-ac98914abe9d",
+  "id": "2bfac930-1c56-4123-aea4-4592a9a85a39",
   "prevId": "aeb7558c-1bfa-4f36-aef4-6fa7ee2d5831",
   "tables": {
     "agent_tokens": {
@@ -5730,6 +5730,13 @@
           "notNull": false,
           "autoincrement": false
         },
+        "done_at": {
+          "name": "done_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "tries": {
           "name": "tries",
           "type": "integer",
@@ -5762,19 +5769,6 @@
           "tableTo": "agents",
           "columnsFrom": [
             "agent_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "upload_links_token_id_agent_tokens_id_fk": {
-          "name": "upload_links_token_id_agent_tokens_id_fk",
-          "tableFrom": "upload_links",
-          "tableTo": "agent_tokens",
-          "columnsFrom": [
-            "token_id"
           ],
           "columnsTo": [
             "id"

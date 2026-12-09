@@ -34,9 +34,10 @@ async function callTool(token: string, name: string, args: Record<string, unknow
 }
 
 const field = (text: string, key: string) => new RegExp(`${key}: ([0-9a-f-]{36})`).exec(text)?.[1] ?? "";
-const urlOf = (text: string) => /(http:\/\/\S+\/up\/upl_\S+)/.exec(text)?.[1] ?? "";
-const pathOf = (url: string) => url.replace("http://spaghetti.test", "");
-const put = (url: string, body: BodyInit) => request(pathOf(url), { method: "PUT", body });
+/** A link is its token; the address is always /up. */
+const urlOf = (text: string) => /X-Upload-Token: (upl_\S+)/.exec(text)?.[1] ?? "";
+const put = (token: string, body: BodyInit, headers: Record<string, string> = {}) =>
+  request("/up", { method: "PUT", body, headers: { "X-Upload-Token": token, ...headers } });
 const itemOf = async (id: string) => (await (await request(`/api/items/${id}`, { cookie })).json<ItemResponse>()).item;
 
 const PNG = new Uint8Array([
@@ -79,8 +80,11 @@ describe("upload_link: minting", () => {
     const made = await callTool(token, "upload_link", { kind: "model", build_id: buildId, name: "rocket.3mf" });
     expect(made.isError, made.text).toBe(false);
     const url = urlOf(made.text);
-    expect(url).toMatch(/^http:\/\/spaghetti\.test\/up\/upl_[A-Za-z0-9_-]{43}$/);
-    expect(made.text).toContain(`curl -sS --fail-with-body -T "/path/to/rocket.3mf" "${url}"`);
+    expect(url).toMatch(/^upl_[A-Za-z0-9_-]{43}$/);
+    expect(made.text).toContain(
+      `curl -sS --fail-with-body -H 'X-Upload-Token: ${url}' -T 'PATH' 'http://spaghetti.test/up'`,
+    );
+    expect(made.text).not.toContain("rocket.3mf");
     expect(made.text).toContain("Allow network egress");
     expect(made.text).toContain("spaghetti.test");
   });
@@ -88,7 +92,7 @@ describe("upload_link: minting", () => {
   it("stores the token's hash, not the token", async () => {
     const { token } = await makeAgent(["capture"]);
     const url = await link(token, { kind: "model", build_id: await idea(token), name: "a.stl" });
-    const secret = url.split("/up/")[1] as string;
+    const secret = url;
     const row = await env.DB.prepare("SELECT * FROM upload_links").first<Record<string, unknown>>();
     expect(JSON.stringify(row)).not.toContain(secret);
     expect(row?.hash).toMatch(/^[0-9a-f]{64}$/);
@@ -253,9 +257,9 @@ describe("upload_link: the upload", () => {
     const buildId = await idea(token);
     const url = await link(token, { kind: "model", build_id: buildId, name: "big.stl" });
     expect((await put(url, new Uint8Array(0))).status).toBe(400);
-    const huge = await request(pathOf(url), {
+    const huge = await request("/up", {
       method: "PUT",
-      headers: { "Content-Length": String(26 * 1024 * 1024) },
+      headers: { "X-Upload-Token": url, "Content-Length": String(26 * 1024 * 1024) },
       body: new Uint8Array(10),
     });
     expect(huge.status).toBe(413);
@@ -264,7 +268,12 @@ describe("upload_link: the upload", () => {
         controller.enqueue(new Uint8Array(1024 * 1024));
       },
     });
-    const flood = await request(pathOf(url), { method: "PUT", body: stream, duplex: "half" } as RequestInit);
+    const flood = await request("/up", {
+      method: "PUT",
+      headers: { "X-Upload-Token": url },
+      body: stream,
+      duplex: "half",
+    } as RequestInit);
     expect(flood.status).toBe(413);
     expect((await itemOf(buildId)).files ?? []).toHaveLength(0);
   });
@@ -272,9 +281,9 @@ describe("upload_link: the upload", () => {
   it("lapses after 15 minutes, and unknown tokens and other methods get nothing", async () => {
     const { token } = await makeAgent(["capture"]);
     const url = await link(token, { kind: "model", build_id: await idea(token), name: "a.stl" });
-    expect((await request(pathOf(url), { method: "GET" })).status).toBe(405);
+    expect((await request("/up", { method: "GET", headers: { "X-Upload-Token": url } })).status).toBe(405);
     expect((await put(`${url}x`, boxStl(1, 1, 1))).status).toBe(404);
-    expect((await put("http://spaghetti.test/up/nonsense", boxStl(1, 1, 1))).status).toBe(404);
+    expect((await put("nonsense", boxStl(1, 1, 1))).status).toBe(404);
     await env.DB.prepare("UPDATE upload_links SET expires_at = ?")
       .bind(Date.now() - 1000)
       .run();
@@ -299,10 +308,109 @@ describe("upload_link: the upload", () => {
     const url = await link(token, { kind: "model", build_id: buildId, name: "a.stl" });
     await env.DB.prepare("UPDATE agent_tokens SET revoked_at = ? WHERE agent_id = ?").bind(Date.now(), agent.id).run();
     const refused = await put(url, boxStl(1, 1, 1));
-    expect(refused.status).toBe(403);
-    expect(await refused.text()).toContain("token");
+    expect(refused.status, await refused.clone().text()).toBe(401);
+    expect(await refused.text()).toContain("not a network block");
     expect((await itemOf(buildId)).files ?? []).toHaveLength(0);
     expect((await itemOf(other)).files ?? []).toHaveLength(0);
+  });
+
+  it("outlives the minting token's own lapse (a connected app's access token lasts an hour)", async () => {
+    const { token, agent } = await makeAgent(["capture"]);
+    const buildId = await idea(token);
+    const lapsed = await link(token, { kind: "model", build_id: buildId, name: "a.stl" });
+    const gone = await link(token, { kind: "model", build_id: buildId, name: "b.stl" });
+    await env.DB.prepare("UPDATE agent_tokens SET expires_at = ? WHERE agent_id = ?")
+      .bind(Date.now() - 1000, agent.id)
+      .run();
+    expect((await put(lapsed, boxStl(1, 1, 1))).status).toBe(200);
+    // The daily tidy deleted the token; the app holds a refresh token, so it is still connected.
+    await env.DB.prepare("DELETE FROM agent_tokens WHERE agent_id = ?").bind(agent.id).run();
+    const refused = await put(gone, boxStl(1, 1, 1));
+    expect(refused.status, await refused.clone().text()).toBe(401);
+    expect(await refused.text()).toContain("not a network block");
+  });
+
+  it("works with the token gone while the app still has a refresh token", async () => {
+    const { token, agent } = await makeAgent(["capture"]);
+    const buildId = await idea(token);
+    const url = await link(token, { kind: "model", build_id: buildId, name: "a.stl" });
+    await env.DB.prepare("DELETE FROM agent_tokens WHERE agent_id = ?").bind(agent.id).run();
+    await env.DB.prepare(
+      "INSERT INTO oauth_refresh_tokens (hash, agent_id, scopes, created_at, expires_at) VALUES ('h', ?, '[\"capture\"]', ?, ?)",
+    )
+      .bind(agent.id, Date.now(), Date.now() + 86_400_000)
+      .run();
+    expect((await put(url, boxStl(1, 1, 1))).status).toBe(200);
+  });
+
+  it("a cut-off request frees nothing for two minutes, then the retry is told it may have landed", async () => {
+    const { token } = await makeAgent(["capture"]);
+    const buildId = await idea(token);
+    const url = await link(token, { kind: "model", build_id: buildId, name: "a.stl" });
+    await env.DB.prepare("UPDATE upload_links SET used_at = ?")
+      .bind(Date.now() - 10_000)
+      .run();
+    expect(await (await put(url, boxStl(1, 1, 1))).text()).toContain("being used by another request");
+    await env.DB.prepare("UPDATE upload_links SET used_at = ?")
+      .bind(Date.now() - 3 * 60_000)
+      .run();
+    const retry = await put(url, boxStl(1, 1, 1));
+    expect(retry.status).toBe(409);
+    expect(await retry.text()).toContain("may or may not have been added");
+    expect((await put(url, boxStl(1, 1, 1))).status).toBe(410);
+  });
+
+  it("refuses at mint what the route would refuse later", async () => {
+    const { token } = await makeAgent(["capture", "attempts"]);
+    const buildId = await idea(token);
+    const other = await idea(token);
+    const attempt = field(
+      (await callTool(token, "log_attempt", { build_id: buildId, outcome: "success" })).text,
+      "attempt_id",
+    );
+    const wrong = await callTool(token, "upload_link", { kind: "photo", build_id: other, attempt_id: attempt });
+    expect(wrong.isError).toBe(true);
+    expect(wrong.text).toContain("isn't part of that build");
+    // A person's file on the attempt.
+    const form = new FormData();
+    const mine = boxStl(5);
+    form.set("id", crypto.randomUUID());
+    form.set("name", "mine.stl");
+    form.set("size", String(mine.length));
+    form.set("plate", "1");
+    form.set("plateCount", "1");
+    form.set("prefill", "{}");
+    form.set("kind", "model");
+    form.set("file", new File([mine], "mine.stl"));
+    const person = await request(`/api/attempts/${attempt}/file`, { method: "PUT", body: form, cookie });
+    expect(person.status, await person.clone().text()).toBe(201);
+    const theirs = await callTool(token, "upload_link", { kind: "model", attempt_id: attempt, name: "x.stl" });
+    expect(theirs.isError).toBe(true);
+    expect(theirs.text).toContain("A person added a file");
+  });
+
+  it("caps the live links an agent holds", async () => {
+    const { token } = await makeAgent(["capture"]);
+    const buildId = await idea(token);
+    for (let i = 0; i < 10; i++) await link(token, { kind: "model", build_id: buildId, name: "a.stl" });
+    const more = await callTool(token, "upload_link", { kind: "model", build_id: buildId, name: "a.stl" });
+    expect(more.isError).toBe(true);
+    expect(more.text).toContain("already 10");
+  });
+
+  it("takes a model at the cap, its bytes put in the bucket once", async () => {
+    const { token } = await makeAgent(["capture"]);
+    const buildId = await idea(token);
+    const url = await link(token, { kind: "model", build_id: buildId, name: "big.stl" });
+    const triangles = Math.floor((25 * 1024 * 1024 - 84) / 50);
+    const big = new Uint8Array(84 + triangles * 50);
+    new DataView(big.buffer).setUint32(80, triangles, true);
+    const sent = await put(url, big);
+    expect(sent.status, await sent.clone().text()).toBe(200);
+    const [file] = (await itemOf(buildId)).files ?? [];
+    expect(file).toMatchObject({ name: "big.stl", size: big.length, stored: true });
+    const back = await request(`/api/files/${file?.id}`, { cookie });
+    expect((await back.arrayBuffer()).byteLength).toBe(big.length);
   });
 
   it("does not let a request to the API carry the internal mark", async () => {

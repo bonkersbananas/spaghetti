@@ -309,7 +309,7 @@ function uploadProblem(kind: "slicer" | "model", file: unknown, thumb: unknown, 
 }
 
 /** How R2 keeps a file's bytes: a model as what it is, anything else as a 3MF. */
-function fileMetadata(kind: "slicer" | "model", name: string) {
+export function fileMetadata(kind: "slicer" | "model", name: string) {
   return {
     contentType: kind === "model" ? (isStlName(name) ? "model/stl" : "model/3mf") : THREEMF_TYPE,
     contentDisposition: disposition(name),
