@@ -11176,6 +11176,12 @@ shots.push(
         await page.goto(`/builds/${id}`);
         await page.getByRole("heading", { name: "Attempts" }).waitFor();
         await page.getByRole("region", { name: /^Files/ }).waitFor();
+        // The talk at the page's end comes last (its code loads on the way): the page has its height once it is here.
+        await page
+          .getByText(/^Say something/)
+          .or(page.getByPlaceholder(/^Say something/))
+          .first()
+          .waitFor();
       },
       beforeShot: async (page) => {
         await page
@@ -11702,6 +11708,11 @@ shots.push(
         const { ownId } = await bridgeFiles(page, "cable-clip-v3");
         await page.goto(`/builds/${ownId}`);
         await page.getByText(/^Made by the printer/).waitFor();
+        await page
+          .getByText(/^Say something/)
+          .or(page.getByPlaceholder(/^Say something/))
+          .first()
+          .waitFor();
         // The header and the build's own line in view on a phone, above the action bar.
         await page.getByText(/^Made by the printer/).evaluate((node) => node.scrollIntoView({ block: "center" }));
         await page.waitForTimeout(400);
