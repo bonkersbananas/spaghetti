@@ -2,7 +2,7 @@ import { asksWhichBuild } from "@shared/attempts";
 import { readableTitle } from "@shared/print-match";
 import { relativeTime } from "@shared/time";
 import { useQuery } from "@tanstack/react-query";
-import { useDeferredValue, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Chip } from "@/components/ui/Chip";
 import { TextField } from "@/components/ui/Field";
 import { BuildsIcon, IdeasIcon, SearchIcon } from "@/components/ui/icons";
@@ -109,7 +109,12 @@ export function MoveAttemptSheet({ open, onOpenChange, item, attempt, notThis, f
   );
 
   // The sheet's frame (title, search, "Its own build") is drawn first and the long list right after it, on every open (the sheet stays mounted while closed).
-  const listed = useDeferredValue(open, false);
+  const [listed, setListed] = useState(false);
+  useEffect(() => {
+    // After the first frame on opening; kept through the closing slide, so the list doesn't vanish as it leaves.
+    const timer = open ? window.setTimeout(() => setListed(true), 0) : window.setTimeout(() => setListed(false), 400);
+    return () => window.clearTimeout(timer);
+  }, [open]);
   const empty = !suggested.length && !active.length && !finished.length && !foundIdeas.length;
   const first = suggested[0]?.build ?? active[0] ?? foundIdeas[0] ?? finished[0];
   // While searching on desktop, the row Enter takes is marked as the one in hand.
