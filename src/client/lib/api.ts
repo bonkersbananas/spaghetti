@@ -42,6 +42,25 @@ const isWrite = (method: string | undefined) => {
 const comparable = (body: unknown) => body === undefined || body === null || typeof body === "string";
 
 /**
+ * Resolves once the frame being drawn has painted. A read waits for it: the queries a screen mounts start their
+ * fetches inside the tap that opened it (React runs their effects before that frame paints), and each fetch() costs
+ * the main thread a few milliseconds on a slow phone. Its answer can't land before that paint anyway. At once where
+ * nothing paints (a hidden tab, tests); at most 100 ms when frames don't come.
+ */
+function afterThisFrame() {
+  return new Promise<void>((resolve) => {
+    if (typeof requestAnimationFrame !== "function" || document.visibilityState !== "visible") return resolve();
+    const fallback = setTimeout(resolve, 100);
+    requestAnimationFrame(() =>
+      setTimeout(() => {
+        clearTimeout(fallback);
+        resolve();
+      }, 0),
+    );
+  });
+}
+
+/**
  * Fetches JSON from the Worker's /api. Throws ApiError on any non-2xx.
  *
  * A write goes with an idempotency key, one per call (one action), unless the caller gives its own: an autosave's
@@ -58,9 +77,12 @@ export async function api<T>(
 ): Promise<T> {
   const { json, headers, onReplayed, idempotencyKey, ...rest } = init;
   const jsonBody = json !== undefined ? JSON.stringify(json) : rest.body;
-  const keyed = isWrite(rest.method) && !UNKEYED.test(path);
+  const write = isWrite(rest.method);
+  const keyed = write && !UNKEYED.test(path);
   const key = keyed ? (idempotencyKey ?? crypto.randomUUID()) : undefined;
   const send = async () => {
+    // Writes go at once: an optimistic change is already on screen, and the order of writes is kept.
+    if (!write) await afterThisFrame();
     // Small writes finish even if the page goes away right after (see keepalive.ts); an explicit keepalive wins.
     const release =
       rest.keepalive === undefined && wantsKeepalive(rest.method, path) ? reserveKeepalive(jsonBody) : null;

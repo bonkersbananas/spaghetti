@@ -583,6 +583,12 @@ function Build({ item }: { item: ItemView }) {
   // The sheets are closed on arrival: they mount once the page has painted (sooner if one is asked for at once).
   const afterPaint = useAfterPaint();
   const sheetsMounted = afterPaint || compare.open || sheet.open || !!savingRecipe || !!openRecipe;
+  // A phone's first frame is what the eye lands on: the photo, the title and stage, the notes and the action bar. The
+  // rest of the page (the summary, files, parts, the attempts and the talk) is below the fold there and comes a frame
+  // later, after it, so nothing above it moves. A laptop shows the attempts beside the photo: it draws them at once, as
+  // does a page opened for one attempt (from a print's card), which opens scrolled to it.
+  const [forAttempt] = useState(() => !!linkedAttempt);
+  const restShown = afterPaint || isDesktop || forAttempt;
   const allRecipes = useRecipes();
   const recipeSource = (attempt: AttemptView): RecipeSourceAttempt | undefined =>
     canBeRecipe(attempt) && !attempt.pending && !readOnly
@@ -881,16 +887,18 @@ function Build({ item }: { item: ItemView }) {
                 {!isDesktop && !worked && answer}
               </div>
 
-              <BuildSummary
-                attempts={item.attempts}
-                photos={item.photos}
-                open={active}
-                onPick={pickAttempt}
-                selected={selected}
-              />
+              {restShown && (
+                <BuildSummary
+                  attempts={item.attempts}
+                  photos={item.photos}
+                  open={active}
+                  onPick={pickAttempt}
+                  selected={selected}
+                />
+              )}
 
               {filePicker.input}
-              {!!item.files?.length && (
+              {restShown && !!item.files?.length && (
                 <ItemFiles
                   itemId={item.id}
                   files={item.files}
@@ -900,203 +908,209 @@ function Build({ item }: { item: ItemView }) {
                 />
               )}
 
-              <PartsSection
-                editing={editingParts}
-                onEditing={setEditingParts}
-                item={item}
-                active={active}
-                readOnly={readOnly}
-                onFinishBuild={() => finishBuild(queryClient, item)}
-              />
+              {restShown && (
+                <PartsSection
+                  editing={editingParts}
+                  onEditing={setEditingParts}
+                  item={item}
+                  active={active}
+                  readOnly={readOnly}
+                  onFinishBuild={() => finishBuild(queryClient, item)}
+                />
+              )}
 
               {isDesktop && answer}
             </div>
 
             {/* The story: every attempt, newest first. */}
             {/* The story column: what happened, then the conversation about it, a section apart at every width. */}
-            <div className="flex min-w-0 flex-col gap-12 md:flex-3 md:gap-16 lg:flex-5">
-              <Section
-                id="story"
-                size="title"
-                title="Attempts"
-                count={item.attempts.length || undefined}
-                aside={
-                  // A print on the bed is asked about on its own card, so the section offers nothing beside it.
-                  isDesktop &&
-                  !printing && (
-                    <Button
-                      variant={finishNext ? "secondary" : "primary"}
-                      icon={PlusIcon}
-                      shortcut={shortcutCaps("buildLog")}
-                      onClick={primary}
-                    >
-                      {finishNext ? "Log another try" : "Log attempt"}
-                    </Button>
-                  )
-                }
-              >
-                {/* One child: the list and what follows it keep their own spacing, not the section's gap. */}
-                <div className="flex flex-col">
-                  {story.length === 0 ? (
-                    <EmptyState
-                      size="none"
-                      headingSize="title"
-                      className="bg-ink/3 max-w-none rounded-xl px-4 py-10"
-                      illustration={<SpoolStrand />}
-                      title="The water's still heating"
-                    >
-                      Log the first attempt when it comes off the bed, or start one now and finish it when the print is
-                      done.
-                    </EmptyState>
-                  ) : (
-                    <ol aria-label="Attempts, newest first" className="flex flex-col">
-                      <AnimatePresence initial={false}>
-                        {shownStory.map((attempt, index) => {
-                          const ref = (el: HTMLLIElement | null) => {
-                            if (el) entryRefs.current.set(attempt.id, el);
-                            else entryRefs.current.delete(attempt.id);
-                          };
-                          const photos = item.photos.filter((photo) => photo.attemptId === attempt.id);
-                          const person = byId.get(creditedTo(attempt) ?? "");
-                          const onCompare = comparePredecessor(attempt.id) ? () => openCompare(attempt.id) : undefined;
-                          const onSaveRecipe =
-                            recipeSource(attempt) &&
-                            !allRecipes.some((recipe) => recipe.source?.attemptId === attempt.id)
-                              ? () => setSavingRecipe(recipeSource(attempt) ?? null)
+            {restShown && (
+              <div className="flex min-w-0 flex-col gap-12 md:flex-3 md:gap-16 lg:flex-5">
+                <Section
+                  id="story"
+                  size="title"
+                  title="Attempts"
+                  count={item.attempts.length || undefined}
+                  aside={
+                    // A print on the bed is asked about on its own card, so the section offers nothing beside it.
+                    isDesktop &&
+                    !printing && (
+                      <Button
+                        variant={finishNext ? "secondary" : "primary"}
+                        icon={PlusIcon}
+                        shortcut={shortcutCaps("buildLog")}
+                        onClick={primary}
+                      >
+                        {finishNext ? "Log another try" : "Log attempt"}
+                      </Button>
+                    )
+                  }
+                >
+                  {/* One child: the list and what follows it keep their own spacing, not the section's gap. */}
+                  <div className="flex flex-col">
+                    {story.length === 0 ? (
+                      <EmptyState
+                        size="none"
+                        headingSize="title"
+                        className="bg-ink/3 max-w-none rounded-xl px-4 py-10"
+                        illustration={<SpoolStrand />}
+                        title="The water's still heating"
+                      >
+                        Log the first attempt when it comes off the bed, or start one now and finish it when the print
+                        is done.
+                      </EmptyState>
+                    ) : (
+                      <ol aria-label="Attempts, newest first" className="flex flex-col">
+                        <AnimatePresence initial={false}>
+                          {shownStory.map((attempt, index) => {
+                            const ref = (el: HTMLLIElement | null) => {
+                              if (el) entryRefs.current.set(attempt.id, el);
+                              else entryRefs.current.delete(attempt.id);
+                            };
+                            const photos = item.photos.filter((photo) => photo.attemptId === attempt.id);
+                            const person = byId.get(creditedTo(attempt) ?? "");
+                            const onCompare = comparePredecessor(attempt.id)
+                              ? () => openCompare(attempt.id)
                               : undefined;
-                          const onMove = readOnly || attempt.pending ? undefined : () => setMoving(attempt.id);
-                          if (!isCard(attempt))
+                            const onSaveRecipe =
+                              recipeSource(attempt) &&
+                              !allRecipes.some((recipe) => recipe.source?.attemptId === attempt.id)
+                                ? () => setSavingRecipe(recipeSource(attempt) ?? null)
+                                : undefined;
+                            const onMove = readOnly || attempt.pending ? undefined : () => setMoving(attempt.id);
+                            if (!isCard(attempt))
+                              return (
+                                <AttemptRow
+                                  key={attempt.id}
+                                  ref={ref}
+                                  attempt={attempt}
+                                  photos={photos}
+                                  person={person}
+                                  selected={attempt.id === selected}
+                                  onExpand={() => {
+                                    focusAfter.current = attempt.id;
+                                    openRow(attempt.id);
+                                  }}
+                                  onCompare={onCompare}
+                                  onSaveRecipe={onSaveRecipe}
+                                  onMove={onMove}
+                                />
+                              );
+                            const fold = !alwaysCard(attempt);
                             return (
-                              <AttemptRow
+                              <AttemptEntry
                                 key={attempt.id}
                                 ref={ref}
                                 attempt={attempt}
+                                partsLabel={attemptPartsLabel(attempt, item.parts)}
                                 photos={photos}
+                                heroId={leadPhotoId}
+                                onFold={
+                                  fold
+                                    ? () => {
+                                        focusAfter.current = attempt.id;
+                                        setOpened((ids) => ids.filter((id) => id !== attempt.id));
+                                      }
+                                    : undefined
+                                }
+                                onPhotos={readOnly ? undefined : (files) => addPhotosToItem(item.id, files, attempt.id)}
+                                readOnly={readOnly || attempt.pending}
                                 person={person}
+                                via={via(attempt.createdVia)}
                                 selected={attempt.id === selected}
-                                onExpand={() => {
-                                  focusAfter.current = attempt.id;
-                                  openRow(attempt.id);
+                                first={index === 0}
+                                onOpen={() => {
+                                  setSelected(attempt.id);
+                                  openSheet(attempt.id);
                                 }}
+                                onFinish={(outcome) => openSheet(attempt.id, outcome)}
+                                askOnCard={isDesktop}
+                                askShortcut={shortcutCaps("buildLog")}
                                 onCompare={onCompare}
                                 onSaveRecipe={onSaveRecipe}
+                                item={item}
                                 onMove={onMove}
                               />
                             );
-                          const fold = !alwaysCard(attempt);
-                          return (
-                            <AttemptEntry
-                              key={attempt.id}
-                              ref={ref}
-                              attempt={attempt}
-                              partsLabel={attemptPartsLabel(attempt, item.parts)}
-                              photos={photos}
-                              heroId={leadPhotoId}
-                              onFold={
-                                fold
-                                  ? () => {
-                                      focusAfter.current = attempt.id;
-                                      setOpened((ids) => ids.filter((id) => id !== attempt.id));
-                                    }
-                                  : undefined
-                              }
-                              onPhotos={readOnly ? undefined : (files) => addPhotosToItem(item.id, files, attempt.id)}
-                              readOnly={readOnly || attempt.pending}
-                              person={person}
-                              via={via(attempt.createdVia)}
-                              selected={attempt.id === selected}
-                              first={index === 0}
-                              onOpen={() => {
-                                setSelected(attempt.id);
-                                openSheet(attempt.id);
-                              }}
-                              onFinish={(outcome) => openSheet(attempt.id, outcome)}
-                              askOnCard={isDesktop}
-                              askShortcut={shortcutCaps("buildLog")}
-                              onCompare={onCompare}
-                              onSaveRecipe={onSaveRecipe}
-                              item={item}
-                              onMove={onMove}
-                            />
-                          );
-                        })}
-                      </AnimatePresence>
-                    </ol>
-                  )}
-
-                  {folds && (
-                    // On the rail like the line under it, so it reads as part of the story, not a stray button.
-                    <div className="mb-1 flex items-center gap-3 pl-0.5">
-                      <span className="bg-ink/10 size-3 shrink-0 rounded-full" aria-hidden />
-                      <Button
-                        variant="quiet"
-                        size="sm"
-                        icon={ExpandIcon}
-                        onClick={() => setShowEarlier(true)}
-                        className="-ml-2"
-                      >
-                        {story.length - SHOWN_ATTEMPTS} earlier attempts
-                      </Button>
-                    </div>
-                  )}
-                  <div className="text-small text-ink-faint mt-1 flex items-center gap-3 pl-0.5">
-                    <span className="bg-ink/10 flex size-3 items-center justify-center rounded-full" aria-hidden />
-                    {item.fromPrinter ? (
-                      <PrinterMark size="xs" decorative />
-                    ) : (
-                      creator && <Avatar person={creator} size="xs" via={madeVia} />
+                          })}
+                        </AnimatePresence>
+                      </ol>
                     )}
-                    {fromIdea && <IdeasIcon size={16} className="-mr-1.5 shrink-0" aria-hidden />}
-                    <p>
+
+                    {folds && (
+                      // On the rail like the line under it, so it reads as part of the story, not a stray button.
+                      <div className="mb-1 flex items-center gap-3 pl-0.5">
+                        <span className="bg-ink/10 size-3 shrink-0 rounded-full" aria-hidden />
+                        <Button
+                          variant="quiet"
+                          size="sm"
+                          icon={ExpandIcon}
+                          onClick={() => setShowEarlier(true)}
+                          className="-ml-2"
+                        >
+                          {story.length - SHOWN_ATTEMPTS} earlier attempts
+                        </Button>
+                      </div>
+                    )}
+                    <div className="text-small text-ink-faint mt-1 flex items-center gap-3 pl-0.5">
+                      <span className="bg-ink/10 flex size-3 items-center justify-center rounded-full" aria-hidden />
                       {item.fromPrinter ? (
-                        // The printer made it for a print, not whoever paired the bridge (decision 0076).
-                        "Made by the printer "
-                      ) : fromIdea ? (
-                        <>
-                          {creator ? `${who(creator)} captured` : "Captured"} as an idea {inlineTime(item.createdAt)}
-                          {madeVia && (
-                            <>
-                              {" "}
-                              <ViaText name={madeVia} person={creator?.name} />
-                            </>
-                          )}
-                          , building since{" "}
-                        </>
-                      ) : creator ? (
-                        `${who(creator)} started `
+                        <PrinterMark size="xs" decorative />
                       ) : (
-                        "Started "
+                        creator && <Avatar person={creator} size="xs" via={madeVia} />
                       )}
-                      <time dateTime={new Date(started).toISOString()} title={fullTime(started)}>
-                        {inlineTime(started)}
-                      </time>
-                      {!fromIdea && !item.fromPrinter && madeVia && (
-                        <>
-                          {" "}
-                          <ViaText name={madeVia} person={creator?.name} />
-                        </>
-                      )}
-                    </p>
+                      {fromIdea && <IdeasIcon size={16} className="-mr-1.5 shrink-0" aria-hidden />}
+                      <p>
+                        {item.fromPrinter ? (
+                          // The printer made it for a print, not whoever paired the bridge (decision 0076).
+                          "Made by the printer "
+                        ) : fromIdea ? (
+                          <>
+                            {creator ? `${who(creator)} captured` : "Captured"} as an idea {inlineTime(item.createdAt)}
+                            {madeVia && (
+                              <>
+                                {" "}
+                                <ViaText name={madeVia} person={creator?.name} />
+                              </>
+                            )}
+                            , building since{" "}
+                          </>
+                        ) : creator ? (
+                          `${who(creator)} started `
+                        ) : (
+                          "Started "
+                        )}
+                        <time dateTime={new Date(started).toISOString()} title={fullTime(started)}>
+                          {inlineTime(started)}
+                        </time>
+                        {!fromIdea && !item.fromPrinter && madeVia && (
+                          <>
+                            {" "}
+                            <ViaText name={madeVia} person={creator?.name} />
+                          </>
+                        )}
+                      </p>
+                    </div>
                   </div>
-                </div>
-                {!item.pending && (
-                  <ItemReactions
-                    itemId={item.id}
-                    reactions={item.reactions}
-                    noun="build"
-                    readOnly={readOnly}
-                    className="mt-4"
-                  />
+                  {!item.pending && (
+                    <ItemReactions
+                      itemId={item.id}
+                      reactions={item.reactions}
+                      noun="build"
+                      readOnly={readOnly}
+                      className="mt-4"
+                    />
+                  )}
+                </Section>
+                {!item.pending && afterPaint && (
+                  <CommentThread itemId={item.id} writeAsk={writeAsk} readOnly={readOnly} />
                 )}
-              </Section>
-              {!item.pending && afterPaint && (
-                <CommentThread itemId={item.id} writeAsk={writeAsk} readOnly={readOnly} />
-              )}
-              {/* On a phone the closing actions stay the last thing on the page, quiet beside the primary action bar. */}
-              {!isDesktop && active && !printing && (
-                <div className="-mt-6 flex items-center justify-center gap-3 md:-mt-8">{stageActions}</div>
-              )}
-            </div>
+                {/* On a phone the closing actions stay the last thing on the page, quiet beside the primary action bar. */}
+                {!isDesktop && active && !printing && (
+                  <div className="-mt-6 flex items-center justify-center gap-3 md:-mt-8">{stageActions}</div>
+                )}
+              </div>
+            )}
           </div>
         )}
 
