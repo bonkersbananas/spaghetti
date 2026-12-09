@@ -220,9 +220,9 @@ test("On the bed holds only what is on the plate; builds between prints are In p
   if (!isMobile && (await lone.count()) === 1) {
     const box = await lone.boundingBox();
     const picture = await lone.locator("a[aria-hidden]").boundingBox();
-    expect(box?.width).toBeLessThanOrEqual(768);
-    expect(picture?.height).toBeGreaterThanOrEqual(208);
-    expect(box?.height).toBeLessThanOrEqual(340);
+    expect(box?.width).toBeLessThanOrEqual(896);
+    expect(picture?.height).toBeGreaterThanOrEqual(240);
+    expect(box?.height).toBeLessThanOrEqual(380);
   }
 });
 

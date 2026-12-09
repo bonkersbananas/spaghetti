@@ -93,9 +93,9 @@ const desktopLayouts = {
   // The row's picture takes the height the text gives it (never less than min-h), so a short card ends where its words end.
   row: { card: "", picture: "md:aspect-auto md:min-h-32", head: "", body: "" },
   // One print across the Builds list: the row's two fifths and three fifths, in a card no wider than its words need
-  // (BedCards holds it to `lg:max-w-3xl`). The picture is never shorter than the grid's tiles; the card is as tall as
+  // (BedCards holds it to `lg:max-w-4xl`). The picture is never shorter than the grid's tiles; the card is as tall as
   // its text, so there is no empty band beside the picture.
-  half: { card: "", picture: "md:aspect-4/3 lg:aspect-auto lg:min-h-52", head: "", body: "" },
+  half: { card: "", picture: "md:aspect-4/3 lg:aspect-auto lg:min-h-60", head: "", body: "" },
   wide: {
     card: "lg:grid-cols-1 lg:grid-rows-[auto_auto_1fr]",
     picture: "md:aspect-4/3 lg:col-span-1 lg:row-span-1 lg:aspect-video",
@@ -593,7 +593,7 @@ export function BedCards({ prints, people, via, spread = false, unread, classNam
             key={attempt.id}
             // The space under a card is its own padding, so a card that leaves takes its gap with it (in the spread
             // grid the gap is the grid's).
-            className={cn("pb-4 last:pb-0", spread && "lg:pb-0", desktop === "half" && "lg:max-w-3xl")}
+            className={cn("pb-4 last:pb-0", spread && "lg:pb-0", desktop === "half" && "lg:max-w-4xl")}
             exit={{
               opacity: 0,
               height: 0,
