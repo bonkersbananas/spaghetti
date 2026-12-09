@@ -148,7 +148,9 @@ export function TodaySection() {
         <div className="grid gap-8 lg:grid-cols-2">
           <div className="flex min-w-0 flex-col gap-4">
             <Label>
-              PrintingCard: on the bed, and once it should be done (compact on phones: every print after the first)
+              PrintingCard: on the bed, and once it should be done (compact on phones: every print after the first). On
+              Builds from lg a lone print is this row in a card held to max-w-3xl; two or more sit across with their
+              pictures on top
             </Label>
             <PrintingCard item={running} attempt={running.attempts[0] as ItemView["attempts"][number]} person={alex} />
             <PrintingCard item={due} attempt={due.attempts[0] as ItemView["attempts"][number]} person={sam} compact />

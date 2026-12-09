@@ -62,8 +62,8 @@ interface PrintingCardProps {
    */
   inRow?: boolean;
   /**
-   * From `lg`: `row` (Today's column: the picture on two fifths, the text beside it), `half` (one print across the
-   * Builds list: the picture on half the card, 16:9), or the picture on top for prints side by side, `wide` (two
+   * From `lg`: `row` (Today's column: the picture on two fifths, the text beside it), `half` (one print on the
+   * Builds list: the same row, in a card of its own width, picture never shorter than the grid's tiles), or the picture on top for prints side by side, `wide` (two
    * across, 16:9) or `stack` (three across, 4:3), so the focal cards' pictures are never smaller than the grid's below.
    */
   desktop?: "row" | "half" | "wide" | "stack";
@@ -92,12 +92,10 @@ function FilamentGlance({ filaments }: { filaments: NonNullable<AttemptView["set
 const desktopLayouts = {
   // The row's picture takes the height the text gives it (never less than min-h), so a short card ends where its words end.
   row: { card: "", picture: "md:aspect-auto md:min-h-32", head: "", body: "" },
-  half: {
-    card: "lg:grid-cols-2",
-    picture: "md:aspect-4/3 lg:col-span-1 lg:aspect-video",
-    head: "lg:col-span-1 lg:px-5 lg:pt-4",
-    body: "lg:col-span-1 lg:px-5 lg:pb-4",
-  },
+  // One print across the Builds list: the row's two fifths and three fifths, in a card no wider than its words need
+  // (BedCards holds it to `lg:max-w-3xl`). The picture is never shorter than the grid's tiles; the card is as tall as
+  // its text, so there is no empty band beside the picture.
+  half: { card: "", picture: "md:aspect-4/3 lg:aspect-auto lg:min-h-52", head: "", body: "" },
   wide: {
     card: "lg:grid-cols-1 lg:grid-rows-[auto_auto_1fr]",
     picture: "md:aspect-4/3 lg:col-span-1 lg:row-span-1 lg:aspect-video",
@@ -447,7 +445,7 @@ export function PrintingCard({
                 "pointer-events-auto",
                 // A grid card (`pinned`) takes the room itself: its answer row is the foot, the rest above it.
                 desktop === "row" && "md:mt-auto",
-                desktop === "half" && "md:mt-3",
+                desktop === "half" && "md:mt-3 lg:mt-auto",
                 (desktop === "wide" || desktop === "stack") && "md:mt-3 lg:mt-0 lg:flex-1",
                 inRow && "max-md:mt-auto",
               )}
@@ -544,7 +542,7 @@ interface BedCardsProps {
   people: ReadonlyMap<string, Person>;
   via: (createdVia: string | null | undefined) => string | undefined;
   /**
-   * The Builds list, which has the whole width: from `lg` one print takes the row (picture on half the card), two or
+   * The Builds list, which has the whole width: from `lg` one print is a card of its own width (picture on two fifths), two or
    * four sit two across and three (or more) three across, pictures on top. Today's column keeps one row each.
    */
   spread?: boolean;
@@ -595,7 +593,7 @@ export function BedCards({ prints, people, via, spread = false, unread, classNam
             key={attempt.id}
             // The space under a card is its own padding, so a card that leaves takes its gap with it (in the spread
             // grid the gap is the grid's).
-            className={cn("pb-4 last:pb-0", spread && "lg:pb-0")}
+            className={cn("pb-4 last:pb-0", spread && "lg:pb-0", desktop === "half" && "lg:max-w-3xl")}
             exit={{
               opacity: 0,
               height: 0,

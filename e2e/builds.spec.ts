@@ -213,6 +213,17 @@ test("On the bed holds only what is on the plate; builds between prints are In p
   await page.goto("/builds");
   await expect(page.getByRole("region", { name: "On the bed" })).toBeVisible();
   await expect(page.getByRole("region", { name: /^In progress/ })).toHaveCount(0);
+
+  // On a laptop a lone print is one composed card, not a band across the page: no wider than its words need, its picture
+  // at least the grid's tiles, and no taller than the picture and a few lines (the sixth look, choice 3).
+  const lone = bed.locator("article");
+  if (!isMobile && (await lone.count()) === 1) {
+    const box = await lone.boundingBox();
+    const picture = await lone.locator("a[aria-hidden]").boundingBox();
+    expect(box?.width).toBeLessThanOrEqual(768);
+    expect(picture?.height).toBeGreaterThanOrEqual(208);
+    expect(box?.height).toBeLessThanOrEqual(340);
+  }
 });
 
 test("a laptop heads the prints waiting for an answer 'Prints to answer', and 'On the bed' only what is printing", async ({
