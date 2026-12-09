@@ -38,8 +38,9 @@ test("archives from the card menu with an undo, and the foot says how many are p
 
   await page.getByRole("button", { name: "Options for Hose clip" }).click();
   await page.getByRole("button", { name: "Archive", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Hose clip" })).toHaveCount(0);
+  // Undo is on for 6 s: look for it first, before anything slower that a busy runner could stretch past it.
   await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Hose clip" })).toHaveCount(0);
   await expect.poll(() => archivedOnServer(page)).toEqual(["Hose clip"]);
   await expect(page.getByRole("button", { name: "Archived 1" })).toBeVisible();
 
@@ -115,6 +116,9 @@ test("the other person's open Ideas page drops an idea when it is archived", asy
   await signIn(samPage, sam, origin(page));
   await samPage.getByRole("button", { name: "Options for Shared idea" }).click();
   await samPage.getByRole("button", { name: "Archive", exact: true }).click();
+  // Alex's page asks again on focus: it must ask after Sam's archive reached the server, or it is answered with the
+  // idea still in and only the next 10-second poll of the changes would drop it.
+  await expect.poll(() => archivedOnServer(page)).toEqual(["Shared idea"]);
 
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(page.getByRole("heading", { name: "Shared idea" })).toHaveCount(0);

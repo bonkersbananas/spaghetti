@@ -81,6 +81,23 @@ async function scrollDown(page: import("@playwright/test").Page) {
 
 const scrollTop = (page: import("@playwright/test").Page) => page.evaluate(() => window.scrollY);
 
+/**
+ * Records every scroll position with its time from now on. How long a tap takes to reach the page's handler depends
+ * on the runner, so a test judges the scroll by what the page did (how long it ran, which stops it made), not by
+ * how soon after the tap a read happened to see the top.
+ */
+async function watchScrolls(page: import("@playwright/test").Page) {
+  // Let the scroll events of the earlier scrollTo (they come a frame later) go by first.
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  await page.evaluate(() => {
+    const seen: [number, number][] = [];
+    (window as unknown as { __scrolls: typeof seen }).__scrolls = seen;
+    window.addEventListener("scroll", () => seen.push([performance.now(), window.scrollY]), { passive: true });
+  });
+}
+const scrolls = (page: import("@playwright/test").Page) =>
+  page.evaluate(() => (window as unknown as { __scrolls: [number, number][] }).__scrolls);
+
 for (const name of ["Ideas", "Builds", "Journal", "Workshop"]) {
   test(`phones: tapping the ${name} tab on ${name}, scrolled down, scrolls to the top`, { tag: "@phone" }, async ({
     page,
@@ -91,8 +108,15 @@ for (const name of ["Ideas", "Builds", "Journal", "Workshop"]) {
     await tabs.getByRole("link", { name }).tap();
     await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
     await scrollDown(page);
+    await watchScrolls(page);
     await tabs.getByRole("link", { name }).tap();
-    await expect.poll(() => scrollTop(page), { timeout: 500 }).toBe(0);
+    await expect.poll(() => scrollTop(page), { timeout: 5000 }).toBe(0);
+    // The last step's scroll event follows its frame.
+    await expect.poll(async () => (await scrolls(page)).at(-1)?.[1], { timeout: 5000 }).toBe(0);
+    // Quick: from its first step to the top it ran about 250 ms, not the browser's own slow smooth scroll.
+    const steps = await scrolls(page);
+    expect(steps.length).toBeGreaterThan(1);
+    expect((steps.at(-1)?.[0] ?? 0) - (steps[0]?.[0] ?? 0)).toBeLessThan(600);
     await expect(page).toHaveURL(new RegExp(`/${name.toLowerCase()}$`));
     // At the top, a second tap does nothing new.
     await tabs.getByRole("link", { name }).tap();
@@ -122,7 +146,12 @@ test("phones: with reduced motion the tab jumps to the top at once", { tag: "@ph
   test.skip(!isMobile, "The tab bar is the phone's.");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await scrollDown(page);
+  await watchScrolls(page);
   await page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: "Ideas" }).tap();
-  // No frames in between: the very next read is already the top.
-  await expect.poll(() => scrollTop(page), { timeout: 100 }).toBe(0);
+  await expect.poll(() => scrollTop(page), { timeout: 5000 }).toBe(0);
+  // The scroll event comes a frame after the jump: wait for it, so there is something to look at.
+  await expect.poll(async () => (await scrolls(page)).length, { timeout: 5000 }).toBeGreaterThan(0);
+  // No frames in between: the page never showed a position but the top.
+  const steps = await scrolls(page);
+  expect(steps.map(([, y]) => y)).toEqual(steps.map(() => 0));
 });

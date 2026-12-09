@@ -299,6 +299,8 @@ test("Undo of a comment whose send failed while deleted brings its words back, a
   await lost.landed(6);
   await lost.stop();
   await backOnline(() => lastTry);
+  // Still up after all that waiting (a failure here says the toast went, not that the page was slow to answer).
+  await expect(page.getByRole("button", { name: "Undo" })).toBeVisible({ timeout: 1000 });
   // Something new in the thread (written on another device) makes the page fetch it.
   await page.request.post(`/api/items/${id}/comments`, {
     headers: headers(page),
