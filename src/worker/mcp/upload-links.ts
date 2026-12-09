@@ -199,10 +199,18 @@ export async function receiveUpload(request: Request, env: Env, ctx: ExecutionCo
   const release = () =>
     env.DB.prepare("UPDATE upload_links SET used_at = NULL, tries = tries + 1 WHERE id = ?").bind(link.id).run();
   // A 5xx may come after the write was committed: the link stays spent then, so a retry can't add a second file.
+  const UNKNOWN =
+    "It may or may not have been added: check the idea or build in the app (or get_build) before asking for a new link, so it isn't added twice.";
   const refuse = async (status = 409, text: string) => {
     if (status < 500) await release();
-    return say(status < 500 ? status : 502, text);
+    // The write may have been committed: don't say "Nothing was added".
+    return say(
+      status < 500 ? status : 502,
+      status < 500 ? text : `${text.replace(" Nothing was added.", "")} ${UNKNOWN}`,
+    );
   };
+  // Set once the file is handed to the API: an error before that stored nothing, so the link opens again.
+  let writing = false;
   try {
     const needs: AgentScope = link.attemptId ? "attempts" : "capture";
     const agent = await liveAgent(db, link.tokenId, needs);
@@ -244,6 +252,7 @@ export async function receiveUpload(request: Request, env: Env, ctx: ExecutionCo
           `${error instanceof Error ? error.message : "That isn't a photo."} Nothing was added.`,
         );
       }
+      writing = true;
       const uploaded = await uploadPhoto(tool, link.itemId as string, image, link.attemptId ?? undefined);
       if (!uploaded.ok) return await refuse(uploaded.status, `${uploaded.text} Nothing was added.`);
       return say(200, `Photo added. photo_id: ${uploaded.photo.id}.`);
@@ -262,6 +271,7 @@ export async function receiveUpload(request: Request, env: Env, ctx: ExecutionCo
       : link.twistId
         ? { path: `/api/twists/${link.twistId}/file/:file` }
         : { path: `/api/items/${link.itemId}/files/:file` };
+    writing = true;
     const uploaded = await uploadFile(tool, target, info);
     if (!uploaded.ok) return await refuse(uploaded.status, `${uploaded.text} Nothing was added.`);
     const box = info.size ? `, about ${info.size.join(" × ")} mm` : "";
@@ -275,6 +285,10 @@ export async function receiveUpload(request: Request, env: Env, ctx: ExecutionCo
     );
   } catch (error) {
     console.error("upload link failed", error instanceof Error ? error.message : "");
-    return say(500, "Something went wrong on our side. Nothing was added.");
+    if (!writing) {
+      await release().catch(() => undefined);
+      return say(500, "Something went wrong on our side. Nothing was added; try the same link again.");
+    }
+    return say(500, `Something went wrong on our side. ${UNKNOWN}`);
   }
 }
