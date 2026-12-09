@@ -187,6 +187,7 @@ export function Card({
             note={note ?? ""}
             maxSize="lg"
             linkName={linkName}
+            quietName={standIn}
             clearBottom={!!mark || !!chips}
             doodle={(aspect === "portrait" || aspect === "tall") && !chips}
           />

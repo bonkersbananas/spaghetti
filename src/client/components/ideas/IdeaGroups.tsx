@@ -7,12 +7,21 @@ import { IdeaTile } from "@/components/ideas/IdeaTile";
 import { FoldButton } from "@/components/ui/FoldButton";
 import { Reflow } from "@/components/ui/Reflow";
 import { Section } from "@/components/ui/Section";
+import { cn } from "@/lib/cn";
 import type { ItemView } from "@/lib/items";
 import { unreadQuery } from "@/lib/unread-comments";
 import { useIsDesktop } from "@/lib/use-media-query";
 
 /** Full cards at most: a phone's three rows of two, a laptop's two rows of four. */
 export const MOST_CARDS = { phone: 6, desktop: 8 };
+/**
+ * A group of this many tiles or fewer is small: from md, small groups that follow one another share rows of the
+ * tile grid (5 columns, 6 from xl), each keeping its overline heading and count. A group is as wide as its tiles, but
+ * never under two columns, so a month's heading ("September 2025 2") always fits over it.
+ */
+export const MOST_SMALL = 3;
+const isSmall = (tiles: number) => tiles <= MOST_SMALL;
+const columnsOf = (tiles: number): 2 | 3 => (tiles >= 3 ? 3 : 2);
 /** Tiles shown before the fold: three rows on a phone (three across), two on a laptop (six across). */
 export const MOST_TILES = { phone: 9, desktop: 12 };
 
@@ -131,6 +140,75 @@ export function IdeaGroups({ items, person, via, menuFor, landed, section, filte
 
   const cardLevel = section;
   const tileLevel = (section + 1) as 3 | 4;
+  // Runs of small groups share rows from md (decision 0098: IdeaGroups' `isSmall`); a big group is a block of its own.
+  const blocks = grouped.groups.reduce<Array<Array<{ group: (typeof grouped.groups)[number]; index: number }>>>(
+    (all, group, index) => {
+      const last = all[all.length - 1];
+      if (isSmall(group.tiles.length) && last && isSmall(last[0]?.group.tiles.length ?? 99))
+        last.push({ group, index });
+      else all.push([{ group, index }]);
+      return all;
+    },
+    [],
+  );
+  const drawGroup = (group: (typeof grouped.groups)[number], index: number, shared = false) => {
+    // Two spare tiles are not worth a fold: it would cost as much as they do.
+    const folded = !open.has(group.key) && group.tiles.length > most + 2;
+    const shown = folded ? group.tiles.slice(0, most) : group.tiles;
+    const span = columnsOf(group.tiles.length);
+    return (
+      <Section
+        key={group.key}
+        id={`when-${group.key}`}
+        as={`h${section}`}
+        size="overline"
+        title={group.label}
+        count={group.tiles.length}
+        // The browser skips laying out the groups far below the screen (as the Journal's months); the padding keeps tiles' shadows unclipped.
+        className={cn(
+          shared && (span === 3 ? "min-w-0 md:col-span-3" : "min-w-0 md:col-span-2"),
+          !shared && !returning && (cards.length > 0 || index > 0) && "render-lazy -mx-2 px-2",
+        )}
+      >
+        <ul
+          data-picks
+          aria-label="Ideas"
+          className={cn(
+            "relative grid grid-cols-3 gap-2 md:gap-4",
+            shared ? (span === 3 ? "md:grid-cols-3" : "md:grid-cols-2") : "md:grid-cols-5 xl:grid-cols-6",
+          )}
+        >
+          <Reflow key={filterKey}>
+            {shown.flatMap(({ id }) => {
+              const item = byId.get(id);
+              return item
+                ? [
+                    <IdeaTile
+                      key={id}
+                      item={item}
+                      menu={menuFor(item)}
+                      landing={landed(item)}
+                      headingLevel={tileLevel}
+                      unread={unread?.some((thread) => thread.itemId === id)}
+                    />,
+                  ]
+                : [];
+            })}
+          </Reflow>
+        </ul>
+        {folded && (
+          <FoldButton
+            count={group.tiles.length - most}
+            from={group.key.startsWith("m-") ? group.label : group.label.toLowerCase()}
+            onOpen={() => {
+              focusNext.current = group.tiles[most]?.id ?? null;
+              unfold(group.key);
+            }}
+          />
+        )}
+      </Section>
+    );
+  };
   return (
     <div
       ref={root}
@@ -162,57 +240,22 @@ export function IdeaGroups({ items, person, via, menuFor, landed, section, filte
           </Reflow>
         </ul>
       )}
-      {grouped.groups.map((group, index) => {
-        // Two spare tiles are not worth a fold: it would cost as much as they do.
-        const folded = !open.has(group.key) && group.tiles.length > most + 2;
-        const shown = folded ? group.tiles.slice(0, most) : group.tiles;
-        return (
-          <Section
-            key={group.key}
-            id={`when-${group.key}`}
-            as={`h${section}`}
-            size="overline"
-            title={group.label}
-            count={group.tiles.length}
-            // The browser skips laying out the groups far below the screen (as the Journal's months); the padding keeps tiles' shadows unclipped.
-            className={!returning && (cards.length > 0 || index > 0) ? "render-lazy -mx-2 px-2" : undefined}
-          >
-            <ul
-              data-picks
-              aria-label="Ideas"
-              className="relative grid grid-cols-3 gap-2 md:grid-cols-5 md:gap-4 xl:grid-cols-6"
-            >
-              <Reflow key={filterKey}>
-                {shown.flatMap(({ id }) => {
-                  const item = byId.get(id);
-                  return item
-                    ? [
-                        <IdeaTile
-                          key={id}
-                          item={item}
-                          menu={menuFor(item)}
-                          landing={landed(item)}
-                          headingLevel={tileLevel}
-                          unread={unread?.some((thread) => thread.itemId === id)}
-                        />,
-                      ]
-                    : [];
-                })}
-              </Reflow>
-            </ul>
-            {folded && (
-              <FoldButton
-                count={group.tiles.length - most}
-                from={group.key.startsWith("m-") ? group.label : group.label.toLowerCase()}
-                onOpen={() => {
-                  focusNext.current = group.tiles[most]?.id ?? null;
-                  unfold(group.key);
-                }}
-              />
+      {blocks.map((block) =>
+        block.length === 1 && !isSmall(block[0]?.group.tiles.length ?? 0) ? (
+          block[0] && drawGroup(block[0].group, block[0].index)
+        ) : (
+          // Small groups beside each other (from md): a month of two ideas needn't take a row of its own.
+          <div
+            key={block[0]?.group.key}
+            className={cn(
+              "flex flex-col gap-8 md:grid md:grid-cols-5 md:gap-x-4 md:gap-y-10 xl:grid-cols-6",
+              !returning && (cards.length > 0 || (block[0]?.index ?? 0) > 0) && "render-lazy -mx-2 px-2",
             )}
-          </Section>
-        );
-      })}
+          >
+            {block.map(({ group, index }) => drawGroup(group, index, true))}
+          </div>
+        ),
+      )}
     </div>
   );
 }

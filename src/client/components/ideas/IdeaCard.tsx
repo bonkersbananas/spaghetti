@@ -49,7 +49,12 @@ export function cardName(
   const onlyLink = /^https?:\/\/\S+$/.test(item.note.trim());
   if (faceIsNote && onlyLink && (name.from === "link" || (name.from === "title" && modelOf(item)?.kind === "page")))
     return { linkName: name.text };
-  if (name.from === "note") return {};
+  // A link with no words to read: the face says the quiet name over its site (never the address large, and no second
+  // "Untitled idea" under the card).
+  if (faceIsNote && onlyLink && name.from === "none") return { linkName: name.text, standIn: true };
+  // A note-only card is the note itself, on its face. Under a photo the note's first line is the name, in the title
+  // face like a typed one: one voice on every card (docs/design.md, "One voice").
+  if (name.from === "note") return faceIsNote ? {} : { title: name.text };
   return { title: name.text, standIn: name.from === "none" };
 }
 

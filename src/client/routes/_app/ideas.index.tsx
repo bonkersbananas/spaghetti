@@ -15,9 +15,10 @@ import { ToggleChip } from "@/components/ui/Chip";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ChipRow } from "@/components/ui/FilterChips";
 import { FootButton } from "@/components/ui/FootButton";
-import { PlusIcon } from "@/components/ui/icons";
+import { ArchiveIcon, PlusIcon } from "@/components/ui/icons";
 import { Section } from "@/components/ui/Section";
 import { CardSkeleton } from "@/components/ui/Skeleton";
+import { WayIn } from "@/components/ui/WayIn";
 import { useVia } from "@/lib/agents";
 import { useCapture } from "@/lib/capture";
 import { shortcutCaps, useHotkeys } from "@/lib/hotkeys";
@@ -37,6 +38,10 @@ const WishlistLink = lazy(() =>
 // The archived tiles (decision 0094) load when the foot is opened: they are not in the inbox's first load.
 const ArchivedIdeas = lazy(() => import("@/components/ideas/ArchivedIdeas"));
 const loadArchived = () => void import("@/components/ideas/ArchivedIdeas");
+// The phone's way in at the top opens the same ideas in a sheet.
+const ArchivedSheet = lazy(() =>
+  import("@/components/ideas/ArchivedIdeas").then((m) => ({ default: m.ArchivedSheet })),
+);
 
 export const Route = createFileRoute("/_app/ideas/")({
   component: Ideas,
@@ -218,6 +223,7 @@ function Ideas() {
           )
         }
       />
+      {!isPending && !isDesktop && <ArchivedWayIn />}
       {isPending ? (
         <div className={gridClass} aria-hidden>
           {Array.from({ length: 8 }, (_, index) => (
@@ -327,6 +333,28 @@ function IdeasEmpty() {
     >
       Snap a photo of something that could be printed, or jot down a line. Titles can wait; tidy up later.
     </EmptyState>
+  );
+}
+
+/**
+ * On a phone the foot is three screens down: a quiet "Archived · 4" under the header opens them in a sheet (nothing is
+ * drawn while there are none). It sits in the header's bottom padding, so the first photo moves by a few pixels only.
+ */
+function ArchivedWayIn() {
+  const { items } = useArchivedIdeas();
+  const [open, setOpen] = useState(false);
+  if (!items.length) return null;
+  return (
+    <div className="-mt-4 mb-2">
+      <WayIn icon={ArchiveIcon} count={items.length} onOpen={() => setOpen(true)} onPrefetch={loadArchived}>
+        Archived
+      </WayIn>
+      {open && (
+        <Suspense fallback={null}>
+          <ArchivedSheet open={open} onOpenChange={setOpen} />
+        </Suspense>
+      )}
+    </div>
   );
 }
 
