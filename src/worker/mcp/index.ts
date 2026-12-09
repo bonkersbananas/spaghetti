@@ -6,6 +6,7 @@ import { bearerToken, readAgentToken } from "../auth/agent.ts";
 import { scopeList } from "../auth/scopes.ts";
 import { getDb } from "../db/index.ts";
 import { type ApiResult, describeTool, toolByName, tools } from "./tools.ts";
+import { mintUploadLink } from "./upload-links.ts";
 
 /**
  * The MCP server: Model Context Protocol over Streamable HTTP, at /mcp, for
@@ -46,6 +47,8 @@ interface Caller {
   authorization: string;
   /** The token's scopes: a tool runs only for a token that has one of the tool's own. */
   scopes: readonly AgentScope[];
+  agentId: string;
+  tokenId: string;
   origin: string;
   env: Env;
   ctx: Parameters<typeof app.fetch>[2];
@@ -135,7 +138,19 @@ async function handle(msg: Message, caller: Caller): Promise<ReturnType<typeof r
         });
       }
       try {
-        const result = await entry.run(args.data as never, { call: apiCaller(caller), scopes: caller.scopes });
+        const result = await entry.run(args.data as never, {
+          call: apiCaller(caller),
+          scopes: caller.scopes,
+          links: {
+            host: new URL(caller.origin).host,
+            mint: (ask) =>
+              mintUploadLink(
+                getDb(caller.env.DB),
+                { agentId: caller.agentId, tokenId: caller.tokenId, origin: caller.origin },
+                ask,
+              ),
+          },
+        });
         return rpcResult(id, {
           content: [
             { type: "text", text: result.text },
@@ -180,6 +195,8 @@ export const mcpRoutes = new Hono<{ Bindings: Env }>()
     const caller: Caller = {
       authorization: c.req.header("authorization") as string,
       scopes: agent.scopes,
+      agentId: agent.agentId,
+      tokenId: agent.tokenId,
       origin: new URL(c.req.url).origin,
       env: c.env,
       ctx: (() => {

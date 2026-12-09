@@ -3,7 +3,7 @@ import { csrf } from "hono/csrf";
 import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
 import { secureHeaders } from "hono/secure-headers";
-import { bearerToken, readAgentToken } from "./auth/agent.ts";
+import { bearerToken, internalAgent, readAgentToken } from "./auth/agent.ts";
 import { needsFor, scopeList } from "./auth/scopes.ts";
 import { readSession } from "./auth/session.ts";
 import { actorOf } from "./changes.ts";
@@ -57,6 +57,15 @@ import { runWebhooks } from "./webhooks/deliver.ts";
  * (an invalid one is refused, never retried as the cookie).
  */
 const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
+  // The Worker's own call for an upload link: the agent was checked when the link was used.
+  const inside = internalAgent(c.req.raw);
+  if (inside) {
+    c.set("user", inside.user);
+    c.set("actor", { kind: "agent", id: inside.agentId });
+    c.set("via", inside.agentId);
+    c.set("scopes", inside.scopes);
+    return next();
+  }
   const token = bearerToken(c);
   if (token !== undefined) {
     const agent = token ? await readAgentToken(c.var.db, token) : null;

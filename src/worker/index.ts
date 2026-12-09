@@ -7,6 +7,7 @@ import { home } from "./home.ts";
 import { pruneIdempotent } from "./idempotency.ts";
 import { resumeLabelReads } from "./label-read/run.ts";
 import { mcpRoutes } from "./mcp/index.ts";
+import { LINK_PATH, receiveUpload } from "./mcp/upload-links.ts";
 import { pruneOauth } from "./oauth/grants.ts";
 import { oauthEndpoints } from "./oauth/index.ts";
 import { resumeReads } from "./photo-read/run.ts";
@@ -51,6 +52,7 @@ export default {
     if (read && pathname.startsWith("/og/")) return previewImage(request, env);
     const target = read ? previewTarget(pathname) : null;
     if (target) return previewPage(request, env, target);
+    if (pathname.startsWith(LINK_PATH)) return receiveUpload(request, env, ctx);
     if (pathname === "/mcp") return mcpRoutes.fetch(request, env, ctx);
     if (pathname.startsWith("/.well-known/oauth-") || pathname.startsWith("/oauth/")) {
       return oauthEndpoints.fetch(request, env, ctx);

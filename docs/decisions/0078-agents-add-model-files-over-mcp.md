@@ -12,6 +12,6 @@ Status: Accepted (extends [0004](0004-photos-resized-in-the-browser.md), [0014](
 
 **Pictures.** `add_photo` (and `capture_idea`, `log_attempt`, `finish_attempt`) also take a PNG, since renders of a model come as PNG. It is kept as it came and flagged `needsResize` like any agent photo; the browser that resizes it makes the WebP or JPEG copies, which replace it. Only a photo flagged `needsResize` may be a PNG: every other photo route still takes WebP and JPEG. Twists have no photos of their own (they lead with their idea's), so there is no twist photo tool.
 
-**Not built, proposed:** a one-time upload address for agents with a shell (Claude Code `curl`ing a large file to a URL valid for a few minutes) on top of `/uploads`. It would need a signed, short-lived, single-file token outside the bearer scheme and a place in the scopes table; `file_url` (the agent puts the file anywhere public for a minute) and the base64 argument cover models made in a conversation, which are small.
+**Upload link:** built later, see [0097](0097-agents-with-a-shell-upload-files-by-a-one-time-link.md): a one-time address for agents with a shell, since a chat model can't carry a file as base64.
 
 **Consequences:** a model made in a conversation lands in the app in one call and is ready, without anyone doing anything, once the app is opened. The 25 MB and 10 MB caps keep the Worker's memory (the bytes, their copy in a form and the file) well under its limit; bigger files are for people in the app (up to 250 MB).
