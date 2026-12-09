@@ -170,31 +170,30 @@ function Setup({ initial }: { initial: PrinterSetup }) {
         >
           <OnTheBed />
         </Suspense>
-        <div className="bg-cream shadow-soft flex flex-col gap-5 rounded-xl p-5 md:p-6">
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex flex-col">
-              <span className="font-display text-title text-ink font-semibold">{X2D.name}</span>
+        <PrinterSection title={X2D.name}>
+          <div className="bg-cream shadow-soft flex flex-col gap-5 rounded-xl p-5 md:p-6">
+            <div className="flex items-start justify-between gap-3">
               <span className="text-small text-ink-faint">
                 Combo · {units === 0 ? "no AMS" : `${units} AMS 2 Pro`} · two nozzles
               </span>
+              <SaveStatus state={saveState} />
             </div>
-            <SaveStatus state={saveState} />
+            {/* The machine's fixed numbers: one wrapped line of facts, not a block of icons. */}
+            <MetaList className="text-small text-ink-soft tabular">
+              <span>
+                {X2D.buildVolume.x} × {X2D.buildVolume.y} × {X2D.buildVolume.z} mm
+              </span>
+              <span>
+                about {X2D.dualBuildVolume.x} × {X2D.dualBuildVolume.y} × {X2D.dualBuildVolume.z} mm with both nozzles
+              </span>
+              <span>
+                {X2D.maxNozzleTemperature} °C nozzle, {X2D.maxBedTemperature} °C bed
+              </span>
+              <span>{X2D.maxChamberTemperature} °C chamber</span>
+            </MetaList>
+            <BridgeCard />
           </div>
-          {/* The machine's fixed numbers: one wrapped line of facts, not a block of icons. */}
-          <MetaList className="text-small text-ink-soft tabular">
-            <span>
-              {X2D.buildVolume.x} × {X2D.buildVolume.y} × {X2D.buildVolume.z} mm
-            </span>
-            <span>
-              about {X2D.dualBuildVolume.x} × {X2D.dualBuildVolume.y} × {X2D.dualBuildVolume.z} mm with both nozzles
-            </span>
-            <span>
-              {X2D.maxNozzleTemperature} °C nozzle, {X2D.maxBedTemperature} °C bed
-            </span>
-            <span>{X2D.maxChamberTemperature} °C chamber</span>
-          </MetaList>
-          <BridgeCard />
-        </div>
+        </PrinterSection>
 
         <fieldset disabled={readOnly} className="contents">
           <PrinterSection
@@ -335,6 +334,7 @@ function Setup({ initial }: { initial: PrinterSetup }) {
 
                 <PrinterSection title="Staying dry" size="overline" as="h3">
                   <Disclosure
+                    appearance="plain"
                     open={dryingOpen}
                     onOpenChange={setDryingOpen}
                     title="Days each material stays dry"

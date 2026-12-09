@@ -89,6 +89,7 @@ export function SlicingDefaults() {
   return (
     <Section id="printer-slicing" title="Slicing" size="overline" as="h3" aside={<SaveStatus state={saveState} />}>
       <Disclosure
+        appearance="plain"
         open={open}
         onOpenChange={setOpen}
         title="How new models are sliced"

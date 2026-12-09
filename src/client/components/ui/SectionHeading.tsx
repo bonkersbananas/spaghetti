@@ -27,7 +27,7 @@ export function SectionHeading({
   children,
 }: SectionHeadingProps) {
   return (
-    <Tag id={id} className={cn(size === "headline" ? "text-headline text-ink" : "text-title text-ink-soft", className)}>
+    <Tag id={id} className={cn(size === "headline" ? "text-headline text-ink" : "text-title text-ink", className)}>
       {children}
       {count !== undefined && (
         <>

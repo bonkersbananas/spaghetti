@@ -60,7 +60,7 @@ for (const waiting of [0, 1, 3]) {
       await expect(page.getByText("Nothing printing.")).toBeVisible();
       await expect(link).toHaveCount(0);
     } else {
-      // Said on the heading's line, not as a row of its own: nothing sits between the section and the X2D's card.
+      // Said on the heading's line, not as a row of its own: nothing sits between the section and the X2D's section.
       await expect(link).toHaveText(`${waiting} to answer`);
       const heading = await printing.getByRole("heading", { name: "Printing now" }).boundingBox();
       const note = await link.boundingBox();
@@ -68,10 +68,7 @@ for (const waiting of [0, 1, 3]) {
     }
     // The card of the machine follows at the page's usual distance (64 px on a laptop, 48 on a phone), not a band.
     const section = await printing.boundingBox();
-    const machine = await page
-      .getByText("Bambu Lab X2D", { exact: true })
-      .locator("xpath=ancestor::div[contains(@class,'shadow-soft')][1]")
-      .boundingBox();
+    const machine = await page.getByRole("region", { name: "Bambu Lab X2D" }).boundingBox();
     const gap = (machine?.y ?? 0) - ((section?.y ?? 0) + (section?.height ?? 0));
     expect(gap).toBeLessThanOrEqual(64);
   });
