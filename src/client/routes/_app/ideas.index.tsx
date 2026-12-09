@@ -115,13 +115,21 @@ function Ideas() {
       }
       act(idea);
       if (leaves) {
+        // Only once the card has really left (an archive refused or held back offline leaves it, and focus with it).
         let left = 0;
+        const own = `main [data-picks] a[href="/ideas/${idea.id}"]`;
         const land = () => {
+          if (document.querySelector(own)) {
+            if (++left < 30) setTimeout(land, 50);
+            return;
+          }
+          const active = document.activeElement;
+          // Focus already somewhere real (the person moved on) stays there.
+          if (active && active !== document.body) return;
           const link = neighbour
             ? document.querySelector<HTMLElement>(`main [data-picks] a[href="${neighbour}"]`)
             : null;
-          if (link) link.focus();
-          else if (++left < 12) setTimeout(land, 50);
+          link?.focus();
         };
         requestAnimationFrame(() => setTimeout(land, 0));
         return;
