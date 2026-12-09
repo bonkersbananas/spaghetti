@@ -59,6 +59,7 @@ export async function resetDb() {
     env.DB.prepare("DELETE FROM webhooks"),
     env.DB.prepare("DELETE FROM oauth_refresh_tokens"),
     env.DB.prepare("DELETE FROM oauth_codes"),
+    env.DB.prepare("DELETE FROM upload_links"),
     env.DB.prepare("DELETE FROM agent_tokens"),
     env.DB.prepare("DELETE FROM agents"),
     env.DB.prepare("DELETE FROM oauth_clients"),

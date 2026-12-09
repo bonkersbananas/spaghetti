@@ -20,6 +20,7 @@
       "/open/*",
       "/s/*",
       "/mcp",
+      "/up",
       "/oauth/*",
       "/.well-known/*"
     ]

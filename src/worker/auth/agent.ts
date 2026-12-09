@@ -54,3 +54,11 @@ export async function readAgentToken(db: Db, token: string): Promise<AgentAuth |
     );
   return { user: row.user, agentId: row.agent.id, tokenId: row.token.id, scopes: row.token.scopes };
 }
+
+/**
+ * Requests the Worker made to its own API on an agent's behalf (an upload link's file, decision 0097), with the agent
+ * they act as. The mark lives in memory on the Request object itself, so nothing sent over the network can carry it.
+ */
+const internal = new WeakMap<Request, AgentAuth>();
+export const trustInternalRequest = (request: Request, agent: AgentAuth) => void internal.set(request, agent);
+export const internalAgent = (request: Request) => internal.get(request);

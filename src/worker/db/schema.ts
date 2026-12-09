@@ -1112,6 +1112,44 @@ export const agentTokens = sqliteTable(
 );
 
 /**
+ * A one-time upload link an agent asked for (MCP `upload_link`, decision 0097): the URL's token is kept only by its
+ * SHA-256. It is for one file, of one kind, to one target, from the agent token that minted it, and lapses in
+ * minutes. `usedAt` is set by one atomic update, so two requests at once can't both take it.
+ */
+export const uploadLinks = sqliteTable(
+  "upload_links",
+  {
+    id: text("id").primaryKey(),
+    hash: text("hash").notNull().unique(),
+    agentId: text("agent_id")
+      .notNull()
+      .references(() => agents.id, { onDelete: "cascade" }),
+    /**
+     * The agent token that asked, kept as plain text: a connected app's access token lasts an hour and is deleted by
+     * the daily tidy, and its link must outlive that for its own 15 minutes.
+     */
+    tokenId: text("token_id").notNull(),
+    /** "model" (an .stl or .3mf) or "photo". */
+    kind: text("kind").notNull(),
+    /** The idea or build (a model or photo), or null for an attempt's or twist's model alone. */
+    itemId: text("item_id"),
+    attemptId: text("attempt_id"),
+    twistId: text("twist_id"),
+    /** The name the file will have (a model's; a photo's is only for show). */
+    name: text("name").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+    /** When a request took the link; with `doneAt` empty it is in flight (or was cut off: stale after two minutes). */
+    usedAt: integer("used_at", { mode: "timestamp_ms" }),
+    /** Set when the link is spent for good: the file was kept, or an error came after it may have been written. */
+    doneAt: integer("done_at", { mode: "timestamp_ms" }),
+    /** Uploads that arrived but were no good (garbled, wrong type): a few are let through again, then the link is spent. */
+    tries: integer("tries").notNull().default(0),
+  },
+  (table) => [index("upload_links_expires_idx").on(table.expiresAt)],
+);
+
+/**
  * An app registered through OAuth dynamic client registration (RFC 7591), such as Claude's connector. Public,
  * unauthenticated registration, so the table is capped and tidied (oauth/clients.ts). `secretHash` only for a
  * client that asked for a client secret.
