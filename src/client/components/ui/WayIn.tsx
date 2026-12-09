@@ -1,10 +1,10 @@
 import type { ComponentType, ReactNode } from "react";
 import { cn } from "@/lib/cn";
-import type { IconProps } from "./icons";
+import { type IconProps, NextIcon } from "./icons";
 
 /**
- * A quiet way in near the top of a page to something that lives at its foot or behind a sheet ("Archived · 4" on a
- * phone's Ideas): `text-small` `ink-faint` words with a small icon and the count after a middle dot, never a pill or a
+ * A quiet way in near the top of a page to something that lives at its foot or behind a sheet ("Archived 4" on a
+ * phone's Ideas): `text-small` `ink-faint` words with a small icon and the count after a real space in tabular figures, a chevron at the end (it opens something), never a pill or a
  * button's surface, so it reads as a footnote and the page below stays the point. Pulled left by its own padding so the
  * words line up with the page's edge; its tap area is 44 px tall. It opens a sheet (`aria-haspopup="dialog"`); for a
  * disclosure that opens in place use `FootButton`.
@@ -45,8 +45,17 @@ export function WayIn({
       <Icon size={16} aria-hidden />
       <span>
         {children}
-        {count !== undefined && <span aria-hidden> · {count}</span>}
+        {/* The count as Section's is: a real space, tabular figures. */}
+        {count !== undefined && (
+          <>
+            {" "}
+            <span aria-hidden className="tabular">
+              {count}
+            </span>
+          </>
+        )}
       </span>
+      <NextIcon size={14} weight="bold" className="-ml-0.5 shrink-0" aria-hidden />
     </button>
   );
 }

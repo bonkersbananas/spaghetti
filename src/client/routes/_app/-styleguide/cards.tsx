@@ -437,7 +437,7 @@ export function CardSection() {
       </div>
       <div className="mt-10">
         <Label>
-          A quiet way in near the top of a page (`WayIn`, decision 0098): “Archived · 4” under Ideas’ header on a phone,
+          A quiet way in near the top of a page (`WayIn`, decision 0098): “Archived 4” under Ideas’ header on a phone,
           where the foot is three screens down. It opens a sheet; drawn only while there is something to open
         </Label>
         <WayIn

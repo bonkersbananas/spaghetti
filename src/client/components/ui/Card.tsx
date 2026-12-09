@@ -41,6 +41,8 @@ export interface CardProps {
   standIn?: boolean;
   /** A note that is only a link: what it is called (its page's title), said on the note face (NoteFace `linkName`). */
   linkName?: string;
+  /** The title is a name made from a note's first sentence: a third line, so it ends on a whole word (decision 0098). */
+  longName?: boolean;
   /**
    * Stands where the title will land while there is none yet: Claude's "Naming…" (`NamingSign`, decision 0072). The
    * title fades in when it comes.
@@ -100,6 +102,7 @@ export function Card({
   title,
   standIn,
   linkName,
+  longName,
   naming,
   note,
   chips,
@@ -230,7 +233,7 @@ export function Card({
               "text-body text-ink font-semibold break-words",
               // Notes standing in for a title read as text, not as a heading, and get a third line
               // so they aren't cut off mid-thought. Real titles stay at two.
-              title ? "line-clamp-2" : "line-clamp-3 font-sans font-medium",
+              title ? (longName ? "line-clamp-3" : "line-clamp-2") : "line-clamp-3 font-sans font-medium",
               standIn && "text-ink-faint font-sans font-medium",
               title && !standIn && untitled && "sg-arrive",
             )}

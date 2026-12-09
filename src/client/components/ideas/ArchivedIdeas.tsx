@@ -36,7 +36,7 @@ export default function ArchivedIdeas() {
 }
 
 /**
- * The same rows in a bottom sheet, for the phone's way in at the top of Ideas ("Archived · 4"): what is put away is a
+ * The same rows in a bottom sheet, for the phone's way in at the top of Ideas ("Archived 4"): what is put away is a
  * tap from the first screen, not three screens down. It closes itself when the last one is brought back.
  */
 export function ArchivedSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {

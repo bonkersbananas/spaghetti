@@ -248,11 +248,13 @@ test("small older months share a row on a laptop, a big one keeps its own, and a
     expect(second.left).toBe(first.left);
     expect(third.top).toBeGreaterThan(second.top);
   } else {
-    // The three one-idea months share a row (two columns each of six at 1440 px), their headings level and apart.
+    // The three one-idea months share a row (a tile and an empty column each, of six at 1440 px), their headings level and apart.
     expect(second.top).toBe(first.top);
     expect(third.top).toBe(first.top);
     expect(second.left).toBeGreaterThan(first.left + 100);
     expect(third.left).toBeGreaterThan(second.left + 100);
+    // Exactly one empty column between them: the same step from one to the next.
+    expect(Math.abs(second.left - first.left - (third.left - second.left))).toBeLessThanOrEqual(1);
     // The big month starts a row of its own, at the page's left edge.
     expect(big.top).toBeGreaterThan(first.top + 100);
     expect(big.left).toBe(first.left);

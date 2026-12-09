@@ -30,3 +30,6 @@ export function tileFace(item: ItemView): string {
 
 /** Whether the note has words of its own beyond its links (then a typed title is the name under the face). */
 export const hasWords = (item: ItemView) => wordsOf(item.note).length > 0;
+
+// A name made from a note (its first sentence, ending on a whole word) is shared/item-name.ts's, so it is tested and read from one place.
+export { noteName } from "@shared/item-name";

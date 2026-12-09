@@ -1,7 +1,7 @@
 import type { Person } from "@shared/api";
 import { groupIdeas, ideaDay } from "@shared/idea-groups";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { IdeaCard, type UpNextMenu } from "@/components/ideas/IdeaCard";
 import { IdeaTile } from "@/components/ideas/IdeaTile";
 import { FoldButton } from "@/components/ui/FoldButton";
@@ -10,18 +10,19 @@ import { Section } from "@/components/ui/Section";
 import { cn } from "@/lib/cn";
 import type { ItemView } from "@/lib/items";
 import { unreadQuery } from "@/lib/unread-comments";
-import { useIsDesktop } from "@/lib/use-media-query";
+import { useIsDesktop, useMediaQuery } from "@/lib/use-media-query";
 
 /** Full cards at most: a phone's three rows of two, a laptop's two rows of four. */
 export const MOST_CARDS = { phone: 6, desktop: 8 };
 /**
  * A group of this many tiles or fewer is small: from md, small groups that follow one another share rows of the
- * tile grid (5 columns, 6 from xl), each keeping its overline heading and count. A group is as wide as its tiles, but
- * never under two columns, so a month's heading ("September 2025 2") always fits over it.
+ * tile grid (5 columns, 6 from xl), each keeping its overline heading and count. A group is exactly as wide as its
+ * tiles, and exactly one empty column separates two groups on a row (so 3 + 1 + 1 fit five columns, 1 + 1 + 2 + 1 + 1
+ * fit six); a heading wider than its tiles may run on into that empty column and no further.
  */
 export const MOST_SMALL = 3;
 const isSmall = (tiles: number) => tiles <= MOST_SMALL;
-const columnsOf = (tiles: number): 2 | 3 => (tiles >= 3 ? 3 : 2);
+const subColumns = { 1: "md:grid-cols-1", 2: "md:grid-cols-2", 3: "md:grid-cols-3" } as const;
 /** Tiles shown before the fold: three rows on a phone (three across), two on a laptop (six across). */
 export const MOST_TILES = { phone: 9, desktop: 12 };
 
@@ -59,6 +60,8 @@ interface IdeaGroupsProps {
  */
 export function IdeaGroups({ items, person, via, menuFor, landed, section, filterKey, reveal, now }: IdeaGroupsProps) {
   const isDesktop = useIsDesktop();
+  // The tile grid's columns from md: five, six from xl (1280 px).
+  const columns = useMediaQuery("(min-width: 80rem)") ? 6 : 5;
   const unread = useQuery(unreadQuery).data?.threads;
   const root = useRef<HTMLDivElement>(null);
   const [key] = useState(entryKey);
@@ -151,11 +154,22 @@ export function IdeaGroups({ items, person, via, menuFor, landed, section, filte
     },
     [],
   );
+  // Where each small group starts on its row: after the one before and one empty column, else on the next row.
+  const starts = new Map<string, number>();
+  for (const block of blocks) {
+    let used = 0;
+    for (const { group } of block) {
+      const k = group.tiles.length;
+      const start = used === 0 || used + 1 + k > columns ? 1 : used + 2;
+      starts.set(group.key, start);
+      used = start - 1 + k;
+    }
+  }
   const drawGroup = (group: (typeof grouped.groups)[number], index: number, shared = false) => {
     // Two spare tiles are not worth a fold: it would cost as much as they do.
     const folded = !open.has(group.key) && group.tiles.length > most + 2;
     const shown = folded ? group.tiles.slice(0, most) : group.tiles;
-    const span = columnsOf(group.tiles.length);
+    const span = Math.min(group.tiles.length, MOST_SMALL) as 1 | 2 | 3;
     return (
       <Section
         key={group.key}
@@ -165,17 +179,14 @@ export function IdeaGroups({ items, person, via, menuFor, landed, section, filte
         title={group.label}
         count={group.tiles.length}
         // The browser skips laying out the groups far below the screen (as the Journal's months); the padding keeps tiles' shadows unclipped.
-        className={cn(
-          shared && (span === 3 ? "min-w-0 md:col-span-3" : "min-w-0 md:col-span-2"),
-          !shared && !returning && (cards.length > 0 || index > 0) && "render-lazy -mx-2 px-2",
-        )}
+        className={cn(!shared && !returning && (cards.length > 0 || index > 0) && "render-lazy -mx-2 px-2")}
       >
         <ul
           data-picks
           aria-label="Ideas"
           className={cn(
             "relative grid grid-cols-3 gap-2 md:gap-4",
-            shared ? (span === 3 ? "md:grid-cols-3" : "md:grid-cols-2") : "md:grid-cols-5 xl:grid-cols-6",
+            shared ? subColumns[span] : "md:grid-cols-5 xl:grid-cols-6",
           )}
         >
           <Reflow key={filterKey}>
@@ -252,7 +263,15 @@ export function IdeaGroups({ items, person, via, menuFor, landed, section, filte
               !returning && (cards.length > 0 || (block[0]?.index ?? 0) > 0) && "render-lazy -mx-2 px-2",
             )}
           >
-            {block.map(({ group, index }) => drawGroup(group, index, true))}
+            {block.map(({ group, index }) => (
+              <div
+                key={group.key}
+                style={{ "--col": `${starts.get(group.key) ?? 1} / span ${group.tiles.length}` } as CSSProperties}
+                className="min-w-0 md:[grid-column:var(--col)] [&_h2]:whitespace-nowrap [&_h3]:whitespace-nowrap"
+              >
+                {drawGroup(group, index, true)}
+              </div>
+            ))}
           </div>
         ),
       )}

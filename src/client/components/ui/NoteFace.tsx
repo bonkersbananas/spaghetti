@@ -137,7 +137,7 @@ export function NoteFace({
                 "font-display text-ink line-clamp-3 font-normal break-words whitespace-pre-line",
                 // A stand-in name is a quiet label, not the face's headline: body size, not the note's step.
                 quietName
-                  ? "text-ink-faint text-small font-sans font-medium"
+                  ? cn("text-ink-faint font-sans font-medium", compact === "fill" ? "text-small" : "text-body")
                   : compact === "fill"
                     ? miniSizes[face]
                     : sizes[face],
@@ -151,7 +151,7 @@ export function NoteFace({
           </div>
         )}
         {/* Only a note short enough to leave the foot empty: a title-only idea or a few words: most of the card is empty. */}
-        {doodle && !link && !compact && note.trim().length <= 32 && !/\n\s*\n/.test(note) && (
+        {doodle && !compact && (quietName || (!link && note.trim().length <= 32 && !/\n\s*\n/.test(note))) && (
           <span
             aria-hidden
             className="note-strand bg-tomato/25 pointer-events-none absolute bottom-[8cqi] left-[8cqi] aspect-[100/44] w-[34cqi]"

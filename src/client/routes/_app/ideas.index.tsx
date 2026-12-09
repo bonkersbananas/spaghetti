@@ -337,7 +337,7 @@ function IdeasEmpty() {
 }
 
 /**
- * On a phone the foot is three screens down: a quiet "Archived · 4" under the header opens them in a sheet (nothing is
+ * On a phone the foot is three screens down: a quiet "Archived 4" under the header opens them in a sheet (nothing is
  * drawn while there are none). It sits in the header's bottom padding, so the first photo moves by a few pixels only.
  */
 function ArchivedWayIn() {
@@ -350,7 +350,7 @@ function ArchivedWayIn() {
   }, [none]);
   if (none) return null;
   return (
-    <div className="-mt-4 mb-2">
+    <div className="-mt-4 -mb-1 h-5">
       <WayIn
         icon={ArchiveIcon}
         count={items.length}

@@ -81,7 +81,7 @@ test("a name borrowed from the note is not said again above it", async ({ page }
   await expect(page).toHaveTitle("Hook for the bike helmet · Spaghetti");
 });
 
-test("a photo card says its name in one voice: a typed title, a note's first line and a link with no words", async ({
+test("a photo card says its name in one voice: a typed title, a note's first sentence and a link with no words", async ({
   page,
 }) => {
   const jpeg = readFileSync("e2e/fixtures/tugboat.jpg");
@@ -118,15 +118,18 @@ test("a photo card says its name in one voice: a typed title, a note's first lin
   await page.goto("/ideas");
   const name = (id: string) => page.locator(`a[href="/ideas/${id}"]`).first().locator("h2, h3").first();
   await expect(name(typed)).toHaveText("Tugboat for the tub");
-  // The note's first line only, set in the same face as the typed title (Fraunces, semibold), two lines at most.
+  // The note's first sentence only, set in the same face as the typed title (Fraunces, semibold), two lines at most.
   await expect(name(noted)).toHaveText("Retry the cable comb with a brim");
   const face = (id: string) =>
     name(id).evaluate((el) => {
       const style = getComputedStyle(el);
       return { family: style.fontFamily.split(",")[0], weight: style.fontWeight, clamp: style.webkitLineClamp };
     });
-  expect(await face(noted)).toEqual(await face(typed));
-  expect((await face(typed)).clamp).toBe("2");
+  const [noteFace, typedFace] = [await face(noted), await face(typed)];
+  expect({ ...noteFace, clamp: 0 }).toEqual({ ...typedFace, clamp: 0 });
+  // A typed title is two lines; a name made from a note may take a third, so it ends on a whole word.
+  expect(typedFace.clamp).toBe("2");
+  expect(noteFace.clamp).toBe("3");
 
   // A link with no words to read: the quiet "Untitled idea" over its site, the address not set large.
   const card = page.locator(`a[href="/ideas/${wordless}"]`).first();
