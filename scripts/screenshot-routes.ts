@@ -2687,7 +2687,15 @@ async function keepBuilds(
  * are off it and unanswered (the seed's waiting print is copied, with other names, when more are asked for). The
  * rest of the list stays as it is.
  */
-async function bedMix(page: Page, { printing, waiting }: { printing: boolean; waiting: number }) {
+async function bedMix(
+  page: Page,
+  {
+    printing,
+    waiting,
+    printingTitle,
+    printingBare = false,
+  }: { printing: boolean; waiting: number; printingTitle?: string; printingBare?: boolean },
+) {
   const names = ["Cable comb", "Soap dish", "Plant label", "Key hook", "Phone stand", "Spice lid", "Coaster"];
   type Row = {
     id: string;
@@ -2705,7 +2713,12 @@ async function bedMix(page: Page, { printing, waiting }: { printing: boolean; wa
     const template = bed.find((item) => item.id === SEED_BUILD_IDS.drawerDivider);
     const rest = json.items.filter((item) => !open(item));
     const made: Row[] = [];
-    if (printing && stillPrinting) made.push(stillPrinting);
+    if (printing && stillPrinting) {
+      // A long MakerWorld name, or a print the camera has no frame of yet (its plate render or glyph stands in).
+      if (printingTitle) stillPrinting.title = printingTitle;
+      if (printingBare) stillPrinting.photos = [];
+      made.push(stillPrinting);
+    }
     for (let index = 0; index < waiting && template; index++) {
       const copy = structuredClone(template);
       if (index > 0) {
@@ -4927,6 +4940,52 @@ export const shots: Shot[] = [
     path: "/builds",
     prepare: async (page) => {
       await bedMix(page, { printing: true, waiting: 0 });
+      await page
+        .getByText(/^(On the bed)/)
+        .first()
+        .waitFor();
+      await page.waitForTimeout(600);
+    },
+    cleanup: unmockToday,
+  },
+  {
+    // One print on a laptop: the composed single card, with a long MakerWorld name.
+    name: "builds-bed-one-long-name",
+    path: "/builds",
+    prepare: async (page) => {
+      await bedMix(page, {
+        printing: true,
+        waiting: 0,
+        printingTitle: "Modular Desk Organizer with Pen Cups, Phone Stand and Cable Slots (Multi-Colour, Remix v2)",
+      });
+      await page
+        .getByText(/^(On the bed)/)
+        .first()
+        .waitFor();
+      await page.waitForTimeout(600);
+    },
+    cleanup: unmockToday,
+  },
+  {
+    // One print with no camera frame yet.
+    name: "builds-bed-one-no-frame",
+    path: "/builds",
+    prepare: async (page) => {
+      await bedMix(page, { printing: true, waiting: 0, printingBare: true });
+      await page
+        .getByText(/^(On the bed)/)
+        .first()
+        .waitFor();
+      await page.waitForTimeout(600);
+    },
+    cleanup: unmockToday,
+  },
+  {
+    // Two prints on the bed (one printing, one waiting): the two-across row, as a reference that it didn't change.
+    name: "builds-bed-two",
+    path: "/builds",
+    prepare: async (page) => {
+      await bedMix(page, { printing: true, waiting: 1 });
       await page
         .getByText(/^(On the bed)/)
         .first()
@@ -11159,6 +11218,43 @@ shots.push(
           .first()
           .waitFor();
         await page.waitForTimeout(400);
+      },
+      cleanup: removeFiledPrints,
+    },
+    {
+      // The same with the camera's frame on the card (a 16:9 photo of the print): the picture is never cropped by the words.
+      name: "builds-which-build-photo",
+      path: "/builds",
+      prepare: async (page) => {
+        const { ownId, attemptId } = await printToAskAbout(page);
+        const headers = { Origin: new URL(page.url()).origin };
+        const seed = (await (await page.request.get(`/api/items/${SEED_BUILD_IDS.drawerDivider}`)).json()) as {
+          item: {
+            photos: Array<{ id: string; width: number; height: number; color: string; attemptId: string | null }>;
+          };
+        };
+        const frame = seed.item.photos.find((photo) => photo.attemptId) ?? seed.item.photos[0];
+        if (!frame) throw new Error("The seed's drawer divider has no photo");
+        const large = await (await page.request.get(`/api/photos/${frame.id}/large`)).body();
+        const thumb = await (await page.request.get(`/api/photos/${frame.id}/thumb`)).body();
+        await page.request.put(`/api/items/${ownId}/photos/${crypto.randomUUID()}`, {
+          headers,
+          multipart: {
+            width: String(frame.width),
+            height: String(frame.height),
+            color: frame.color,
+            attemptId,
+            large: { name: "large.jpg", mimeType: "image/jpeg", buffer: large },
+            thumb: { name: "thumb.jpg", mimeType: "image/jpeg", buffer: thumb },
+          },
+        });
+        await page.reload({ waitUntil: "networkidle" });
+        await onlyOnTheBed(page, [ownId]);
+        await page
+          .getByRole("region", { name: /^Is this / })
+          .first()
+          .waitFor();
+        await page.waitForTimeout(800);
       },
       cleanup: removeFiledPrints,
     },

@@ -62,8 +62,8 @@ interface PrintingCardProps {
    */
   inRow?: boolean;
   /**
-   * From `lg`: `row` (Today's column: the picture on two fifths, the text beside it), `half` (one print across the
-   * Builds list: the picture on half the card, 16:9), or the picture on top for prints side by side, `wide` (two
+   * From `lg`: `row` (Today's column: the picture on two fifths, the text beside it), `half` (one print on the
+   * Builds list: the picture beside the words, on half the card from xl at 4:3, the largest picture of any count), or the picture on top for prints side by side, `wide` (two
    * across, 16:9) or `stack` (three across, 4:3), so the focal cards' pictures are never smaller than the grid's below.
    */
   desktop?: "row" | "half" | "wide" | "stack";
@@ -92,11 +92,14 @@ function FilamentGlance({ filaments }: { filaments: NonNullable<AttemptView["set
 const desktopLayouts = {
   // The row's picture takes the height the text gives it (never less than min-h), so a short card ends where its words end.
   row: { card: "", picture: "md:aspect-auto md:min-h-32", head: "", body: "" },
+  // One print on the Builds list: the biggest picture of any count, half the card from xl (4:3), two fifths below,
+  // never cropped taller than 4:3 by the words (it stays at the top; the camera's frame is 16:9). The card's width is
+  // BedCards' (the In progress grid's first three columns at xl), its height the words' or the picture's.
   half: {
-    card: "lg:grid-cols-2",
-    picture: "md:aspect-4/3 lg:col-span-1 lg:aspect-video",
-    head: "lg:col-span-1 lg:px-5 lg:pt-4",
-    body: "lg:col-span-1 lg:px-5 lg:pb-4",
+    card: "xl:grid-cols-2",
+    picture: "md:aspect-4/3 lg:self-start xl:col-span-1",
+    head: "xl:col-span-1",
+    body: "xl:col-span-1",
   },
   wide: {
     card: "lg:grid-cols-1 lg:grid-rows-[auto_auto_1fr]",
@@ -447,7 +450,7 @@ export function PrintingCard({
                 "pointer-events-auto",
                 // A grid card (`pinned`) takes the room itself: its answer row is the foot, the rest above it.
                 desktop === "row" && "md:mt-auto",
-                desktop === "half" && "md:mt-3",
+                desktop === "half" && "md:mt-3 lg:mt-auto",
                 (desktop === "wide" || desktop === "stack") && "md:mt-3 lg:mt-0 lg:flex-1",
                 inRow && "max-md:mt-auto",
               )}
@@ -544,8 +547,8 @@ interface BedCardsProps {
   people: ReadonlyMap<string, Person>;
   via: (createdVia: string | null | undefined) => string | undefined;
   /**
-   * The Builds list, which has the whole width: from `lg` one print takes the row (picture on half the card), two or
-   * four sit two across and three (or more) three across, pictures on top. Today's column keeps one row each.
+   * The Builds list, which has the whole width: from `lg` one print is one card on the In progress grid's columns (the row below xl, its first three of
+   * four from xl; picture half the card at 4:3 from xl), two or four sit two across and three (or more) three across, pictures on top. Today's column keeps one row each.
    */
   spread?: boolean;
   /** How many unread comments a build has (Builds passes it; `PrintingCard`'s `unread`). */
@@ -585,7 +588,12 @@ export function BedCards({ prints, people, via, spread = false, unread, classNam
       className={cn(
         "flex flex-col",
         spread && "lg:grid lg:gap-5",
-        spread && (desktop === "wide" ? "lg:grid-cols-2" : desktop === "stack" ? "lg:grid-cols-3" : "lg:grid-cols-1"),
+        spread &&
+          (desktop === "wide"
+            ? "lg:grid-cols-2"
+            : desktop === "stack"
+              ? "lg:grid-cols-3"
+              : "lg:grid-cols-1 xl:grid-cols-4"),
         className,
       )}
     >
@@ -595,7 +603,7 @@ export function BedCards({ prints, people, via, spread = false, unread, classNam
             key={attempt.id}
             // The space under a card is its own padding, so a card that leaves takes its gap with it (in the spread
             // grid the gap is the grid's).
-            className={cn("pb-4 last:pb-0", spread && "lg:pb-0")}
+            className={cn("pb-4 last:pb-0", spread && "lg:pb-0", desktop === "half" && "xl:col-span-3")}
             exit={{
               opacity: 0,
               height: 0,
