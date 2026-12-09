@@ -89,7 +89,7 @@ export type MatchReason =
   /** A file whose name shares most of its words with the print's. */
   | { kind: "like-file"; file: string }
   /** An earlier print in this build had the same name (copies and versions aside), or (`like`) one much like it. */
-  | { kind: "printed"; name: string; attempt: number; like?: boolean }
+  | { kind: "printed"; name: string; attempt: number; like?: boolean; exact?: true }
   /** Claude's pick when the matcher wasn't sure (decision 0080): never scored, never placed without a person's yes. */
   | { kind: "claude"; why: string }
   /** The build's title is the print's name. */
@@ -518,13 +518,15 @@ export function scoreCandidate(print: PrintFacts, candidate: MatchCandidate): Sc
 
   // The prints already in it, as the printer named them: a print named like them is very likely the next of them.
   if (named && candidate.prints?.length) {
-    let best: { print: CandidatePrint; like: boolean } | null = null;
+    let best: { print: CandidatePrint; like: boolean; exact: boolean } | null = null;
     for (const earlier of candidate.prints) {
       const earlierKey = printKey(earlier.name);
       if (meaningless(earlierKey)) continue;
+      // The same key to the letter, not a copy or a version of it (decision 0096): a reprint of the same plate.
+      const exact = earlierKey === key;
       const how = nameMatch(key, earlierKey, 0.75);
       // The newest of the best: they come newest first.
-      if (how && (!best || (best.like && how !== "like"))) best = { print: earlier, like: how === "like" };
+      if (how && (!best || (best.like && how !== "like"))) best = { print: earlier, like: how === "like", exact };
     }
     if (best) {
       reasons.push({
@@ -532,6 +534,8 @@ export function scoreCandidate(print: PrintFacts, candidate: MatchCandidate): Sc
         name: best.print.name,
         attempt: best.print.attempt,
         ...(best.like ? { like: true } : {}),
+        // A distinctive name: `placePrint` files the print here when nothing else is firm anywhere.
+        ...(best.exact && distinctTitle(looseKey(key)) ? { exact: true as const } : {}),
       });
       score += best.like ? POINTS.likePrinted : POINTS.printed;
     }
@@ -703,6 +707,9 @@ export function placePrint(scored: readonly ScoredCandidate[], unplaced: Readonl
     return first?.kind === "title" && first.exact;
   });
   if (exact && open.every((one) => one === exact || firmScore(one) === 0)) return { kind: "match", best: exact };
+  // A build whose earlier print had the print's name to the letter (a reprint, decision 0096), under the same terms.
+  const reprint = open.find((one) => one.reasons.some((reason) => reason.kind === "printed" && reason.exact));
+  if (reprint && open.every((one) => one === reprint || firmScore(one) === 0)) return { kind: "match", best: reprint };
   const suggestions = scored.filter((candidate) => candidate.score >= SUGGEST_SCORE).slice(0, MAX_SUGGESTIONS);
   return suggestions.length ? { kind: "ask", suggestions } : { kind: "none" };
 }

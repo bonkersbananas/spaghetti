@@ -1114,3 +1114,47 @@ describe("bridgeTitle", () => {
     expect(bridgeTitle("bath-boat(2)")).toBe("Bath boat");
   });
 });
+
+describe("a reprint named like a print already in a build files itself (decision 0096, Dec 8: Taca - amendoins)", () => {
+  const peanut = (over: Partial<MatchCandidate> = {}) =>
+    build({
+      id: "peanut",
+      title: "Peanut Bowl with Hidden Shell Bin – No Supports",
+      attempts: 1,
+      prints: [{ name: "Taca_-_amendoins_plate_2", attempt: 1 }],
+      placedAt: START - 3 * 24 * 60 * MINUTE,
+      ...over,
+    });
+  const placed = (name: string, candidates: MatchCandidate[]) =>
+    placePrint(scorePrint({ name, startedAt: START }, candidates));
+
+  it("files it where the earlier print is, with the reason kept", () => {
+    expect(placed("Taca - amendoins", [tugboat, peanut()])).toMatchObject({
+      kind: "match",
+      best: { itemId: "peanut", reasons: [{ kind: "printed", attempt: 1, exact: true }] },
+    });
+  });
+  it("is not thrown by a copy number, a file ending or the plate's name", () => {
+    for (const name of ["Taca - amendoins(2)", "Taca_-_amendoins.gcode.3mf", "Taca_-_amendoins_plate_2"]) {
+      expect(placed(name, [peanut()])).toMatchObject({ kind: "match", best: { itemId: "peanut" } });
+    }
+  });
+  it("asks about a one-word name", () => {
+    const ring = build({ id: "r", title: "Other", prints: [{ name: "Ring", attempt: 1 }] });
+    expect(placed("Ring", [ring]).kind).toBe("ask");
+  });
+  it("asks about a name that differs by a version (a like name)", () => {
+    const named = build({ id: "n", title: "Other", prints: [{ name: "cable-comb-v2", attempt: 1 }] });
+    expect(placed("cable-comb-v3", [named]).kind).toBe("ask");
+  });
+  it("asks when a rival has a file of that name, or holds the same-named print too", () => {
+    const withFile = build({ id: "f", title: "Other", files: [{ id: "x", name: "Taca - amendoins.3mf" }] });
+    expect(placed("Taca - amendoins", [peanut(), withFile]).kind).toBe("ask");
+    const twin = peanut({ id: "twin", title: "Another bowl" });
+    expect(placed("Taca - amendoins", [peanut(), twin]).kind).toBe("ask");
+  });
+  it("is not rivalled by a word in common", () => {
+    const kin = build({ id: "k", title: "Taca holder", attempts: 0 });
+    expect(placed("Taca - amendoins", [peanut(), kin])).toMatchObject({ kind: "match", best: { itemId: "peanut" } });
+  });
+});
