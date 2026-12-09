@@ -100,12 +100,32 @@ function Ideas() {
     return id ? all.find((idea) => idea.id === id) : undefined;
   };
   const onPicked =
-    (act: (idea: (typeof all)[number]) => void, toggles = false) =>
+    (act: (idea: (typeof all)[number]) => void, toggles = false, leaves = false) =>
     () => {
       const idea = picked();
       if (!idea || idea.pending) return;
       const queued = queue.some((item) => item.id === idea.id);
+      // An archived idea leaves the page: focus goes to the next card (else the one before), so J keeps going from
+      // there instead of starting again at the top.
+      let neighbour: string | undefined;
+      if (leaves) {
+        const links = [...document.querySelectorAll<HTMLAnchorElement>("main [data-picks] a[href^='/ideas/']")];
+        const here = links.findIndex((link) => link.getAttribute("href") === `/ideas/${idea.id}`);
+        neighbour = (links[here + 1] ?? links[here - 1])?.getAttribute("href") ?? undefined;
+      }
       act(idea);
+      if (leaves) {
+        let left = 0;
+        const land = () => {
+          const link = neighbour
+            ? document.querySelector<HTMLElement>(`main [data-picks] a[href="${neighbour}"]`)
+            : null;
+          if (link) link.focus();
+          else if (++left < 12) setTimeout(land, 50);
+        };
+        requestAnimationFrame(() => setTimeout(land, 0));
+        return;
+      }
       // The card lands elsewhere in the page: the focused node is replaced, so find it again once it has, where it is
       // now (U moves it between Up next and the inbox). The copy it left fades out a moment longer, and focus there
       // would leave with it.
@@ -127,7 +147,7 @@ function Ideas() {
       ? onPicked((idea) => setUpNext(queryClient, idea, !queue.some((queued) => queued.id === idea.id)), true)
       : undefined,
     listArchive: isDesktop
-      ? onPicked((idea) => void import("@/lib/archive").then((m) => m.archiveIdea(queryClient, idea)))
+      ? onPicked((idea) => void import("@/lib/archive").then((m) => m.archiveIdea(queryClient, idea)), false, true)
       : undefined,
     listMoveEarlier: isDesktop ? onPicked((idea) => moveUpNext(queryClient, queue, idea.id, -1)) : undefined,
     listMoveLater: isDesktop ? onPicked((idea) => moveUpNext(queryClient, queue, idea.id, 1)) : undefined,

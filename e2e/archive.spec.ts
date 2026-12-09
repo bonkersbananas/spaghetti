@@ -137,3 +137,44 @@ test("E archives the focused idea on a laptop", async ({ page, isMobile }) => {
   await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
   await expect.poll(() => archivedOnServer(page)).toEqual(["Keyed idea"]);
 });
+
+test("after E archives the focused idea, focus goes to the next card and J carries on from there", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "keys are for the laptop");
+  await makeIdea(page, "First kept");
+  await makeIdea(page, "Second archived");
+  await makeIdea(page, "Third kept");
+  await page.goto("/ideas");
+  await expect(page.getByRole("heading", { name: "Second archived" })).toBeVisible();
+  // Newest first: Third kept, Second archived, First kept.
+  await page.getByRole("link", { name: /Second archived/ }).focus();
+  await page.keyboard.press("e");
+  await expect(page.getByRole("heading", { name: "Second archived" })).toHaveCount(0);
+  // Not on <body> (J would start again at the top): on the card that took its place.
+  await expect(page.getByRole("link", { name: /First kept/ })).toBeFocused();
+  await page.keyboard.press("k");
+  await expect(page.getByRole("link", { name: /Third kept/ })).toBeFocused();
+});
+
+test("Bring back by keyboard hands the focus to the next row's button, not to the top of the page", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "keys are for the laptop");
+  const ids = [await makeIdea(page, "Away one"), await makeIdea(page, "Away two"), await makeIdea(page, "Kept")];
+  for (const id of ids.slice(0, 2)) {
+    await page.request.patch(`/api/items/${id}`, { headers: { Origin: origin(page) }, data: { archived: true } });
+    await new Promise((done) => setTimeout(done, 20));
+  }
+  await page.goto("/ideas");
+  await page.getByRole("button", { name: "Archived 2" }).click();
+  const list = page.getByRole("list", { name: "Archived" });
+  // Newest archived first: Away two, then Away one.
+  await expect(list.getByRole("link")).toHaveText([/Away two/, /Away one/]);
+  await list.getByRole("listitem").filter({ hasText: "Away two" }).getByRole("button", { name: "Bring back" }).focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => archivedOnServer(page)).toEqual(["Away one"]);
+  await expect(list.getByRole("listitem").filter({ hasText: "Away one" }).getByRole("button")).toBeFocused();
+});

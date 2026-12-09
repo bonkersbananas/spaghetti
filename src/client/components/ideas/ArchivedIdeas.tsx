@@ -7,6 +7,7 @@ import { linkLetter, NoteCardThumb } from "@/components/ui/NoteCardThumb";
 import { Photo } from "@/components/ui/Photo";
 import { bringBackIdea } from "@/lib/archive";
 import { cn } from "@/lib/cn";
+import { handOffFocus } from "@/lib/focus-handoff";
 import { itemName } from "@/lib/item-name";
 import { type ItemView, useArchivedIdeas } from "@/lib/items";
 import { coverOf } from "@/lib/previews";
@@ -70,7 +71,11 @@ function BringBack({ item }: { item: ItemView }) {
   return (
     <button
       type="button"
-      onClick={() => bringBackIdea(queryClient, item)}
+      onClick={(event) => {
+        // The row leaves with its button: focus goes to the next row's, not to the top of the page.
+        handOffFocus(event.currentTarget, event.currentTarget.closest("ul"), "button");
+        bringBackIdea(queryClient, item);
+      }}
       className="pressable focus-ring touch-target text-small text-ink-soft hover:text-ink relative shrink-0 rounded-md px-2 py-2 font-semibold"
     >
       Bring back
