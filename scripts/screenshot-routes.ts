@@ -11229,7 +11229,9 @@ shots.push(
         const { ownId, attemptId } = await printToAskAbout(page);
         const headers = { Origin: new URL(page.url()).origin };
         const seed = (await (await page.request.get(`/api/items/${SEED_BUILD_IDS.drawerDivider}`)).json()) as {
-          item: { photos: Array<{ id: string; width: number; height: number; color: string; attemptId: string | null }> };
+          item: {
+            photos: Array<{ id: string; width: number; height: number; color: string; attemptId: string | null }>;
+          };
         };
         const frame = seed.item.photos.find((photo) => photo.attemptId) ?? seed.item.photos[0];
         if (!frame) throw new Error("The seed's drawer divider has no photo");
