@@ -432,6 +432,20 @@ const scenarios: Scenario[] = [
     },
   },
   {
+    // The Search page's result for a word: a tap opens the build it found.
+    name: "search: open a build",
+    run: async (env) => {
+      await goto(env, "/search", "#search-box");
+      const box = env.page.locator("#search-box");
+      await box.click();
+      await box.fill("tugboat");
+      const result = env.page.locator('main a[href^="/builds/"]').first();
+      await result.waitFor();
+      await env.settle();
+      return { "search: open a build from a result": await tapLatency(env.page, () => env.press(result), buildOpen) };
+    },
+  },
+  {
     name: "open a photo",
     run: async (env) => {
       await goto(env, "/ideas", 'main a[href^="/ideas/"] img');

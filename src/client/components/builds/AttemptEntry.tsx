@@ -13,6 +13,7 @@ import { OpenLarge, openLarge } from "@/components/ui/OpenLarge";
 import { Photo } from "@/components/ui/Photo";
 import { PrintProgress } from "@/components/ui/PrintProgress";
 import { UploadBadge } from "@/components/ui/UploadBadge";
+import { useAfterFirstPaint } from "@/lib/after-paint";
 import { cn } from "@/lib/cn";
 import type { AttemptView, ItemView, PhotoView } from "@/lib/items";
 import { spring } from "@/lib/motion";
@@ -146,10 +147,13 @@ export const AttemptEntry = forwardRef<HTMLLIElement, AttemptEntryProps>(functio
     results.length > 0 ||
     (!printing && attempt.settings.estimatedMinutes !== undefined && attempt.settings.actualMinutes !== undefined);
 
+  // Entries slide when the story changes, not in the frame the page opens in (its measuring costs a forced layout).
+  const settled = useAfterFirstPaint();
+
   return (
     <m.li
       ref={ref}
-      layout="position"
+      layout={settled ? "position" : false}
       initial={attempt.pending ? { opacity: 0, y: -10 } : false}
       animate={{ opacity: 1, y: 0 }}
       transition={spring.gentle}

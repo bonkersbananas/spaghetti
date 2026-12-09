@@ -1,5 +1,6 @@
 import type { Reaction } from "@shared/reactions";
 import { lazy, Suspense } from "react";
+import { useAfterFirstPaint } from "@/lib/after-paint";
 import { cn } from "@/lib/cn";
 
 const Thread = lazy(() => import("./Thread"));
@@ -9,8 +10,14 @@ const Reactions = lazy(() => import("./Thread").then((thread) => ({ default: thr
 
 /** The thread of an idea or build (the page places it; it has no margin of its own). Its code loads on its own, after the page: nothing above the fold waits for it. */
 export function CommentThread(props: { itemId: string; writeAsk: number; readOnly: boolean; className?: string }) {
-  return (
-    <Suspense fallback={<div aria-hidden className={cn("h-12", props.className)} />}>
+  // Asking for the code (a lazy component's first render lists some sixty modules to preload) waits for the page's
+  // first paint: the place is held by the same spacer meanwhile.
+  const held = !useAfterFirstPaint();
+  const spacer = <div aria-hidden className={cn("h-12", props.className)} />;
+  return held ? (
+    spacer
+  ) : (
+    <Suspense fallback={spacer}>
       <Thread {...props} />
     </Suspense>
   );
@@ -24,8 +31,12 @@ export function ItemReactions(props: {
   readOnly: boolean;
   className?: string;
 }) {
-  return (
-    <Suspense fallback={<div aria-hidden className={cn("h-8", props.className)} />}>
+  const held = !useAfterFirstPaint();
+  const spacer = <div aria-hidden className={cn("h-8", props.className)} />;
+  return held ? (
+    spacer
+  ) : (
+    <Suspense fallback={spacer}>
       <Reactions {...props} />
     </Suspense>
   );

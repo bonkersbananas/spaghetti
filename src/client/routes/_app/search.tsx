@@ -27,6 +27,7 @@ import { keyboardProxy } from "@/lib/keyboard-proxy";
 import { peopleQuery } from "@/lib/queries";
 import { forgetSearches, recentSearches, rememberSearch, SEARCH_BOX_ID, searchQuery } from "@/lib/search";
 import { isPrintVocabulary, tagLabelWords } from "@/lib/search-vocabulary";
+import { useWarmHits } from "@/lib/warm-hits";
 
 /** Recipe results are drawn only when the search found one. */
 const RecipeResult = lazy(() => import("@/components/search/RecipeResult").then((m) => ({ default: m.RecipeResult })));
@@ -205,6 +206,17 @@ function Search() {
     return groups;
   }, [shown, allFailures, filters.outcome, filters.tag, filters.material, tagWords]);
   const list = useMemo(() => groups.flatMap((group) => group.rows), [groups]);
+  // The first answers are made ready to open (their data and page code), so a tap on one draws the page whole.
+  const warm = useMemo(
+    () =>
+      list.flatMap((row) =>
+        row.kind === "item" || row.kind === "attempt" || row.kind === "fix"
+          ? [{ itemId: row.hit.item.id, link: row.link }]
+          : [],
+      ),
+    [list],
+  );
+  useWarmHits(warm);
 
   // Arrow keys move through the results, from the box or anywhere; Enter opens one.
   const [active, setActive] = useState(-1);

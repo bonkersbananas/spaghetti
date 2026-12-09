@@ -1,5 +1,5 @@
 import { isOffTheBed } from "@shared/print-progress";
-import { useAnswerRun } from "@/lib/answer-run";
+import { useAnswer } from "@/lib/answer-run";
 
 /** The prints off the bed that nobody has answered, oldest first (the order they came off the printer), but those in `visited`. */
 export function waitingRun(
@@ -14,5 +14,5 @@ export function waitingRun(
 
 /** What a bed card's tap calls: opens the sheet for this print; the other prints waiting follow it as a run. */
 export function useAnswerHere() {
-  return useAnswerRun().answer;
+  return useAnswer();
 }

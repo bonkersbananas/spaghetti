@@ -521,6 +521,19 @@
   touch-action: none;
 }
 
+/* Opening a sheet must not restyle the whole page (it took ~35 ms of the first frame on a phone, twice over):
+   - react-remove-scroll's lock sets this inherited custom property on body (its rule is body[data-scroll-locked]),
+     and a changed inherited property restyles every element. A phone has no scrollbar to remove, so it sets 0px:
+     declared here already, it changes nothing.
+   - Radix sets pointer-events: none on body for a modal, which is inherited just the same. A phone sheet's scrim
+     covers the whole page, so the page cannot be pressed under it anyway: body keeps pointer-events: auto. */
+:root {
+  --removed-body-scroll-bar-size: 0px;
+}
+body:has(> [data-vaul-drawer]) {
+  pointer-events: auto !important;
+}
+
 /* The stand-in field a tap focuses to raise the phone's keyboard for a field still to come (lib/keyboard-proxy.ts):
    invisible, out of the way, and 16 px so iOS doesn't zoom. Not display:none or visibility:hidden (neither can take
    focus), and not 0×0 (iOS may not raise a keyboard for it). */

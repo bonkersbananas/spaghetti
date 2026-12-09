@@ -23,19 +23,24 @@ export interface AnswerRunState {
   session: number;
 }
 
+/** Opens the sheet for this print; the prints waiting for their answer follow it as a run. */
+type Answer = (attemptId: string, outcome?: Outcome | null, itemId?: string) => void;
+
 interface AnswerRunValue {
   run: AnswerRunState | null;
-  /** Opens the sheet for this print; the prints waiting for their answer follow it as a run. */
-  answer: (attemptId: string, outcome?: Outcome | null, itemId?: string) => void;
+  answer: Answer;
   setRun: (next: AnswerRunState | null) => void;
 }
 
 const AnswerRunContext = createContext<AnswerRunValue | null>(null);
+// The way in is its own context and never changes: every bed card asks for it, and none of them has to draw again
+// when the sheet opens or steps (that was every card of the screen re-rendering inside the tap).
+const AnswerContext = createContext<Answer | null>(null);
 
 export function AnswerRunProvider({ children }: { children: ReactNode }) {
   const [run, setRun] = useState<AnswerRunState | null>(null);
   const sessions = useRef(0);
-  const answer = useCallback<AnswerRunValue["answer"]>((attemptId, outcome, itemId) => {
+  const answer = useCallback<Answer>((attemptId, outcome, itemId) => {
     sessions.current += 1;
     setRun({
       attemptId,
@@ -48,7 +53,18 @@ export function AnswerRunProvider({ children }: { children: ReactNode }) {
     });
   }, []);
   const value = useMemo(() => ({ run, answer, setRun }), [run, answer]);
-  return <AnswerRunContext value={value}>{children}</AnswerRunContext>;
+  return (
+    <AnswerContext value={answer}>
+      <AnswerRunContext value={value}>{children}</AnswerRunContext>
+    </AnswerContext>
+  );
+}
+
+/** What a bed card's tap calls: stable, so a card does not draw again when the sheet opens. */
+export function useAnswer(): Answer {
+  const value = useContext(AnswerContext);
+  if (!value) throw new Error("useAnswer must be used inside <AnswerRunProvider>");
+  return value;
 }
 
 export function useAnswerRun(): AnswerRunValue {

@@ -49,6 +49,7 @@ import { useTheme } from "@/lib/theme";
 import { unreadQuery } from "@/lib/unread-comments";
 import { useIsDesktop } from "@/lib/use-media-query";
 import { useSignOut } from "@/lib/use-sign-out";
+import { useWarmHits } from "@/lib/warm-hits";
 import { sections, workshop } from "./sections";
 
 /** How long typing pauses before the search runs. */
@@ -125,6 +126,20 @@ function PaletteBody({ close, choose }: { close: () => void; choose: (run: () =>
   const waiting = terms.length > 0 && !answered && !results.isError;
   const found = terms.length > 0 ? results.data : undefined;
   const foundTerms = useMemo(() => found?.terms ?? searchTerms(found?.q ?? ""), [found?.terms, found?.q]);
+  // Enter opens the first answer: its data and page code are made ready while the answers are read.
+  useWarmHits(
+    useMemo(
+      () =>
+        found
+          ? [
+              ...(found.fixes ?? []).map((fix) => ({ itemId: fix.item.id, link: attemptLink(fix) })),
+              ...[...found.builds, ...found.ideas].map((hit) => ({ itemId: hit.item.id, link: itemLink(hit) })),
+              ...found.attempts.map((hit) => ({ itemId: hit.item.id, link: attemptLink(hit) })),
+            ]
+          : [],
+      [found],
+    ),
+  );
 
   const { setOpen: openCapture } = useCapture();
   const { resolved, preference, setPreference } = useTheme();
