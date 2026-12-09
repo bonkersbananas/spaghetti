@@ -7,7 +7,7 @@ import { formatMinutes } from "@/components/builds/settings";
 import { Button } from "@/components/ui/Button";
 import { ExpandIcon, SlicerFileIcon } from "@/components/ui/icons";
 import { MetaList } from "@/components/ui/MetaList";
-import { Overline } from "@/components/ui/Overline";
+import { Section } from "@/components/ui/Section";
 import { removeItemFile } from "@/lib/item-files";
 import { fileThumbSrc } from "@/lib/previews";
 
@@ -62,10 +62,7 @@ export default function ItemFiles({
   const canFold =
     rows && files.length > FOLD_AFTER + 1 && files.some((file, at) => at >= FOLD_AFTER && isSettled(file));
   return (
-    <section aria-labelledby={`files-${itemId}`} className="my-1 flex flex-col gap-2">
-      <Overline as="h2" id={`files-${itemId}`} count={files.length}>
-        Files
-      </Overline>
+    <Section id={`files-${itemId}`} title="Files" size="overline" count={files.length} className="my-1">
       <ul className="flex flex-col gap-2">
         {shown.map((file) => (
           <li key={file.id}>
@@ -121,7 +118,7 @@ export default function ItemFiles({
           Add a file
         </Button>
       )}
-    </section>
+    </Section>
   );
 }
 

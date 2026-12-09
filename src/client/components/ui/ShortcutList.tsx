@@ -27,7 +27,7 @@ export function ShortcutList({ className }: { className?: string }) {
 function Group({ group }: { group: ShortcutGroup }) {
   return (
     <section aria-labelledby={`shortcuts-${group}`}>
-      <Overline as="h3" id={`shortcuts-${group}`} className="mb-1.5 block">
+      <Overline as="h3" id={`shortcuts-${group}`} className="mb-2 block">
         {GROUP_LABELS[group]}
       </Overline>
       <dl className="flex flex-col">

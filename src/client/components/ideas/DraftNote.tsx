@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/Button";
 import { ClaudeLine } from "@/components/ui/ClaudeLine";
 import { ImageIcon, LinkIcon, SparkleIcon, UndoIcon } from "@/components/ui/icons";
-import { Overline } from "@/components/ui/Overline";
+import { Section } from "@/components/ui/Section";
 import { getPictures, requestDraft, siteName, undoDraft, useDraftsEnabled } from "@/lib/drafts";
 import type { ItemView } from "@/lib/items";
 
@@ -132,11 +132,8 @@ function FromThePage({ draft }: { draft: ItemDraft }) {
   const rows = ROWS.filter(([key]) => draft.findings?.[key]);
   if (!rows.length) return null;
   return (
-    <section aria-labelledby="from-the-page">
-      <Overline as="h2" id="from-the-page">
-        From the {siteName(draft)} page
-      </Overline>
-      <dl className="mt-2 grid grid-cols-[auto_1fr] items-baseline gap-x-4 gap-y-1.5">
+    <Section id="from-the-page" title={`From the ${siteName(draft)} page`} size="overline">
+      <dl className="grid grid-cols-[auto_1fr] items-baseline gap-x-4 gap-y-1.5">
         {rows.map(([key, label]) => (
           <div key={key} className="contents">
             <dt className="text-small text-ink-faint">{label}</dt>
@@ -144,6 +141,6 @@ function FromThePage({ draft }: { draft: ItemDraft }) {
           </div>
         ))}
       </dl>
-    </section>
+    </Section>
   );
 }

@@ -3,7 +3,7 @@ import { isOffTheBed } from "@shared/print-progress";
 import { Link } from "@tanstack/react-router";
 import { useMemo } from "react";
 import { MetaList } from "@/components/ui/MetaList";
-import { Overline } from "@/components/ui/Overline";
+import { Section } from "@/components/ui/Section";
 import { Swatch } from "@/components/ui/Swatch";
 import type { AttemptView, PhotoView } from "@/lib/items";
 import { photoSrc } from "@/lib/previews";
@@ -59,8 +59,7 @@ export function BuildSummary({
     grams && `${grams.atLeast ? "at least " : ""}${Math.round(grams.value)} g of filament`,
   ].filter((figure): figure is string => !!figure);
   return (
-    <section aria-label="Summary" className="mt-2 flex flex-col gap-2">
-      <Overline as="h2">{open ? "So far" : "In all"}</Overline>
+    <Section id="build-summary" title={open ? "So far" : "In all"} size="overline" className="mt-2">
       <p className="text-small text-ink-soft">{summary.words}</p>
       <AttemptTrail attempts={steps} onPick={onPick} selected={selected} className="mt-1 mb-1.5" />
       {figures.length > 0 && (
@@ -103,6 +102,6 @@ export function BuildSummary({
           )}
         </ul>
       )}
-    </section>
+    </Section>
   );
 }

@@ -186,8 +186,7 @@ function Shopping() {
           <Section
             id="shopping-bought"
             title="Bought"
-            // Beside the list it steps back: a caption, and rows on the page rather than a second card.
-            size={wide ? "overline" : "title"}
+            size="title"
             className="mt-12 md:mt-16 xl:col-start-2 xl:row-start-2 xl:mt-0"
             count={bought.length}
             aside={

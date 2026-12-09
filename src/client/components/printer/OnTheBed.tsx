@@ -41,7 +41,6 @@ export function OnTheBed() {
     <Section
       id="printer-printing"
       title="Printing now"
-      size="title"
       aside={
         // Said on the heading's line, not as a row of its own under the card: the page stays one column of things.
         !isPending && waiting > 0 ? (

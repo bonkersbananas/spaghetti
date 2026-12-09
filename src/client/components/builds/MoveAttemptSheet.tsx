@@ -180,7 +180,7 @@ export function MoveAttemptSheet({ open, onOpenChange, item, attempt, notThis, f
       <div className="flex flex-col">
         {suggested.length > 0 && (
           <>
-            <Overline className="mb-1">Most likely</Overline>
+            <Overline className="mb-2">Most likely</Overline>
             {shared && (
               <p className="text-small text-ink-faint mb-1 text-pretty">
                 <KeepNames text={shared} names={names} />
@@ -205,7 +205,7 @@ export function MoveAttemptSheet({ open, onOpenChange, item, attempt, notThis, f
         {asking && <div className="mb-4">{ownRow}</div>}
         {listed && active.length > 0 && (
           <>
-            <Overline className="mb-1" count={active.length}>
+            <Overline className="mb-2" count={active.length}>
               In progress
             </Overline>
             {active.map((build) => (
@@ -223,7 +223,7 @@ export function MoveAttemptSheet({ open, onOpenChange, item, attempt, notThis, f
         )}
         {listed && foundIdeas.length > 0 && (
           <>
-            <Overline className={active.length || suggested.length ? "mt-3 mb-1" : "mb-1"} count={foundIdeas.length}>
+            <Overline className={active.length || suggested.length ? "mt-6 mb-2" : "mb-2"} count={foundIdeas.length}>
               Ideas
             </Overline>
             {foundIdeas.map((idea) => (
@@ -246,7 +246,7 @@ export function MoveAttemptSheet({ open, onOpenChange, item, attempt, notThis, f
         )}
         {listed && finished.length > 0 && (
           <>
-            <Overline className="mt-5 mb-1" count={finished.length}>
+            <Overline className="mt-6 mb-2" count={finished.length}>
               Done and shelved
             </Overline>
             {finished.map((build) => (

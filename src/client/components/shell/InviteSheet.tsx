@@ -116,7 +116,7 @@ export function InviteSheet({ open, onOpenChange }: { open: boolean; onOpenChang
       )}
       {others.length > 0 ? (
         <>
-          <Overline as="h3" className="mb-1 block">
+          <Overline as="h3" className="mb-2 block">
             Waiting
           </Overline>
           <ul>
