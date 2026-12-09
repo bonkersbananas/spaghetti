@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 import { signIn } from "./helpers";
 
@@ -78,4 +79,59 @@ test("a name borrowed from the note is not said again above it", async ({ page }
   await expect(page.getByText("Named from its first line")).toHaveCount(0);
   // The tab and the cards still go by the first line.
   await expect(page).toHaveTitle("Hook for the bike helmet · Spaghetti");
+});
+
+test("a photo card says its name in one voice: a typed title, a note's first line and a link with no words", async ({
+  page,
+}) => {
+  const jpeg = readFileSync("e2e/fixtures/tugboat.jpg");
+  const make = async (data: { title: string | null; note: string }, photo: boolean) => {
+    const id = crypto.randomUUID();
+    const created = await page.request.post("/api/items", {
+      headers: { Origin: origin(page) },
+      data: { id, ...data },
+    });
+    expect(created.ok()).toBe(true);
+    if (photo) {
+      const put = await page.request.put(`/api/items/${id}/photos/${crypto.randomUUID()}`, {
+        headers: { Origin: origin(page) },
+        multipart: {
+          width: "400",
+          height: "300",
+          color: "#8a7766",
+          position: "0",
+          large: { name: "l.jpg", mimeType: "image/jpeg", buffer: jpeg },
+          thumb: { name: "t.jpg", mimeType: "image/jpeg", buffer: jpeg },
+        },
+      });
+      expect(put.ok()).toBe(true);
+    }
+    return id;
+  };
+  const typed = await make({ title: "Tugboat for the tub", note: "" }, true);
+  const noted = await make(
+    { title: null, note: "Retry the cable comb with a brim.\nSecond line stays on the idea's page." },
+    true,
+  );
+  const wordless = await make({ title: null, note: "https://makerworld.com/en/models/1177790" }, false);
+
+  await page.goto("/ideas");
+  const name = (id: string) => page.locator(`a[href="/ideas/${id}"]`).first().locator("h2, h3").first();
+  await expect(name(typed)).toHaveText("Tugboat for the tub");
+  // The note's first line only, set in the same face as the typed title (Fraunces, semibold), two lines at most.
+  await expect(name(noted)).toHaveText("Retry the cable comb with a brim");
+  const face = (id: string) =>
+    name(id).evaluate((el) => {
+      const style = getComputedStyle(el);
+      return { family: style.fontFamily.split(",")[0], weight: style.fontWeight, clamp: style.webkitLineClamp };
+    });
+  expect(await face(noted)).toEqual(await face(typed));
+  expect((await face(typed)).clamp).toBe("2");
+
+  // A link with no words to read: the quiet "Untitled idea" over its site, the address not set large.
+  const card = page.locator(`a[href="/ideas/${wordless}"]`).first();
+  await expect(card).toContainText("Untitled idea");
+  await expect(card).toContainText("makerworld.com");
+  await expect(card).not.toContainText("1177790");
+  await expect(card.locator("h2, h3")).toHaveCount(0);
 });

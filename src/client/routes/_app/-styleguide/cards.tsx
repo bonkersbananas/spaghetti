@@ -18,6 +18,7 @@ import { Section as GroupSection } from "@/components/ui/Section";
 
 import { toast } from "@/components/ui/Toast";
 import { UploadBadge } from "@/components/ui/UploadBadge";
+import { WayIn } from "@/components/ui/WayIn";
 import { Label, people, Section } from "./shared";
 
 export function CardSection() {
@@ -152,6 +153,25 @@ export function CardSection() {
             title="Untitled idea"
             standIn
             meta="A photo, no words"
+            aspect="portrait"
+          />
+          <Card
+            photo={{ src: vasePhoto, alt: "A gold silk-PLA vase" }}
+            title="Retry the cable comb with a brim"
+            meta="A photo and a note: its first line, in the title face (decision 0098)"
+            aspect="portrait"
+          />
+          <Card
+            photo={{ src: planterPhoto, alt: "A green planter" }}
+            title="Gear for the toy"
+            meta="A typed title, the same face"
+            aspect="portrait"
+          />
+          <Card
+            note="makerworld.com/en/models/1177790"
+            linkName="Untitled idea"
+            standIn
+            meta="A link with no words: quiet, over its site, once"
             aspect="portrait"
           />
         </div>
@@ -373,6 +393,61 @@ export function CardSection() {
             />
           </GroupSection>
         </div>
+      </div>
+      <div className="mt-10">
+        <Label>
+          Small older months share rows (decision 0098, from md): consecutive groups of at most three tiles sit beside
+          each other on the tile grid, each as wide as its tiles and at least two columns, with its own overline and
+          count; a larger group keeps a row of its own. Here three, two and one tiles on a six-column grid
+        </Label>
+        <div className="grid gap-x-4 gap-y-8 md:grid-cols-6">
+          {(
+            [
+              ["September", 3, "md:col-span-3"],
+              ["August", 2, "md:col-span-2"],
+              ["July 2025", 1, "md:col-span-2"],
+            ] as const
+          ).map(([month, tiles, span]) => (
+            <GroupSection
+              key={month}
+              id={`styleguide-month-${month}`}
+              as="h3"
+              size="overline"
+              title={month}
+              count={tiles}
+              className={`min-w-0 ${span}`}
+            >
+              <ul className={`grid gap-2 md:gap-4 ${tiles === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
+                {Array.from({ length: tiles }, (_, n) => (
+                  <MiniCard
+                    // biome-ignore lint/suspicious/noArrayIndexKey: a fixed demo.
+                    key={n}
+                    fill
+                    tile
+                    className="md:w-full"
+                    link={{ to: "/styleguide" }}
+                    photo={{ src: [dragonPhoto, vasePhoto, planterPhoto][n] ?? planterPhoto, alt: "A print" }}
+                    title={["Dragon", "Vase", "Planter"][n]}
+                  />
+                ))}
+              </ul>
+            </GroupSection>
+          ))}
+        </div>
+      </div>
+      <div className="mt-10">
+        <Label>
+          A quiet way in near the top of a page (`WayIn`, decision 0098): “Archived · 4” under Ideas’ header on a phone,
+          where the foot is three screens down. It opens a sheet; drawn only while there is something to open
+        </Label>
+        <WayIn
+          icon={Icons.ArchiveIcon}
+          count={4}
+          label="Archived ideas, 4"
+          onOpen={() => toast.message("Opens a sheet")}
+        >
+          Archived
+        </WayIn>
       </div>
       <div className="mt-10">
         <Label>

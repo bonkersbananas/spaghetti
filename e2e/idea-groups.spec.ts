@@ -214,3 +214,47 @@ test("U on an Up next card that goes back into a folded month opens the fold and
   await expect(page.locator(":focus")).toContainText("Old idea 15");
   await expect(month.getByRole("link", { name: /Old idea 15/ })).toBeFocused();
 });
+
+// Small older months share a row from md: a month of one, two or three ideas is as wide as its tiles (never under two
+// columns, so its heading fits), and the next small month sits beside it instead of under it.
+test("small older months share a row on a laptop, a big one keeps its own, and a phone stacks them", async ({
+  page,
+  isMobile,
+}) => {
+  const here = zonedParts(Date.now());
+  // The 15th, noon, of the months 2, 3, 4 and 5 back: always older than last week, never two to a month by accident.
+  const middle = (back: number) => Date.UTC(here.year, here.month - 1 - back, 15, 12);
+  await seed(page, [
+    { title: "One in the first month", createdAt: middle(2) },
+    { title: "One in the second month", createdAt: middle(3) },
+    { title: "One in the third month", createdAt: middle(4) },
+    ...Array.from({ length: 4 }, (_, n) => ({ title: `Four ${n}`, createdAt: middle(5) - n * 60_000 })),
+  ]);
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1, name: "Ideas" })).toBeVisible();
+  const headings = page.getByRole("heading", { level: 2 }).filter({ hasText: /\d$/ });
+  await expect(headings).toHaveCount(4);
+  const boxes = await headings.evaluateAll((els) =>
+    els.map((el) => {
+      const { top, left } = el.getBoundingClientRect();
+      return { top: Math.round(top), left: Math.round(left), text: el.textContent };
+    }),
+  );
+  const [first, second, third, big] = boxes as Array<{ top: number; left: number; text: string }>;
+  if (!first || !second || !third || !big) throw new Error("four months expected");
+  if (isMobile) {
+    // One column of groups, as before: each month under the one before.
+    expect(second.top).toBeGreaterThan(first.top);
+    expect(second.left).toBe(first.left);
+    expect(third.top).toBeGreaterThan(second.top);
+  } else {
+    // The three one-idea months share a row (two columns each of six at 1440 px), their headings level and apart.
+    expect(second.top).toBe(first.top);
+    expect(third.top).toBe(first.top);
+    expect(second.left).toBeGreaterThan(first.left + 100);
+    expect(third.left).toBeGreaterThan(second.left + 100);
+    // The big month starts a row of its own, at the page's left edge.
+    expect(big.top).toBeGreaterThan(first.top + 100);
+    expect(big.left).toBe(first.left);
+  }
+});

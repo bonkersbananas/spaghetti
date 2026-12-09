@@ -346,7 +346,13 @@ function ArchivedWayIn() {
   if (!items.length) return null;
   return (
     <div className="-mt-4 mb-2">
-      <WayIn icon={ArchiveIcon} count={items.length} onOpen={() => setOpen(true)} onPrefetch={loadArchived}>
+      <WayIn
+        icon={ArchiveIcon}
+        count={items.length}
+        label={`Archived ideas, ${items.length}`}
+        onOpen={() => setOpen(true)}
+        onPrefetch={loadArchived}
+      >
         Archived
       </WayIn>
       {open && (

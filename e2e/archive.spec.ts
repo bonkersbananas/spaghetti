@@ -178,3 +178,46 @@ test("Bring back by keyboard hands the focus to the next row's button, not to th
   await expect.poll(() => archivedOnServer(page)).toEqual(["Away one"]);
   await expect(list.getByRole("listitem").filter({ hasText: "Away one" }).getByRole("button")).toBeFocused();
 });
+
+test("@phone a quiet Archived way in under the header opens the archived ideas in a sheet, and is gone with none", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "the way in is for phones");
+  const id = await makeIdea(page, "Put away for later");
+  await makeIdea(page, "Kept in the inbox");
+  await page.goto("/ideas");
+  await expect(page.getByRole("heading", { level: 1, name: "Ideas" })).toBeVisible();
+  // Nothing archived: no way in, and no foot.
+  await expect(page.getByRole("button", { name: /Archived/ })).toHaveCount(0);
+  await page.request.patch(`/api/items/${id}`, { headers: { Origin: origin(page) }, data: { archived: true } });
+  await page.reload();
+  const wayIn = page.getByRole("button", { name: "Archived ideas, 1" });
+  await expect(wayIn).toBeVisible();
+  // Near the top: above the first card, within reach without scrolling, and a 44 px tap.
+  const way = (await wayIn.boundingBox()) as { y: number; height: number };
+  const first = (await page.locator("[data-picks] a").first().boundingBox()) as { y: number };
+  expect(way.y).toBeLessThan(first.y);
+  expect(way.y).toBeLessThan(200);
+  expect(await wayIn.evaluate((el) => getComputedStyle(el, "::after").height)).toBe("44px");
+  await wayIn.tap();
+  const sheet = page.getByRole("dialog", { name: "Archived" });
+  await expect(sheet.getByRole("link", { name: /Put away for later/ })).toBeVisible();
+  // Bringing the last one back closes the sheet, and the way in goes with it.
+  await sheet.getByRole("button", { name: "Bring back" }).tap();
+  await expect(sheet).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Archived/ })).toHaveCount(0);
+  await expect.poll(() => archivedOnServer(page)).toEqual([]);
+});
+
+test("a laptop has no Archived line at the top: its foot is within reach of the keyboard", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "desktop only");
+  const id = await makeIdea(page, "Away");
+  await page.request.patch(`/api/items/${id}`, { headers: { Origin: origin(page) }, data: { archived: true } });
+  await page.goto("/ideas");
+  await expect(page.getByRole("button", { name: "Archived 1" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Archived ideas, 1" })).toHaveCount(0);
+});

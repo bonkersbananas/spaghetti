@@ -12,6 +12,7 @@ import type { IconProps } from "./icons";
 export function WayIn({
   icon: Icon,
   count,
+  label,
   onOpen,
   onPrefetch,
   className,
@@ -19,6 +20,8 @@ export function WayIn({
 }: {
   icon: ComponentType<IconProps>;
   count?: number;
+  /** What a screen reader says (the foot's own button already has the plain "Archived 4"): "Archived ideas, 4". */
+  label?: string;
   onOpen: () => void;
   /** Hover, focus or the start of a press: the moment to start loading what it opens. */
   onPrefetch?: () => void;
@@ -29,6 +32,7 @@ export function WayIn({
     <button
       type="button"
       aria-haspopup="dialog"
+      aria-label={label}
       onClick={onOpen}
       onPointerEnter={onPrefetch}
       onPointerDown={onPrefetch}
@@ -42,7 +46,6 @@ export function WayIn({
       <span>
         {children}
         {count !== undefined && <span aria-hidden> · {count}</span>}
-        {count !== undefined && <span className="sr-only"> {count}</span>}
       </span>
     </button>
   );
