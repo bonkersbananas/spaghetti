@@ -91,6 +91,9 @@ export function Photo({
         />
       )}
       <img
+        // Keyed by src: the classes the ref sets by hand belong to one picture, and a new src gets a fresh element
+        // (a re-render with B before A's state change commits would write the same class string and keep A's).
+        key={src}
         // Decoded already (cached, or a local preview): no fade needed. It shows in this frame, set on the element
         // itself; the state follows in a transition, not as a second render inside the commit of the tap that drew it.
         ref={(img) => {
