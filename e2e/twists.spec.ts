@@ -305,6 +305,59 @@ test("adapting again says it replaced the model, and Undo brings the old one bac
   await expect(page.getByRole("region", { name: "Model" }).getByText("knob, 110 %.stl")).toBeVisible();
 });
 
+test("an answer to an earlier change that still names the old model does not put it back over the new one", async ({
+  page,
+}) => {
+  await signIn(page);
+  const id = crypto.randomUUID();
+  await page.request.post("/api/twists", { headers: { Origin: origin(page) }, data: { id, name: "Fusilli knob" } });
+  await page.goto(`/twists/${id}`);
+  const adaptTo = async (percent: string) => {
+    await page.getByRole("button", { name: "Adapt an STL" }).click();
+    const adapt = page.getByRole("dialog", { name: "Adapt an STL" });
+    await adapt.getByTestId("adapt-file-input").setInputFiles({
+      name: "knob.stl",
+      mimeType: "model/stl",
+      buffer: Buffer.from(boxStl(20)),
+    });
+    await adapt.getByRole("textbox", { name: "Scale" }).fill(percent);
+    await adapt.getByRole("button", { name: "Keep with the twist" }).click();
+    await expect(adapt).toBeHidden();
+  };
+  // The change the adapt writes (its scale) is asked while the old model is still the server's, and answers last.
+  const modelName = async () => (await (await page.request.get(`/api/twists/${id}`)).json()).twist.model?.name;
+  await adaptTo("110");
+  await expect.poll(modelName).toBe("knob, 110 %.stl");
+  let release = () => {};
+  const gate = new Promise<void>((r) => (release = r));
+  let patchRead = () => {};
+  const patched = new Promise<void>((r) => (patchRead = r));
+  await page.route(/\/api\/twists\/[\w-]+$/, async (route) => {
+    if (route.request().method() !== "PATCH") return route.fallback();
+    const real = await route.fetch();
+    patchRead();
+    await gate;
+    await route.fulfill({ response: real });
+  });
+  await page.route(/\/api\/twists\/[\w-]+\/file\//, async (route) => {
+    if (route.request().method() !== "PUT") return route.fallback();
+    await patched;
+    await route.continue();
+  });
+  const putDone = page.waitForResponse((r) => r.request().method() === "PUT" && /\/file\//.test(r.url()));
+  await adaptTo("84");
+  // Undo is on for 6 s: see it first, and keep what follows quick.
+  await expect(page.getByText("Model replaced")).toBeVisible();
+  await putDone;
+  await page.waitForTimeout(150);
+  release();
+  await page.waitForTimeout(250);
+  await expect(page.getByRole("region", { name: "Model" }).getByText("knob, 84 %.stl")).toBeVisible();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect.poll(modelName).toBe("knob, 110 %.stl");
+  await expect(page.getByRole("region", { name: "Model" }).getByText("knob, 110 %.stl")).toBeVisible();
+});
+
 test("Undo puts a deleted twist back in its place in the list, not at the top", async ({ page }) => {
   await signIn(page);
   const headers = { Origin: origin(page) };
