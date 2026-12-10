@@ -153,6 +153,10 @@ test("search says an idea matched its tag, and the tag field stops at the limit 
   await field.pressSequentially("Chaos Communication Congress 2026");
   await expect(field).toHaveValue("Chaos Communication Congress 202");
   await expect(page.getByText("32 of 32")).toBeVisible();
+  // A hashtag's # is not kept, so it takes no room.
+  await field.fill("");
+  await field.pressSequentially("#Chaos Communication Congress 2026");
+  await expect(field).toHaveValue("#Chaos Communication Congress 202");
   await page.keyboard.press("Enter");
   await expect.poll(() => tagsOnServer(page, id)).toEqual(["Zorbulon", "Chaos Communication Congress 202"]);
 });

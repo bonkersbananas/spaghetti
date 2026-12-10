@@ -6,6 +6,18 @@ import { ToggleChip } from "./Chip";
 import { ChipRow } from "./FilterChips";
 import { Hash } from "./Tags";
 
+/**
+ * What is typed, cut where the tag it makes (as `cleanTag` keeps it: no "#", commas or doubled spaces) is full: the
+ * field stops at what the save keeps, however it was typed or pasted.
+ */
+function withinLimit(value: string): string {
+  const kept = cleanTag(value);
+  if ([...kept].length < MAX_TAG_LENGTH) return value;
+  let cut = value;
+  while (cut && cleanTag(cut.slice(0, -1)) === kept) cut = cut.slice(0, -1);
+  return cut;
+}
+
 interface TagFieldProps {
   /** The tags in use, most used first: offered as you type, one tap to add. */
   uses: readonly TagUse[];
@@ -29,7 +41,8 @@ export default function TagField({ uses, own, onAdd, onClose, className }: TagFi
   const [typed, setTyped] = useState("");
   const limitId = useId();
   // The limit is said before it bites: the field stops at it, so the last few characters show how many are left.
-  const nearLimit = [...typed].length >= MAX_TAG_LENGTH - 6;
+  const length = [...cleanTag(typed)].length;
+  const nearLimit = length >= MAX_TAG_LENGTH - 6;
   const offers = tagOffers(uses, typed, own);
   useEffect(() => {
     input.current?.focus({ preventScroll: true });
@@ -48,7 +61,6 @@ export default function TagField({ uses, own, onAdd, onClose, className }: TagFi
           ref={input}
           id={id}
           type="text"
-          maxLength={MAX_TAG_LENGTH}
           autoComplete="off"
           autoCapitalize="off"
           enterKeyHint="done"
@@ -56,7 +68,7 @@ export default function TagField({ uses, own, onAdd, onClose, className }: TagFi
           className="text-ink placeholder:text-ink-faint min-w-0 flex-1 bg-transparent py-1 focus:shadow-none"
           value={typed}
           aria-describedby={nearLimit ? limitId : undefined}
-          onChange={(event) => setTyped(event.target.value)}
+          onChange={(event) => setTyped(withinLimit(event.target.value))}
           onKeyDown={(event) => {
             if (event.key === "Escape") {
               event.preventDefault();
@@ -78,7 +90,7 @@ export default function TagField({ uses, own, onAdd, onClose, className }: TagFi
         />
         {nearLimit && (
           <span id={limitId} className="text-small text-ink-faint shrink-0 tabular-nums">
-            {[...typed].length} of {MAX_TAG_LENGTH}
+            {length} of {MAX_TAG_LENGTH}
           </span>
         )}
       </div>
