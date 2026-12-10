@@ -1,12 +1,10 @@
 import { type TagFilter, tagUses } from "@shared/idea-tags";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import TagNote from "@/components/ideas/TagNote";
-import { ActionMenu, ActionMenuItem } from "@/components/ui/ActionMenu";
 import { ToggleChip } from "@/components/ui/Chip";
 import { ChipDivider, ChipRow } from "@/components/ui/FilterChips";
-import { FilterNote } from "@/components/ui/FilterNote";
 import TagField from "@/components/ui/TagField";
-import { TagFilterChip, type TagFilterState } from "@/components/ui/TagFilter";
+import { TagFilterChip } from "@/components/ui/TagFilter";
 import { TagButton, TagChip } from "@/components/ui/Tags";
 import { Label, Panel, Section } from "./shared";
 
@@ -112,110 +110,6 @@ export function TagsSection() {
           )}
         </Panel>
       </div>
-      <TriedForOnlyAndAllBut />
     </Section>
-  );
-}
-
-/**
- * The three ways tried for "only this" and "all but this" (decision 0100). Kept while the pull request is reviewed.
- */
-function TriedForOnlyAndAllBut() {
-  return (
-    <div className="mt-8 grid grid-cols-1 gap-8 md:grid-cols-3">
-      <Panel className="flex flex-col gap-3">
-        <Label>A · One chip, three taps</Label>
-        <Cycle />
-      </Panel>
-      <Panel className="flex flex-col gap-3">
-        <Label>B · A menu on the chip</Label>
-        <MenuTry />
-      </Panel>
-      <Panel className="flex flex-col gap-3">
-        <Label>C · Tap for only, the note offers all but (chosen)</Label>
-        <Chosen />
-      </Panel>
-    </div>
-  );
-}
-
-function Cycle() {
-  const [state, setState] = useState<TagFilterState>(null);
-  const next: Record<string, TagFilterState> = { null: "only", only: "hide", hide: null };
-  return (
-    <>
-      <div className="flex gap-2">
-        <TagFilterChip count={23} state={state} onClick={() => setState(next[String(state)] ?? null)}>
-          40C3
-        </TagFilterChip>
-        <TagFilterChip count={4} state={null}>
-          Gifts
-        </TagFilterChip>
-      </div>
-      <FilterNote>
-        {state === "only"
-          ? "Only 40C3. Tap it again to hide them instead."
-          : state === "hide"
-            ? "Hiding 23 from 40C3. Tap it again to show all."
-            : "Tap a tag for only its ideas, again to hide them."}
-      </FilterNote>
-    </>
-  );
-}
-
-function MenuTry() {
-  const [state, setState] = useState<TagFilterState>(null);
-  const [open, setOpen] = useState(false);
-  const anchor = useRef<HTMLButtonElement>(null);
-  return (
-    <>
-      <div className="flex gap-2">
-        <TagFilterChip ref={anchor} count={23} state={state} onClick={() => setOpen(true)} aria-haspopup="menu">
-          40C3
-        </TagFilterChip>
-        <TagFilterChip count={4} state={null}>
-          Gifts
-        </TagFilterChip>
-      </div>
-      <ActionMenu open={open} onOpenChange={setOpen} title="40C3" anchor={anchor} titled>
-        <ActionMenuItem current={state === "only"} onSelect={() => setState("only")}>
-          Only 40C3 · 23
-        </ActionMenuItem>
-        <ActionMenuItem current={state === "hide"} onSelect={() => setState("hide")}>
-          All but 40C3 · 23 ideas
-        </ActionMenuItem>
-        <ActionMenuItem disabled={!state} onSelect={() => setState(null)}>
-          Show all
-        </ActionMenuItem>
-      </ActionMenu>
-      <FilterNote>
-        {state === "only" ? "Only 40C3." : state === "hide" ? "Hiding 23 from 40C3." : "Tap a tag to choose."}
-      </FilterNote>
-    </>
-  );
-}
-
-function Chosen() {
-  const [filter, setFilter] = useState<TagFilter | null>(null);
-  return (
-    <>
-      <div className="flex gap-2">
-        <TagFilterChip
-          count={23}
-          state={filter?.mode ?? null}
-          onClick={() => setFilter(filter ? null : { key: "40c3", mode: "only" })}
-        >
-          40C3
-        </TagFilterChip>
-        <TagFilterChip count={4} state={null}>
-          Gifts
-        </TagFilterChip>
-      </div>
-      {filter ? (
-        <TagNote use={FORTY} filter={filter} hidden={23} onTag={setFilter} />
-      ) : (
-        <FilterNote>All ideas show.</FilterNote>
-      )}
-    </>
   );
 }
