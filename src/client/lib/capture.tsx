@@ -1,6 +1,7 @@
 import type { ItemStage } from "@shared/api";
 import type { Outcome } from "@shared/attempts";
 import { captureNote, captureTitle, MAX_CAPTURE_PHOTOS } from "@shared/capture";
+import { MAX_NOTE, noteFits } from "@shared/item-words";
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "@/components/ui/Toast";
@@ -426,6 +427,20 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
         (target.kind === "attempt" ? !pendingAttempt : !outbox.isPending(target.itemId));
       // Refuse before anything is queued, so the draft stays in the sheet.
       if (needsServer && !canEdit()) return false;
+      // Words added to a saved note go as its change, which may not grow it past MAX_NOTE (a finish keeps them whole).
+      if (note && !finishQueued) {
+        const before =
+          target.kind === "item"
+            ? item?.note.trimEnd()
+            : item?.attempts.find((a) => a.id === target.attemptId)?.note.trim();
+        if (before && !noteFits(`${before}\n\n${note}`, before)) {
+          toast.error(
+            "Too long to add to that note",
+            `It would pass ${MAX_NOTE.toLocaleString("en")} characters. Save it as a new idea instead: that keeps it whole.`,
+          );
+          return false;
+        }
+      }
       if (current.length) {
         void outbox.add({
           itemId: target.itemId,

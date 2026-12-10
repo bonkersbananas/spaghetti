@@ -163,6 +163,11 @@ export interface OutboxHandlers {
   fileSaved: (attempt: Attempt) => void;
   /** A photo that can never be uploaded (unreadable, refused). */
   photoDropped: (message: string) => void;
+  /**
+   * A capture, or a print logged or finished with typed words, the server refused (a 4xx that isn't "deleted"): it stays
+   * on this device, waiting with its words and photos, and is tried again. Said once a session for each.
+   */
+  writeRefused: (error: unknown, what: "capture" | "print") => void;
 }
 
 const RETRY_SECONDS = [2, 4, 8, 15, 30, 60];
@@ -217,6 +222,10 @@ function isGlobalFailure(error: unknown) {
   return error instanceof ApiError && GLOBAL_STATUSES.has(error.status);
 }
 
+/** A refusal of this request itself (a 4xx that isn't a sign-out or a rate limit, which hold up every entry). */
+const isRefusedHere = (error: unknown) =>
+  error instanceof ApiError && error.status >= 400 && error.status < 500 && !GLOBAL_STATUSES.has(error.status);
+
 const retryDelay = (strikes: number) =>
   RETRY_SECONDS[Math.min(Math.max(strikes, 1) - 1, RETRY_SECONDS.length - 1)] ?? 60;
 
@@ -253,6 +262,8 @@ class Outbox {
   private cancelledAttempts = new Set<string>();
   private cancelledFiles = new Set<string>();
   handlers: Partial<OutboxHandlers> = {};
+  /** The refused writes already told about (tellRefused). */
+  private toldRefused = new Set<string>();
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -739,7 +750,10 @@ class Outbox {
       }));
     } catch (error) {
       // Deleted elsewhere before it got here: nothing left to send.
-      if (error instanceof ApiError && [400, 404, 409].includes(error.status)) return this.finish(entry.itemId);
+      if (error instanceof ApiError && error.status === 409) return this.finish(entry.itemId);
+      // Refused (the server keeps what it can, so this shouldn't happen): never dropped, since nothing could put it
+      // back. It waits here with its words and photos, parked, and is tried again (a fixed server takes it).
+      if (isRefusedHere(error)) this.tellRefused(entry.itemId, error);
       throw new RetryLater(error);
     }
     if (this.cancelledItems.has(entry.itemId)) {
@@ -833,13 +847,14 @@ class Outbox {
         },
       }));
     } catch (error) {
-      if (error instanceof ApiError && [400, 404, 409].includes(error.status)) {
-        // Its build was deleted meanwhile, the attempt was (409 "deleted"), or it can't be read: its photos can't go
-        // anywhere. One that landed and was moved since isn't refused: the server answers it from where it is now.
+      if (error instanceof ApiError && [404, 409].includes(error.status)) {
+        // Its build was deleted meanwhile, or the attempt was (409 "deleted"): its photos can't go anywhere. One that
+        // landed and was moved since isn't refused: the server answers it from where it is now.
         this.dropAttempt(entry.itemId, pending.id);
-        if (error.status === 400) this.handlers.photoDropped?.("An attempt couldn't be saved.");
         return;
       }
+      // Refused: it carries typed words and photos, so it waits here as a refused capture does.
+      if (isRefusedHere(error)) this.tellRefused(pending.id, error, "print");
       throw new RetryLater(error);
     }
     if (this.cancelledAttempts.has(pending.id)) {
@@ -900,17 +915,26 @@ class Outbox {
         },
       });
     } catch (error) {
-      if (error instanceof ApiError && [400, 404].includes(error.status)) {
-        // Deleted meanwhile (its photos will find that out too), or unreadable: nothing to send.
+      if (error instanceof ApiError && error.status === 404) {
+        // Deleted meanwhile (its photos will find that out too): nothing to send.
         this.dropFinish(entry.itemId, pending.attemptId);
         return;
       }
+      // Refused: it carries the outcome and typed words, so it waits here as a refused capture does.
+      if (isRefusedHere(error)) this.tellRefused(pending.attemptId, error, "print");
       throw new RetryLater(error);
     }
     const photos =
       this.entry(entry.itemId)?.photos.filter((photo) => photo.attemptId === pending.attemptId).length ?? 0;
     this.handlers.attemptFinished?.(result.attempt, { finished: result.finished, pending, photos, sentAt });
     this.dropFinish(entry.itemId, pending.attemptId);
+  }
+
+  /** Says once a session that a write is refused and kept; the caller then parks it like any failure of its own. */
+  private tellRefused(id: string, error: unknown, what: "capture" | "print" = "capture") {
+    if (this.toldRefused.has(id)) return;
+    this.toldRefused.add(id);
+    this.handlers.writeRefused?.(error, what);
   }
 
   private dropFinish(itemId: string, attemptId: string) {

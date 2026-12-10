@@ -417,6 +417,15 @@ export function connectOutbox(queryClient: QueryClient) {
         attempts: item.attempts.map((a) => (a.id === attempt.id ? { ...a, file: attempt.file } : a)),
       })),
     photoDropped: (message) => toast.error("Photo not saved", message),
+    // Never dropped: the capture stays in the list as waiting, its photos too, and goes when the server takes it.
+    writeRefused: (error, what) =>
+      what === "capture"
+        ? couldnt(
+            error,
+            "Couldn't send this idea yet",
+            "It's kept on this device with its words and photos, and tried again.",
+          )
+        : couldnt(error, "Couldn't send that print yet", "It's kept on this device, and tried again."),
   };
   void outbox.resume();
 }

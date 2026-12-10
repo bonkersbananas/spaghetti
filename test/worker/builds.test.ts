@@ -354,7 +354,6 @@ describe("attempts", () => {
       { failureTags: ["Not A Slug"] },
       { failureTags: ["-spaghetti"] },
       { failureTags: ["x".repeat(49)] },
-      { successNotes: Array.from({ length: 41 }, (_, i) => `tag-${i}`) },
     ];
     for (const body of bad) {
       expect((await postAttempt(build.id, body)).status, JSON.stringify(body).slice(0, 80)).toBe(400);

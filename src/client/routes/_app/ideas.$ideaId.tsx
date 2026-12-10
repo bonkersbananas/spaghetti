@@ -1,4 +1,5 @@
 import { itemName, leadingLink } from "@shared/item-name";
+import { MAX_NOTE } from "@shared/item-words";
 import { linkName } from "@shared/link-name";
 import { modelOf, sameModel } from "@shared/model-mark";
 import { fullTime, inlineTime } from "@shared/time";
@@ -508,6 +509,7 @@ const Idea = memo(function Idea({ item }: { item: ItemView }) {
             <NoteField
               value={note}
               onChange={setNote}
+              maxLength={MAX_NOTE}
               readOnly={readOnly}
               model={linkedModel}
               modelCardBelow

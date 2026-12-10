@@ -50,6 +50,36 @@ test("opens with no connection after a first visit, and a capture made offline l
   await expect(page.getByRole("list", { name: "Ideas" }).getByRole("link").first()).toContainText("Spool holder");
 });
 
+test("a capture made offline with a note longer than the field's limit and a photo arrives whole", async ({
+  page,
+  context,
+}) => {
+  await signIn(page);
+  await waitForServiceWorker(page);
+  // A pasted article: more than the 20,000 characters a note's field takes, which the server keeps for a capture.
+  const note = "The bracket held three kilos before it cracked at the second layer line. ".repeat(350).slice(0, 25_000);
+
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1, name: "Ideas" })).toBeVisible();
+  await page.getByRole("button", { name: "New idea" }).click();
+  const sheet = page.getByRole("dialog", { name: "New idea" });
+  await sheet.getByTestId("photo-input").setInputFiles("e2e/fixtures/tugboat.jpg");
+  await sheet.getByRole("textbox", { name: "Note" }).fill(note);
+  await sheet.getByRole("button", { name: "Save idea" }).click();
+  await expect(sheet).toBeHidden();
+  await expect(page.getByRole("status").filter({ hasText: "1 capture is waiting" })).toBeVisible();
+
+  await context.setOffline(false);
+  await expect
+    .poll(async () => {
+      const ideas = await serverIdeas(page);
+      return ideas.map((idea: { note: string; photos: unknown[] }) => [idea.note.length, idea.photos.length]);
+    })
+    .toEqual([[25_000, 1]]);
+  expect((await serverIdeas(page))[0].note).toBe(note);
+});
+
 test("never serves the API from a cache, but keeps photos already seen", async ({ page, context }) => {
   await signIn(page);
   await waitForServiceWorker(page);

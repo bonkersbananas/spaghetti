@@ -120,6 +120,7 @@ const { outbox } = (await import(outboxPath)) as {
     retryNow(): void;
     resume(): Promise<void>;
     getSnapshot(): { entries: Entry[]; retrying: boolean };
+    handlers: Record<string, (...args: never[]) => void>;
   };
 };
 
@@ -385,4 +386,43 @@ describe("the outbox's head-of-line block", () => {
       expect(calls.length).toBe(isFlapping ? before + 1 : before + 2);
     },
   );
+});
+
+describe("a refused capture", () => {
+  it("is never dropped on a 400 or 404: it waits with its photo, is said once, and goes once the server takes it", async () => {
+    const told: string[] = [];
+    outbox.handlers = { writeRefused: ((_error: unknown, what: string) => told.push(what)) as never };
+    const [a, b] = fresh("a", "b");
+    let refusal = 400;
+    answer = (call) => (call.method === "POST" && call.id === a ? refusal : 200);
+    await outbox.add(capture(a, 1));
+    await outbox.add(capture(b, 2));
+    await vi.advanceTimersByTimeAsync(30_000);
+    // The one behind it went; it stays, with its photo, in the queue and on the device.
+    expect(entryIds()).toEqual([a]);
+    expect(photoPuts(b)).toHaveLength(1);
+    expect((stored.get(a) as Entry).photos).toHaveLength(1);
+    refusal = 404;
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(entryIds()).toEqual([a]);
+    expect(told).toEqual(["capture"]);
+    refusal = 201;
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(entryIds()).toEqual([]);
+    expect(photoPuts(a)).toHaveLength(1);
+    outbox.handlers = {};
+  });
+
+  it("is dropped, with its photo, when the server says it was deleted (409)", async () => {
+    const told: string[] = [];
+    outbox.handlers = { writeRefused: ((_error: unknown, what: string) => told.push(what)) as never };
+    const [a] = fresh("a");
+    answer = (call) => (call.method === "POST" && call.id === a ? 409 : 200);
+    await outbox.add(capture(a, 1));
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(entryIds()).toEqual([]);
+    expect(photoPuts(a)).toHaveLength(0);
+    expect(told).toEqual([]);
+    outbox.handlers = {};
+  });
 });

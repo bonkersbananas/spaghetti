@@ -1,7 +1,7 @@
 import { findLinks, isLink } from "@shared/links";
 import { type ModelMark, sameModel, tidyModelLinks, withoutModelLines } from "@shared/model-mark";
 import { useQuery } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import { linkify } from "@/lib/linkify";
 import { linkPreviewQuery } from "@/lib/queries";
@@ -32,6 +32,8 @@ interface NoteFieldProps {
   className?: string;
 }
 
+const count = (n: number) => n.toLocaleString("en");
+
 /** "makerworld.com/…": as much of a model's address as a note needs while its title is unknown. */
 const siteOnly = (url: string) => `${new URL(url).hostname.replace(/^www\./i, "")}/…`;
 
@@ -56,6 +58,10 @@ export function NoteField({
   const readOnly = keep.readOnly;
   const [editing, setEditing] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const limitId = useId();
+  // The limit is said before it bites: the field stops there, so the last few hundred characters show how many are
+  // left. A note already longer (a capture kept whole) says it can only shrink.
+  const nearLimit = maxLength !== undefined && value.length >= maxLength - 500;
   const page = model?.kind === "page" ? model : null;
   // The model card's own title (the same query, so no second fetch).
   const { data: preview } = useQuery({ ...linkPreviewQuery(page?.url ?? ""), enabled: !!page });
@@ -70,7 +76,7 @@ export function NoteField({
 
   if (readOnly && (!value.trim() || onlyModel)) return null;
   if (!readOnly && (editing || !value.trim())) {
-    return (
+    const field = (
       <TextArea
         ref={(el) => {
           textareaRef.current = el;
@@ -105,8 +111,20 @@ export function NoteField({
             event.currentTarget.blur();
           }
         }}
-        className={className}
+        aria-describedby={nearLimit ? limitId : undefined}
+        className={nearLimit ? undefined : className}
       />
+    );
+    if (!nearLimit || maxLength === undefined) return field;
+    return (
+      <div className={cn("flex flex-col gap-1", className)}>
+        {field}
+        <p id={limitId} className="text-small text-ink-faint tabular">
+          {value.length > maxLength
+            ? `${count(value.length)} characters, kept whole: it can get shorter, not longer`
+            : `${count(value.length)} of ${count(maxLength)}`}
+        </p>
+      </div>
     );
   }
 
