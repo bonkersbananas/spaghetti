@@ -1,6 +1,6 @@
 import type { AgentInfo, AgentScope, AgentsResponse, AgentTokenInfo, NewTokenResponse } from "@shared/agents";
-import { type QueryClient, useQuery } from "@tanstack/react-query";
-import { useCallback, useSyncExternalStore } from "react";
+import type { QueryClient } from "@tanstack/react-query";
+import { useSyncExternalStore } from "react";
 import { toast } from "@/components/ui/Toast";
 import { couldnt } from "@/lib/couldnt";
 import { agentsQuery, useVia } from "./agents-query";
