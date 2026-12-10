@@ -54,7 +54,7 @@ Both items use the Worker's `ANTHROPIC_API_KEY` secret, set by Carl Oscar in the
   - On Today's print card and in the "how did it go?" nudge too (#58); on Today the off-the-bed question takes the photo itself and the suggestion arrives within a second (#66). Left for later: a way to ask again for a photo that wasn't read.
 - [x] **Name an idea saved without a title** (see [0070](decisions/0070-claude-names-an-idea-saved-without-a-title.md)): a photo or a note captured with no title and no model link gets a few plain words from Claude (Haiku 5.5) a few seconds later, in place; a person's title always wins.
 - [x] **Tags on ideas, and "only" / "all but" filters** (see [0100](decisions/0100-ideas-have-optional-tags-shown-only-or-all-but.md)): optional short tags ("40C3") on an idea, added on its page or in capture only if wanted; Ideas shows only one tag's ideas or all but them, remembered on the device, so an event's burst doesn't drown the rest.
-- [ ] **Suggested tags**: a dashed offer on an idea from its words, a burst of tagged ideas, or Claude reading its photos (the 40C3 logo); never applied by itself.
+- [x] **Suggested tags** (see [0101](decisions/0101-suggested-tags-are-offers-from-words-a-burst-or-the-photo.md)): a dashed offer on an idea and in capture from its words, a burst of tagged ideas, or Claude reading its photo (the 40C3 logo); never applied by itself.
 
 ## Next: agents using the service
 
