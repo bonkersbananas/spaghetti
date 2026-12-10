@@ -20,6 +20,9 @@ async function open(page: Page, standalone: boolean) {
   }, standalone);
   await page.reload();
   await expect(page.getByRole("heading", { level: 1, name: "Ideas" })).toBeVisible();
+  // The heading shows over the card skeletons while the list loads; when the list answers (an empty inbox is much
+  // shorter) the document shrinks by more than SHRINK_NUDGE_PX and the nudge rightly runs, so measure once it has.
+  await expect(page.locator(".sg-skeleton")).toHaveCount(0);
 }
 
 /** Makes the page 3000 px taller, scrolls down it, and takes the extra height away again. */

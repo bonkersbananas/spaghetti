@@ -44,6 +44,10 @@ const keepShown = (shown: Twist, saved: Twist): Twist => ({
   model: saved.model ?? shown.model,
 });
 
+/** The twist's model as the list shows it now (lib/twist-model.ts changes it on its own, not through a PATCH). */
+const shownModel = (queryClient: QueryClient, id: string) =>
+  queryClient.getQueryData<Twist[]>(twistsQuery.queryKey)?.find((t) => t.id === id)?.model ?? null;
+
 /** What a twist made from an idea is called until someone renames it: the idea's title, else where the model lives. */
 export function suggestedTwistName(idea: { title: string | null }, modelUrl: string | null): string {
   const title = idea.title?.trim();
@@ -155,6 +159,7 @@ export async function updateTwist(queryClient: QueryClient, id: string, changes:
   // A twist still being made isn't on the server yet: the change follows it, or it would answer "not found".
   const waited = making.get(id);
   await waited?.catch(() => undefined);
+  const askedModel = shownModel(queryClient, id)?.id;
   const { twist } = await api<TwistResponse>(`/twists/${id}`, { method: "PATCH", json: changes });
   if (waited) void queryClient.invalidateQueries({ queryKey: twistsQuery.queryKey });
   // A model still on its way to the server isn't in its answer yet: it stays on the page. Changed again since: that
@@ -162,8 +167,13 @@ export async function updateTwist(queryClient: QueryClient, id: string, changes:
   patchTwists(queryClient, (twists) =>
     twists.map((t) => {
       if (t.id !== id) return t;
-      if (edits.get(id) !== mine) return keepShown(t, twist);
-      return { ...twist, model: twist.model ?? (t.model && "pending" in t.model ? t.model : null) };
+      const next =
+        edits.get(id) !== mine
+          ? keepShown(t, twist)
+          : { ...twist, model: twist.model ?? (t.model && "pending" in t.model ? t.model : null) };
+      // The model was kept, replaced or taken off since this was asked (its own request is on its way or has
+      // answered): the answer may still name the one before, and it mustn't put that back over the page.
+      return (t.model?.id ?? null) === (askedModel ?? null) ? next : { ...next, model: t.model };
     }),
   );
 }
