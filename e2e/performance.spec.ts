@@ -72,10 +72,7 @@ test("an inbox of a hundred photo ideas scrolls smoothly on a mid-range phone", 
   });
   await page.goto("/ideas");
   const cards = page.getByRole("list", { name: "Ideas" }).getByRole("link");
-  // The page draws the newest as 6 cards and the rest of today as tiles, 9 of them before the fold (decision 0092):
-  // open the fold, so all hundred are there to scroll through.
-  await expect(cards).toHaveCount(15);
-  await page.getByRole("button", { name: /^85 more from/ }).click();
+  // Every idea from this week is a full card (decision 0099), so all hundred are there to scroll through.
   await expect(cards).toHaveCount(100);
   await page.waitForLoadState("networkidle");
 
@@ -93,9 +90,7 @@ test("an inbox of a hundred photo ideas scrolls smoothly on a mid-range phone", 
   expect(images.filter((image) => !image.lazy)).toEqual([]);
   expect(images.filter((image) => !image.thumb)).toEqual([]);
   const loadedFirst = images.filter((image) => image.loaded).length;
-  // Tiles are small: a screen and the browser's look-ahead past it hold far more of them than of 4:5 cards (about 75 of
-  // the hundred, once a fold of 85 is opened), so the bound is "still not all of them", as before for the cards.
-  expect(loadedFirst, "pictures loaded before scrolling").toBeLessThan(90);
+  expect(loadedFirst, "pictures loaded before scrolling").toBeLessThan(40);
   for (const image of images.filter((i) => i.loaded)) expect(image.ratio).toBeLessThan(2.2);
   expect(
     photos.filter((url) => url.includes("/large")),
