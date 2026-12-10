@@ -39,7 +39,9 @@ const FLIGHT_TYPES = { types: () => (window.matchMedia(DESKTOP).matches ? [] : (
  * plain transition, so there the answer is a boolean taken when the card is drawn.
  */
 export const flight = () =>
-  window.CSS?.supports?.("selector(:active-view-transition-type(a))") ? FLIGHT_TYPES : window.matchMedia(DESKTOP).matches;
+  window.CSS?.supports?.("selector(:active-view-transition-type(a))")
+    ? FLIGHT_TYPES
+    : window.matchMedia(DESKTOP).matches;
 
 /** Whether a transition will run at all (never on a phone: see `flight()`). */
 function canTravel(): boolean {
