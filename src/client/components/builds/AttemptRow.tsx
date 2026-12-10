@@ -11,6 +11,7 @@ import { Photo } from "@/components/ui/Photo";
 import { rowHover, rowSelected } from "@/components/ui/PhotoRow";
 import { PrinterMark } from "@/components/ui/PrinterMark";
 import { useAfterFirstPaint } from "@/lib/after-paint";
+import { changesOf } from "@/lib/attempt-diff";
 import { useTagOptions } from "@/lib/builds";
 import { cn } from "@/lib/cn";
 import type { AttemptView, PhotoView } from "@/lib/items";
@@ -73,6 +74,7 @@ export const AttemptRow = forwardRef<HTMLLIElement, AttemptRowProps>(function At
     </time>
   );
 
+  const changes = changesOf(attempt);
   // Entries slide when the story changes, not in the frame the page opens in (its measuring costs a forced layout).
   const settled = useAfterFirstPaint();
 
@@ -159,12 +161,12 @@ export const AttemptRow = forwardRef<HTMLLIElement, AttemptRowProps>(function At
                     onCompare={onCompare}
                     onSaveRecipe={onSaveRecipe}
                     onMove={onMove}
-                    changed={attempt.changes.length > 0}
+                    changed={changes.length > 0}
                   />
                 </span>
               </div>
               {/* In the card's order: what it changed, then the words. */}
-              <ChangeLine changes={attempt.changes} label={`Changed since attempt ${attempt.number - 1}: `} />
+              <ChangeLine changes={changes} label={`Changed since attempt ${attempt.number - 1}: `} />
               {/* Phones say when at the start of this line (the first has no room for it), and give the note three lines. */}
               <p
                 className={cn(

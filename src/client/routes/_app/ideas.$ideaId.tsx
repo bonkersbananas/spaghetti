@@ -44,7 +44,7 @@ import { ShareLinkButton } from "@/components/ui/ShareLinkButton";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { toast } from "@/components/ui/Toast";
 import { WhyLine } from "@/components/ui/WhyLine";
-import { useVia } from "@/lib/agents";
+import { useVia } from "@/lib/agents-query";
 import { archiveIdea, bringBackIdea } from "@/lib/archive";
 import { startBuild } from "@/lib/builds";
 import { useCaptureHere } from "@/lib/capture";

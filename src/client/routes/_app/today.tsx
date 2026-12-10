@@ -23,7 +23,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { CheckIcon, PlusIcon } from "@/components/ui/icons";
 import { Section } from "@/components/ui/Section";
 import { CardSkeleton, RowSkeleton } from "@/components/ui/Skeleton";
-import { useVia } from "@/lib/agents";
+import { useVia } from "@/lib/agents-query";
 import { askingAttempts, printingAttempts } from "@/lib/builds";
 import { useCapture } from "@/lib/capture";
 import { cn } from "@/lib/cn";

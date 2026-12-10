@@ -70,12 +70,17 @@ import { SEED_PASSWORD, SEED_USERS } from "../scripts/lib/local-app.ts";
  * 2026-12-01: /search +1 (the others had room): the shell holds the entry of the answer sheet that bed cards open over any screen
  * (decision 0086): the run's state (lib/answer-run.tsx) and its loader (shell/LazyAnswerRun.tsx), about 0.8 kB gzip on every screen.
  * The sheet itself loads on demand, from a loader module of its own so its list of files is not in the first load.
+ * 2026-12-10: ceilings lowered by what a trim saved (nothing people see moved). The item cache (lib/items.ts) imported the
+ * settings diff (changesSince, shared/attempt-changes.ts, about 1.8 kB gzip) on every screen to number attempts: it keeps
+ * the previous attempt's settings (`before`) and the build page's rows work the chips out (lib/attempt-diff.ts); the small
+ * order/merge helpers moved to shared/attempt-order.ts. useVia moved from lib/agents (tokens, revoking) to lib/agents-query,
+ * about 1 kB gzip off every screen that says "via". /ideas 262.6 -> 259.8, /builds 258 -> 255.2 (ceilings /ideas 262, /builds 259).
  */
 const CEILING_KB = {
   "/sign-in": 185,
   "/today": 294,
-  "/ideas": 263,
-  "/builds": 268,
+  "/ideas": 262,
+  "/builds": 259,
   "/journal": 280,
   "/search": 277,
   "/pantry": 262,

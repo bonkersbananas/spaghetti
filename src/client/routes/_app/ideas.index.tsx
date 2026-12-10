@@ -19,7 +19,7 @@ import { ArchiveIcon, PlusIcon } from "@/components/ui/icons";
 import { Section } from "@/components/ui/Section";
 import { CardSkeleton } from "@/components/ui/Skeleton";
 import { WayIn } from "@/components/ui/WayIn";
-import { useVia } from "@/lib/agents";
+import { useVia } from "@/lib/agents-query";
 import { useCapture } from "@/lib/capture";
 import { shortcutCaps, useHotkeys } from "@/lib/hotkeys";
 import { useArchivedIdeas, useBuilds, useIdeas } from "@/lib/items";

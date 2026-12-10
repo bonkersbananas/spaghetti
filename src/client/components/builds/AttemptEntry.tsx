@@ -14,6 +14,7 @@ import { Photo } from "@/components/ui/Photo";
 import { PrintProgress } from "@/components/ui/PrintProgress";
 import { UploadBadge } from "@/components/ui/UploadBadge";
 import { useAfterFirstPaint } from "@/lib/after-paint";
+import { changesOf } from "@/lib/attempt-diff";
 import { cn } from "@/lib/cn";
 import type { AttemptView, ItemView, PhotoView } from "@/lib/items";
 import { spring } from "@/lib/motion";
@@ -127,7 +128,8 @@ export const AttemptEntry = forwardRef<HTMLLIElement, AttemptEntryProps>(functio
   // Still on the bed: printing, as far as anyone knows. Off it, and waiting for a verdict, is a state of its own.
   const printing = attempt.outcome === null && !offBed;
   // The settings repeat from one attempt to the next: see `showsSettings` for where the story lists them.
-  const showSettings = showsSettings(attempt);
+  const changes = changesOf(attempt);
+  const showSettings = showsSettings({ number: attempt.number, outcome: attempt.outcome, changes });
   const settings = showSettings ? summarizeSettings(attempt.settings) : [];
   const results = summarizeResults(attempt.settings);
   const filaments = attempt.settings.filaments ?? [];
@@ -245,7 +247,7 @@ export const AttemptEntry = forwardRef<HTMLLIElement, AttemptEntryProps>(functio
                     onCompare={onCompare}
                     onSaveRecipe={onSaveRecipe}
                     onMove={onMove}
-                    changed={attempt.changes.length > 0}
+                    changed={changes.length > 0}
                   />
                 </span>
               </div>
@@ -268,7 +270,7 @@ export const AttemptEntry = forwardRef<HTMLLIElement, AttemptEntryProps>(functio
               </Suspense>
             )}
 
-            <ChangeLine changes={attempt.changes} label={`Changed since attempt ${attempt.number - 1}: `} />
+            <ChangeLine changes={changes} label={`Changed since attempt ${attempt.number - 1}: `} />
 
             {attempt.note && <p className="text-lead md:text-body text-ink break-words">{attempt.note}</p>}
 
@@ -331,7 +333,7 @@ export const AttemptEntry = forwardRef<HTMLLIElement, AttemptEntryProps>(functio
                   asksWhichBuild(item, attempt) &&
                     !attempt.note &&
                     !lead &&
-                    !attempt.changes.length &&
+                    !changes.length &&
                     !attempt.failureTags.length &&
                     !attempt.successNotes.length
                     ? "pt-0.5"

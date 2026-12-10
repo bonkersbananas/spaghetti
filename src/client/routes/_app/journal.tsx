@@ -26,7 +26,7 @@ import { ArrowRightIcon } from "@/components/ui/icons";
 import { Kbd } from "@/components/ui/Kbd";
 import { Overline } from "@/components/ui/Overline";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { useVia } from "@/lib/agents";
+import { useVia } from "@/lib/agents-query";
 import { askingAttempts, printingAttempts } from "@/lib/builds";
 import { cn } from "@/lib/cn";
 import { useOnline } from "@/lib/connection";
