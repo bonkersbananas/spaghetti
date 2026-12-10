@@ -10,6 +10,7 @@ import type {
 } from "@shared/api";
 import { ONE_REQUEST_FILE_BYTES } from "@shared/api";
 import type { AttemptSettings } from "@shared/attempts";
+import { tagKey } from "@shared/idea-tags";
 import { IDEMPOTENCY_KEY_HEADER, REPLAYED_HEADER } from "@shared/idempotency";
 import { isOutcome, type Outcome } from "@shared/outcomes";
 import type { AttemptPart } from "@shared/parts";
@@ -110,11 +111,13 @@ export interface OutboxEntry {
     twistId?: string;
     /** The title came with a share (the page's own), not from the person: a draft may replace it. Typing one clears this. */
     titleShared?: boolean;
+    /** Its tags (decision 0100), picked in the capture sheet or on its page while it waits. */
+    tags?: string[];
     /**
      * What the first send of the create carried. A later try may find the item made by it (its answer was lost), and
      * then the server ignores the try's words: edits made here since the first send are sent after it as a PATCH.
      */
-    sent?: { title: string | null; note: string; stage: "idea" | "building" };
+    sent?: { title: string | null; note: string; stage: "idea" | "building"; tags?: string[] };
   };
   /** Attempts to log, sent after the item and before the photos. */
   attempts?: PendingAttempt[];
@@ -430,7 +433,10 @@ class Outbox {
    * Edits an item the server doesn't have yet. Returns false once it does,
    * and the caller saves the change through the API instead.
    */
-  updatePending(itemId: string, changes: { title?: string | null; note?: string; stage?: ItemStage }): boolean {
+  updatePending(
+    itemId: string,
+    changes: { title?: string | null; note?: string; stage?: ItemStage; tags?: string[] },
+  ): boolean {
     const entry = this.entry(itemId);
     if (!entry?.create) return false;
     const typedTitle = changes.title !== undefined;
@@ -707,7 +713,7 @@ class Outbox {
     let item: Item;
     const sentStage = (create.stage ?? "idea") === "idea" ? "idea" : "building";
     // The first send's words are what the server has if any try landed: kept, so that edits are measured from them.
-    const first = create.sent ?? { title: create.title, note: create.note, stage: sentStage };
+    const first = create.sent ?? { title: create.title, note: create.note, stage: sentStage, tags: create.tags ?? [] };
     if (!create.sent) {
       const latest = this.entry(entry.itemId);
       if (latest?.create) await this.save({ ...latest, create: { ...latest.create, sent: first } });
@@ -723,6 +729,7 @@ class Outbox {
           // A capture is an idea unless it says otherwise; a build finished offline is created as a build.
           stage: sentStage,
           ...(create.twistId ? { twistId: create.twistId } : {}),
+          ...(first.tags?.length ? { tags: first.tags } : {}),
           // The photos coming after it: Claude starts naming an untitled idea (and its screens say so) at once.
           ...(entry.photos.length ? { photos: entry.photos.filter((photo) => !photo.attemptId).length } : {}),
         },
@@ -770,6 +777,20 @@ class Outbox {
           // Refused (the words can't be saved): nothing to retry. Otherwise the create is tried again, and with it this.
           // Gone (404): the other person may have moved the idea since the create answered. Its create is sent again to find
           // out where it is: the build (the words go to its note), or "deleted" (nothing left to send).
+          if (!(error instanceof ApiError && error.status < 500 && error.status !== 404)) throw new RetryLater(error);
+        }
+      }
+      // Tags added or taken off here after the first send: each is its own idempotent write.
+      const tagChanges = tagEdits(first.tags ?? [], current.tags ?? []);
+      if (tagChanges.length) {
+        try {
+          for (const [tag, on] of tagChanges) {
+            const { tags } = await api<{ tags: string[] }>(`/items/${entry.itemId}/tags/${encodeURIComponent(tag)}`, {
+              method: on ? "PUT" : "DELETE",
+            });
+            item = { ...item, tags };
+          }
+        } catch (error) {
           if (!(error instanceof ApiError && error.status < 500 && error.status !== 404)) throw new RetryLater(error);
         }
       }
@@ -1139,6 +1160,17 @@ function send(url: string, body: FormData, onProgress: (fraction: number) => voi
     xhr.timeout = 120_000;
     xhr.send(body);
   });
+}
+
+/** The tags to add (true) or take off (false) to go from `from` to `to`, by key. */
+function tagEdits(from: readonly string[], to: readonly string[]): Array<[string, boolean]> {
+  const keys = (list: readonly string[]) => new Set(list.map(tagKey));
+  const had = keys(from);
+  const has = keys(to);
+  return [
+    ...to.filter((tag) => !had.has(tagKey(tag))).map((tag): [string, boolean] => [tag, true]),
+    ...from.filter((tag) => !has.has(tagKey(tag))).map((tag): [string, boolean] => [tag, false]),
+  ];
 }
 
 export const outbox = new Outbox();

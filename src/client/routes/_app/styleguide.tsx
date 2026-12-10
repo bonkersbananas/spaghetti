@@ -38,6 +38,7 @@ import { SkeletonSection } from "./-styleguide/skeletons";
 import { SlicingSection } from "./-styleguide/slicing";
 import { SpaceSection } from "./-styleguide/space";
 import { StepsSection } from "./-styleguide/steps";
+import { TagsSection } from "./-styleguide/tags";
 import { TodaySection } from "./-styleguide/today";
 import { TwistsSection } from "./-styleguide/twists";
 import { TypeSection } from "./-styleguide/type";
@@ -83,6 +84,7 @@ const toc = [
   ["today", "Today"],
   ["wishlists", "Wishlists"],
   ["model-mark", "Ideas with a model"],
+  ["tags", "Tags"],
   ["scout", "Idea scout"],
   ["sheets", "Sheets & toasts"],
   ["notifications", "Notifications"],
@@ -146,6 +148,7 @@ function Styleguide() {
           <TodaySection />
           <WishlistsSection />
           <ModelMarkSection />
+          <TagsSection />
           <ScoutSectionGuide />
           <PaletteSection />
           <SheetSection />

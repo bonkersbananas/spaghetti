@@ -11,6 +11,7 @@ import {
   type TitleJobState,
 } from "../../shared/api.ts";
 import { beganAsIdea } from "../../shared/deleted.ts";
+import { MAX_TAGS, tagKey } from "../../shared/idea-tags.ts";
 import { tidyModelLinks } from "../../shared/model-mark.ts";
 import { movedText, NOTE_JOIN, withMoved, withoutMoved } from "../../shared/move.ts";
 import { NAMING_TIMEOUT_MS } from "../../shared/naming.ts";
@@ -49,6 +50,7 @@ import { photoReadsEnabled, readsByAttempt, runRead, startRead, toApiPhotoRead }
 import { photoKey, photoOwner } from "../photos.ts";
 import { mergedTarget, movedFrom, printerAgents, printNowIn, printViews, withPrintViews } from "../prints.ts";
 import { type TitleJobView, titleAfterSave, titleJobs } from "../title/run.ts";
+import { insertTag, tagsFor } from "./item-tags.ts";
 import { reactionsFor } from "./reactions.ts";
 
 const id = z.uuid();
@@ -70,6 +72,8 @@ const createItem = z.object({
   twistId: id.optional(),
   /** How many photos the capture is sending after it: Claude's naming of an untitled idea starts at once (0072). */
   photos: z.number().int().min(0).max(100).optional(),
+  /** Its tags (decision 0100), as typed: kept only when this request makes the item. */
+  tags: z.array(z.string().max(200)).max(MAX_TAGS).optional(),
 });
 const updateItem = z.object({
   title: title.optional(),
@@ -284,8 +288,8 @@ export async function loadItems(db: Db, where: ReturnType<typeof and>) {
     )
   ).flat();
   const twistIds = [...new Set(rows.flatMap((row) => (row.twistId ? [row.twistId] : [])))];
-  const [itemFileSlices, coaches, reactionsByItem, twistPicture, jobs, prints, printer, pageTitles] = await Promise.all(
-    [
+  const [itemFileSlices, coaches, reactionsByItem, twistPicture, jobs, prints, printer, pageTitles, tagsByItem] =
+    await Promise.all([
       Promise.all(
         slices.map((ids) =>
           db
@@ -312,8 +316,12 @@ export async function loadItems(db: Db, where: ReturnType<typeof and>) {
       printerAgents(db),
       // What an untitled idea pasted from a model page is called: that page's title (shared/item-name.ts).
       linkTitles(db, rows),
-    ],
-  );
+      // Its tags (decision 0100), in the order they were added.
+      tagsFor(
+        db,
+        rows.map((row) => row.id),
+      ),
+    ]);
   const reads = new Map<string, PhotoRead>();
   for (const [attemptId, rows] of await readsByAttempt(db, [...liveAttempts])) {
     const read = toApiPhotoRead(rows);
@@ -354,6 +362,7 @@ export async function loadItems(db: Db, where: ReturnType<typeof and>) {
       // While Claude names an untitled idea the screens show it in place of the title; "done" once it ran, whatever came of it.
       titleJob: titleJobView(row.title, jobs.get(row.id)),
       linkTitle: pageTitles.get(row.id) ?? null,
+      tags: tagsByItem.get(row.id) ?? [],
     };
   });
 }
@@ -451,6 +460,13 @@ export const itemRoutes = new Hono<AppEnv>()
     const { id: itemId, title: itemTitle, note: itemNote, createdAt, stage = "idea", twistId } = parsed.data;
     // A capture made offline keeps the time it was made, but never one in the future.
     const created = new Date(Math.min(createdAt ?? now, now));
+    // Tags come with the item only when this request makes it: a retry finds it there with whatever it has since.
+    const tags = (parsed.data.tags ?? []).filter(
+      (tag, index, all) => tagKey(tag) && all.findIndex((other) => tagKey(other) === tagKey(tag)) === index,
+    );
+    const existed = tags.length
+      ? await c.var.db.select({ id: items.id }).from(items).where(eq(items.id, itemId)).get()
+      : undefined;
     // A retried capture finds its item already there and gets it back unchanged.
     await c.var.db.batch([
       c.var.db
@@ -478,6 +494,10 @@ export const itemRoutes = new Hono<AppEnv>()
         actor: c.var.actor,
       }),
     ]);
+    if (tags.length && !existed) {
+      const statements = tags.map((tag) => insertTag(c.var.db, itemId, tag, c.var.user.id, created));
+      await c.var.db.batch(statements as unknown as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
+    }
     // An idea saved without a title gets one from Claude once it has something to read (decision 0070).
     if (stage === "idea" && !itemTitle?.trim()) await titleAfterSave(c, itemId, parsed.data.photos ?? 0);
     const item = await loadItem(c.var.db, itemId);

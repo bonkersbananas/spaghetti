@@ -85,6 +85,7 @@ export async function resetDb() {
     env.DB.prepare("DELETE FROM draft_runs"),
     env.DB.prepare("DELETE FROM item_drafts"),
     env.DB.prepare("DELETE FROM item_titles"),
+    env.DB.prepare("DELETE FROM item_tags"),
     env.DB.prepare("DELETE FROM items"),
     env.DB.prepare("DELETE FROM password_failures"),
     env.DB.prepare("DELETE FROM passkeys"),

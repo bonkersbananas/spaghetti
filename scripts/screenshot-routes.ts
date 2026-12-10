@@ -599,6 +599,11 @@ let deletedKinds: DeletedKinds | undefined;
 /** The build the "no attempts yet" shot makes, and removes again. */
 const NO_ATTEMPTS_BUILD = "5eed0000-0000-4000-8000-0000000b0b01";
 
+/** Ideas remember their tag filter on the device: the next shot starts without it. */
+async function forgetTagFilter(page: Page) {
+  await page.evaluate(() => localStorage.removeItem("spaghetti:ideas-tag-filter"));
+}
+
 export interface Shot {
   /** File name, without width or extension: "ideas" → ideas-390.png. */
   name: string;
@@ -4353,6 +4358,68 @@ export const shots: Shot[] = [
       await page.waitForTimeout(400);
     },
     cleanup: unmockToday,
+  },
+  // Tags on ideas (decision 0100): the seed's 40C3 burst, a tag shown alone and hidden, the idea page's tags and the
+  // line that adds one, and capture's quiet "Tag".
+  {
+    name: "ideas-tag-only",
+    path: "/ideas",
+    prepare: async (page) => {
+      await page.getByRole("button", { name: /^40C3,/ }).click();
+      await page.getByText(/^Only 40C3/).waitFor();
+      await page.waitForTimeout(500);
+    },
+    cleanup: forgetTagFilter,
+  },
+  {
+    name: "ideas-tag-hide",
+    path: "/ideas",
+    prepare: async (page) => {
+      await page.getByRole("button", { name: /^40C3,/ }).click();
+      await page.getByRole("button", { name: "Hide 40C3 instead" }).click();
+      await page.getByText(/^Hiding \d+ from 40C3/).waitFor();
+      await page.waitForTimeout(500);
+    },
+    cleanup: forgetTagFilter,
+  },
+  {
+    name: "idea-tags",
+    path: `/ideas/${SEED_IDS.tugboat}`,
+    prepare: async (page) => {
+      await page.getByRole("textbox", { name: "Title" }).waitFor();
+      await page.getByRole("button", { name: "Take off Gifts" }).waitFor();
+    },
+  },
+  {
+    name: "idea-tag-adding",
+    path: `/ideas/${SEED_IDS.lithophane}`,
+    prepare: async (page) => {
+      await page.getByRole("textbox", { name: "Title" }).waitFor();
+      await page.getByRole("button", { name: "Add a tag" }).click();
+      await page.getByRole("group", { name: "Tags in use" }).waitFor();
+      await page.waitForTimeout(400);
+    },
+  },
+  {
+    name: "capture-tag",
+    path: "/ideas",
+    prepare: async (page) => {
+      await page.getByRole("button", { name: "New idea" }).first().click();
+      const sheet = page.getByRole("dialog");
+      await sheet.waitFor();
+      await sheet.getByRole("textbox", { name: "Note" }).fill("Lanyard clip that doesn't spin");
+      await page.waitForTimeout(700);
+      await sheet.getByRole("button", { name: "Tag", exact: true }).click();
+      await sheet.getByRole("button", { name: /^40C3/ }).click();
+      await sheet.getByRole("button", { name: "Take off 40C3" }).waitFor();
+      await page.waitForTimeout(400);
+    },
+    cleanup: async (page) => {
+      await page.evaluate(() => {
+        localStorage.removeItem("spaghetti:capture-tags");
+        localStorage.removeItem("spaghetti:capture-draft");
+      });
+    },
   },
   {
     // The phone's Wishlists pill in the header when you haven't picked any yet: the semolina star for covers.

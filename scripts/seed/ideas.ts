@@ -23,6 +23,8 @@ interface SeedIdea {
   forWhom?: string;
   /** Keeps the tugboat's sliced file (e2e/fixtures/gcode-tugboat.ts) with the idea. */
   tugboatFile?: boolean;
+  /** Its tags (decision 0100). */
+  tags?: string[];
 }
 
 const MIN = 60_000;
@@ -71,6 +73,7 @@ export const SEED_IDEAS: SeedIdea[] = [
     by: "alex",
     ago: 3 * DAY + 2 * HOUR,
     title: "Bath tugboat for Mila",
+    tags: ["Gifts"],
     note: "Chunky enough for small hands. Print the hull in two halves so it floats upright?\n\nhttps://www.printables.com/model/512340-bath-tugboat",
     photos: [{ file: "tugboat.svg", color: "#867362" }],
   },
@@ -79,6 +82,7 @@ export const SEED_IDEAS: SeedIdea[] = [
     by: "alex",
     ago: 5 * HOUR,
     note: "Replacement knob for the oven, 6 mm D-shaft. Measure the old one before it breaks completely.",
+    tags: ["Kitchen"],
     upNext: 2,
     forWhom: "the kitchen",
     photos: [],
@@ -88,6 +92,7 @@ export const SEED_IDEAS: SeedIdea[] = [
     by: "sam",
     ago: 6 * DAY + 3 * HOUR,
     title: "Headphone stand",
+    tags: ["Desk"],
     note: "Charcoal matte PLA. Needs a heavier base, or rubber feet.",
     photos: [{ file: "headphone-stand.svg", color: "#98846c" }],
   },
@@ -104,6 +109,7 @@ export const SEED_IDEAS: SeedIdea[] = [
     by: "sam",
     ago: 2 * DAY + 2 * HOUR,
     title: "Desk tidy-up",
+    tags: ["Desk"],
     upNext: 1,
     note: "Clips for the desk edge, a bin for the drawer of screws, and a phone stand in that blue PETG.\n\nThe bin's grid is from https://makerworld.com/en/models/487213-drawer-bins, scaled to 42 mm.",
     photos: [
@@ -131,6 +137,7 @@ export const SEED_IDEAS: SeedIdea[] = [
     by: "alex",
     ago: 5 * DAY,
     title: "Lithophane lamp",
+    tags: ["Gifts"],
     note: "Photo from the Dolomites trip. 0.12 mm layers in white PLA, warm LED strip inside.",
     photos: [{ file: "lithophane-lamp.svg", color: "#584230" }],
   },
@@ -186,9 +193,28 @@ export const SEED_IDEAS: SeedIdea[] = [
     by: "sam",
     ago: 47 * DAY,
     note: "Bag clips for the coffee, with a little spoon holder on the side.",
+    tags: ["Kitchen"],
     forWhom: "Alex",
     photos: [],
   },
+  // A burst from an event (40C3, decision 0100): one evening at the congress, every idea tagged.
+  ...[
+    "Badge holder that clips to the 40C3 lanyard",
+    "Diffuser for the blinking badge LEDs",
+    "Cable comb for the assembly's long table",
+    "Pocket stand for a soldering iron, folds flat",
+    "Tiny rocket for the fairy dust, as a keychain",
+    "Hex nut organiser for the hardware hacking area",
+  ].map(
+    (note, index): SeedIdea => ({
+      id: `5eed0000-0000-4000-8000-0000000040c${index}`,
+      by: "sam",
+      ago: 8 * DAY + 3 * HOUR - index * 25 * MIN,
+      note,
+      tags: ["40C3"],
+      photos: index === 2 ? [{ file: "cable-clips.svg", color: "#a5967e" }] : [],
+    }),
+  ),
   {
     id: "5eed0000-0000-4000-8000-000000000014",
     by: "alex",
@@ -242,7 +268,13 @@ export async function seedIdeas(
     const request = requests[idea.by];
     const created = await request.post("/api/items", {
       headers: { Origin: origin },
-      data: { id: idea.id, title: idea.title ?? null, note: idea.note ?? "", createdAt: now - idea.ago },
+      data: {
+        id: idea.id,
+        title: idea.title ?? null,
+        note: idea.note ?? "",
+        createdAt: now - idea.ago,
+        ...(idea.tags ? { tags: idea.tags } : {}),
+      },
     });
     if (!created.ok()) throw new Error(`Seeding ${idea.id} failed: ${created.status()}`);
     if (idea.forWhom) {

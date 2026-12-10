@@ -389,6 +389,11 @@ export interface Item {
   linkTitle?: string | null;
   /** Who reacted to it, and how (shared/reactions.ts). Absent in a copy saved by an older version. */
   reactions?: Reaction[];
+  /**
+   * Its tags (decision 0100, shared/idea-tags.ts): short words to narrow the inbox by ("40C3"), as first typed, in the
+   * order they were added. Absent in a copy saved by an older version.
+   */
+  tags?: string[];
 }
 
 /** GET /api/features: what this Worker can do beyond the basics. */

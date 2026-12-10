@@ -112,6 +112,9 @@ const emojiUse = z.object({
   recent: z.array(z.string()).describe("The ones you gave last, newest first."),
 });
 const reactionsAnswer = z.object({ reactions: z.array(Reaction) });
+const tagsAnswer = z.object({
+  tags: z.array(z.string()).describe("The idea's tags as they now are, in the order added."),
+});
 const shareSchema = z.object({
   id: z.string(),
   kind: z.enum(["item", "twist"]),
@@ -673,6 +676,19 @@ export const operations: Record<string, Operation> = {
     summary: "Takes your reaction to a comment back.",
     response: reactionsAnswer,
     errors: { 400: "invalid: a reaction is one emoji." },
+  },
+
+  // An idea's tags (decision 0100): people only.
+  "PUT /items/:id/tags/:tag": {
+    summary:
+      "Gives an idea (or build) a tag, as typed and URL-encoded; a tag another idea uses already keeps its first spelling. Idempotent.",
+    response: tagsAnswer,
+    errors: { 400: "invalid (no words) or too_many: an idea takes 12 tags at most." },
+  },
+  "DELETE /items/:id/tags/:tag": {
+    summary: "Takes a tag off an idea (or build), in any spelling. Idempotent.",
+    response: tagsAnswer,
+    errors: { 400: "invalid: no words." },
   },
 
   // Attempts and files.

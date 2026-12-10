@@ -36,6 +36,9 @@ interface CaptureContextValue {
   /** The unsaved note, kept when the sheet closes (and across reloads) so nothing is lost. */
   draft: string;
   setDraft: (draft: string) => void;
+  /** Tags picked for the new idea (decision 0100): optional, kept with the draft until it is saved. */
+  draftTags: string[];
+  setDraftTags: (tags: string[]) => void;
   /** The answer picked for a print while finishing it from the sheet: kept with the draft until it is finished. */
   printDraft: PrintDraft | null;
   setPrintDraft: (draft: PrintDraft | null) => void;
@@ -103,6 +106,17 @@ const DRAFT_KEY = "spaghetti:capture-draft";
 /** The capture sheet's photos, kept on the device (their own database) until the capture is saved. */
 const keptPhotos = openStore<DraftPhoto>("spaghetti-capture", "photos", "id");
 const FIRST_KEY = "spaghetti:first-idea";
+
+const TAGS_KEY = "spaghetti:capture-tags";
+
+function storedTags(): string[] {
+  try {
+    const kept: unknown = JSON.parse(localStorage.getItem(TAGS_KEY) ?? "[]");
+    return Array.isArray(kept) ? kept.filter((tag): tag is string => typeof tag === "string") : [];
+  } catch {
+    return [];
+  }
+}
 
 function storedDraft(): string {
   try {
@@ -258,6 +272,14 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [draft, setDraftState] = useState(storedDraft);
+  const [draftTags, setDraftTagsState] = useState(storedTags);
+  const setDraftTags = useCallback((tags: string[]) => {
+    setDraftTagsState(tags);
+    try {
+      if (tags.length) localStorage.setItem(TAGS_KEY, JSON.stringify(tags));
+      else localStorage.removeItem(TAGS_KEY);
+    } catch {}
+  }, []);
   const [printDraft, setPrintDraft] = useState<PrintDraft | null>(null);
   const { photos, photosRef, addFiles, removePhoto, clear: clearPhotos } = useDraftPhotos({ keep: true });
   // The idea or build on screen, which captures go to while it shows.
@@ -337,7 +359,13 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
     const now = Date.now();
     void outbox.add({
       itemId,
-      create: { title: null, note, createdAt: now, createdBy: user.id },
+      create: {
+        title: null,
+        note,
+        createdAt: now,
+        createdBy: user.id,
+        ...(draftTags.length ? { tags: draftTags } : {}),
+      },
       photos: current.map((photo, position) => ({
         id: photo.id,
         position,
@@ -347,6 +375,7 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
       queuedAt: now,
     });
     setDraft("");
+    setDraftTags([]);
     clearPhotos();
     setOpen(false);
     setLanded(itemId);
@@ -358,7 +387,7 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
       toast.delight("First one in the pot", "Every print starts as an idea like this. Add more whenever they come.");
     });
     return itemId;
-  }, [draft, queryClient, setDraft, photosRef, clearPhotos]);
+  }, [draft, draftTags, queryClient, setDraft, setDraftTags, photosRef, clearPhotos]);
 
   /**
    * Adds the capture to an item or attempt instead of making an idea: its
@@ -482,6 +511,8 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
       setOpen,
       draft,
       setDraft,
+      draftTags,
+      setDraftTags,
       printDraft,
       setPrintDraft,
       photos,
@@ -503,6 +534,8 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
       open,
       draft,
       setDraft,
+      draftTags,
+      setDraftTags,
       printDraft,
       photos,
       addFiles,

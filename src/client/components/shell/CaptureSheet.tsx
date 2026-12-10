@@ -1,4 +1,5 @@
 import type { Outcome } from "@shared/attempts";
+import { tagUses, withoutTag, withTag } from "@shared/idea-tags";
 import { itemName } from "@shared/item-name";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -13,17 +14,21 @@ import { PhotoAddPair } from "@/components/ui/PhotoAddPair";
 import { AddPhotoTile, PhotoThumb, useFilePicker } from "@/components/ui/PhotoTiles";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Sheet } from "@/components/ui/Sheet";
+import { TagButton, TagChip } from "@/components/ui/Tags";
 import { toast } from "@/components/ui/Toast";
 import { printingAttempts, usePrintingNow } from "@/lib/builds";
 import { type CaptureTarget, useCapture } from "@/lib/capture";
 import { useHasCamera } from "@/lib/has-camera";
-import { useBuilds } from "@/lib/items";
+import { useBuilds, useIdeas } from "@/lib/items";
 import { keyboardProxy, releaseKeyboard } from "@/lib/keyboard-proxy";
 import { photoSrc } from "@/lib/previews";
 import { useIsDesktop } from "@/lib/use-media-query";
 
 /** Only a print that went wrong asks what, so the tags load then. */
 const FailureTags = lazy(() => import("@/components/builds/FailureTags"));
+/** A tag for the new idea, only if wanted (decision 0100): its line loads when "Tag" is tapped. */
+const TagField = lazy(() => import("@/components/ui/TagField"));
+const loadTagField = () => void import("@/components/ui/TagField");
 
 type Target =
   | { kind: "idea" }
@@ -94,6 +99,8 @@ export function CaptureSheet() {
     aim,
     printDraft,
     setPrintDraft,
+    draftTags,
+    setDraftTags,
   } = useCapture();
   const isDesktop = useIsDesktop();
   const hasCamera = useHasCamera();
@@ -398,6 +405,7 @@ export function CaptureSheet() {
             }
           }}
         />
+        {target.kind === "idea" && <CaptureTags tags={draftTags} onChange={setDraftTags} />}
         {target.kind === "attempt" && (
           <div className="flex flex-col gap-2.5">
             <p className="text-small text-ink-soft px-0.5 font-semibold">Done printing? How did it go?</p>
@@ -429,4 +437,56 @@ export function CaptureSheet() {
       </div>
     </Sheet>
   );
+}
+
+/**
+ * A tag for the new idea, only if wanted (decision 0100): nothing but a quiet "Tag" under the note, out of Save's way;
+ * it opens the `TagField` line, and the tags picked show as chips beside it until the idea is saved.
+ */
+function CaptureTags({ tags, onChange }: { tags: string[]; onChange: (tags: string[]) => void }) {
+  const [tagging, setTagging] = useState(false);
+  return (
+    <div className="-mt-1 flex flex-col gap-1.5">
+      <div className="-ml-2.5 flex flex-wrap items-center gap-1.5">
+        {tags.map((tag) => (
+          <TagChip key={tag} onRemove={() => onChange(withoutTag(tags, tag))}>
+            {tag}
+          </TagChip>
+        ))}
+        {!tagging && (
+          <TagButton
+            onPointerEnter={loadTagField}
+            onFocus={loadTagField}
+            onClick={() => setTagging(true)}
+            aria-label={tags.length ? "Add a tag" : "Tag"}
+          >
+            {tags.length ? "" : "Tag"}
+          </TagButton>
+        )}
+      </div>
+      {tagging && (
+        <Suspense fallback={null}>
+          <CaptureTagField
+            tags={tags}
+            onAdd={(tag) => onChange(withTag(tags, tag))}
+            onClose={() => setTagging(false)}
+          />
+        </Suspense>
+      )}
+    </div>
+  );
+}
+
+function CaptureTagField({
+  tags,
+  onAdd,
+  onClose,
+}: {
+  tags: string[];
+  onAdd: (tag: string) => void;
+  onClose: () => void;
+}) {
+  const { items: ideas } = useIdeas();
+  const { items: builds } = useBuilds();
+  return <TagField uses={tagUses([...ideas, ...builds])} own={tags} onAdd={onAdd} onClose={onClose} />;
 }
