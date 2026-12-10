@@ -426,3 +426,90 @@ describe("a refused capture", () => {
     outbox.handlers = {};
   });
 });
+
+describe("a refused print", () => {
+  const pendingAttempt = (id: string) => ({
+    id,
+    outcome: null,
+    printedAt: 1,
+    note: "",
+    failureTags: [],
+    successNotes: [],
+    settings: {},
+    createdBy: "u",
+    createdAt: 1,
+  });
+
+  it("holds only itself and what goes with it: the build's other prints and photos go, and it goes once taken", async () => {
+    const told: string[] = [];
+    outbox.handlers = { writeRefused: ((_error: unknown, what: string) => told.push(what)) as never };
+    const [build, bad, good] = fresh("build", "bad", "good");
+    let refused = true;
+    answer = (call) => (refused && call.method === "POST" && call.id === bad ? 400 : 200);
+    await outbox.add({
+      itemId: build,
+      attempts: [pendingAttempt(bad), pendingAttempt(good)],
+      photos: [
+        { ...photo(`${bad}-p`), attemptId: bad },
+        { ...photo(`${good}-p`), attemptId: good },
+        photo(`${build}-p`),
+      ],
+      queuedAt: 1,
+    });
+    await vi.advanceTimersByTimeAsync(10_000);
+    const sent = paths();
+    expect(sent).toContain(`POST /items/${build}/attempts`);
+    expect(calls.filter((c) => c.id === good)).toHaveLength(1);
+    expect(sent).toContain(`PUT /api/items/${build}/photos/${good}-p`);
+    expect(sent).toContain(`PUT /api/items/${build}/photos/${build}-p`);
+    // The refused print's photo waits for it, kept with it.
+    expect(sent).not.toContain(`PUT /api/items/${build}/photos/${bad}-p`);
+    expect(entryIds()).toEqual([build]);
+    expect(told).toEqual(["print"]);
+    refused = false;
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(entryIds()).toEqual([]);
+    expect(paths()).toContain(`PUT /api/items/${build}/photos/${bad}-p`);
+    outbox.handlers = {};
+  });
+
+  it("a refused finish doesn't hold up the photos queued behind it", async () => {
+    outbox.handlers = { writeRefused: (() => undefined) as never };
+    const [build, att] = fresh("build", "att");
+    answer = (call) => (call.path === `/attempts/${att}/finish` ? 400 : 200);
+    await outbox.add({
+      itemId: build,
+      finishes: [{ attemptId: att, outcome: "success", note: "", failureTags: [], successNotes: [] }],
+      photos: [{ ...photo(`${att}-p`), attemptId: att }],
+      queuedAt: 1,
+    });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(photoPuts(build)).toHaveLength(1);
+    expect(entryIds()).toEqual([build]);
+    answer = () => 200;
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(entryIds()).toEqual([]);
+    outbox.handlers = {};
+  });
+});
+
+describe("a new capture's backoff", () => {
+  it("starts again at 2 s while another entry has been failing for minutes", async () => {
+    const [a, b] = fresh("a", "b");
+    answer = (call) => (call.id === a ? 500 : 200);
+    await outbox.add(capture(a, 1));
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    let blip = true;
+    answer = (call) => {
+      if (call.id === a) return 500;
+      if (call.id === b && blip) {
+        blip = false;
+        return 503;
+      }
+      return 200;
+    };
+    await outbox.add(capture(b, 2));
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(photoPuts(b)).toHaveLength(1);
+  });
+});

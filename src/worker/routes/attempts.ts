@@ -14,7 +14,7 @@ import {
   SUPPORT_TYPES,
   unionTags,
 } from "../../shared/attempts.ts";
-import { MAX_KEPT_NOTE, noteFits } from "../../shared/item-words.ts";
+import { clipText, MAX_KEPT_NOTE, noteFits } from "../../shared/item-words.ts";
 import { type AttemptPart, MAX_PART_QUANTITY, MAX_PARTS, zeroCounts } from "../../shared/parts.ts";
 import { afterChange, itemOfAttempt, recordChange } from "../changes.ts";
 import { coachAfterAnswer, coachesByAttempt } from "../coach/run.ts";
@@ -96,7 +96,7 @@ const printedAt = z.number().int().positive();
  * An attempt's note, as an idea's (shared/item-words.ts): a new one or a finish's (the capture sheet adds its words to
  * a print, from the outbox) is kept whole, up to MAX_KEPT_NOTE; a change may be up to MAX_NOTE or shrink a longer one.
  */
-const note = z.string().transform((text) => text.slice(0, MAX_KEPT_NOTE));
+const note = z.string().transform((text) => clipText(text, MAX_KEPT_NOTE));
 
 /** What the printer bridge says about a print it files (decision 0076). */
 const printFacts = z.object({

@@ -1,7 +1,7 @@
 import type { ItemStage } from "@shared/api";
 import type { Outcome } from "@shared/attempts";
 import { captureNote, captureTitle, MAX_CAPTURE_PHOTOS } from "@shared/capture";
-import { MAX_NOTE, noteFits } from "@shared/item-words";
+import { addedFits, MAX_NOTE, withAdded } from "@shared/item-words";
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "@/components/ui/Toast";
@@ -428,12 +428,20 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
       // Refuse before anything is queued, so the draft stays in the sheet.
       if (needsServer && !canEdit()) return false;
       // Words added to a saved note go as its change, which may not grow it past MAX_NOTE (a finish keeps them whole).
+      // An empty note counts too: 25,000 pasted characters into a photo-only idea would be refused just the same.
+      const attempt =
+        target.kind === "attempt"
+          ? (item?.attempts.find((a) => a.id === target.attemptId) ??
+            outbox
+              .getSnapshot()
+              .entries.flatMap((entry) => entry.attempts ?? [])
+              .find((a) => a.id === target.attemptId))
+          : undefined;
+      const itemBefore = item?.note.trimEnd() ?? "";
+      const attemptBefore = attempt?.note.trim() ?? "";
       if (note && !finishQueued) {
-        const before =
-          target.kind === "item"
-            ? item?.note.trimEnd()
-            : item?.attempts.find((a) => a.id === target.attemptId)?.note.trim();
-        if (before && !noteFits(`${before}\n\n${note}`, before)) {
+        const fits = target.kind === "item" ? addedFits(itemBefore, note, "\n\n") : addedFits(attemptBefore, note, " ");
+        if (!fits) {
           toast.error(
             "Too long to add to that note",
             `It would pass ${MAX_NOTE.toLocaleString("en")} characters. Save it as a new idea instead: that keeps it whole.`,
@@ -453,23 +461,16 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
         });
       }
       if (target.kind === "item" && note) {
-        const before = item?.note.trimEnd() ?? "";
-        void saveItemChanges(queryClient, target.itemId, { note: before ? `${before}\n\n${note}` : note }).catch(
-          (error) => couldnt(error, "Couldn't add the note", "It's still in the capture sheet's draft."),
+        void saveItemChanges(queryClient, target.itemId, { note: withAdded(itemBefore, note, "\n\n") }).catch((error) =>
+          couldnt(error, "Couldn't add the note", "It's still in the capture sheet's draft."),
         );
       }
       if (target.kind === "attempt") {
-        const attempt =
-          item?.attempts.find((a) => a.id === target.attemptId) ??
-          outbox
-            .getSnapshot()
-            .entries.flatMap((entry) => entry.attempts ?? [])
-            .find((a) => a.id === target.attemptId);
-        const before = attempt?.note.trim() ?? "";
+        const before = attemptBefore;
         if (finishQueued && target.outcome && attempt) {
           queueFinish(target.itemId, attempt, {
             outcome: target.outcome,
-            note: note ? (before ? `${before} ${note}` : note) : before,
+            note: note ? withAdded(before, note, " ") : before,
             failureTags: target.failureTags?.length ? target.failureTags : attempt.failureTags,
             successNotes: attempt.successNotes,
           });
@@ -481,7 +482,7 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
           return true;
         }
         const changes = {
-          ...(note ? { note: before ? `${before} ${note}` : note } : {}),
+          ...(note ? { note: withAdded(before, note, " ") } : {}),
           ...(target.outcome ? { outcome: target.outcome } : {}),
           // What went wrong, picked in the sheet: only with a failure's outcome, and only when something was picked.
           ...(target.outcome && target.outcome !== "success" && target.failureTags?.length

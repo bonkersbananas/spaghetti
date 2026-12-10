@@ -106,14 +106,18 @@ export async function api<T>(
     // Writes go at once: an optimistic change is already on screen, and the order of writes is kept.
     const wait = write ? undefined : afterThisFrame();
     if (wait) await wait;
-    // Small writes finish even if the page goes away right after (see keepalive.ts); an explicit keepalive wins.
+    // Small writes finish even if the page goes away right after (see keepalive.ts). An explicit false wins; an
+    // explicit true is sized like the rest: a body over the browser's 64 KiB keepalive quota is refused outright
+    // ("Failed to fetch", which reads as offline and is retried for ever), so a big one goes as a normal fetch.
     const release =
-      rest.keepalive === undefined && wantsKeepalive(rest.method, path) ? reserveKeepalive(jsonBody) : null;
+      rest.keepalive === true || (rest.keepalive === undefined && wantsKeepalive(rest.method, path))
+        ? reserveKeepalive(jsonBody)
+        : null;
     try {
       return await fetch(`/api${path}`, {
         credentials: "same-origin",
         ...rest,
-        ...(release ? { keepalive: true } : {}),
+        keepalive: !!release,
         headers: {
           Accept: "application/json",
           ...(json !== undefined ? { "Content-Type": "application/json" } : {}),

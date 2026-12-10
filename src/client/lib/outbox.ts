@@ -11,6 +11,7 @@ import type {
 import { ONE_REQUEST_FILE_BYTES } from "@shared/api";
 import type { AttemptSettings } from "@shared/attempts";
 import { IDEMPOTENCY_KEY_HEADER, REPLAYED_HEADER } from "@shared/idempotency";
+import { keepCaptureWords, MAX_KEPT_NOTE, MAX_TITLE } from "@shared/item-words";
 import { isOutcome, type Outcome } from "@shared/outcomes";
 import type { AttemptPart } from "@shared/parts";
 import type { FileKind } from "@shared/slicing/types.ts";
@@ -222,6 +223,22 @@ function isGlobalFailure(error: unknown) {
   return error instanceof ApiError && GLOBAL_STATUSES.has(error.status);
 }
 
+/** A capture's title and note as the server will keep them (shared/item-words.ts). */
+const keptWords = (create: { title: string | null; note: string }) => {
+  let title: string | null;
+  let note: string;
+  try {
+    title = create.title?.trim() || null;
+    note = create.note;
+  } catch {
+    // Unreadable (a broken stored entry): sent as it is, and parked by its own failure.
+    return {};
+  }
+  // Unchanged words stay as typed (a trailing space while typing); only a title too long or a runaway note change.
+  if ((title?.length ?? 0) <= MAX_TITLE && note.length <= MAX_KEPT_NOTE) return {};
+  return keepCaptureWords(title, note);
+};
+
 /** A refusal of this request itself (a 4xx that isn't a sign-out or a rate limit, which hold up every entry). */
 const isRefusedHere = (error: unknown) =>
   error instanceof ApiError && error.status >= 400 && error.status < 500 && !GLOBAL_STATUSES.has(error.status);
@@ -247,6 +264,11 @@ class Outbox {
    * again, in order). `until` is when a parked one is tried again; the entry itself stays where it is, untouched.
    */
   private strikes = new Map<string, { count: number; until: number }>();
+  /**
+   * Steps the server refused ("attempt:<id>", "finish:<attemptId>"), held until they are due again. A held attempt
+   * holds what goes with it (its finish, file and photos); the entry's other steps go on (refusedStep).
+   */
+  private held = new Map<string, { count: number; until: number }>();
   /**
    * The entries that failed on their own since anything last got through. When it holds every entry, the server is
    * failing for all of them (a bad deploy, a database down: the Worker answers 500 to anything), and the queue backs off
@@ -352,7 +374,12 @@ class Outbox {
   }
 
   /** Queues a new item or more photos for one; resolves once it is on the device. */
-  async add(entry: OutboxEntry) {
+  async add(added: OutboxEntry) {
+    // Kept as the server keeps them from the start (a long title's rest starts the note), so the edits measured from
+    // the first send compare like with like.
+    const kept = added.create ? keptWords(added.create) : {};
+    const entry: OutboxEntry =
+      added.create && Object.keys(kept).length ? { ...added, create: { ...added.create, ...kept } } : added;
     for (const photo of entry.photos) registerPreview(photo);
     for (const file of entry.files ?? []) registerFilePreview(file);
     const existing = this.entry(entry.itemId);
@@ -379,6 +406,8 @@ class Outbox {
     else {
       // A new capture is a try of its own, even while the queue backs off for a server that fails for the others.
       this.gate = 0;
+      // And its own backoff: a blip on it waits 2 s, not the minute a parked one's tries have climbed to.
+      this.attempt = 0;
       this.setEntries([...this.state.entries, merged]);
     }
     await this.store.put(merged).catch(() => undefined);
@@ -454,7 +483,12 @@ class Outbox {
     const typedTitle = changes.title !== undefined;
     void this.save({
       ...entry,
-      create: { ...entry.create, ...changes, ...(typedTitle ? { titleShared: false } : {}) },
+      create: {
+        ...entry.create,
+        ...changes,
+        ...keptWords({ ...entry.create, ...changes }),
+        ...(typedTitle ? { titleShared: false } : {}),
+      },
     });
     return true;
   }
@@ -574,7 +608,45 @@ class Outbox {
   }
 
   private anyParked() {
-    return this.state.entries.some((entry) => (this.strikes.get(entry.itemId)?.count ?? 0) >= PARK_AFTER);
+    return this.state.entries.some(
+      (entry) => (this.strikes.get(entry.itemId)?.count ?? 0) >= PARK_AFTER || this.step(entry).due !== undefined,
+    );
+  }
+
+  /**
+   * The entry's next step, in order (its create, attempts, finishes, files, photos), passing over refused steps held
+   * until later and what waits on a held attempt. `due`: nothing else can go, and the earliest held step is due then.
+   */
+  private step(entry: OutboxEntry): { run?: () => Promise<void>; due?: number } {
+    if (entry.create) return { run: () => this.createItem(entry) };
+    const now = Date.now();
+    let due: number | undefined;
+    const waits = (key: string) => {
+      const until = this.held.get(key)?.until ?? 0;
+      if (until <= now) return false;
+      due = due === undefined ? until : Math.min(due, until);
+      return true;
+    };
+    const heldAttempt = (id: string | undefined) => !!id && waits(`attempt:${id}`);
+    const attempt = entry.attempts?.find((a) => !heldAttempt(a.id));
+    if (attempt) return { run: () => this.createAttempt(entry, attempt) };
+    const finish = entry.finishes?.find((f) => !heldAttempt(f.attemptId) && !waits(`finish:${f.attemptId}`));
+    if (finish) return { run: () => this.sendFinish(entry, finish) };
+    const file = entry.files?.find((f) => !heldAttempt(f.attemptId));
+    if (file) return { run: () => this.uploadFile(entry, file) };
+    const photo = entry.photos.find((p) => !heldAttempt(p.attemptId));
+    if (photo) return { run: () => this.uploadPhoto(entry, photo) };
+    if (due !== undefined) return { due };
+    return { run: async () => this.finish(entry.itemId) };
+  }
+
+  /**
+   * A refused attempt or finish: held, and tried again later on its own clock (the server may take it once fixed).
+   * The rest of its entry goes meanwhile, so one refused print doesn't hold up the build's other prints and photos.
+   */
+  private refusedStep(key: string) {
+    const count = (this.held.get(key)?.count ?? 0) + 1;
+    this.held.set(key, { count, until: Date.now() + retryDelay(count) * 1000 });
   }
 
   /**
@@ -610,20 +682,23 @@ class Outbox {
     if (this.allFailing()) {
       // Everything fails: one request per backoff step, for an entry not yet tried, else the one that waited longest.
       if (now < this.gate) return { due: this.gate };
-      const untried = this.state.entries.find((entry) => !this.failed.has(entry.itemId));
+      const ready = this.state.entries.filter((entry) => this.step(entry).run);
+      const untried = ready.find((entry) => !this.failed.has(entry.itemId));
       if (untried) return { entry: untried };
       let oldest: OutboxEntry | undefined;
-      for (const entry of this.state.entries) {
+      for (const entry of ready) {
         const until = this.strikes.get(entry.itemId)?.until ?? 0;
         if (!oldest || until < (this.strikes.get(oldest.itemId)?.until ?? 0)) oldest = entry;
       }
-      return { entry: oldest };
+      if (oldest) return { entry: oldest };
     }
     let due: number | undefined;
     for (const entry of this.state.entries) {
       const until = this.strikes.get(entry.itemId)?.until ?? 0;
-      if (until <= now) return { entry };
-      due = due === undefined ? until : Math.min(due, until);
+      // Every step it has left is held: due when the first of them is.
+      const next = until <= now ? this.step(entry) : { due: until };
+      if (next.run) return { entry };
+      if (next.due !== undefined) due = due === undefined ? next.due : Math.min(due, next.due);
     }
     return { due };
   }
@@ -654,12 +729,9 @@ class Outbox {
           throw new Parked(due);
         }
         try {
-          if (entry.create) await this.createItem(entry);
-          else if (entry.attempts?.[0]) await this.createAttempt(entry, entry.attempts[0]);
-          else if (entry.finishes?.[0]) await this.sendFinish(entry, entry.finishes[0]);
-          else if (entry.files?.[0]) await this.uploadFile(entry, entry.files[0]);
-          else if (entry.photos[0]) await this.uploadPhoto(entry, entry.photos[0]);
-          else this.finish(entry.itemId);
+          const { run } = this.step(entry);
+          if (run) await run();
+          else continue;
         } catch (error) {
           // Offline, signed out or the platform down: every entry would fail alike, so wait on this one as before.
           if (isGlobalFailure(error)) throw error;
@@ -776,7 +848,18 @@ class Outbox {
     const moved = item.id !== entry.itemId;
     if (moved) {
       try {
-        item = await (await import("./idea-moved")).followIdea(entry.itemId, item, current, first);
+        const moving = await import("./idea-moved");
+        // Words too long for the build's note become an idea of their own, made once (its id comes from this one's).
+        const keep = async (words: { title: string | null; note: string }) => {
+          const now = Date.now();
+          await this.add({
+            itemId: await moving.keptWordsId(entry.itemId),
+            create: { ...words, createdAt: now, createdBy: create.createdBy },
+            photos: [],
+            queuedAt: now,
+          });
+        };
+        item = await moving.followIdea(entry.itemId, item, current, first, keep);
       } catch (error) {
         throw new RetryLater(error);
       }
@@ -853,8 +936,14 @@ class Outbox {
         this.dropAttempt(entry.itemId, pending.id);
         return;
       }
-      // Refused: it carries typed words and photos, so it waits here as a refused capture does.
-      if (isRefusedHere(error)) this.tellRefused(pending.id, error, "print");
+      // Refused: it carries typed words and photos, so it waits here as a refused capture does, held on its own
+      // clock while the build's other prints and photos go.
+      if (isRefusedHere(error)) {
+        this.tellRefused(pending.id, error, "print");
+        this.refusedStep(`attempt:${pending.id}`);
+        this.set({ retrying: true });
+        return;
+      }
       throw new RetryLater(error);
     }
     if (this.cancelledAttempts.has(pending.id)) {
@@ -896,6 +985,7 @@ class Outbox {
       }
     }
     this.handlers.attemptSaved?.(attempt, { sentTo: entry.itemId });
+    this.held.delete(`attempt:${pending.id}`);
     const latest = this.entry(entry.itemId);
     if (latest) await this.save({ ...latest, attempts: latest.attempts?.filter((a) => a.id !== pending.id) });
   }
@@ -921,7 +1011,12 @@ class Outbox {
         return;
       }
       // Refused: it carries the outcome and typed words, so it waits here as a refused capture does.
-      if (isRefusedHere(error)) this.tellRefused(pending.attemptId, error, "print");
+      if (isRefusedHere(error)) {
+        this.tellRefused(pending.attemptId, error, "print");
+        this.refusedStep(`finish:${pending.attemptId}`);
+        this.set({ retrying: true });
+        return;
+      }
       throw new RetryLater(error);
     }
     const photos =
@@ -938,12 +1033,14 @@ class Outbox {
   }
 
   private dropFinish(itemId: string, attemptId: string) {
+    this.held.delete(`finish:${attemptId}`);
     const latest = this.entry(itemId);
     if (latest) void this.save({ ...latest, finishes: latest.finishes?.filter((f) => f.attemptId !== attemptId) });
   }
 
   /** Forgets an attempt and the photos queued behind it. */
   private dropAttempt(itemId: string, attemptId: string) {
+    this.held.delete(`attempt:${attemptId}`);
     const latest = this.entry(itemId);
     if (!latest) return;
     for (const photo of latest.photos) if (photo.attemptId === attemptId) this.setProgress(photo.id, null);

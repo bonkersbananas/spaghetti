@@ -15,6 +15,8 @@ export async function addTypedWords(
   build: Item,
   words: { title: string | null; note: string },
   from: { title: string | null; note: string },
+  /** Keeps words that can't go into the build's note whole somewhere else (the outbox makes them an idea of their own). */
+  keep?: (words: { title: string | null; note: string }) => Promise<void>,
 ): Promise<Item> {
   const typed = movedText(words);
   if (!typed) return build;
@@ -31,6 +33,17 @@ export async function addTypedWords(
   } catch (error) {
     const tooLong = error instanceof ApiError && error.status === 409 && error.code === "too_long";
     if (!(tooLong || (error instanceof ApiError && (error.status === 400 || error.status === 403)))) throw error;
+    if (keep) {
+      // Kept whole as a new idea, rather than shown in part: nothing typed is lost.
+      await keep(words);
+      toast.message(
+        "Your latest words are in a new idea",
+        tooLong
+          ? `Your idea was tidied into ${build.title || "a build"}, whose note is too long to take them.`
+          : `Your idea was tidied into ${build.title || "a build"}, whose note couldn't take them.`,
+      );
+      return build;
+    }
     toast.error(
       "Your latest words weren't saved",
       tooLong
@@ -47,6 +60,7 @@ export function followIdea(
   build: Item,
   current: { title: string | null; note: string } | undefined,
   first: { title: string | null; note: string },
+  keep?: (words: { title: string | null; note: string }) => Promise<void>,
 ): Promise<Item> {
   notifyReplay();
   return addTypedWords(
@@ -57,5 +71,18 @@ export function followIdea(
       note: current && current.note !== first.note ? current.note : "",
     },
     first,
+    keep,
   );
+}
+
+/**
+ * The id of the idea that keeps an idea's words its build couldn't take: the same on every try (a UUID v8 from the
+ * idea's own id), so a try made again finds it rather than making a second one.
+ */
+export async function keptWordsId(ideaId: string) {
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${ideaId}:kept-words`)));
+  hash[6] = ((hash[6] ?? 0) & 0x0f) | 0x80;
+  hash[8] = ((hash[8] ?? 0) & 0x3f) | 0x80;
+  const hex = [...hash.slice(0, 16)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
 }

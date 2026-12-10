@@ -423,9 +423,13 @@ export function connectOutbox(queryClient: QueryClient) {
         ? couldnt(
             error,
             "Couldn't send this idea yet",
-            "It's kept on this device with its words and photos, and tried again.",
+            "It's kept on this device with its words and photos. Spaghetti keeps trying.",
           )
-        : couldnt(error, "Couldn't send that print yet", "It's kept on this device, and tried again."),
+        : couldnt(
+            error,
+            "Couldn't send that print yet",
+            "It's kept on this device with its words and photos. Spaghetti keeps trying.",
+          ),
   };
   void outbox.resume();
 }
