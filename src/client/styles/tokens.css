@@ -649,6 +649,8 @@
   }
 }
 @utility fade-ends-x {
+  /* A chip scrolled into view (a picked filter) lands clear of the fade, not half under it. */
+  scroll-padding-inline: 2rem;
   @supports (animation-timeline: scroll()) {
     mask-image: linear-gradient(
       to right,

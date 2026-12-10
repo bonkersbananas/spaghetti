@@ -23,6 +23,7 @@ import { deletedRoutes } from "./routes/deleted.ts";
 import { draftRoutes } from "./routes/drafts.ts";
 import { attemptFileRoutes, fileRoutes, itemFileRoutes, twistFileRoutes } from "./routes/files.ts";
 import { insightRoutes } from "./routes/insights.ts";
+import { itemTagRoutes } from "./routes/item-tags.ts";
 import { itemRoutes } from "./routes/items.ts";
 import { joinRoutes } from "./routes/join.ts";
 import { journalRoutes } from "./routes/journal.ts";
@@ -160,6 +161,7 @@ export const app = new Hono<AppEnv>()
   .route("/items", itemCommentRoutes)
   .route("/comments", commentRoutes)
   .route("/items", itemReactionRoutes)
+  .route("/items", itemTagRoutes)
   .route("/comments", commentReactionRoutes)
   .route("/reactions", reactionUseRoutes)
   .route("/attempts", attemptRoutes)

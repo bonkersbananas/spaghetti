@@ -1,8 +1,10 @@
+import { filterByTag, tagUses } from "@shared/idea-tags";
 import { modelOf } from "@shared/model-mark";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useState } from "react";
 import type { UpNextMenu } from "@/components/ideas/IdeaCard";
+import { IdeaFilters, useTagFilter } from "@/components/ideas/IdeaFilters";
 import { IdeaGroups } from "@/components/ideas/IdeaGroups";
 import { LazyStartedIdeas, useStartedDrawn } from "@/components/ideas/LazyStartedIdeas";
 import { startedIdeas } from "@/components/ideas/started";
@@ -11,16 +13,14 @@ import { EmptyPot } from "@/components/illustrations/EmptyPot";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { RecentlyDeletedLink } from "@/components/shell/RecentlyDeletedLink";
 import { Button } from "@/components/ui/Button";
-import { ToggleChip } from "@/components/ui/Chip";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { ChipRow } from "@/components/ui/FilterChips";
 import { FootButton } from "@/components/ui/FootButton";
 import { ArchiveIcon, PlusIcon } from "@/components/ui/icons";
 import { Section } from "@/components/ui/Section";
 import { CardSkeleton } from "@/components/ui/Skeleton";
 import { WayIn } from "@/components/ui/WayIn";
 import { useVia } from "@/lib/agents-query";
-import { useCapture } from "@/lib/capture";
+import { capturedHere, useCapture } from "@/lib/capture";
 import { shortcutCaps, useHotkeys } from "@/lib/hotkeys";
 import { useArchivedIdeas, useBuilds, useIdeas } from "@/lib/items";
 import { useListPicker } from "@/lib/list-picker";
@@ -29,11 +29,16 @@ import { scrollBehavior } from "@/lib/motion";
 import { peopleQuery, sessionQuery } from "@/lib/queries";
 import { dropUpNext, moveUpNext, setUpNext, splitQueue } from "@/lib/up-next";
 import { useIsDesktop } from "@/lib/use-media-query";
+import { useWarmSoon } from "@/lib/warm-soon";
 
 // The way to the wishlists on phones, a pill in the header: on demand, so desktop (which has the sidebar) never loads it.
 const WishlistLink = lazy(() =>
   import("@/components/wishlist/WishlistLink").then((m) => ({ default: m.WishlistLink })),
 );
+
+// The line that says what a tag filter hides (decision 0100): it loads soon after the first screen, or once one is on.
+const TagNote = lazy(() => import("@/components/ideas/TagNote"));
+const loadTagNote = () => import("@/components/ideas/TagNote");
 
 // The archived tiles (decision 0094) load when the foot is opened: they are not in the inbox's first load.
 const ArchivedIdeas = lazy(() => import("@/components/ideas/ArchivedIdeas"));
@@ -62,7 +67,19 @@ function Ideas() {
   const [modelFilter, setModelFilter] = useState<"model" | "design" | null>(null);
   const modelCount = inbox.filter((item) => modelOf(item)).length;
   const filter = modelCount > 0 ? modelFilter : null;
-  const everything = filter ? inbox.filter((item) => !!modelOf(item) === (filter === "model")) : inbox;
+  const byModel = filter ? inbox.filter((item) => !!modelOf(item) === (filter === "model")) : inbox;
+  // Tags (decision 0100): only this one, or all but it, remembered on this device; with the model chips, both apply.
+  // Like them, a tag narrows the inbox, never Up next, which is already picked.
+  const uses = tagUses(inbox);
+  const tagged = useTagFilter();
+  const tagUse = uses.find((use) => use.key === tagged.filter?.key);
+  const tagFilter = tagUse ? tagged.filter : null;
+  // An idea captured on this device since the app opened shows whatever the tag filter says, so it never lands hidden.
+  const everything = tagFilter
+    ? byModel.filter((item) => capturedHere.has(item.id) || filterByTag([item], tagFilter).length > 0)
+    : byModel;
+  // The note's chunk comes shortly after the first screen, so a tap on a tag shows it at once.
+  useWarmSoon(loadTagNote);
   // Ideas that were started stay here, after the rest: they are the builds that began as an idea.
   const { items: builds } = useBuilds();
   const started = startedIdeas(builds);
@@ -165,28 +182,34 @@ function Ideas() {
     listMoveEarlier: isDesktop ? onPicked((idea) => moveUpNext(queryClient, queue, idea.id, -1)) : undefined,
     listMoveLater: isDesktop ? onPicked((idea) => moveUpNext(queryClient, queue, idea.id, 1)) : undefined,
   });
-  const filters = modelCount > 0 && (
-    // No padding of its own from md, where the row sits on the heading's baseline as the old group did.
-    <ChipRow label="Filter ideas" className="min-w-0 flex-1 md:py-0">
-      <ToggleChip
-        selected={filter === "model"}
-        count={modelCount}
-        onClick={() => setModelFilter(filter === "model" ? null : "model")}
-      >
-        Has a model
-      </ToggleChip>
-      <ToggleChip
-        selected={filter === "design"}
-        count={inbox.length - modelCount}
-        onClick={() => setModelFilter(filter === "design" ? null : "design")}
-      >
-        Needs designing
-      </ToggleChip>
-    </ChipRow>
+  const filters = (modelCount > 0 || uses.length > 0) && (
+    <IdeaFilters
+      modelCount={modelCount}
+      total={inbox.length}
+      model={filter}
+      onModel={setModelFilter}
+      uses={uses}
+      tag={tagFilter}
+      onTag={tagged.setFilter}
+      lead={tagged.lead}
+    />
   );
   const grid = (
     <>
-      {filter && !everything.length && (
+      {tagUse && tagFilter && (
+        // Its own boundary, a line tall while its chunk comes, so the grid under it never waits or jumps.
+        <div className="-mt-1 mb-4 min-h-7 md:mt-0">
+          <Suspense fallback={null}>
+            <TagNote
+              use={tagUse}
+              filter={tagFilter}
+              hidden={byModel.length - everything.length}
+              onTag={tagged.setFilter}
+            />
+          </Suspense>
+        </div>
+      )}
+      {filter && !tagFilter && !everything.length && (
         // The filter that emptied the inbox stays right above, so this says which one takes you back.
         <p className="text-body text-ink-soft">
           {filter === "model"
@@ -198,7 +221,7 @@ function Ideas() {
         items={everything}
         // Under "The rest" (an h2) the time groups are h3; with no inbox heading they are the page's h2s, as the cards were.
         section={queue.length > 0 ? 3 : 2}
-        filterKey={`${filter ?? "all"}`}
+        filterKey={`${filter ?? "all"}-${tagFilter ? `${tagFilter.mode}:${tagFilter.key}` : "all"}`}
         reveal={reveal}
         person={(item) => byId.get(item.createdBy)}
         via={(item) => via(item.createdVia)}

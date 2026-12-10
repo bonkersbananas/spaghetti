@@ -215,6 +215,9 @@ export const Item = z
     attempts: z.array(Attempt),
     draft: z.looseObject({}).nullable().describe("Claude's draft from a model page, while there is one."),
     reactions: z.array(Reaction).describe("Who reacted, and how, oldest first."),
+    tags: z
+      .array(z.string())
+      .describe("Its tags (decision 0100): short words to narrow the inbox by, as first typed, in the order added."),
     files: z.array(AttemptFile).describe("Slicer files kept with the idea (and its build), oldest first."),
     twistModel: AttemptFile.nullable()
       .optional()

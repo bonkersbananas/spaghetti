@@ -11,6 +11,7 @@ import {
   type TitleJobState,
 } from "../../shared/api.ts";
 import { beganAsIdea } from "../../shared/deleted.ts";
+import { cleanTag, MAX_TAGS, tagKey } from "../../shared/idea-tags.ts";
 import { tidyModelLinks } from "../../shared/model-mark.ts";
 import { movedText, NOTE_JOIN, withMoved, withoutMoved } from "../../shared/move.ts";
 import { NAMING_TIMEOUT_MS } from "../../shared/naming.ts";
@@ -33,6 +34,7 @@ import {
   itemDrafts,
   itemFiles,
   items,
+  itemTags,
   type Part,
   type Photo,
   parts,
@@ -49,6 +51,7 @@ import { photoReadsEnabled, readsByAttempt, runRead, startRead, toApiPhotoRead }
 import { photoKey, photoOwner } from "../photos.ts";
 import { mergedTarget, movedFrom, printerAgents, printNowIn, printViews, withPrintViews } from "../prints.ts";
 import { type TitleJobView, titleAfterSave, titleJobs } from "../title/run.ts";
+import { insertTag, tagsFor } from "./item-tags.ts";
 import { reactionsFor } from "./reactions.ts";
 
 const id = z.uuid();
@@ -70,6 +73,11 @@ const createItem = z.object({
   twistId: id.optional(),
   /** How many photos the capture is sending after it: Claude's naming of an untitled idea starts at once (0072). */
   photos: z.number().int().min(0).max(100).optional(),
+  /**
+   * Its tags (decision 0100), as typed: kept only when this request makes the item, and never a reason to refuse it
+   * (a capture refused is a capture lost): the first 12 distinct ones are kept, each cut to 32 characters.
+   */
+  tags: z.array(z.unknown()).optional(),
 });
 const updateItem = z.object({
   title: title.optional(),
@@ -284,8 +292,8 @@ export async function loadItems(db: Db, where: ReturnType<typeof and>) {
     )
   ).flat();
   const twistIds = [...new Set(rows.flatMap((row) => (row.twistId ? [row.twistId] : [])))];
-  const [itemFileSlices, coaches, reactionsByItem, twistPicture, jobs, prints, printer, pageTitles] = await Promise.all(
-    [
+  const [itemFileSlices, coaches, reactionsByItem, twistPicture, jobs, prints, printer, pageTitles, tagsByItem] =
+    await Promise.all([
       Promise.all(
         slices.map((ids) =>
           db
@@ -312,8 +320,12 @@ export async function loadItems(db: Db, where: ReturnType<typeof and>) {
       printerAgents(db),
       // What an untitled idea pasted from a model page is called: that page's title (shared/item-name.ts).
       linkTitles(db, rows),
-    ],
-  );
+      // Its tags (decision 0100), in the order they were added.
+      tagsFor(
+        db,
+        rows.map((row) => row.id),
+      ),
+    ]);
   const reads = new Map<string, PhotoRead>();
   for (const [attemptId, rows] of await readsByAttempt(db, [...liveAttempts])) {
     const read = toApiPhotoRead(rows);
@@ -354,6 +366,7 @@ export async function loadItems(db: Db, where: ReturnType<typeof and>) {
       // While Claude names an untitled idea the screens show it in place of the title; "done" once it ran, whatever came of it.
       titleJob: titleJobView(row.title, jobs.get(row.id)),
       linkTitle: pageTitles.get(row.id) ?? null,
+      tags: tagsByItem.get(row.id) ?? [],
     };
   });
 }
@@ -451,6 +464,15 @@ export const itemRoutes = new Hono<AppEnv>()
     const { id: itemId, title: itemTitle, note: itemNote, createdAt, stage = "idea", twistId } = parsed.data;
     // A capture made offline keeps the time it was made, but never one in the future.
     const created = new Date(Math.min(createdAt ?? now, now));
+    // Tags come with the item only when this request makes it, in the same batch (each insert chained on the one
+    // before it: a new item, then one row per distinct tag), so the item never lands without them; a retry finds it
+    // there with whatever it has since.
+    // People only for now (decision 0100): an agent's tags are left out, never refused.
+    const typed = c.var.scopes ? [] : (parsed.data.tags ?? []).filter((tag): tag is string => typeof tag === "string");
+    const tags = typed
+      .map(cleanTag)
+      .filter((tag, index, all) => tag && all.findIndex((other) => tagKey(other) === tagKey(tag)) === index)
+      .slice(0, MAX_TAGS);
     // A retried capture finds its item already there and gets it back unchanged.
     await c.var.db.batch([
       c.var.db
@@ -477,6 +499,10 @@ export const itemRoutes = new Hono<AppEnv>()
         action: "created",
         actor: c.var.actor,
       }),
+      // A millisecond apart, so they read back in the order they were added.
+      ...tags.map((tag, index) =>
+        insertTag(c.var.db, itemId, tag, c.var.user.id, new Date(created.getTime() + index), true),
+      ),
     ]);
     // An idea saved without a title gets one from Claude once it has something to read (decision 0070).
     if (stage === "idea" && !itemTitle?.trim()) await titleAfterSave(c, itemId, parsed.data.photos ?? 0);
@@ -894,6 +920,15 @@ export const itemRoutes = new Hono<AppEnv>()
     if (nextNote.length > MAX_NOTE) {
       return apiError(c, 409, "too_long", "That would make the note too long. Shorten one of them first.");
     }
+    const [ideaTagRows, buildTagRows] = await Promise.all([
+      db.select().from(itemTags).where(eq(itemTags.itemId, itemId)).orderBy(asc(itemTags.createdAt)),
+      db.select({ key: itemTags.key }).from(itemTags).where(eq(itemTags.itemId, targetId)),
+    ]);
+    const buildKeys = new Set(buildTagRows.map((row) => row.key));
+    const carriedTags = ideaTagRows
+      .filter((row) => !buildKeys.has(row.key))
+      .slice(0, Math.max(0, MAX_TAGS - buildKeys.size))
+      .map(({ key, label, createdBy }) => ({ key, label, createdBy }));
     const actor = c.var.actor;
     const movedId = crypto.randomUUID();
     await db.batch([
@@ -904,6 +939,7 @@ export const itemRoutes = new Hono<AppEnv>()
         movedAt: now,
         carried: movingPhotos.map((photo) => photo.id),
         tookNote: source.note,
+        tookTags: carriedTags.map((tag) => tag.key),
       }),
       ...movingPhotos.map((photo, index) =>
         db
@@ -929,6 +965,14 @@ export const itemRoutes = new Hono<AppEnv>()
       ...(attempt
         ? [db.update(attempts).set({ note: nextNote, updatedAt: now }).where(eq(attempts.id, attempt.id))]
         : [db.update(items).set({ note: nextNote }).where(eq(items.id, targetId))]),
+      // Its tags go with it, those the build lacks and as many as the build has room for, so search finds the build by
+      // them; the move's row keeps which, for its undo.
+      ...carriedTags.map((tag, index) =>
+        db
+          .insert(itemTags)
+          .values({ ...tag, itemId: targetId, createdAt: new Date(now.getTime() + index) })
+          .onConflictDoNothing(),
+      ),
       db.update(items).set({ updatedAt: now }).where(eq(items.id, targetId)),
       recordChange(db, { entity: "item", id: targetId, itemId: targetId, action: "updated", actor }),
       db
@@ -1113,6 +1157,19 @@ export const itemRoutes = new Hono<AppEnv>()
               .update(items)
               .set({ note: withoutMoved(homeNote, mine.added), updatedAt: now })
               .where(eq(items.id, home)),
+          ]
+        : []),
+      // The tags the move gave the build go again (the build's own stay).
+      ...(mine
+        ? [
+            db
+              .delete(itemTags)
+              .where(
+                and(
+                  eq(itemTags.itemId, targetId),
+                  sql`${itemTags.key} IN (SELECT value FROM json_each((SELECT took_tags FROM idea_moves WHERE idea_id = ${itemId})))`,
+                ),
+              ),
           ]
         : []),
       db.delete(ideaMoves).where(eq(ideaMoves.ideaId, itemId)),

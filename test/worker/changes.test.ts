@@ -163,6 +163,18 @@ describe("what writes record", () => {
     expect(await recorded(() => post(`/api/items/${crypto.randomUUID()}/restore`), 404)).toEqual([]);
   });
 
+  it("tags: one change for adding and taking off, none for repeats", async () => {
+    const item = await createItem();
+    expect(shape(await recorded(() => put(`/api/items/${item.id}/tags/40C3`, {})))).toEqual([
+      ["item", "updated", item.id, item.id],
+    ]);
+    expect(await recorded(() => put(`/api/items/${item.id}/tags/40c3`, {}))).toEqual([]);
+    expect(shape(await recorded(() => del(`/api/items/${item.id}/tags/40c3`)))).toEqual([
+      ["item", "updated", item.id, item.id],
+    ]);
+    expect(await recorded(() => del(`/api/items/${item.id}/tags/40c3`))).toEqual([]);
+  });
+
   it("photos: upload once, remove and bring back, and a retried upload is silent", async () => {
     const item = await createItem();
     const photoId = crypto.randomUUID();

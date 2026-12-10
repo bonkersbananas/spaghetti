@@ -224,6 +224,30 @@ export const items = sqliteTable(
 );
 
 /**
+ * An idea's tags (decision 0100): short words people give it ("40C3", "Gifts") to narrow the inbox by. `key` is the
+ * tag in lower case, which is what matches; `label` is how it reads, the first spelling any idea used (the API keeps
+ * one spelling per key). A tag exists while an idea uses it. Removing one deletes its row (no undo: adding it again is
+ * one tap). The item keeps its tags when it becomes a build.
+ */
+export const itemTags = sqliteTable(
+  "item_tags",
+  {
+    itemId: text("item_id")
+      .notNull()
+      .references(() => items.id, { onDelete: "cascade" }),
+    key: text("key").notNull(),
+    label: text("label").notNull(),
+    createdBy: text("created_by")
+      .notNull()
+      .references(() => users.id),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.itemId, table.key] }), index("item_tags_key_idx").on(table.key)],
+);
+
+export type ItemTagRow = typeof itemTags.$inferSelect;
+
+/**
  * One go at printing a build: what was printed, how, and how it went. The
  * client picks the id. `outcome` is null while it is still printing.
  * Deleting is soft, like items; the purge removes it (and its photos) later.
@@ -1656,6 +1680,8 @@ export const ideaMoves = sqliteTable(
     added: text("added"),
     /** The idea's note as the move took it (the row's own note is cleared): what its undo gives back. */
     tookNote: text("took_note").notNull().default(""),
+    /** The tags (keys) the move gave the build, which it lacked (decision 0100): what its undo takes off again. */
+    tookTags: text("took_tags", { mode: "json" }).$type<string[]>().notNull().default([]),
   },
   (table) => [index("idea_moves_idea_idx").on(table.ideaId)],
 );
