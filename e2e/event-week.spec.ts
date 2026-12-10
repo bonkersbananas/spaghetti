@@ -31,6 +31,23 @@ test("search finds every idea of a tag, folds them to a dozen and says how many 
   await expect(ideas.getByRole("button", { name: /Show all/ })).toHaveCount(0);
 });
 
+test("search counts every build a word names, folds them to a dozen and opens the rest in place", async ({ page }) => {
+  for (let n = 1; n <= 14; n++) {
+    const id = crypto.randomUUID();
+    const headers = { Origin: origin(page) };
+    await page.request.post("/api/items", { headers, data: { id, title: `Crate ${n}`, note: "" } });
+    await page.request.patch(`/api/items/${id}`, { headers, data: { stage: "building" } });
+  }
+  await page.goto("/search?q=crate");
+  const builds = page.getByRole("region", { name: "Builds" });
+  await expect(builds.getByRole("heading", { name: /Builds/ })).toContainText("14");
+  await expect(builds.getByRole("listitem")).toHaveCount(12);
+  const fold = builds.getByRole("button", { name: "Show all 14" });
+  await expect(fold).toHaveAttribute("aria-expanded", "false");
+  await fold.click();
+  await expect(builds.getByRole("listitem")).toHaveCount(14);
+});
+
 test("a build's card says a change once: the chip, not the settings line again", async ({ page }) => {
   const headers = { Origin: origin(page) };
   const id = crypto.randomUUID();

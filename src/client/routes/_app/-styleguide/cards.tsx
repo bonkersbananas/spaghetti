@@ -391,6 +391,8 @@ export function CardSection() {
               from="last week"
               onOpen={() => toast.message("Opens the rest of the group in place")}
             />
+            {/* The label form, where "more from …" doesn't fit: Search's groups ("Show all 35"). */}
+            <FoldButton label="Show all 35" onOpen={() => toast.message("Opens the rest of the group in place")} />
           </GroupSection>
         </div>
       </div>

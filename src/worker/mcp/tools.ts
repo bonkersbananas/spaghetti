@@ -236,10 +236,10 @@ export const tools: Tool[] = [
       const result = await ctx.call(`/api/search?${query}`);
       if (!result.ok) return failure(result);
       const found = result.json as SearchResponse;
-      // The search answers up to 100 ideas for the app's "Show all"; an agent's reply keeps to a dozen, as before.
+      // The search answers up to 100 ideas and builds for the app's "Show all"; an agent's reply keeps to a dozen, as before.
       const sections = [
         found.twists?.length && `Twists:\n${found.twists.map(twistLine).join("\n")}`,
-        found.builds.length && `Builds:\n${found.builds.map(itemLine).join("\n")}`,
+        found.builds.length && `Builds:\n${found.builds.slice(0, 12).map(itemLine).join("\n")}`,
         found.ideas.length && `Ideas:\n${found.ideas.slice(0, 12).map(itemLine).join("\n")}`,
         found.attempts.length && `Attempts:\n${found.attempts.map(attemptLine).join("\n")}`,
       ].filter(Boolean);
