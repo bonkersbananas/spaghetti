@@ -27,7 +27,7 @@ import {
 import { PhotoRow } from "@/components/ui/PhotoRow";
 import { useTagOptions } from "@/lib/builds";
 import { cn } from "@/lib/cn";
-import { heroClick } from "@/lib/hero";
+import { FLIGHT, heroClick } from "@/lib/hero";
 import { cachedItem } from "@/lib/items";
 import { coverOf, fileThumbSrc, photoSrc } from "@/lib/previews";
 import { peopleQuery, sessionQuery } from "@/lib/queries";
@@ -98,7 +98,7 @@ export const ResultRow = forwardRef<HTMLAnchorElement, RowProps>(function Result
       link={{
         ...link,
         onPointerEnter: attempt ? () => (onPointerEnter?.(), void loadLarge()) : onPointerEnter,
-        viewTransition: true,
+        viewTransition: FLIGHT,
         onClick: (event) => {
           // A tap or click on an attempt's photo opens its photos large (ui/LargePhotos.tsx) instead of the build; the
           // rest of the row, and Enter, still lead there. A handler on the link: a button can't sit in it.
