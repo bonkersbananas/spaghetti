@@ -33,20 +33,24 @@ export function TagsSection() {
     <Section
       id="tags"
       title="Tags"
-      note="Short words people give an idea, only if they want to (40C3, Gifts, Kitchen), to narrow the inbox by. On an idea a TagChip is a fact: a soft pill after a faint #, the cross takes it off with no undo. TagButton is the quiet way to add one (no ring: the dashed ring is for offers to take); it opens TagField, a line like the “for” line with the tags in use under it. On Ideas a TagFilterChip joins the filters after a divider, most used first: a tap shows only its ideas (the ink pill), a second tap shows everything; the FilterNote under the row says what is hidden and offers the other way, “all but”, in words."
+      note="Short words people give an idea, only if they want to (40C3, Gifts, Kitchen), to narrow the inbox by. On an idea the tags are a line of TagChips above the title's chips: facts, soft pills after a faint #, the cross takes one off with no undo. TagButton is the quiet way to add one (no ring: the dashed ring is for offers to take); it opens TagField, a line like the “for” line with the tags in use under it. On Ideas a TagFilterChip joins the filters after a divider, most used first: a tap shows only its ideas (the ink pill), a second tap shows everything; the FilterNote under the row says what is hidden and offers the other way, “all but”, in words."
     >
       <div className="grid grid-cols-1 gap-8 md:grid-cols-2">
         <Panel className="flex flex-col gap-3">
           <Label>On an idea</Label>
+          {own.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {own.map((tag) => (
+                <TagChip key={tag} onRemove={() => setOwn(own.filter((other) => other !== tag))}>
+                  {tag}
+                </TagChip>
+              ))}
+            </div>
+          )}
           <div className="-ml-2.5 flex flex-wrap items-center gap-1">
             <ToggleChip appearance="quiet" tone="semolina">
               Up next
             </ToggleChip>
-            {own.map((tag) => (
-              <TagChip key={tag} onRemove={() => setOwn(own.filter((other) => other !== tag))}>
-                {tag}
-              </TagChip>
-            ))}
             {!adding && (
               <TagButton aria-label={own.length ? "Add a tag" : "Tag"} onClick={() => setAdding(true)}>
                 Tag

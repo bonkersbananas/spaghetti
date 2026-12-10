@@ -30,8 +30,8 @@ interface IdeaTitleChipsProps {
 
 /**
  * What sits under an idea's title: the "for Sam" line once someone is named, then one row of chips: the two toggles
- * (Up next, My wishlist), while nobody is named the dashed "For Sam" offer, then the quiet "Tag" that adds a tag and
- * the idea's tags (decision 0100), last so that on a phone the actions stay in view. "Tag" opens the `TagField` line under the row. On a phone the row stays one line and
+ * (Up next, My wishlist), while nobody is named the dashed "For Sam" offer, then the quiet "# Tag" that adds a tag
+ * (decision 0100). The idea's tags are a line of their own above the row, so they never push its actions out of view. "Tag" opens the `TagField` line under the row. On a phone the row stays one line and
  * scrolls sideways (`ChipRow`), the toggles first, and the offer says only the first name there ("For Sam"), so
  * a long name never pushes it onto a second line or past the screen's edge.
  */
@@ -63,6 +63,17 @@ export function IdeaTitleChips({ item, forWhom, setForWhom, readOnly }: IdeaTitl
         onOpen={() => setAsking(true)}
         onDone={() => setAsking(false)}
       />
+      {/* The idea's tags, a quiet line of their own like the "for" line, so they never push the row's actions out of
+        view on a phone; the row ends with "# Tag", which adds one. */}
+      {tags.length > 0 && (
+        <ul aria-label="Tags" className="flex flex-wrap gap-1.5">
+          {tags.map((tag) => (
+            <li key={tag}>
+              <TagChip onRemove={locked ? undefined : () => removeTag(queryClient, item, tag)}>{tag}</TagChip>
+            </li>
+          ))}
+        </ul>
+      )}
       {/* Pulled left so the quiet toggles' words line up with the title; the row runs to the screen's edge on phones.
         There the row (a scroller, which clips) is as tall as the chips' 44 px tap areas, its padding cancelled by margins. */}
       <div className="-ml-2.5">
@@ -111,12 +122,6 @@ export function IdeaTitleChips({ item, forWhom, setForWhom, readOnly }: IdeaTitl
               Tag
             </TagButton>
           )}
-          {/* The tags last: on a phone the actions before them never scroll out of sight. */}
-          {tags.map((tag) => (
-            <TagChip key={tag} onRemove={locked ? undefined : () => removeTag(queryClient, item, tag)}>
-              {tag}
-            </TagChip>
-          ))}
         </ChipRow>
       </div>
       {tagging && (

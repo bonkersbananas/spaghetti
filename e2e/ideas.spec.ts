@@ -330,6 +330,8 @@ test("on a phone the idea's chips sit on one line and every chip keeps its 44 px
       // Inside the sideways scroller (which clips both ways) each chip must still answer 7 px above and below itself.
       const missed = Array.from(group.querySelectorAll<HTMLElement>("button"))
         .filter((button) => {
+          // The row scrolls sideways when it doesn't fit ("# Tag" at its end): each chip is judged in view.
+          button.scrollIntoView({ block: "nearest", inline: "nearest" });
           const box = button.getBoundingClientRect();
           const x = box.x + box.width / 2;
           return [box.top - 7, box.bottom + 7].some((y) => document.elementFromPoint(x, y) !== button);
