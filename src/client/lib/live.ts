@@ -235,8 +235,10 @@ export function applyChanges(queryClient: QueryClient, screen: LiveScreen, respo
  * Starts following the feed; returns the cleanup. The first answer only
  * learns where the feed ends: what the screens loaded is already current.
  */
-export function followChanges(queryClient: QueryClient, screen: LiveScreen) {
+export function followChanges(queryClient: QueryClient, screen: LiveScreen, firstAnswer?: Promise<ChangesResponse>) {
   let cursor: number | null = null;
+  // Where the feed ended when the app opened, asked for before this code came (see routes/_app.tsx): used once.
+  let early = firstAnswer;
   let running: Promise<void> | null = null;
   let stopped = false;
   let timer: ReturnType<typeof setInterval> | undefined;
@@ -246,7 +248,9 @@ export function followChanges(queryClient: QueryClient, screen: LiveScreen) {
 
   async function once() {
     for (;;) {
-      const response = await api<ChangesResponse>(cursor === null ? "/changes" : `/changes?after=${cursor}`);
+      const asked = cursor === null ? early : undefined;
+      early = undefined;
+      const response = await (asked ?? api<ChangesResponse>(cursor === null ? "/changes" : `/changes?after=${cursor}`));
       if (stopped) return;
       const first = cursor === null;
       cursor = response.cursor;

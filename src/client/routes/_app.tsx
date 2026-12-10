@@ -1,3 +1,4 @@
+import type { ChangesResponse } from "@shared/changes";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Outlet, redirect, useNavigate, useRouter } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useState } from "react";
@@ -10,6 +11,7 @@ import { StatusBarCap } from "@/components/shell/StatusBarCap";
 import { sections, workshop } from "@/components/shell/sections";
 import { TabBar } from "@/components/shell/TabBar";
 import { AnswerRunProvider } from "@/lib/answer-run";
+import { api } from "@/lib/api";
 import { CaptureProvider, useCapture, useGlobalCapture } from "@/lib/capture";
 import { CONTENT_ID, focusContent } from "@/lib/focus-content";
 import { focusSearch } from "@/lib/focus-search";
@@ -124,13 +126,20 @@ function Shell() {
   useEffect(() => {
     let stop: (() => void) | undefined;
     let gone = false;
+    // Where the feed ends now: asked at once, so what the other person does before the feed's code comes isn't missed.
+    const firstAnswer = api<ChangesResponse>("/changes");
+    firstAnswer.catch(() => undefined);
     const start = () =>
       void import("@/lib/live").then((live) => {
         if (gone) return;
-        stop = live.followChanges(queryClient, {
-          pathname: () => router.state.location.pathname,
-          leave: (to) => void router.navigate({ to, replace: true }),
-        });
+        stop = live.followChanges(
+          queryClient,
+          {
+            pathname: () => router.state.location.pathname,
+            leave: (to) => void router.navigate({ to, replace: true }),
+          },
+          firstAnswer,
+        );
       });
     const timer =
       "requestIdleCallback" in window ? requestIdleCallback(start, { timeout: 4000 }) : setTimeout(start, 1500);
