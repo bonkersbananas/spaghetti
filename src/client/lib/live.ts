@@ -4,7 +4,7 @@ import { displayName } from "@shared/people";
 import type { QueryClient } from "@tanstack/react-query";
 import { toast } from "@/components/ui/Toast";
 import { agentsQuery } from "./agents-query";
-import { api, onReplay } from "./api";
+import { api } from "./api";
 import { markArrived } from "./arrived";
 import { isOnline, subscribeConnection } from "./connection";
 import { itemKeys } from "./items";
@@ -238,7 +238,7 @@ export function applyChanges(queryClient: QueryClient, screen: LiveScreen, respo
 export function followChanges(queryClient: QueryClient, screen: LiveScreen, firstAnswer?: Promise<ChangesResponse>) {
   let cursor: number | null = null;
   // Where the feed ended when the app opened, asked for before this code came (see routes/_app.tsx): used once.
-  let early = firstAnswer;
+  let earlyAnswer = firstAnswer;
   let running: Promise<void> | null = null;
   let stopped = false;
   let timer: ReturnType<typeof setInterval> | undefined;
@@ -248,14 +248,22 @@ export function followChanges(queryClient: QueryClient, screen: LiveScreen, firs
 
   async function once() {
     for (;;) {
-      const asked = cursor === null ? early : undefined;
-      early = undefined;
-      const response = await (asked ?? api<ChangesResponse>(cursor === null ? "/changes" : `/changes?after=${cursor}`));
-      if (stopped) return;
       const first = cursor === null;
+      let early = false;
+      let response: ChangesResponse | undefined;
+      if (first && earlyAnswer) {
+        // Asked at mount, before this code came: used once, and only if it got an answer.
+        const asked = earlyAnswer;
+        earlyAnswer = undefined;
+        response = await asked.catch(() => undefined);
+        early = response !== undefined;
+      }
+      response ??= await api<ChangesResponse>(first ? "/changes" : `/changes?after=${cursor}`);
+      if (stopped) return;
       cursor = response.cursor;
       if (!first) applyChanges(queryClient, screen, response);
-      if (!response.more) return;
+      // An early answer is as old as the app: ask again at once for what happened since.
+      if (!response.more && !early) return;
     }
   }
 
@@ -294,11 +302,6 @@ export function followChanges(queryClient: QueryClient, screen: LiveScreen, firs
     wasOnline = now;
   });
   start();
-  // An answer from the server's memory is as of the first send: what is on screen may have been written from it over
-  // something newer. Rare (only after a lost answer): everything shown is fetched again.
-  const stopReplays = onReplay(() => {
-    void queryClient.invalidateQueries();
-  });
 
   return () => {
     stopped = true;
@@ -306,6 +309,5 @@ export function followChanges(queryClient: QueryClient, screen: LiveScreen, firs
     document.removeEventListener("visibilitychange", onVisibility);
     window.removeEventListener("focus", onFocus);
     unsubscribe();
-    stopReplays();
   };
 }

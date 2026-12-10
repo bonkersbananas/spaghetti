@@ -16,7 +16,7 @@ export class ApiError extends Error {
 }
 
 const replayListeners = new Set<() => void>();
-/** Calls `listener` after every answer given from the server's memory (lib/live.ts fetches the screen again). */
+/** Calls `listener` after every answer given from the server's memory (routes/_app.tsx fetches the screen again). */
 export function onReplay(listener: () => void) {
   replayListeners.add(listener);
   return () => replayListeners.delete(listener);

@@ -344,3 +344,54 @@ test("an open Today page learns within a few seconds that a print about to end h
   await expect(page.getByText(/Off the bed/).first()).toBeVisible({ timeout: 5000 });
   console.log(`print ended to card changed: ${Date.now() - ended} ms`);
 });
+
+test("a feed whose code fails to load once is loaded again, and then follows the other person", async ({
+  page,
+  browser,
+}) => {
+  const samContext = await browser.newContext({ viewport: page.viewportSize(), baseURL: origin() });
+  const samPage = await samContext.newPage();
+  await signInAs(page, alex);
+  await signInAs(samPage, sam);
+
+  let refused = 0;
+  await page.route(/\/assets\/live-[\w-]+\.js/, (route) => {
+    if (refused++ === 0) return route.abort("failed");
+    return route.continue();
+  });
+  await page.goto("/ideas");
+  // The first try is refused; the second (a couple of seconds on) is not.
+  await expect.poll(() => refused, { timeout: 15_000 }).toBeGreaterThanOrEqual(2);
+
+  await create(samPage, { id: crypto.randomUUID(), title: "Sam's retried idea" });
+  const ideas = page.getByRole("list", { name: "Ideas" });
+  await expect
+    .poll(
+      async () => {
+        await focus(page);
+        return ideas.getByRole("link", { name: /Sam's retried idea/ }).count();
+      },
+      { timeout: 15_000 },
+    )
+    .toBe(1);
+  await samContext.close();
+});
+
+test("a feed whose first answer was lost asks again as it starts, not ten seconds later", async ({ page }) => {
+  await signInAs(page, alex);
+  const asked: number[] = [];
+  let lost = false;
+  await page.route(/\/api\/changes(\?|$)/, (route) => {
+    asked.push(Date.now());
+    if (!lost) {
+      lost = true;
+      return route.abort("failed");
+    }
+    return route.continue();
+  });
+  const opened = Date.now();
+  await page.goto("/ideas");
+  // The lost answer at mount; the feed starts once the app is idle (4 s at most) and asks at once.
+  await expect.poll(() => asked.length, { timeout: 8000 }).toBeGreaterThanOrEqual(2);
+  expect((asked[1] ?? Infinity) - opened).toBeLessThan(8000);
+});
