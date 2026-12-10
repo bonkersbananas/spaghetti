@@ -15,7 +15,8 @@ import { ToggleChip } from "@/components/ui/Chip";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { TextField } from "@/components/ui/Field";
 import { ChipRow } from "@/components/ui/FilterChips";
-import { ExpandIcon, RecentIcon, SearchIcon, TagIcon } from "@/components/ui/icons";
+import { FoldButton } from "@/components/ui/FoldButton";
+import { RecentIcon, SearchIcon, TagIcon } from "@/components/ui/icons";
 import { Kbd } from "@/components/ui/Kbd";
 import { Overline } from "@/components/ui/Overline";
 import { RowSkeleton } from "@/components/ui/Skeleton";
@@ -72,6 +73,8 @@ interface Group {
 
 /** Failures shown under what fixed them before "Show all". */
 const FAILURES_FOLDED = 3;
+/** Ideas and builds shown before "Show all": a tag or a word can name dozens, so the group says how many and opens on a tap. */
+const ITEMS_FOLDED = 12;
 
 /** An attempt that worked: the answer to "what worked". */
 const didWork = (r: Result): r is Extract<Result, { kind: "attempt" }> =>
@@ -123,6 +126,10 @@ function Search() {
   const searchKey = `${q}|${JSON.stringify(filters)}`;
   const [allFailuresFor, setAllFailuresFor] = useState<string | null>(null);
   const allFailures = allFailuresFor === searchKey;
+  const [allItemsFor, setAllItemsFor] = useState<{ key: string; groups: string[] }>({ key: "", groups: [] });
+  const opened = (label: string) => allItemsFor.key === searchKey && allItemsFor.groups.includes(label);
+  const allIdeas = opened("Ideas");
+  const allBuilds = opened("Builds");
 
   const failureOptions = useTagOptions("failure");
   const successOptions = useTagOptions("success");
@@ -150,13 +157,17 @@ function Search() {
       for (const r of attempts) if (isFailure(r.hit.attempt.outcome) && !wrongRows.includes(r)) wrongRows.push(r);
     }
     const lead = (r: (typeof attempts)[number]) => !wrongRows.includes(r);
+    const buildRows = shown.builds.map((hit) => ({ kind: "item" as const, hit, link: itemLink(hit) }));
     const builds: Group = {
       label: "Builds",
-      rows: shown.builds.map((hit) => ({ kind: "item" as const, hit, link: itemLink(hit) })),
+      rows: allBuilds ? buildRows : buildRows.slice(0, ITEMS_FOLDED),
+      total: buildRows.length,
     };
+    const ideaRows = shown.ideas.map((hit) => ({ kind: "item" as const, hit, link: itemLink(hit) }));
     const ideas: Group = {
       label: "Ideas",
-      rows: shown.ideas.map((hit) => ({ kind: "item" as const, hit, link: itemLink(hit) })),
+      rows: allIdeas ? ideaRows : ideaRows.slice(0, ITEMS_FOLDED),
+      total: ideaRows.length,
     };
     // Words of a material, setting, tag, outcome or a question: the prints answer first (what worked, or what went
     // wrong), and recipes, twists and the rest follow as quiet rows. Any other word is a name: that build or idea leads.
@@ -204,7 +215,7 @@ function Search() {
       },
     ];
     return groups;
-  }, [shown, allFailures, filters.outcome, filters.tag, filters.material, tagWords]);
+  }, [shown, allFailures, allIdeas, allBuilds, filters.outcome, filters.tag, filters.material, tagWords]);
   const list = useMemo(() => groups.flatMap((group) => group.rows), [groups]);
   // The first answers are made ready to open (their data and page code), so a tap on one draws the page whole.
   const warm = useMemo(
@@ -461,20 +472,20 @@ function Search() {
                           </Overline>
                           <ol className="-mx-2 flex flex-col gap-1">{rows.map(row)}</ol>
                           {all > rows.length && (
-                            <Button
-                              variant="quiet"
-                              size="sm"
-                              icon={ExpandIcon}
-                              className="mt-1 -ml-2"
-                              onClick={() => {
+                            <FoldButton
+                              label={`Show all ${all}`}
+                              onOpen={() => {
                                 // The button goes: the first row it brings in takes the focus, so the keyboard keeps its place.
                                 const next = list.indexOf(rows[rows.length - 1] as Result) + 1;
-                                setAllFailuresFor(searchKey);
+                                if (label === "Ideas" || label === "Builds") {
+                                  setAllItemsFor((now) => ({
+                                    key: searchKey,
+                                    groups: [...(now.key === searchKey ? now.groups : []), label],
+                                  }));
+                                } else setAllFailuresFor(searchKey);
                                 requestAnimationFrame(() => refs.current[next]?.focus());
                               }}
-                            >
-                              Show all {all}
-                            </Button>
+                            />
                           )}
                         </section>
                       ),

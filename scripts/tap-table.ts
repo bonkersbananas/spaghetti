@@ -67,11 +67,11 @@ async function closeDialog(page: Page) {
   await page.keyboard.press("Escape");
   await page.locator("[role=dialog]").waitFor({ state: "detached" });
 }
-// A section with news for you is "Something new Journal" in the phone's tab bar.
+// A section with news for you is "Journal , something new" in the phone's tab bar (the browser puts a space before the comma).
 const navLink = (env: Env, name: string) =>
   env.page
     .getByRole("navigation", { name: "Sections" })
-    .getByRole("link", { name: new RegExp(`^(Something new )?${name}$`) });
+    .getByRole("link", { name: new RegExp(`^${name}( , something new)?$`) });
 
 /** An idea made through the API, so a delete never touches the seed. */
 async function makeIdea(env: Env, title: string) {
