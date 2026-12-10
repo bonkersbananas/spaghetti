@@ -12,7 +12,8 @@ import { Hash } from "./Tags";
  */
 function withinLimit(value: string): string {
   const kept = cleanTag(value);
-  if ([...kept].length < MAX_TAG_LENGTH) return value;
+  // Full when one more letter would add nothing (also when the 32nd place is a space that the save trims).
+  if (cleanTag(`${value}x`) !== kept) return value;
   let cut = value;
   while (cut && cleanTag(cut.slice(0, -1)) === kept) cut = cut.slice(0, -1);
   return cut;

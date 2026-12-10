@@ -153,6 +153,10 @@ test("search says an idea matched its tag, and the tag field stops at the limit 
   await field.pressSequentially("Chaos Communication Congress 2026");
   await expect(field).toHaveValue("Chaos Communication Congress 202");
   await expect(page.getByText("32 of 32")).toBeVisible();
+  // A space in the 32nd place does not open the limit again: the field stays at what the save keeps.
+  await field.fill("");
+  await field.pressSequentially(`${"a".repeat(31)} and more words after it`);
+  await expect(field).toHaveValue("a".repeat(32));
   // A hashtag's # is not kept, so it takes no room.
   await field.fill("");
   await field.pressSequentially("#Chaos Communication Congress 2026");
