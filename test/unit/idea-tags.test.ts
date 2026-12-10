@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { tagOffers, withoutTag, withTag } from "../../src/shared/idea-tag-edits.ts";
-import { cleanTag, filterByTag, tagKey, tagUses } from "../../src/shared/idea-tags.ts";
+import { cleanTag, filterByTag, MAX_TAG_LENGTH, tagKey, tagUses, tagUsesAmong } from "../../src/shared/idea-tags.ts";
 
 describe("idea tags", () => {
   it("cleans what people type: spaces, a hashtag, commas, length", () => {
@@ -27,6 +27,26 @@ describe("idea tags", () => {
       ["Gifts", 1],
       ["Kitchen", 1],
     ]);
+  });
+
+  it("counts each tag among the ideas a filter keeps, in the order of all of them", () => {
+    const [a, b, c, d] = [{ tags: ["40C3", "Gifts"] }, { tags: ["40C3"] }, { tags: ["Gifts"] }, { tags: ["Gifts"] }];
+    const all = [a, b, c, d];
+    expect(tagUsesAmong(all, [a, b]).map((use) => [use.label, use.count])).toEqual([
+      ["Gifts", 1],
+      ["40C3", 2],
+    ]);
+    expect(tagUsesAmong(all, [c]).map((use) => [use.label, use.count])).toEqual([
+      ["Gifts", 1],
+      ["40C3", 0],
+    ]);
+  });
+
+  it("clips a tag at the limit the tag field stops at", () => {
+    const long = "Chaos Communication Congress 2026";
+    expect([...long]).toHaveLength(33);
+    expect(cleanTag(long)).toBe("Chaos Communication Congress 202");
+    expect([...cleanTag("x".repeat(80))]).toHaveLength(MAX_TAG_LENGTH);
   });
 
   it("filters to only a tag, or to all but it", () => {

@@ -8,6 +8,7 @@ import {
   SNIPPET_OPEN,
   searchTerms,
   snippetSegments,
+  tagMatch,
 } from "../../src/shared/search.ts";
 
 describe("searchTerms", () => {
@@ -116,5 +117,15 @@ describe("excerpt", () => {
     expect(cut).toContain("12");
     expect(cut.startsWith("…")).toBe(true);
     expect(excerpt(long, terms("garden"), 24).startsWith("garden")).toBe(true);
+  });
+});
+
+describe("tagMatch", () => {
+  const terms = (query: string) => searchTerms(query);
+  it("names the tags that are the only reason a thing was found", () => {
+    expect(tagMatch(["40C3", "Gifts"], ["Untitled idea", ""], terms("40c3"))).toEqual(["40C3"]);
+    expect(tagMatch(["40C3"], ["Badge holder for 40C3", ""], terms("40c3"))).toEqual([]);
+    expect(tagMatch(["40C3"], ["Badge holder", ""], terms("badge 40c3"))).toEqual(["40C3"]);
+    expect(tagMatch(["Gifts"], ["Badge holder", ""], terms("badge"))).toEqual([]);
   });
 });

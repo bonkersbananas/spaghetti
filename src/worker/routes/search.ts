@@ -67,6 +67,7 @@ import { apiError, toApiPhoto } from "../http.ts";
 import { gramsFor } from "../ledger.ts";
 import { linkTitles } from "../link-titles.ts";
 import { creditedSql, itemCreditedSql, printerAgents } from "../prints.ts";
+import { tagsFor } from "./item-tags.ts";
 import { liveRecipes } from "./recipes.ts";
 import { toApiSpool } from "./spools.ts";
 import { liveTwists } from "./twists.ts";
@@ -271,9 +272,10 @@ async function itemHits(
     .from(printJobs)
     .innerJoin(attempts, eq(attempts.id, printJobs.attemptId))
     .where(inArray(attempts.itemId, ids));
-  const [itemPhotos, pageTitles] = await Promise.all([
+  const [itemPhotos, pageTitles, itemTagLabels] = await Promise.all([
     livePhotos(db, ids, new Set(itemAttempts.map((row) => row.id))),
     linkTitles(db, rows),
+    tagsFor(db, ids),
   ]);
   return found.flatMap(({ id, snippet, comment }) => {
     const item = rows.find((row) => row.id === id);
@@ -301,6 +303,7 @@ async function itemHits(
           archivedAt: item.archivedAt?.getTime() ?? null,
           linkTitle: pageTitles.get(item.id) ?? null,
         },
+        tags: itemTagLabels.get(item.id) ?? [],
         attempts: own.length,
         lastOutcome: (last?.row.outcome ?? null) as Outcome | null,
         lastEndedAt: last?.row.endedAt?.getTime() ?? null,

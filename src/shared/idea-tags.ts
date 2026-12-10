@@ -81,3 +81,12 @@ export function filterByTag<T extends { tags?: readonly string[] }>(
   if (!filter) return [...items];
   return items.filter((item) => hasTag(item, filter.key) === (filter.mode === "only"));
 }
+
+/**
+ * The tag chips of a filter row: every tag the `all` ideas use, each counted among the `shown` ones, so a number says how
+ * many ideas picking the chip would leave on the screen (0 when the other filters hide them all). Same order as `all`.
+ */
+export function tagUsesAmong<T extends { tags?: readonly string[] }>(all: readonly T[], shown: readonly T[]): TagUse[] {
+  const counts = new Map(tagUses(shown).map((use) => [use.key, use.count]));
+  return tagUses(all).map((use) => ({ ...use, count: counts.get(use.key) ?? 0 }));
+}

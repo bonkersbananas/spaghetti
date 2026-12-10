@@ -4,7 +4,20 @@ import { useEffect, useId, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import { ToggleChip } from "./Chip";
 import { ChipRow } from "./FilterChips";
-import { Hash } from "./Tags";
+import { Hash } from "./Hash";
+
+/**
+ * What is typed, cut where the tag it makes (as `cleanTag` keeps it: no "#", commas or doubled spaces) is full: the
+ * field stops at what the save keeps, however it was typed or pasted.
+ */
+function withinLimit(value: string): string {
+  const kept = cleanTag(value);
+  // Full when one more letter would add nothing (also when the 32nd place is a space that the save trims).
+  if (cleanTag(`${value}x`) !== kept) return value;
+  let cut = value;
+  while (cut && cleanTag(cut.slice(0, -1)) === kept) cut = cut.slice(0, -1);
+  return cut;
+}
 
 interface TagFieldProps {
   /** The tags in use, most used first: offered as you type, one tap to add. */
@@ -27,6 +40,10 @@ export default function TagField({ uses, own, onAdd, onClose, className }: TagFi
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
   const [typed, setTyped] = useState("");
+  const limitId = useId();
+  // The limit is said before it bites: the field stops at it, so the last few characters show how many are left.
+  const length = [...cleanTag(typed)].length;
+  const nearLimit = length >= MAX_TAG_LENGTH - 6;
   const offers = tagOffers(uses, typed, own);
   useEffect(() => {
     input.current?.focus({ preventScroll: true });
@@ -45,14 +62,14 @@ export default function TagField({ uses, own, onAdd, onClose, className }: TagFi
           ref={input}
           id={id}
           type="text"
-          maxLength={MAX_TAG_LENGTH + 4}
           autoComplete="off"
           autoCapitalize="off"
           enterKeyHint="done"
           placeholder={uses.length ? "a word, or pick one below" : "a word: 40C3, Gifts, Kitchen…"}
           className="text-ink placeholder:text-ink-faint min-w-0 flex-1 bg-transparent py-1 focus:shadow-none"
           value={typed}
-          onChange={(event) => setTyped(event.target.value)}
+          aria-describedby={nearLimit ? limitId : undefined}
+          onChange={(event) => setTyped(withinLimit(event.target.value))}
           onKeyDown={(event) => {
             if (event.key === "Escape") {
               event.preventDefault();
@@ -73,6 +90,11 @@ export default function TagField({ uses, own, onAdd, onClose, className }: TagFi
           }}
         />
       </div>
+      {nearLimit && (
+        <p id={limitId} className="text-small text-ink-faint tabular px-0.5">
+          {length} of {MAX_TAG_LENGTH}
+        </p>
+      )}
       {offers.length > 0 && (
         <ChipRow label="Tags in use" wrap className="py-0">
           {offers.map((use) => (

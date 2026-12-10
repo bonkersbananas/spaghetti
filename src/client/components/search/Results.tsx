@@ -3,7 +3,7 @@ import { outcomeLabel, type TagKind, tagLabel } from "@shared/attempts";
 import { itemName, noteAfterName } from "@shared/item-name";
 import { displayName } from "@shared/people";
 import { isOffTheBed } from "@shared/print-progress";
-import { excerpt, highlight, printNameMatch, type SearchTerm, snippetSegments } from "@shared/search";
+import { excerpt, highlight, printNameMatch, type SearchTerm, snippetSegments, tagMatch } from "@shared/search";
 import { inlineTime, relativeTime } from "@shared/time";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { LinkProps } from "@tanstack/react-router";
@@ -13,6 +13,7 @@ import { SettingsLine } from "@/components/builds/SettingsLine";
 import { filamentNames, summarizeSettings } from "@/components/builds/settings";
 import { ACTION_ROOM, ActionCard } from "@/components/ui/ActionCard";
 import { Chip } from "@/components/ui/Chip";
+import { Hash } from "@/components/ui/Hash";
 import { Highlight } from "@/components/ui/Highlight";
 import {
   BuildsIcon,
@@ -169,6 +170,20 @@ function PrintNameLine({ name, terms }: { name: string | null; terms: readonly S
       <PrinterIcon size={14} aria-hidden className="text-ink-faint shrink-0" />
       <span className="sr-only">Printed as </span>
       <Highlight text={excerpt(name, terms, 28)} terms={terms} className="min-w-0 truncate" />
+    </span>
+  );
+}
+
+/** The tags that were the reason an idea or build was found, as one quiet line (a hash and the tag), like the print's name. */
+function TagLine({ tags, terms }: { tags: readonly string[]; terms: readonly SearchTerm[] }) {
+  if (!tags.length) return null;
+  return (
+    <span className="text-small text-ink-faint flex items-center gap-1.5">
+      <span className="sr-only">Tagged </span>
+      <span aria-hidden className="inline-flex w-3.5 shrink-0 justify-center">
+        <Hash className="text-ink-faint" />
+      </span>
+      <Highlight text={tags.join(" · ")} terms={terms} className="min-w-0 truncate" />
     </span>
   );
 }
@@ -430,6 +445,16 @@ export const ItemResult = forwardRef<HTMLAnchorElement, ItemResultProps>(functio
     ],
     terms,
   );
+  const shownTags = tagMatch(
+    hit.tags ?? [],
+    [
+      name.from === "none" ? "" : name.text,
+      item.note,
+      shownName ?? "",
+      hit.snippet ? (snippet?.map((piece) => piece.text).join("") ?? "") : "",
+    ],
+    terms,
+  );
   return (
     <ResultRow
       ref={ref}
@@ -484,6 +509,7 @@ export const ItemResult = forwardRef<HTMLAnchorElement, ItemResultProps>(functio
         ))
       )}
       <PrintNameLine name={shownName} terms={terms} />
+      <TagLine tags={shownTags} terms={terms} />
     </ResultRow>
   );
 });

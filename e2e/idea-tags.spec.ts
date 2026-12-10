@@ -132,3 +132,60 @@ test("a capture made while a tag filter is on stays in view", async ({ page }) =
   await expect(page.getByText("Only 40C3 · 1 hidden")).toBeVisible();
   await expect(inbox.getByText("Cable chain", { exact: true })).toHaveCount(0);
 });
+
+test("search says an idea matched its tag, and the tag field stops at the limit the save keeps @phone", async ({
+  page,
+}) => {
+  const id = crypto.randomUUID();
+  await page.request.post("/api/items", {
+    headers: { Origin: origin(page) },
+    data: { id, note: "", createdAt: Date.now() - 40 * DAY, tags: ["Zorbulon"] },
+  });
+  await page.goto("/search?q=zorbulon");
+  const hit = page.getByRole("link", { name: /Untitled idea/ }).first();
+  await expect(hit).toBeVisible();
+  await expect(hit.getByText("Tagged")).toHaveCount(1);
+  await expect(hit).toContainText("Zorbulon");
+  // The field takes what the save keeps: no more, and it says so before the end.
+  await page.goto(`/ideas/${id}`);
+  await page.getByRole("button", { name: "Tag", exact: true }).click();
+  const field = page.getByRole("textbox", { name: "tag", exact: true });
+  await field.pressSequentially("Chaos Communication Congress 2026");
+  await expect(field).toHaveValue("Chaos Communication Congress 202");
+  await expect(page.getByText("32 of 32")).toBeVisible();
+  // A space in the 32nd place does not open the limit again: the field stays at what the save keeps.
+  await field.fill("");
+  await field.pressSequentially(`${"a".repeat(31)} and more words after it`);
+  await expect(field).toHaveValue("a".repeat(32));
+  // A hashtag's # is not kept, so it takes no room.
+  await field.fill("");
+  await field.pressSequentially("#Chaos Communication Congress 2026");
+  await expect(field).toHaveValue("#Chaos Communication Congress 202");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => tagsOnServer(page, id)).toEqual(["Zorbulon", "Chaos Communication Congress 202"]);
+});
+
+test("the model chips count what they leave under a tag, and a chip at 0 says what is filtered", async ({ page }) => {
+  const MODEL = "https://makerworld.com/en/models/487213-drawer-bins";
+  const make = (title: string, note: string, tags: string[]) =>
+    page.request.post("/api/items", {
+      headers: { Origin: origin(page) },
+      data: { id: crypto.randomUUID(), title, note, createdAt: Date.now() - 40 * DAY, tags },
+    });
+  await make("Gift box", MODEL, ["Gifts"]);
+  await make("Gift tag", "no model", ["Gifts"]);
+  await make("Gift card", "no model", ["Gifts"]);
+  await make("Drawer bin", MODEL, ["Kitchen"]);
+  await make("Drawer bin 2", MODEL, ["Kitchen"]);
+  await page.goto("/ideas");
+  await expect(page.getByRole("button", { name: /^Has a model/ })).toContainText("3");
+  await page.getByRole("button", { name: /^Gifts,/ }).click();
+  await expect(page.getByRole("button", { name: /^Has a model/ })).toContainText("1");
+  await expect(page.getByRole("button", { name: /^Needs designing/ })).toContainText("2");
+  // Kitchen under "Needs designing" is a chip at 0: its tap lands on words, not a blank grid.
+  await page.getByRole("button", { name: /^Gifts,/ }).click();
+  await page.getByRole("button", { name: /^Needs designing/ }).click();
+  await expect(page.getByRole("button", { name: /^Kitchen, 0/ })).toBeVisible();
+  await page.getByRole("button", { name: /^Kitchen, 0/ }).click();
+  await expect(page.getByText(/Every idea tagged Kitchen has a model/)).toBeVisible();
+});
