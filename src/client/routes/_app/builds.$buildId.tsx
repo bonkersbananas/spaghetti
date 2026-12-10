@@ -1,6 +1,7 @@
 import type { Recipe } from "@shared/api";
 import { asksWhichBuild, creditedTo, isOutcome, type Outcome, tagLabel } from "@shared/attempts";
 import { beganAsIdea } from "@shared/deleted";
+import { MAX_NOTE } from "@shared/item-words";
 import { modelOf } from "@shared/model-mark";
 import { attemptPartsLabel } from "@shared/parts";
 import { isOffTheBed } from "@shared/print-progress";
@@ -843,6 +844,7 @@ function Build({ item }: { item: ItemView }) {
                 <NoteField
                   value={note}
                   onChange={setNote}
+                  maxLength={MAX_NOTE}
                   readOnly={readOnly}
                   placeholder="Notes for the whole build: the plan, a link, what to try next…"
                   model={model}

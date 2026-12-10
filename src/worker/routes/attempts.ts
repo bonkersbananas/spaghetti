@@ -14,6 +14,7 @@ import {
   SUPPORT_TYPES,
   unionTags,
 } from "../../shared/attempts.ts";
+import { clipText, MAX_KEPT_NOTE, noteFits } from "../../shared/item-words.ts";
 import { type AttemptPart, MAX_PART_QUANTITY, MAX_PARTS, zeroCounts } from "../../shared/parts.ts";
 import { afterChange, itemOfAttempt, recordChange } from "../changes.ts";
 import { coachAfterAnswer, coachesByAttempt } from "../coach/run.ts";
@@ -77,10 +78,8 @@ const slug = z
   .string()
   .max(48)
   .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/);
-const slugs = z
-  .array(slug)
-  .max(40)
-  .transform((list) => [...new Set(list)]);
+// More than 40 are cut to the first 40, never refused (an attempt refused from the outbox is lost).
+const slugs = z.array(slug).transform((list) => [...new Set(list)].slice(0, 40));
 
 /** What an attempt printed: a part and its good pieces, each part once. */
 const attemptParts = z
@@ -93,7 +92,11 @@ const attemptParts = z
 
 const outcome = z.enum(OUTCOMES).nullable();
 const printedAt = z.number().int().positive();
-const note = z.string().max(20_000);
+/**
+ * An attempt's note, as an idea's (shared/item-words.ts): a new one or a finish's (the capture sheet adds its words to
+ * a print, from the outbox) is kept whole, up to MAX_KEPT_NOTE; a change may be up to MAX_NOTE or shrink a longer one.
+ */
+const note = z.string().transform((text) => clipText(text, MAX_KEPT_NOTE));
 
 /** What the printer bridge says about a print it files (decision 0076). */
 const printFacts = z.object({
@@ -332,6 +335,9 @@ export const attemptRoutes = new Hono<AppEnv>()
     const found = await findLive(db, c.req.param("id"));
     if (!found) return apiError(c, 404, "not_found", notFound);
     const current = found.attempt;
+    if (parsed.data.note !== undefined && !noteFits(parsed.data.note, current.note)) {
+      return apiError(c, 400, "too_long", "That note is too long.");
+    }
     const {
       printedAt: printedTime,
       endedAt: endedTime,

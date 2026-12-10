@@ -184,7 +184,7 @@ Any endpoint or client write is a write path: read [docs/save-layer.md](docs/sav
 
 1. Add a router in `src/worker/routes/<resource>.ts` (`new Hono<AppEnv>()`), using `c.var.db` (Drizzle) and `c.var.user` (the signed-in person).
 2. Mount it in `src/worker/app.ts`. Routes mounted after `.use(requireAuth)` need a session or a token; `test/worker/auth-guard.test.ts` walks every route and fails for one that answers without them, unless it is on its public list (add it there only on purpose, and say why in [docs/security.md](docs/security.md)).
-3. Put request/response types in `src/shared/api.ts`; validate input with zod; return errors with `apiError(c, status, code, message)`.
+3. Put request/response types in `src/shared/api.ts`; validate input with zod; return errors with `apiError(c, status, code, message)`. A new limit on a write that carries what people typed (a capture, an attempt, a finish, anything the outbox sends) must clip or keep on the server, never refuse: the outbox can't put a refused capture back (`shared/item-words.ts` keeps a capture's long title and note; tags are clipped the same way).
 4. Call it from the client through `api()` in `src/client/lib/api.ts`, wrapped in a `queryOptions` in `lib/queries.ts`. Mutations update the cache optimistically (`onMutate`) and roll back on error, so taps feel instant.
 5. Test it in `test/worker/` with `request()` and `signIn()` from `helpers.ts`; call `resetDb()` in `beforeEach` (storage is shared by the tests in a file).
 

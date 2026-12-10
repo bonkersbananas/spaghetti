@@ -82,7 +82,7 @@ describe("items", () => {
     expect((await createItem({ createdAt: Date.now() + 1e9 })).createdAt).toBeLessThanOrEqual(Date.now());
   });
 
-  it("rejects ids that aren't UUIDs and overlong text", async () => {
+  it("rejects ids that aren't UUIDs, and keeps overlong text (words-kept.test.ts)", async () => {
     const bad = await request("/api/items", { method: "POST", cookie, json: { id: "../etc" } });
     expect(bad.status).toBe(400);
     const long = await request("/api/items", {
@@ -90,7 +90,7 @@ describe("items", () => {
       cookie,
       json: { id: crypto.randomUUID(), title: "x".repeat(201) },
     });
-    expect(long.status).toBe(400);
+    expect(long.status).toBe(201);
   });
 
   it("lists newest first", async () => {

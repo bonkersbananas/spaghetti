@@ -12,6 +12,7 @@ import {
 } from "../../shared/api.ts";
 import { beganAsIdea } from "../../shared/deleted.ts";
 import { cleanTag, MAX_TAGS, tagKey } from "../../shared/idea-tags.ts";
+import { keepCaptureWords, MAX_NOTE, MAX_TITLE, noteFits } from "../../shared/item-words.ts";
 import { tidyModelLinks } from "../../shared/model-mark.ts";
 import { movedText, NOTE_JOIN, withMoved, withoutMoved } from "../../shared/move.ts";
 import { NAMING_TIMEOUT_MS } from "../../shared/naming.ts";
@@ -59,22 +60,34 @@ import { reactionsFor } from "./reactions.ts";
 const id = z.uuid();
 const title = z
   .string()
-  .max(200)
+  .max(MAX_TITLE)
   .transform((value) => value.trim() || null)
   .nullable();
-const MAX_NOTE = 20_000;
 const note = z.string().max(MAX_NOTE);
 
+/**
+ * A capture is never refused for its words (a capture refused is a capture lost: the outbox can't put it back). A title
+ * or note past the limits is kept by keepCaptureWords; a photo count past 100 counts as 100.
+ */
 const createItem = z.object({
   id,
-  title: title.optional(),
-  note: note.optional(),
+  title: z
+    .string()
+    .transform((value) => value.trim() || null)
+    .nullable()
+    .optional(),
+  note: z.string().optional(),
   createdAt: z.number().int().positive().optional(),
   stage: z.enum(["idea", "building"]).optional(),
   /** The twist it prints (a build made from a twist). */
   twistId: id.optional(),
   /** How many photos the capture is sending after it: Claude's naming of an untitled idea starts at once (0072). */
-  photos: z.number().int().min(0).max(100).optional(),
+  photos: z
+    .number()
+    .int()
+    .min(0)
+    .transform((count) => Math.min(count, 100))
+    .optional(),
   /**
    * Its tags (decision 0100), as typed: kept only when this request makes the item, and never a reason to refuse it
    * (a capture refused is a capture lost): the first 12 distinct ones are kept, each cut to 32 characters.
@@ -85,7 +98,11 @@ const createItem = z.object({
 });
 const updateItem = z.object({
   title: title.optional(),
-  note: note.optional(),
+  /** Up to MAX_NOTE, or no longer than the note it replaces (noteFits: checked once the item is read). */
+  note: z
+    .string()
+    .optional()
+    .describe(`Up to ${MAX_NOTE} characters, or no longer than the note it replaces; longer is refused (too_long).`),
   stage: z.enum(ITEM_STAGES).optional(),
   coverPhotoId: id.nullable().optional(),
   /** true: at the end of the queue; false or null: off it; a number: that place (the undo of taking it off). */
@@ -124,13 +141,13 @@ const unscrap = z.object({
 });
 /** Moves an idea's photos and note into a build, or into one of its attempts. */
 /** The words typed on an idea after it was moved: each is null (or empty) when it didn't change. */
+// Not refused for their length: they are what the outbox sent as a capture (kept whole, keepCaptureWords); the note
+// they would make is checked against MAX_NOTE below, and too long says so with the words (lib/idea-moved.ts).
 export const movedWords = z.object({
-  title: z.string().max(200).nullable().optional(),
-  note: z.string().max(MAX_NOTE).nullable().optional(),
+  title: z.string().nullable().optional(),
+  note: z.string().nullable().optional(),
   /** The idea's words as this phone first sent them: what the typed words were typed over (not the other phone's). */
-  from: z
-    .object({ title: z.string().max(200).nullable().optional(), note: z.string().max(MAX_NOTE).optional() })
-    .optional(),
+  from: z.object({ title: z.string().nullable().optional(), note: z.string().optional() }).optional(),
 });
 const moveInto = z.object({ targetId: id, attemptId: id.nullable().optional() });
 /** The undo of a move: the photos' old places, and the note that was taken out of the idea. */
@@ -482,7 +499,14 @@ export const itemRoutes = new Hono<AppEnv>()
     const starts = parsed.data.stage === "building";
     if (!canUse(c, starts ? "attempts" : "capture")) return missingScope(c, [starts ? "attempts" : "capture"]);
     const now = Date.now();
-    const { id: itemId, title: itemTitle, note: itemNote, createdAt, stage = "idea", twistId } = parsed.data;
+    const { id: itemId, createdAt, stage = "idea" } = parsed.data;
+    const { title: itemTitle, note: itemNote } = keepCaptureWords(parsed.data.title ?? null, parsed.data.note ?? "");
+    // A twist deleted for good before the build that prints it arrived: the build is made without the link. One in
+    // Deleted keeps it (an Undo brings the twist back).
+    const twistId = parsed.data.twistId
+      ? ((await c.var.db.select({ id: twists.id }).from(twists).where(eq(twists.id, parsed.data.twistId)).get())?.id ??
+        null)
+      : null;
     // A capture made offline keeps the time it was made, but never one in the future.
     const created = new Date(Math.min(createdAt ?? now, now));
     // Tags come with the item only when this request makes it, in the same batch (each insert chained on the one
@@ -507,9 +531,9 @@ export const itemRoutes = new Hono<AppEnv>()
           id: itemId,
           title: itemTitle ?? null,
           // A model page's link is kept without ?from=search and the like (the client tidies the same way).
-          note: tidyModelLinks(itemNote ?? ""),
+          note: tidyModelLinks(itemNote),
           stage,
-          twistId: twistId ?? null,
+          twistId,
           // A build started from scratch starts when it was made.
           startedAt: stage === "building" ? created : null,
           createdBy: c.var.user.id,
@@ -639,6 +663,9 @@ export const itemRoutes = new Hono<AppEnv>()
       .where(and(eq(items.id, itemId), isNull(items.deletedAt)))
       .get();
     if (!current) return apiError(c, 404, "not_found", notFound);
+    if (changes.note !== undefined && !noteFits(changes.note, current.note)) {
+      return apiError(c, 400, "too_long", "That note is too long.");
+    }
     if (archived && (stage ?? current.stage) !== "idea") {
       return apiError(c, 409, "not_an_idea", "Only an idea is archived.");
     }

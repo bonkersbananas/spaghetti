@@ -4449,19 +4449,13 @@
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                   },
                   "title": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "maxLength": 200
-                      },
-                      {
-                        "type": "null"
-                      }
+                    "type": [
+                      "string",
+                      "null"
                     ]
                   },
                   "note": {
-                    "type": "string",
-                    "maxLength": 20000
+                    "type": "string"
                   },
                   "createdAt": {
                     "type": "integer",
@@ -4483,7 +4477,7 @@
                   "photos": {
                     "type": "integer",
                     "minimum": 0,
-                    "maximum": 100
+                    "maximum": 9007199254740991
                   },
                   "tags": {
                     "type": "array",
@@ -4800,8 +4794,8 @@
                     ]
                   },
                   "note": {
-                    "type": "string",
-                    "maxLength": 20000
+                    "description": "Up to 20000 characters, or no longer than the note it replaces; longer is refused (too_long).",
+                    "type": "string"
                   },
                   "stage": {
                     "type": "string",
@@ -5721,44 +5715,28 @@
                 "type": "object",
                 "properties": {
                   "title": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "maxLength": 200
-                      },
-                      {
-                        "type": "null"
-                      }
+                    "type": [
+                      "string",
+                      "null"
                     ]
                   },
                   "note": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "maxLength": 20000
-                      },
-                      {
-                        "type": "null"
-                      }
+                    "type": [
+                      "string",
+                      "null"
                     ]
                   },
                   "from": {
                     "type": "object",
                     "properties": {
                       "title": {
-                        "anyOf": [
-                          {
-                            "type": "string",
-                            "maxLength": 200
-                          },
-                          {
-                            "type": "null"
-                          }
+                        "type": [
+                          "string",
+                          "null"
                         ]
                       },
                       "note": {
-                        "type": "string",
-                        "maxLength": 20000
+                        "type": "string"
                       }
                     }
                   }
@@ -6270,11 +6248,9 @@
                     "maximum": 9007199254740991
                   },
                   "note": {
-                    "type": "string",
-                    "maxLength": 20000
+                    "type": "string"
                   },
                   "failureTags": {
-                    "maxItems": 40,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -6283,7 +6259,6 @@
                     }
                   },
                   "successNotes": {
-                    "maxItems": 40,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -8996,11 +8971,9 @@
                     ]
                   },
                   "note": {
-                    "type": "string",
-                    "maxLength": 20000
+                    "type": "string"
                   },
                   "failureTags": {
-                    "maxItems": 40,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -9009,7 +8982,6 @@
                     }
                   },
                   "successNotes": {
-                    "maxItems": 40,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -9533,11 +9505,9 @@
                     "maximum": 9007199254740991
                   },
                   "note": {
-                    "type": "string",
-                    "maxLength": 20000
+                    "type": "string"
                   },
                   "failureTags": {
-                    "maxItems": 40,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -9546,7 +9516,6 @@
                     }
                   },
                   "successNotes": {
-                    "maxItems": 40,
                     "type": "array",
                     "items": {
                       "type": "string",
