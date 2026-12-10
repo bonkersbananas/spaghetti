@@ -26,6 +26,8 @@ import { peopleQuery, sessionQuery } from "./queries";
 export const POLL_MS = 10_000;
 /** Timers drift a little: a tick this early still counts as due. */
 const TICK_SLACK_MS = 200;
+/** An answer asked for at mount this old is stale when the feed starts: ask again at once. */
+const EARLY_STALE_MS = 6000;
 
 /** What the feed needs from the app: where the person is looking. */
 export interface LiveScreen {
@@ -235,10 +237,14 @@ export function applyChanges(queryClient: QueryClient, screen: LiveScreen, respo
  * Starts following the feed; returns the cleanup. The first answer only
  * learns where the feed ends: what the screens loaded is already current.
  */
-export function followChanges(queryClient: QueryClient, screen: LiveScreen, firstAnswer?: Promise<ChangesResponse>) {
+export function followChanges(
+  queryClient: QueryClient,
+  screen: LiveScreen,
+  firstAnswer?: { answer: Promise<ChangesResponse>; at: number },
+) {
   let cursor: number | null = null;
   // Where the feed ended when the app opened, asked for before this code came (see routes/_app.tsx): used once.
-  let earlyAnswer = firstAnswer;
+  let earlyAnswer = firstAnswer?.answer;
   let running: Promise<void> | null = null;
   let stopped = false;
   let timer: ReturnType<typeof setInterval> | undefined;
@@ -256,13 +262,14 @@ export function followChanges(queryClient: QueryClient, screen: LiveScreen, firs
         const asked = earlyAnswer;
         earlyAnswer = undefined;
         response = await asked.catch(() => undefined);
-        early = response !== undefined;
+        // One that has waited a while (the tab was hidden, the code was slow to load) is followed by an ask at once; a
+        // fresh one leaves what happened since to the next round, as every round does.
+        early = response !== undefined && Date.now() - (firstAnswer?.at ?? 0) > EARLY_STALE_MS;
       }
       response ??= await api<ChangesResponse>(first ? "/changes" : `/changes?after=${cursor}`);
       if (stopped) return;
       cursor = response.cursor;
       if (!first) applyChanges(queryClient, screen, response);
-      // An early answer is as old as the app: ask again at once for what happened since.
       if (!response.more && !early) return;
     }
   }

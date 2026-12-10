@@ -117,8 +117,8 @@ function Shell() {
   const router = useRouter();
   useEffect(() => {
     // Where the feed ends now: asked at once, so what the other person does before the feed's code comes isn't missed.
-    const firstAnswer = api<ChangesResponse>("/changes");
-    firstAnswer.catch(() => undefined);
+    const firstAnswer = { answer: api<ChangesResponse>("/changes"), at: Date.now() };
+    firstAnswer.answer.catch(() => undefined);
     // An answer given from the server's memory (a resent save) may sit over something newer: everything shown is fetched
     // again. Listening from the start, not when the feed's code arrives, since the outbox resends in the first seconds.
     const stopReplays = onReplay(() => void queryClient.invalidateQueries());

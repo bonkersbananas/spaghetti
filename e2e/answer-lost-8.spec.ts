@@ -91,11 +91,8 @@ async function refetch(page: Page, path: string) {
   const answered = page.waitForResponse(
     (r) => r.request().method() === "GET" && new URL(r.url()).pathname === path && r.ok(),
   );
-  // The feed's code comes once the app is idle: a focus before it started is not heard, so ask again until it answers.
-  const done = answered.then(() => true);
-  while (!(await Promise.race([done, page.waitForTimeout(500).then(() => false)]))) {
-    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  }
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await answered;
 }
 
 async function deleteFromMenu(page: Page, text: string) {
