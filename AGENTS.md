@@ -142,6 +142,7 @@ Before pushing `slicer-rs/`, run what the Rust slicer workflow runs, in `slicer-
 
 - After `page.goto` or a reload, wait for a visible element (an input's value, a heading) before pressing a hotkey: `toHaveCount(0)` on something absent passes while the page is still loading.
 - Hotkeys are ignored while any `[role=dialog]` is in the DOM, and the palette stays there a beat after Enter or Escape: wait for `getByRole('dialog')` `toHaveCount(0)` before the next hotkey or palette action, or the press is swallowed.
+- Seed rows that must be days old with `Date.now() - N * DAY`, not `recently()` (e2e/clock.ts): in the first five minutes after Stockholm midnight it pulls any moment into today's Stockholm day, so a "2 days ago" seed reads "Just now". Use `recently()` only for "today".
 
 ### Setting up a sandbox
 
@@ -152,6 +153,10 @@ SPAGHETTI_BROWSER=/usr/bin/chromium pnpm screenshots
 ```
 
 Never stop processes with `pkill -f` or wait with `pgrep -f` from the agent's shell: the pattern matches the shell running it (and may match Claude Code), so it kills the calling shell or a wait loop never ends. Start long runs with `setsid`, stop the process group with `kill -- -<pid>`, and wait on an output file (its log's summary line) rather than on a process name.
+
+To wait for a pull request's checks, use `gh pr checks <n> --watch` (it exits when they end); never loop on `pgrep -f`.
+
+Run one Playwright run at a time: two share the per-worker servers and database (ports 5174 and up), and one run's cleanup deletes the other's seeds, which gives fake failures. A run backgrounded past a tool timeout keeps running: stop its servers by PID (`pgrep -x workerd`, or the PIDs on 5174+ from `lsof -nP -iTCP -sTCP:LISTEN`) before the next run.
 
 ## How to…
 
