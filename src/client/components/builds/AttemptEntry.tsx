@@ -130,7 +130,18 @@ export const AttemptEntry = forwardRef<HTMLLIElement, AttemptEntryProps>(functio
   // The settings repeat from one attempt to the next: see `showsSettings` for where the story lists them.
   const changes = changesOf(attempt);
   const showSettings = showsSettings({ number: attempt.number, outcome: attempt.outcome, changes });
-  const settings = showSettings ? summarizeSettings(attempt.settings) : [];
+  // A flag a chip above already announced ("added a brim") isn't listed again as a bare "brim" or "Added a brim".
+  const said = new Set(changes.map((change) => change.key));
+  const alreadySaid: Record<string, string> = {
+    brim: "brim",
+    filamentDried: "dried",
+    supports: "supports",
+  };
+  const settings = showSettings
+    ? summarizeSettings(attempt.settings).filter(
+        (part) => !Object.entries(alreadySaid).some(([key, word]) => said.has(key) && part.endsWith(word)),
+      )
+    : [];
   const results = summarizeResults(attempt.settings);
   const filaments = attempt.settings.filaments ?? [];
   const isDesktop = useIsDesktop();

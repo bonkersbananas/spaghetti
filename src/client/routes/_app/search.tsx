@@ -72,6 +72,8 @@ interface Group {
 
 /** Failures shown under what fixed them before "Show all". */
 const FAILURES_FOLDED = 3;
+/** Ideas shown before "Show all": a tag at an event can name dozens, so the list says how many and opens on a tap. */
+const IDEAS_FOLDED = 12;
 
 /** An attempt that worked: the answer to "what worked". */
 const didWork = (r: Result): r is Extract<Result, { kind: "attempt" }> =>
@@ -123,6 +125,8 @@ function Search() {
   const searchKey = `${q}|${JSON.stringify(filters)}`;
   const [allFailuresFor, setAllFailuresFor] = useState<string | null>(null);
   const allFailures = allFailuresFor === searchKey;
+  const [allIdeasFor, setAllIdeasFor] = useState<string | null>(null);
+  const allIdeas = allIdeasFor === searchKey;
 
   const failureOptions = useTagOptions("failure");
   const successOptions = useTagOptions("success");
@@ -154,9 +158,11 @@ function Search() {
       label: "Builds",
       rows: shown.builds.map((hit) => ({ kind: "item" as const, hit, link: itemLink(hit) })),
     };
+    const ideaRows = shown.ideas.map((hit) => ({ kind: "item" as const, hit, link: itemLink(hit) }));
     const ideas: Group = {
       label: "Ideas",
-      rows: shown.ideas.map((hit) => ({ kind: "item" as const, hit, link: itemLink(hit) })),
+      rows: allIdeas ? ideaRows : ideaRows.slice(0, IDEAS_FOLDED),
+      total: ideaRows.length,
     };
     // Words of a material, setting, tag, outcome or a question: the prints answer first (what worked, or what went
     // wrong), and recipes, twists and the rest follow as quiet rows. Any other word is a name: that build or idea leads.
@@ -204,7 +210,7 @@ function Search() {
       },
     ];
     return groups;
-  }, [shown, allFailures, filters.outcome, filters.tag, filters.material, tagWords]);
+  }, [shown, allFailures, allIdeas, filters.outcome, filters.tag, filters.material, tagWords]);
   const list = useMemo(() => groups.flatMap((group) => group.rows), [groups]);
   // The first answers are made ready to open (their data and page code), so a tap on one draws the page whole.
   const warm = useMemo(
@@ -469,7 +475,8 @@ function Search() {
                               onClick={() => {
                                 // The button goes: the first row it brings in takes the focus, so the keyboard keeps its place.
                                 const next = list.indexOf(rows[rows.length - 1] as Result) + 1;
-                                setAllFailuresFor(searchKey);
+                                if (label === "Ideas") setAllIdeasFor(searchKey);
+                                else setAllFailuresFor(searchKey);
                                 requestAnimationFrame(() => refs.current[next]?.focus());
                               }}
                             >

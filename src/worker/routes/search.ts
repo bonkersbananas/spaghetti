@@ -324,7 +324,11 @@ async function itemHits(
  * given says more than a word in a note.
  */
 const RANK = "bm25(search, 0, 0, 0, 8.0, 3.0, 5.0, 5.0, 2.0, 6.0)";
-const LIMIT = { items: 12, attempts: 30 };
+/**
+ * Ideas run to more than builds: at an event a tag like "40C3" can name dozens of them, and Search is where the
+ * other person looks through that haul (the page folds them to a dozen with "Show all").
+ */
+const LIMIT = { items: 12, ideas: 100, attempts: 30 };
 
 const hasHits = (r: SearchResponse) =>
   r.builds.length + r.ideas.length + r.attempts.length + r.recipes.length + r.twists.length + r.spools.length > 0;
@@ -361,7 +365,7 @@ function mergeClosest(each: SearchResponse[]): SearchResponse {
     ideas: merge(
       (r) => r.ideas,
       (h) => h.item.id,
-      LIMIT.items,
+      LIMIT.ideas,
     ),
     attempts: merge(
       (r) => r.attempts,
@@ -695,7 +699,7 @@ async function searchWith(
           sql: `SELECT i.id, snippet(search, 4, ?, ?, '…', 16) AS snippet FROM search
             JOIN items AS i ON i.id = search.ref_id
             WHERE search MATCH ? AND search.kind = 'item' AND i.deleted_at IS NULL${f.person ? ` AND ${itemCreditedSql("i")} = ?` : ""}${itemSpan.sql}
-            ORDER BY ${RANK}, i.created_at DESC LIMIT ${LIMIT.items * 2}`,
+            ORDER BY ${RANK}, i.created_at DESC LIMIT ${LIMIT.ideas * 2}`,
           params: [SNIPPET_OPEN, SNIPPET_CLOSE, match, ...(f.person ? [f.person] : []), ...itemSpan.params],
         }),
     // What the two of you said in a thread (migrations/0022_comment-search.sql): found as the item it belongs to.
@@ -801,7 +805,7 @@ async function searchWith(
   };
   return {
     builds: inTitle(itemList.filter((hit) => hit.item.stage !== "idea")).slice(0, LIMIT.items),
-    ideas: inTitle(itemList.filter((hit) => hit.item.stage === "idea")).slice(0, LIMIT.items),
+    ideas: inTitle(itemList.filter((hit) => hit.item.stage === "idea")).slice(0, LIMIT.ideas),
     attempts: inTitle(attemptList),
     recipes: recipeList,
     twists: twistList,

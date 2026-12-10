@@ -1199,7 +1199,7 @@ try {
         console.error(`  [${profile}] preparing ${scenario.name}…`);
         shared.set(scenario, await scenario.prepare(env));
       } catch (error) {
-        console.error(`  [${profile}] could not prepare ${scenario.name}: ${(error as Error).message.split("\n").slice(0, 8).join(" / ")}`);
+        console.error(`  [${profile}] could not prepare ${scenario.name}: ${(error as Error).message.split("\n")[0]}`);
       }
     }
     if (profile === "phone") {
@@ -1229,7 +1229,7 @@ try {
             row.longMs.push(tap.longMs);
           }
         } catch (error) {
-          console.error(`    run ${run} failed: ${(error as Error).message.split("\n").slice(0, 8).join(" / ")}`);
+          console.error(`    run ${run} failed: ${(error as Error).message.split("\n")[0]}`);
           await page.keyboard.press("Escape").catch(() => undefined);
         }
       }
