@@ -164,3 +164,28 @@ test("search says an idea matched its tag, and the tag field stops at the limit 
   await page.keyboard.press("Enter");
   await expect.poll(() => tagsOnServer(page, id)).toEqual(["Zorbulon", "Chaos Communication Congress 202"]);
 });
+
+test("the model chips count what they leave under a tag, and a chip at 0 says what is filtered", async ({ page }) => {
+  const MODEL = "https://makerworld.com/en/models/487213-drawer-bins";
+  const make = (title: string, note: string, tags: string[]) =>
+    page.request.post("/api/items", {
+      headers: { Origin: origin(page) },
+      data: { id: crypto.randomUUID(), title, note, createdAt: Date.now() - 40 * DAY, tags },
+    });
+  await make("Gift box", MODEL, ["Gifts"]);
+  await make("Gift tag", "no model", ["Gifts"]);
+  await make("Gift card", "no model", ["Gifts"]);
+  await make("Drawer bin", MODEL, ["Kitchen"]);
+  await make("Drawer bin 2", MODEL, ["Kitchen"]);
+  await page.goto("/ideas");
+  await expect(page.getByRole("button", { name: /^Has a model/ })).toContainText("3");
+  await page.getByRole("button", { name: /^Gifts,/ }).click();
+  await expect(page.getByRole("button", { name: /^Has a model/ })).toContainText("1");
+  await expect(page.getByRole("button", { name: /^Needs designing/ })).toContainText("2");
+  // Kitchen under "Needs designing" is a chip at 0: its tap lands on words, not a blank grid.
+  await page.getByRole("button", { name: /^Gifts,/ }).click();
+  await page.getByRole("button", { name: /^Needs designing/ }).click();
+  await expect(page.getByRole("button", { name: /^Kitchen, 0/ })).toBeVisible();
+  await page.getByRole("button", { name: /^Kitchen, 0/ }).click();
+  await expect(page.getByText(/Every idea tagged Kitchen has a model/)).toBeVisible();
+});

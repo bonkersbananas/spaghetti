@@ -1,31 +1,13 @@
 import type { ComponentPropsWithRef, ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { OfferMore } from "./ForOffer";
+import { Hash } from "./Hash";
 import { PlusIcon } from "./icons";
 
 /*
  * Tags on ideas (decision 0100): short words people give an idea ("40C3", "Gifts") to narrow the inbox by. The pieces
  * here are small, with their glyphs drawn inline: the Ideas screen's first load carries the filter chips.
  */
-
-/** A small "#", the mark of a tag, drawn here so no icon joins a first load. */
-export function Hash({ className }: { className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 16 16"
-      width="12"
-      height="12"
-      aria-hidden
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.75"
-      strokeLinecap="round"
-      className={cn("shrink-0", className)}
-    >
-      <path d="M6.5 2.5 5 13.5M11 2.5 9.5 13.5M2.75 6h11M2.25 10.25h11" />
-    </svg>
-  );
-}
 
 /** A cross for taking a tag off or dismissing an offer, drawn here (12 px). */
 export function Cross() {

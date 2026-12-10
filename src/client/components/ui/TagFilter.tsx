@@ -1,10 +1,12 @@
 import type { ComponentPropsWithRef } from "react";
 import { cn } from "@/lib/cn";
+import { Hash } from "./Hash";
 
 /* Tags as a page's filters (decision 0100): small, in the Ideas screen's first load. */
 
 /** The chip's mark, drawn here so no icon joins a first load: a "#", or for "all but" an eye struck through. */
 function Mark({ hide, className }: { hide: boolean; className?: string }) {
+  if (!hide) return <Hash className={className} />;
   return (
     <svg
       viewBox="0 0 16 16"

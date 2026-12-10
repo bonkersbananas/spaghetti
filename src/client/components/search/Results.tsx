@@ -13,6 +13,7 @@ import { SettingsLine } from "@/components/builds/SettingsLine";
 import { filamentNames, summarizeSettings } from "@/components/builds/settings";
 import { ACTION_ROOM, ActionCard } from "@/components/ui/ActionCard";
 import { Chip } from "@/components/ui/Chip";
+import { Hash } from "@/components/ui/Hash";
 import { Highlight } from "@/components/ui/Highlight";
 import {
   BuildsIcon,
@@ -179,7 +180,9 @@ function TagLine({ tags, terms }: { tags: readonly string[]; terms: readonly Sea
   return (
     <span className="text-small text-ink-faint flex items-center gap-1.5">
       <span className="sr-only">Tagged </span>
-      <span aria-hidden>#</span>
+      <span aria-hidden className="inline-flex w-3.5 shrink-0 justify-center">
+        <Hash className="text-ink-faint" />
+      </span>
       <Highlight text={tags.join(" · ")} terms={terms} className="min-w-0 truncate" />
     </span>
   );

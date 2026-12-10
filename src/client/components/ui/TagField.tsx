@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import { ToggleChip } from "./Chip";
 import { ChipRow } from "./FilterChips";
-import { Hash } from "./Tags";
+import { Hash } from "./Hash";
 
 /**
  * What is typed, cut where the tag it makes (as `cleanTag` keeps it: no "#", commas or doubled spaces) is full: the
@@ -89,12 +89,12 @@ export default function TagField({ uses, own, onAdd, onClose, className }: TagFi
             onClose();
           }}
         />
-        {nearLimit && (
-          <span id={limitId} className="text-small text-ink-faint shrink-0 tabular-nums">
-            {length} of {MAX_TAG_LENGTH}
-          </span>
-        )}
       </div>
+      {nearLimit && (
+        <p id={limitId} className="text-small text-ink-faint tabular px-0.5">
+          {length} of {MAX_TAG_LENGTH}
+        </p>
+      )}
       {offers.length > 0 && (
         <ChipRow label="Tags in use" wrap className="py-0">
           {offers.map((use) => (

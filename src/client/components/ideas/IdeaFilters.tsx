@@ -37,9 +37,11 @@ export function useTagFilter() {
 export type ModelFilter = "model" | "design" | null;
 
 interface IdeaFiltersProps {
-  /** Ideas in the inbox with a model; the model chips show only when some have one. */
+  /** Ideas in the whole inbox that have a model: the model chips are offered once there is one. */
   modelCount: number;
-  total: number;
+  /** What each model chip would leave, with the tag filter on: those with a model, and those that need designing. */
+  has: number;
+  needs: number;
   model: ModelFilter;
   onModel: (filter: ModelFilter) => void;
   /** The tags the inbox uses, most used first. */
@@ -55,7 +57,7 @@ interface IdeaFiltersProps {
  * most used first, the first five and "N more". A tag's tap shows only its ideas, a second tap shows everything again;
  * "all but" is offered in words by the `TagNote` under the row once a tag is on.
  */
-export function IdeaFilters({ modelCount, total, model, onModel, uses, tag, onTag, lead }: IdeaFiltersProps) {
+export function IdeaFilters({ modelCount, has, needs, model, onModel, uses, tag, onTag, lead }: IdeaFiltersProps) {
   const [expanded, setExpanded] = useState(false);
   const ordered = lead ? [...uses.filter((use) => use.key === lead), ...uses.filter((use) => use.key !== lead)] : uses;
   const { shown, hidden } = collapseChips(ordered, {
@@ -91,14 +93,14 @@ export function IdeaFilters({ modelCount, total, model, onModel, uses, tag, onTa
         <>
           <ToggleChip
             selected={model === "model"}
-            count={modelCount}
+            count={has}
             onClick={() => onModel(model === "model" ? null : "model")}
           >
             Has a model
           </ToggleChip>
           <ToggleChip
             selected={model === "design"}
-            count={total - modelCount}
+            count={needs}
             onClick={() => onModel(model === "design" ? null : "design")}
           >
             Needs designing

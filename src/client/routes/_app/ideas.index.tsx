@@ -183,10 +183,14 @@ function Ideas() {
     listMoveEarlier: isDesktop ? onPicked((idea) => moveUpNext(queryClient, queue, idea.id, -1)) : undefined,
     listMoveLater: isDesktop ? onPicked((idea) => moveUpNext(queryClient, queue, idea.id, 1)) : undefined,
   });
+  // The model chips count what they would leave with the tag filter on, as the tag chips do with them.
+  const underTag = tagFilter ? filterByTag(inbox, tagFilter) : inbox;
+  const has = underTag.filter((item) => modelOf(item)).length;
   const filters = (modelCount > 0 || uses.length > 0) && (
     <IdeaFilters
       modelCount={modelCount}
-      total={inbox.length}
+      has={has}
+      needs={underTag.length - has}
       model={filter}
       onModel={setModelFilter}
       uses={uses}
@@ -210,12 +214,14 @@ function Ideas() {
           </Suspense>
         </div>
       )}
-      {filter && !tagFilter && !everything.length && (
-        // The filter that emptied the inbox stays right above, so this says which one takes you back.
+      {filter && !everything.length && (
+        // The filters that emptied the inbox stay right above, so this says which one takes you back.
         <p className="text-body text-ink-soft">
-          {filter === "model"
-            ? "Nothing here has a model yet. Tap “Has a model” again to see every idea."
-            : "Everything here has a model. Tap “Needs designing” again to see every idea."}
+          {tagFilter && tagUse
+            ? `${filter === "model" ? "No idea" : "Every idea"} ${tagFilter.mode === "only" ? "tagged" : "without"} ${tagUse.label} ${filter === "model" ? "has a model yet" : "has a model"}. Tap “${filter === "model" ? "Has a model" : "Needs designing"}” again to see them.`
+            : filter === "model"
+              ? "Nothing here has a model yet. Tap “Has a model” again to see every idea."
+              : "Everything here has a model. Tap “Needs designing” again to see every idea."}
         </p>
       )}
       <IdeaGroups
