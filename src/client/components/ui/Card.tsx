@@ -2,7 +2,7 @@ import type { Person } from "@shared/api";
 import { Link, type LinkProps } from "@tanstack/react-router";
 import { lazy, type ReactNode, Suspense, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
-import { heroClick } from "@/lib/hero";
+import { flight, heroClick } from "@/lib/hero";
 import { scrollBehavior } from "@/lib/motion";
 import { type Cover, fileThumbSrc, photoSrc } from "@/lib/previews";
 import { Avatar } from "./Avatar";
@@ -271,7 +271,7 @@ export function Card({
   const card = link ? (
     <Link
       {...link}
-      viewTransition
+      viewTransition={flight()}
       onClick={(event) => heroClick(event, photo?.id, slides ? scroller.current?.children[index] : undefined)}
       className={rootClass}
     >

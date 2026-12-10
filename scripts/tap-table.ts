@@ -320,6 +320,37 @@ const scenarios: Scenario[] = [
     },
   },
   {
+    // A Journal entry's photo: opens its build (phones only measure what opening costs; the laptop keeps the flight).
+    name: "open a build from a Journal entry",
+    run: async (env) => {
+      const entry = 'main article a[href^="/builds/"]';
+      await goto(env, "/journal", entry);
+      return tapLatency(env.page, () => env.press(env.page.locator(entry).first()), buildOpen);
+    },
+  },
+  {
+    // The back slide (kept as it is): the app's back arrow on a build, to the Builds list it came from.
+    name: "back from a build to Builds",
+    run: async (env) => {
+      const card = 'main a[href^="/builds/"]:not([href*="attempt="])';
+      await goto(env, "/builds", card);
+      await env.press(env.page.locator(card).first());
+      await env.page.waitForFunction(buildOpen);
+      await env.settle();
+      return tapLatency(
+        env.page,
+        () =>
+          env.press(
+            env.page
+              .getByRole("main")
+              .getByRole("link", { name: /^Builds/ })
+              .first(),
+          ),
+        `location.pathname.replace(/\\/$/, '') === '/builds' && !document.querySelector('.sg-skeleton') && !!document.querySelector('main a[href^="/builds/"]')`,
+      );
+    },
+  },
+  {
     // The card of a print on the bed (Today on a laptop, the Journal's Now on a phone): its picture opens the build.
     name: "open a build from a bed card",
     run: async (env, _s, run) => {

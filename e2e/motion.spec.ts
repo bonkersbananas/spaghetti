@@ -52,6 +52,37 @@ test("a tapped card's photo travels to its page: one name, on the hero, let go a
   await expect(hero.first()).toHaveCSS("view-transition-name", "none", { timeout: 4000 });
 });
 
+test("opening a page from a card flies the photo on a laptop and is instant on a phone", { tag: "@phone" }, async ({
+  page,
+}) => {
+  const id = await ideaWithPhoto(page);
+  await page.addInitScript(() => {
+    const calls: string[] = [];
+    (window as unknown as { __vt: string[] }).__vt = calls;
+    const original = document.startViewTransition?.bind(document);
+    if (!original) return;
+    document.startViewTransition = ((arg: unknown) => {
+      calls.push("start");
+      return original(arg as never);
+    }) as typeof document.startViewTransition;
+  });
+  await page.goto("/ideas");
+  const card = page.locator(`a[href="/ideas/${id}"]`);
+  await expect(card).toBeVisible();
+  const phone = (page.viewportSize()?.width ?? 0) < 768;
+  await card.click();
+  await expect(page).toHaveURL(new RegExp(`/ideas/${id}$`));
+  const started = () => page.evaluate(() => (window as unknown as { __vt: string[] }).__vt.length);
+  const named = await page.evaluate(() => document.querySelectorAll("[style*='hero-photo']").length);
+  if (phone) {
+    // No snapshot, no crossfade, and no name left on a frame.
+    expect(await started()).toBe(0);
+    expect(named).toBe(0);
+  } else {
+    await expect.poll(started).toBe(1);
+  }
+});
+
 test("with reduced motion nothing is named, so nothing travels", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await ideaWithPhoto(page);
