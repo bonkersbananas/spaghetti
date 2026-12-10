@@ -43,7 +43,8 @@ src/
       items.ts            item queries, cache helpers, delete/restore, useIdeas/useBuilds (server + outbox)
       builds.ts           stage changes, logging and editing attempts, tags, hero and final photos
       warm-photos.ts      quietly fetches photos into the service worker's cache for offline use
-      live.ts             follows the change feed (GET /api/changes) and refreshes just what changed; useArrived for the landing motion
+      live.ts             follows the change feed (GET /api/changes) and refreshes just what changed; not in the first load: _app.tsx imports it once the app is idle
+      arrived.ts          useArrived: who just arrived, for the landing motion (apart from live.ts so the lists don't load the feed)
       print-ending.ts     whether a print on the bed is about to end, which makes live.ts poll every 2 s instead of 10
       persist.ts          query cache saved to IndexedDB for offline reading (PERSISTED_ROOTS), "last seen" times
       read-only.ts        useReadOnly / canEdit: saved things aren't editable offline
