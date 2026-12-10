@@ -42,14 +42,36 @@ const isWrite = (method: string | undefined) => {
 const comparable = (body: unknown) => body === undefined || body === null || typeof body === "string";
 
 /**
+ * Whether the app has painted its first content. Before that nothing is being tapped: the reads of a cold start (and
+ * a router loader's) go at once, ahead of the page's pictures, which a frame's wait would let take the connections.
+ */
+let hasPainted = true;
+if (typeof PerformanceObserver === "function" && typeof document !== "undefined") {
+  try {
+    hasPainted = performance.getEntriesByName("first-contentful-paint").length > 0;
+    if (!hasPainted) {
+      new PerformanceObserver((list, observer) => {
+        if (!list.getEntriesByName("first-contentful-paint").length) return;
+        hasPainted = true;
+        observer.disconnect();
+      }).observe({ type: "paint", buffered: true });
+    }
+  } catch {
+    hasPainted = true;
+  }
+}
+
+/**
  * Resolves once the frame being drawn has painted. A read waits for it: the queries a screen mounts start their
  * fetches inside the tap that opened it (React runs their effects before that frame paints), and each fetch() costs
- * the main thread a few milliseconds on a slow phone. Its answer can't land before that paint anyway. At once where
- * nothing paints (a hidden tab, tests); at most 100 ms when frames don't come.
+ * the main thread a few milliseconds on a slow phone. Its answer can't land before that paint anyway. Not before the
+ * app's first paint (see `hasPainted`), and at once where nothing paints (a hidden tab, tests); at most 100 ms when
+ * frames don't come.
  */
 function afterThisFrame() {
+  // Not a promise unless it must wait: even a resolved await hands the connections to the page's pictures first.
+  if (!hasPainted || typeof requestAnimationFrame !== "function" || document.visibilityState !== "visible") return;
   return new Promise<void>((resolve) => {
-    if (typeof requestAnimationFrame !== "function" || document.visibilityState !== "visible") return resolve();
     const fallback = setTimeout(resolve, 100);
     requestAnimationFrame(() =>
       setTimeout(() => {
@@ -82,7 +104,8 @@ export async function api<T>(
   const key = keyed ? (idempotencyKey ?? crypto.randomUUID()) : undefined;
   const send = async () => {
     // Writes go at once: an optimistic change is already on screen, and the order of writes is kept.
-    if (!write) await afterThisFrame();
+    const wait = write ? undefined : afterThisFrame();
+    if (wait) await wait;
     // Small writes finish even if the page goes away right after (see keepalive.ts); an explicit keepalive wins.
     const release =
       rest.keepalive === undefined && wantsKeepalive(rest.method, path) ? reserveKeepalive(jsonBody) : null;
