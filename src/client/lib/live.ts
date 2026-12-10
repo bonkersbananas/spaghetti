@@ -4,7 +4,7 @@ import { displayName } from "@shared/people";
 import type { QueryClient } from "@tanstack/react-query";
 import { toast } from "@/components/ui/Toast";
 import { agentsQuery } from "./agents-query";
-import { api, onReplay } from "./api";
+import { api } from "./api";
 import { markArrived } from "./arrived";
 import { isOnline, subscribeConnection } from "./connection";
 import { itemKeys } from "./items";
@@ -26,6 +26,8 @@ import { peopleQuery, sessionQuery } from "./queries";
 export const POLL_MS = 10_000;
 /** Timers drift a little: a tick this early still counts as due. */
 const TICK_SLACK_MS = 200;
+/** An answer asked for at mount this old is stale when the feed starts: ask again at once. */
+const EARLY_STALE_MS = 6000;
 
 /** What the feed needs from the app: where the person is looking. */
 export interface LiveScreen {
@@ -235,10 +237,14 @@ export function applyChanges(queryClient: QueryClient, screen: LiveScreen, respo
  * Starts following the feed; returns the cleanup. The first answer only
  * learns where the feed ends: what the screens loaded is already current.
  */
-export function followChanges(queryClient: QueryClient, screen: LiveScreen, firstAnswer?: Promise<ChangesResponse>) {
+export function followChanges(
+  queryClient: QueryClient,
+  screen: LiveScreen,
+  firstAnswer?: { answer: Promise<ChangesResponse>; at: number },
+) {
   let cursor: number | null = null;
   // Where the feed ended when the app opened, asked for before this code came (see routes/_app.tsx): used once.
-  let early = firstAnswer;
+  let earlyAnswer = firstAnswer?.answer;
   let running: Promise<void> | null = null;
   let stopped = false;
   let timer: ReturnType<typeof setInterval> | undefined;
@@ -248,14 +254,23 @@ export function followChanges(queryClient: QueryClient, screen: LiveScreen, firs
 
   async function once() {
     for (;;) {
-      const asked = cursor === null ? early : undefined;
-      early = undefined;
-      const response = await (asked ?? api<ChangesResponse>(cursor === null ? "/changes" : `/changes?after=${cursor}`));
-      if (stopped) return;
       const first = cursor === null;
+      let early = false;
+      let response: ChangesResponse | undefined;
+      if (first && earlyAnswer) {
+        // Asked at mount, before this code came: used once, and only if it got an answer.
+        const asked = earlyAnswer;
+        earlyAnswer = undefined;
+        response = await asked.catch(() => undefined);
+        // One that has waited a while (the tab was hidden, the code was slow to load) is followed by an ask at once; a
+        // fresh one leaves what happened since to the next round, as every round does.
+        early = response !== undefined && Date.now() - (firstAnswer?.at ?? 0) > EARLY_STALE_MS;
+      }
+      response ??= await api<ChangesResponse>(first ? "/changes" : `/changes?after=${cursor}`);
+      if (stopped) return;
       cursor = response.cursor;
       if (!first) applyChanges(queryClient, screen, response);
-      if (!response.more) return;
+      if (!response.more && !early) return;
     }
   }
 
@@ -294,11 +309,6 @@ export function followChanges(queryClient: QueryClient, screen: LiveScreen, firs
     wasOnline = now;
   });
   start();
-  // An answer from the server's memory is as of the first send: what is on screen may have been written from it over
-  // something newer. Rare (only after a lost answer): everything shown is fetched again.
-  const stopReplays = onReplay(() => {
-    void queryClient.invalidateQueries();
-  });
 
   return () => {
     stopped = true;
@@ -306,6 +316,5 @@ export function followChanges(queryClient: QueryClient, screen: LiveScreen, firs
     document.removeEventListener("visibilitychange", onVisibility);
     window.removeEventListener("focus", onFocus);
     unsubscribe();
-    stopReplays();
   };
 }

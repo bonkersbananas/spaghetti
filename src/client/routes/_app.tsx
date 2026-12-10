@@ -11,12 +11,13 @@ import { StatusBarCap } from "@/components/shell/StatusBarCap";
 import { sections, workshop } from "@/components/shell/sections";
 import { TabBar } from "@/components/shell/TabBar";
 import { AnswerRunProvider } from "@/lib/answer-run";
-import { api } from "@/lib/api";
+import { api, onReplay } from "@/lib/api";
 import { CaptureProvider, useCapture, useGlobalCapture } from "@/lib/capture";
 import { CONTENT_ID, focusContent } from "@/lib/focus-content";
 import { focusSearch } from "@/lib/focus-search";
 import { useHotkeys } from "@/lib/hotkeys";
 import { connectOutbox } from "@/lib/items";
+import { startWhenIdle } from "@/lib/lazy-start";
 import { clearOfflineData } from "@/lib/offline";
 import { outbox } from "@/lib/outbox";
 import { PaletteProvider, usePalette } from "@/lib/palette";
@@ -99,55 +100,43 @@ function Shell() {
   // Keeps this device's clock for "Since Thursday" once the app is idle (its code is out of the first load), and the
   // files downloaded to print (which build a print belongs to, decision 0076); stops with the shell.
   useEffect(() => {
-    const stops: Array<() => void> = [];
-    const stop = () => {
-      for (const one of stops) one();
-    };
-    let off = false;
-    const start = () => {
-      void import("@/lib/since").then((since) => {
-        if (!off) stops.push(since.followActivity());
-      });
-      void import("@/lib/downloads").then((downloads) => {
-        if (!off) stops.push(downloads.followDownloads());
-      });
-    };
-    const idle = "requestIdleCallback" in window;
-    const id = idle ? requestIdleCallback(start, { timeout: 4000 }) : window.setTimeout(start, 1500);
+    const stopSince = startWhenIdle(
+      () => import("@/lib/since"),
+      (since) => since.followActivity(),
+    );
+    const stopDownloads = startWhenIdle(
+      () => import("@/lib/downloads"),
+      (downloads) => downloads.followDownloads(),
+    );
     return () => {
-      off = true;
-      stop();
-      if (idle) cancelIdleCallback(id);
-      else clearTimeout(id);
+      stopSince();
+      stopDownloads();
     };
   }, []);
   // Follows what the other person does, while the app is open: the feed's code (lib/live.ts) comes once the app is idle.
   const router = useRouter();
   useEffect(() => {
-    let stop: (() => void) | undefined;
-    let gone = false;
     // Where the feed ends now: asked at once, so what the other person does before the feed's code comes isn't missed.
-    const firstAnswer = api<ChangesResponse>("/changes");
-    firstAnswer.catch(() => undefined);
-    const start = () =>
-      void import("@/lib/live").then((live) => {
-        if (gone) return;
-        stop = live.followChanges(
+    const firstAnswer = { answer: api<ChangesResponse>("/changes"), at: Date.now() };
+    firstAnswer.answer.catch(() => undefined);
+    // An answer given from the server's memory (a resent save) may sit over something newer: everything shown is fetched
+    // again. Listening from the start, not when the feed's code arrives, since the outbox resends in the first seconds.
+    const stopReplays = onReplay(() => void queryClient.invalidateQueries());
+    const stopFeed = startWhenIdle(
+      () => import("@/lib/live"),
+      (live) =>
+        live.followChanges(
           queryClient,
           {
             pathname: () => router.state.location.pathname,
             leave: (to) => void router.navigate({ to, replace: true }),
           },
           firstAnswer,
-        );
-      });
-    const timer =
-      "requestIdleCallback" in window ? requestIdleCallback(start, { timeout: 4000 }) : setTimeout(start, 1500);
+        ),
+    );
     return () => {
-      gone = true;
-      if ("requestIdleCallback" in window) cancelIdleCallback(timer);
-      else clearTimeout(timer);
-      stop?.();
+      stopReplays();
+      stopFeed();
     };
   }, [queryClient, router]);
   // After a password sign-in on a device with no passkey: one quiet offer.
