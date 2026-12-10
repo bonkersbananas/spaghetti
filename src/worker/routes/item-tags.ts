@@ -108,21 +108,15 @@ const handle = (on: boolean) => async (c: Context<AppEnv>) => {
       .set({ updatedAt: now })
       .where(and(eq(items.id, item.id), afterChange)),
     // Taking a tag off is saying no to it here (decision 0101): no suggestion offers it on this idea again, Claude's
-    // included. Adding it again by hand is still one tap.
+    // included. Adding it again by hand is still one tap. Only when the tag was there: chained on the update above.
     ...(on
       ? []
       : [
           db
             .insert(tagOffers)
-            .values({
-              itemId: item.id,
-              key,
-              label: cleanTag(typed),
-              source: "words",
-              dismissedAt: now,
-              dismissedBy: c.var.user.id,
-              createdAt: now,
-            })
+            .select(
+              sql`SELECT ${item.id}, ${key}, ${cleanTag(typed)}, 'words', NULL, ${now.getTime()}, ${c.var.user.id}, ${now.getTime()} WHERE changes() > 0`,
+            )
             .onConflictDoUpdate({
               target: [tagOffers.itemId, tagOffers.key],
               set: { dismissedAt: now, dismissedBy: c.var.user.id },

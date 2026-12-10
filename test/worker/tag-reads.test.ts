@@ -251,6 +251,12 @@ describe("dismissing a suggested tag", () => {
     expect(await getItem(itemId)).toMatchObject({ tags: [], tagOffers: [], dismissedTags: ["40c3"] });
   });
 
+  it("taking off a tag the idea doesn't have records nothing", async () => {
+    const itemId = await idea();
+    expect((await request(`/api/items/${itemId}/tags/Kitchen`, { method: "DELETE", cookie })).status).toBe(200);
+    expect(await getItem(itemId)).toMatchObject({ tags: [], dismissedTags: [] });
+  });
+
   it("keeps what the capture sheet dismissed with the new idea", async () => {
     const id = uuid();
     const made = await request("/api/items", {
