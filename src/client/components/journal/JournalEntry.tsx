@@ -28,7 +28,7 @@ import { PhotoRow } from "@/components/ui/PhotoRow";
 import { PrintProgress } from "@/components/ui/PrintProgress";
 import { useTagOptions } from "@/lib/builds";
 import { cn } from "@/lib/cn";
-import { FLIGHT, heroClick } from "@/lib/hero";
+import { flight, heroClick } from "@/lib/hero";
 import { itemName } from "@/lib/item-name";
 import { coverOf, fileThumbSrc, photoSrc } from "@/lib/previews";
 import { useNow } from "@/lib/use-now";
@@ -112,7 +112,7 @@ const AttemptCard = forwardRef<HTMLAnchorElement, JournalEntryProps>(function At
     <Link
       ref={ref}
       {...entryLink(entry, item)}
-      viewTransition={FLIGHT}
+      viewTransition={flight()}
       onClick={(event) => heroClick(event, photo?.id)}
       aria-current={selected || undefined}
       className={cn(
@@ -359,7 +359,7 @@ const EventRow = forwardRef<HTMLAnchorElement, JournalEntryProps>(function Event
   return (
     <PhotoRow
       ref={ref}
-      link={{ ...entryLink(entry, item), viewTransition: FLIGHT, onClick: (event) => heroClick(event, photo?.id) }}
+      link={{ ...entryLink(entry, item), viewTransition: flight(), onClick: (event) => heroClick(event, photo?.id) }}
       photo={coverPhoto(cover, "") ?? null}
       tile={<EventIcon size={finished ? 26 : 22} aria-hidden />}
       tileClassName={finished ? "bg-basil-soft text-basil-ink" : "bg-ink/5 text-ink-faint"}
@@ -454,7 +454,7 @@ const AttemptRow = forwardRef<HTMLAnchorElement, JournalEntryProps>(function Att
     <Link
       ref={ref}
       {...entryLink(entry, item)}
-      viewTransition={FLIGHT}
+      viewTransition={flight()}
       onClick={(event) => heroClick(event, photo?.id)}
       aria-current={selected || undefined}
       className={cn(

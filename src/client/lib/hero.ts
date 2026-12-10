@@ -32,9 +32,16 @@ const DESKTOP = "(min-width: 48rem)";
  * on a phone, where the transition's snapshot and restyle alone cost over half of the 100 ms a tap may take. Asked when
  * the link is followed, so a window resized since the card was drawn is judged as it is now.
  */
-export const FLIGHT = { types: () => (window.matchMedia(DESKTOP).matches ? [] : (false as const)) };
+const FLIGHT_TYPES = { types: () => (window.matchMedia(DESKTOP).matches ? [] : (false as const)) };
 
-/** Whether a transition will run at all (never on a phone: see `FLIGHT`). */
+/**
+ * Where the router can't ask `types` (no view transition types: older Safari) it ignores the object and always runs a
+ * plain transition, so there the answer is a boolean taken when the card is drawn.
+ */
+export const flight = () =>
+  window.CSS?.supports?.("selector(:active-view-transition-type(a))") ? FLIGHT_TYPES : window.matchMedia(DESKTOP).matches;
+
+/** Whether a transition will run at all (never on a phone: see `flight()`). */
 function canTravel(): boolean {
   return (
     typeof document !== "undefined" &&
