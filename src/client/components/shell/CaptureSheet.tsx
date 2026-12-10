@@ -457,12 +457,7 @@ function CaptureTags({ tags, onChange }: { tags: string[]; onChange: (tags: stri
           </TagChip>
         ))}
         {!tagging && (
-          <TagButton
-            onPointerEnter={loadTagField}
-            onFocus={loadTagField}
-            onClick={() => setTagging(true)}
-            aria-label={tags.length ? "Add a tag" : "Tag"}
-          >
+          <TagButton onPointerEnter={loadTagField} onFocus={loadTagField} onClick={() => setTagging(true)}>
             Tag
           </TagButton>
         )}

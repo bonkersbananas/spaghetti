@@ -75,6 +75,41 @@ describe("tags on ideas", () => {
     expect(await tagsOf(id)).toEqual([]);
   });
 
+  it("never refuses a capture over its tags: keeps the first 12, cut to 32 characters, in the order given", async () => {
+    const id = uuid();
+    const tags = [`${"x".repeat(40)}`, ...Array.from({ length: 19 }, (_, n) => `tag ${String(n).padStart(2, "0")}`)];
+    const response = await request("/api/items", {
+      method: "POST",
+      cookie: alex,
+      json: { id, note: "Twenty tags", tags: ["Zebra", ...tags, 7] },
+    });
+    expect(response.status).toBe(201);
+    const kept = (await response.json<ItemResponse>()).item.tags ?? [];
+    expect(kept).toHaveLength(12);
+    expect(kept[0]).toBe("Zebra");
+    expect(kept[1]).toBe("x".repeat(32));
+    expect(kept[2]).toBe("tag 00");
+  });
+
+  it("goes with an idea moved into a build, and a deleted idea's spelling doesn't count", async () => {
+    const { id: ideaId } = await idea({ title: "Clip" });
+    const build = await idea({ title: "Lanyard", stage: "building" });
+    await tag(ideaId, "40C3");
+    await tag(build.id, "Gifts");
+    const moved = await request(`/api/items/${ideaId}/move`, {
+      method: "POST",
+      cookie: alex,
+      json: { targetId: build.id },
+    });
+    expect(moved.status).toBe(200);
+    expect(await tagsOf(build.id)).toEqual(["Gifts", "40C3"]);
+    const { id: gone } = await idea();
+    await tag(gone, "kitchen");
+    await request(`/api/items/${gone}`, { method: "DELETE", cookie: alex });
+    const { id: next } = await idea();
+    expect((await tag(next, "Kitchen")).tags).toEqual(["Kitchen"]);
+  });
+
   it("refuses an empty tag, too many, and an idea that is gone", async () => {
     const { id } = await idea();
     expect((await tag(id, "   ")).status).toBe(400);

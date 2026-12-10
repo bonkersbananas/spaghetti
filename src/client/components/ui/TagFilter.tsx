@@ -64,7 +64,8 @@ export function TagFilterChip({ children, count, state, className, ...props }: T
           className={state ? (state === "only" ? "opacity-70" : undefined) : "text-ink-faint"}
         />
       </span>
-      {children}
+      {/* Struck through for "all but": the same width, so ink "40C3 6" alone says which way it is on. */}
+      <span className={cn(state === "hide" && "decoration-on-select/70 line-through decoration-2")}>{children}</span>
       <span className={cn("tabular font-medium", state ? "opacity-70" : "text-ink-faint")}>{count}</span>
     </button>
   );

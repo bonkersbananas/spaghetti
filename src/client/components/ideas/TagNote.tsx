@@ -4,8 +4,8 @@ import { FilterNote, FilterNoteAction } from "@/components/ui/FilterNote";
 /**
  * Loaded once a tag filter is on (or the page is idle with tags to filter by), out of the first load.
  *
- * While a tag filter hides ideas, the page says so quietly under the row, so nothing seems lost: "All but 40C3 · 23 hidden"
- * or "Only 40C3 · 31 hidden", then the other way ("All but 40C3", "Only 40C3") and "Show all".
+ * While a tag filter hides ideas, the page says so quietly under the row, so nothing seems lost: "Hiding 23 from
+ * 40C3" or "Only 40C3 · 31 hidden", then the other way as a verb ("Hide 40C3", "Show only 40C3") and "Show all".
  */
 export default function TagNote({
   use,
@@ -25,13 +25,13 @@ export default function TagNote({
       actions={
         <>
           <FilterNoteAction onClick={() => onTag(flip)}>
-            {only ? `All but ${use.label}` : `Only ${use.label}`}
+            {only ? `Hide ${use.label}` : `Show only ${use.label}`}
           </FilterNoteAction>
           <FilterNoteAction onClick={() => onTag(null)}>Show all</FilterNoteAction>
         </>
       }
     >
-      {only ? `Only ${use.label}${hidden ? ` · ${hidden} hidden` : ""}` : `All but ${use.label} · ${hidden} hidden`}
+      {only ? `Only ${use.label}${hidden ? ` · ${hidden} hidden` : ""}` : `Hiding ${hidden} from ${use.label}`}
     </FilterNote>
   );
 }

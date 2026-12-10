@@ -41,7 +41,7 @@ test("adds a tag on the idea page from the ones in use, and takes it off", async
   await expect(page.getByRole("button", { name: "Take off 40C3" })).toBeVisible();
   await expect.poll(() => tagsOnServer(page, id)).toEqual(["40C3"]);
   // A new one, typed: another spelling of a tag in use reads as that tag.
-  await page.getByRole("button", { name: "Add a tag" }).click();
+  await page.getByRole("button", { name: "Tag", exact: true }).click();
   await page.keyboard.type("gifts");
   await page.keyboard.press("Enter");
   await page.keyboard.type("40c3");
@@ -72,15 +72,15 @@ test("shows only a tag's ideas or all but them, says what is hidden, and remembe
   // Up next isn't narrowed: what is there was picked.
   await expect(page.getByRole("list", { name: "Up next" }).getByText("Soldering stand", { exact: true })).toBeVisible();
 
-  await page.getByRole("button", { name: "All but 40C3" }).click();
-  await expect(page.getByText("All but 40C3 · 2 hidden")).toBeVisible();
+  await page.getByRole("button", { name: "Hide 40C3" }).click();
+  await expect(page.getByText("Hiding 2 from 40C3")).toBeVisible();
   await expect(page.getByRole("button", { name: "All but 40C3, 2" })).toHaveAttribute("aria-pressed", "true");
   await expect(inbox.getByText("Cable chain", { exact: true })).toBeVisible();
   await expect(inbox.getByText("Badge holder", { exact: true })).toHaveCount(0);
 
   // An event lasts days: the filter is there on the next visit.
   await page.reload();
-  await expect(page.getByText("All but 40C3 · 2 hidden")).toBeVisible();
+  await expect(page.getByText("Hiding 2 from 40C3")).toBeVisible();
   await expect(inbox.getByText("Badge holder", { exact: true })).toHaveCount(0);
 
   await page.getByRole("button", { name: "Show all" }).click();
@@ -113,4 +113,22 @@ test("capture takes a tag only if wanted", async ({ page }) => {
   // The next capture starts without it.
   await page.getByRole("button", { name: "New idea" }).first().click();
   await expect(page.getByRole("dialog").getByRole("button", { name: "Take off 40C3" })).toHaveCount(0);
+});
+
+test("a capture made while a tag filter is on stays in view", async ({ page }) => {
+  await makeIdea(page, "Badge holder", ["40C3"]);
+  await makeIdea(page, "Cable chain");
+  await page.goto("/ideas");
+  const inbox = page.getByRole("region", { name: "The rest" });
+  await page.getByRole("button", { name: /^40C3,/ }).click();
+  await expect(page.getByText("Only 40C3 · 1 hidden")).toBeVisible();
+  await page.getByRole("button", { name: "New idea" }).first().click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByRole("textbox", { name: "Note" }).fill("Spool clip");
+  await sheet.getByRole("button", { name: "Save idea" }).click();
+  await expect(sheet).toHaveCount(0);
+  // Untagged, and shown all the same: it was captured here.
+  await expect(page.getByText("Spool clip", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("Only 40C3 · 1 hidden")).toBeVisible();
+  await expect(inbox.getByText("Cable chain", { exact: true })).toHaveCount(0);
 });

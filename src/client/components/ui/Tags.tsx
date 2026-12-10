@@ -1,5 +1,6 @@
 import type { ComponentPropsWithRef, ReactNode } from "react";
 import { cn } from "@/lib/cn";
+import { PlusIcon } from "./icons";
 
 /*
  * Tags on ideas (decision 0100): short words people give an idea ("40C3", "Gifts") to narrow the inbox by. The pieces
@@ -82,7 +83,8 @@ export function TagChip({ children, onRemove, className }: TagChipProps) {
 }
 
 /**
- * The quiet way to add a tag: "# Tag" in words, no ring and no fill, so an idea without tags shows no empty slot and the
+ * The quiet way to add a tag: a plus and "Tag", the app's add wording (as "Add a file"), no ring and no fill, so it reads
+ * as a control and never as one more tag; so an idea without tags shows no empty slot and the
  * dashed offers (`OfferChip`, a suggestion to take) keep their meaning. It opens the `TagField` line.
  */
 export function TagButton({
@@ -100,7 +102,7 @@ export function TagButton({
       )}
       {...props}
     >
-      <Hash />
+      <PlusIcon size={14} weight="bold" aria-hidden />
       {children}
     </button>
   );

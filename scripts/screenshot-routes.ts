@@ -4376,11 +4376,63 @@ export const shots: Shot[] = [
     path: "/ideas",
     prepare: async (page) => {
       await page.getByRole("button", { name: /^40C3,/ }).click();
-      await page.getByRole("button", { name: "All but 40C3" }).click();
-      await page.getByText(/^All but 40C3 · \d+ hidden/).waitFor();
+      await page.getByRole("button", { name: "Hide 40C3" }).click();
+      await page.getByText(/^Hiding \d+ from 40C3/).waitFor();
       await page.waitForTimeout(500);
     },
     cleanup: forgetTagFilter,
+  },
+  {
+    // Ideas opened again with a filter remembered on the device: the tag that was on leads the phone's row.
+    name: "ideas-tag-remembered",
+    path: "/ideas",
+    width: 390,
+    why: "the row only scrolls on a phone",
+    prepare: async (page) => {
+      await page.evaluate(() =>
+        localStorage.setItem("spaghetti:ideas-tag-filter", JSON.stringify({ key: "40c3", mode: "hide" })),
+      );
+      await page.reload();
+      await page.getByText(/^Hiding \d+ from 40C3/).waitFor();
+      await page.waitForTimeout(500);
+    },
+    cleanup: forgetTagFilter,
+  },
+  {
+    // More tags than the row shows: the first five and "2 more".
+    name: "ideas-tags-more",
+    path: "/ideas",
+    prepare: async (page) => {
+      const more = page.getByRole("button", { name: /^\d+ more$/ });
+      await more.waitFor();
+      await more.evaluate((element) => element.scrollIntoView({ block: "center", inline: "nearest" }));
+      await page.waitForTimeout(400);
+    },
+  },
+  {
+    // A tag of 32 characters, the longest, picked: the chip and the note on a phone.
+    name: "ideas-tag-long",
+    path: "/ideas",
+    width: 390,
+    why: "the phone is where a long tag is tight",
+    prepare: async (page) => {
+      await page.getByRole("button", { name: /^\d+ more$/ }).click();
+      await page.getByRole("button", { name: /^Upgrades for the printer corners,/ }).click();
+      await page.getByText(/^Only Upgrades/).waitFor();
+      await page.waitForTimeout(500);
+    },
+    cleanup: forgetTagFilter,
+  },
+  {
+    // Someone named and a tag: the "for" line, the tags, then the chips.
+    name: "idea-for-and-tags",
+    path: "/ideas/5eed0000-0000-4000-8000-000000000013",
+    width: 390,
+    why: "the lines under the title stack on a phone",
+    prepare: async (page) => {
+      await page.getByRole("button", { name: "Take off Kitchen" }).waitFor();
+      await page.waitForTimeout(400);
+    },
   },
   {
     name: "idea-tags",
@@ -4398,6 +4450,29 @@ export const shots: Shot[] = [
       await page.getByRole("button", { name: "Tag", exact: true }).click();
       await page.getByRole("group", { name: "Tags in use" }).waitFor();
       await page.waitForTimeout(400);
+    },
+  },
+  {
+    // Capture with the tag line open: the tags in use offered under it.
+    name: "capture-tag-open",
+    path: "/ideas",
+    width: 390,
+    why: "the sheet with a keyboard's room is the phone's",
+    prepare: async (page) => {
+      await page.getByRole("button", { name: "New idea" }).first().click();
+      const sheet = page.getByRole("dialog");
+      await sheet.waitFor();
+      await sheet.getByRole("textbox", { name: "Note" }).fill("Lanyard clip that doesn't spin");
+      await page.waitForTimeout(700);
+      await sheet.getByRole("button", { name: "Tag", exact: true }).click();
+      await sheet.getByRole("group", { name: "Tags in use" }).waitFor();
+      await page.waitForTimeout(400);
+    },
+    cleanup: async (page) => {
+      await page.evaluate(() => {
+        localStorage.removeItem("spaghetti:capture-tags");
+        localStorage.removeItem("spaghetti:capture-draft");
+      });
     },
   },
   {

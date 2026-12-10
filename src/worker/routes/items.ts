@@ -11,7 +11,7 @@ import {
   type TitleJobState,
 } from "../../shared/api.ts";
 import { beganAsIdea } from "../../shared/deleted.ts";
-import { MAX_TAGS, tagKey } from "../../shared/idea-tags.ts";
+import { cleanTag, MAX_TAGS, tagKey } from "../../shared/idea-tags.ts";
 import { tidyModelLinks } from "../../shared/model-mark.ts";
 import { movedText, NOTE_JOIN, withMoved, withoutMoved } from "../../shared/move.ts";
 import { NAMING_TIMEOUT_MS } from "../../shared/naming.ts";
@@ -34,6 +34,7 @@ import {
   itemDrafts,
   itemFiles,
   items,
+  itemTags,
   type Part,
   type Photo,
   parts,
@@ -72,8 +73,11 @@ const createItem = z.object({
   twistId: id.optional(),
   /** How many photos the capture is sending after it: Claude's naming of an untitled idea starts at once (0072). */
   photos: z.number().int().min(0).max(100).optional(),
-  /** Its tags (decision 0100), as typed: kept only when this request makes the item. */
-  tags: z.array(z.string().max(200)).max(MAX_TAGS).optional(),
+  /**
+   * Its tags (decision 0100), as typed: kept only when this request makes the item, and never a reason to refuse it
+   * (a capture refused is a capture lost): the first 12 distinct ones are kept, each cut to 32 characters.
+   */
+  tags: z.array(z.unknown()).optional(),
 });
 const updateItem = z.object({
   title: title.optional(),
@@ -463,9 +467,12 @@ export const itemRoutes = new Hono<AppEnv>()
     // Tags come with the item only when this request makes it, in the same batch (each insert chained on the one
     // before it: a new item, then one row per distinct tag), so the item never lands without them; a retry finds it
     // there with whatever it has since.
-    const tags = (parsed.data.tags ?? []).filter(
-      (tag, index, all) => tagKey(tag) && all.findIndex((other) => tagKey(other) === tagKey(tag)) === index,
-    );
+    // People only for now (decision 0100): an agent's tags are left out, never refused.
+    const typed = c.var.scopes ? [] : (parsed.data.tags ?? []).filter((tag): tag is string => typeof tag === "string");
+    const tags = typed
+      .map(cleanTag)
+      .filter((tag, index, all) => tag && all.findIndex((other) => tagKey(other) === tagKey(tag)) === index)
+      .slice(0, MAX_TAGS);
     // A retried capture finds its item already there and gets it back unchanged.
     await c.var.db.batch([
       c.var.db
@@ -492,7 +499,10 @@ export const itemRoutes = new Hono<AppEnv>()
         action: "created",
         actor: c.var.actor,
       }),
-      ...tags.map((tag) => insertTag(c.var.db, itemId, tag, c.var.user.id, created, true)),
+      // A millisecond apart, so they read back in the order they were added.
+      ...tags.map((tag, index) =>
+        insertTag(c.var.db, itemId, tag, c.var.user.id, new Date(created.getTime() + index), true),
+      ),
     ]);
     // An idea saved without a title gets one from Claude once it has something to read (decision 0070).
     if (stage === "idea" && !itemTitle?.trim()) await titleAfterSave(c, itemId, parsed.data.photos ?? 0);
@@ -945,6 +955,13 @@ export const itemRoutes = new Hono<AppEnv>()
       ...(attempt
         ? [db.update(attempts).set({ note: nextNote, updatedAt: now }).where(eq(attempts.id, attempt.id))]
         : [db.update(items).set({ note: nextNote }).where(eq(items.id, targetId))]),
+      // Its tags go with it (the build's own stay), so search finds the build by them.
+      db
+        .insert(itemTags)
+        .select(
+          sql`SELECT ${targetId}, key, label, created_by, ${now.getTime()} FROM item_tags WHERE item_id = ${itemId}`,
+        )
+        .onConflictDoNothing(),
       db.update(items).set({ updatedAt: now }).where(eq(items.id, targetId)),
       recordChange(db, { entity: "item", id: targetId, itemId: targetId, action: "updated", actor }),
       db

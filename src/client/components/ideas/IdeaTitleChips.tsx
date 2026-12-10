@@ -14,6 +14,7 @@ import { type ItemView, useBuilds, useIdeas } from "@/lib/items";
 import { sessionQuery } from "@/lib/queries";
 import { useKeepEditing } from "@/lib/read-only";
 import { setUpNext } from "@/lib/up-next";
+import { useIsDesktop } from "@/lib/use-media-query";
 import { toggleWishlist, useWishlistIds } from "@/lib/wishlist";
 
 // The line for adding a tag loads when "Tag" is tapped (or pressed).
@@ -30,8 +31,9 @@ interface IdeaTitleChipsProps {
 
 /**
  * What sits under an idea's title: the "for Sam" line once someone is named, then one row of chips: the two toggles
- * (Up next, My wishlist), while nobody is named the dashed "For Sam" offer, then the quiet "# Tag" that adds a tag
- * (decision 0100). The idea's tags are a line of their own above the row, so they never push its actions out of view. "Tag" opens the `TagField` line under the row. On a phone the row stays one line and
+ * (Up next, My wishlist), while nobody is named the dashed "For Sam" offer, then, on a laptop, the quiet "+ Tag"
+ * (decision 0100). The idea's tags are a line of their own above the row, ending with "+ Tag", so they never push its
+ * actions out of view; with none, a phone has "+ Tag" on a quiet line under the row (the row has no room left). "Tag" opens the `TagField` line under the row. On a phone the row stays one line and
  * scrolls sideways (`ChipRow`), the toggles first, and the offer says only the first name there ("For Sam"), so
  * a long name never pushes it onto a second line or past the screen's edge.
  */
@@ -44,6 +46,14 @@ export function IdeaTitleChips({ item, forWhom, setForWhom, readOnly }: IdeaTitl
   const [asking, setAsking] = useState(false);
   const [tagging, setTagging] = useState(false);
   const tags = item.tags ?? [];
+  const isDesktop = useIsDesktop();
+  const tagButton = () =>
+    !locked &&
+    !tagging && (
+      <TagButton onPointerEnter={loadTagField} onFocus={loadTagField} onClick={() => setTagging(true)}>
+        Tag
+      </TagButton>
+    );
   // Offline, the line being typed in stays editable (it waits to be saved); the others are read-only.
   const keep = useKeepEditing(readOnly);
   const locked = readOnly || item.pending;
@@ -64,15 +74,18 @@ export function IdeaTitleChips({ item, forWhom, setForWhom, readOnly }: IdeaTitl
         onDone={() => setAsking(false)}
       />
       {/* The idea's tags, a quiet line of their own like the "for" line, so they never push the row's actions out of
-        view on a phone; the row ends with "# Tag", which adds one. */}
+        view on a phone; "+ Tag" ends it. */}
       {tags.length > 0 && (
-        <ul aria-label="Tags" className="flex flex-wrap gap-1.5">
-          {tags.map((tag) => (
-            <li key={tag}>
-              <TagChip onRemove={locked ? undefined : () => removeTag(queryClient, item, tag)}>{tag}</TagChip>
-            </li>
-          ))}
-        </ul>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <ul aria-label="Tags" className="contents">
+            {tags.map((tag) => (
+              <li key={tag}>
+                <TagChip onRemove={locked ? undefined : () => removeTag(queryClient, item, tag)}>{tag}</TagChip>
+              </li>
+            ))}
+          </ul>
+          {tagButton()}
+        </div>
       )}
       {/* Pulled left so the quiet toggles' words line up with the title; the row runs to the screen's edge on phones.
         There the row (a scroller, which clips) is as tall as the chips' 44 px tap areas, its padding cancelled by margins. */}
@@ -112,18 +125,12 @@ export function IdeaTitleChips({ item, forWhom, setForWhom, readOnly }: IdeaTitl
               className="max-md:h-7"
             />
           )}
-          {!locked && !tagging && (
-            <TagButton
-              onPointerEnter={loadTagField}
-              onFocus={loadTagField}
-              onClick={() => setTagging(true)}
-              aria-label={tags.length ? "Add a tag" : "Tag"}
-            >
-              Tag
-            </TagButton>
-          )}
+          {/* No tags yet: "+ Tag" ends the row on a laptop; a phone has no room left for it there (its own line below). */}
+          {!tags.length && isDesktop && tagButton()}
         </ChipRow>
       </div>
+      {/* Clear of the row above: their 44 px taps never overlap. */}
+      {!tags.length && !isDesktop && <div className="-ml-2.5 pt-2">{tagButton()}</div>}
       {tagging && (
         <Suspense fallback={null}>
           <TagLine item={item} onClose={() => setTagging(false)} />

@@ -78,7 +78,6 @@ export default function TagField({ uses, own, onAdd, onClose, className }: TagFi
           {offers.map((use) => (
             <ToggleChip
               key={use.key}
-              appearance="quiet"
               count={use.count}
               onPointerDown={(event) => event.preventDefault()}
               onClick={() => {

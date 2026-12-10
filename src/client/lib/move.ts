@@ -57,6 +57,11 @@ export function moveIntoBuild(
   patchCachedItem(queryClient, build.id, (cached) => ({
     ...cached,
     photos: [...cached.photos, ...moved],
+    // Its tags go along (the server adds them too): the build's own first, then the idea's it lacks.
+    tags: [
+      ...(cached.tags ?? []),
+      ...(idea.tags ?? []).filter((tag) => !cached.tags?.some((own) => own.toLowerCase() === tag.toLowerCase())),
+    ],
     note: attempt ? cached.note : withMoved(cached.note, added),
     attempts: attempt
       ? cached.attempts.map((a) => (a.id === attempt.id ? { ...a, note: withMoved(a.note, added) } : a))

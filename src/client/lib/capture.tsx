@@ -109,6 +109,12 @@ const FIRST_KEY = "spaghetti:first-idea";
 
 const TAGS_KEY = "spaghetti:capture-tags";
 
+/**
+ * The ideas captured on this device since the app opened: Ideas shows them whatever tag filter is on (decision 0100),
+ * so a fresh capture never lands out of sight under a remembered "Only 40C3".
+ */
+export const capturedHere = new Set<string>();
+
 function storedTags(): string[] {
   try {
     const kept: unknown = JSON.parse(localStorage.getItem(TAGS_KEY) ?? "[]");
@@ -378,6 +384,7 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
     setDraftTags([]);
     clearPhotos();
     setOpen(false);
+    capturedHere.add(itemId);
     setLanded(itemId);
     void Promise.resolve(firstEver).then((first) => {
       if (!first) return;
@@ -448,6 +455,7 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
             successNotes: attempt.successNotes,
           });
           setDraft("");
+          setDraftTags([]);
           clearPhotos();
           setPrintDraft(null);
           setOpen(false);
@@ -468,12 +476,14 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
         }
       }
       setDraft("");
+      setDraftTags([]);
       clearPhotos();
       if (target.kind === "attempt") setPrintDraft(null);
       setOpen(false);
       return true;
     },
-    [draft, queryClient, setDraft, photosRef, clearPhotos],
+    // Tags are for a new idea only (the sheet offers them there): a capture added to something else drops them too.
+    [draft, queryClient, setDraft, setDraftTags, photosRef, clearPhotos],
   );
 
   const shareIn = useCallback(
@@ -497,6 +507,7 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
         photos: pending,
         queuedAt: now,
       });
+      capturedHere.add(itemId);
       setLanded(itemId);
       setShared(itemId);
       return itemId;

@@ -122,6 +122,7 @@ export const SEED_IDEAS: SeedIdea[] = [
     id: SEED_IDS.gearSet,
     by: "alex",
     ago: 3 * DAY,
+    tags: ["Gifts"],
     photos: [{ file: "gear-set.svg", color: "#5f7058" }],
   },
   {
@@ -146,6 +147,7 @@ export const SEED_IDEAS: SeedIdea[] = [
     by: "sam",
     ago: 7 * DAY,
     note: "Roller spool holder for the shelf above the printer, so the AMS isn't the only home for spools.",
+    tags: ["Upgrades for the printer corners"],
     photos: [{ file: "spool-holder.svg", color: "#a5a28f" }],
   },
   {
@@ -153,6 +155,7 @@ export const SEED_IDEAS: SeedIdea[] = [
     by: "alex",
     ago: 9 * DAY,
     title: "Calibration cube, but useful",
+    tags: ["Fidget"],
     note: "A small cube with a hole for a 608 bearing: checks tolerances and ends up a fidget toy.\nhttps://files.example.org/bearing-cube.stl",
     photos: [],
   },
@@ -170,6 +173,7 @@ export const SEED_IDEAS: SeedIdea[] = [
     by: "sam",
     ago: 2 * DAY + 5 * HOUR,
     note: "https://makerworld.com/en/models/1234567-gridfinity-baseplate",
+    tags: ["Workshop"],
     photos: [],
   },
   {
@@ -178,6 +182,7 @@ export const SEED_IDEAS: SeedIdea[] = [
     by: "alex",
     ago: 8 * DAY,
     note: "https://www.printables.com/model/734512-ams-roller-spool-holder",
+    tags: ["Upgrades for the printer corners"],
     photos: [],
   },
   {
@@ -186,6 +191,7 @@ export const SEED_IDEAS: SeedIdea[] = [
     by: "alex",
     ago: 3 * HOUR,
     note: "Hook for the bike helmet",
+    tags: ["Bike"],
     photos: [],
   },
   {
@@ -220,6 +226,7 @@ export const SEED_IDEAS: SeedIdea[] = [
     by: "alex",
     ago: 71 * DAY,
     title: "Wall mount for the router",
+    tags: ["Workshop"],
     note: "Keyhole slots, 160 mm apart. Leave room for the cables underneath.",
     photos: [],
   },

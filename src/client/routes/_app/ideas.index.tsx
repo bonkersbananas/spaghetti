@@ -20,7 +20,7 @@ import { Section } from "@/components/ui/Section";
 import { CardSkeleton } from "@/components/ui/Skeleton";
 import { WayIn } from "@/components/ui/WayIn";
 import { useVia } from "@/lib/agents-query";
-import { useCapture } from "@/lib/capture";
+import { capturedHere, useCapture } from "@/lib/capture";
 import { shortcutCaps, useHotkeys } from "@/lib/hotkeys";
 import { useArchivedIdeas, useBuilds, useIdeas } from "@/lib/items";
 import { useListPicker } from "@/lib/list-picker";
@@ -74,7 +74,10 @@ function Ideas() {
   const tagged = useTagFilter();
   const tagUse = uses.find((use) => use.key === tagged.filter?.key);
   const tagFilter = tagUse ? tagged.filter : null;
-  const everything = filterByTag(byModel, tagFilter);
+  // An idea captured on this device since the app opened shows whatever the tag filter says, so it never lands hidden.
+  const everything = tagFilter
+    ? byModel.filter((item) => capturedHere.has(item.id) || filterByTag([item], tagFilter).length > 0)
+    : byModel;
   // The note's chunk comes shortly after the first screen, so a tap on a tag shows it at once.
   useWarmSoon(loadTagNote);
   // Ideas that were started stay here, after the rest: they are the builds that began as an idea.

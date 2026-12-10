@@ -1,12 +1,12 @@
-import { cleanTag, type TagUse, tagKey } from "./idea-tags.ts";
+import { cleanTag, MAX_TAGS, type TagUse, tagKey } from "./idea-tags.ts";
 
 /* Changing an idea's tags and offering them (decision 0100): kept apart from idea-tags.ts, which every first load reads. */
 
-/** Adds a tag to a list, unless one like it is there: the list as it then is. */
+/** Adds a tag to a list, unless one like it is there or it holds `MAX_TAGS` already: the list as it then is. */
 export function withTag(tags: readonly string[] | undefined, tag: string): string[] {
   const list = [...(tags ?? [])];
   const key = tagKey(tag);
-  if (!key || list.some((existing) => tagKey(existing) === key)) return list;
+  if (!key || list.length >= MAX_TAGS || list.some((existing) => tagKey(existing) === key)) return list;
   return [...list, cleanTag(tag)];
 }
 
