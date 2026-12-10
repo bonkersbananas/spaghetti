@@ -10,8 +10,10 @@ function useDialogOpen(watch: boolean) {
     // Only phones move the toasts over a sheet: on a laptop a dialog opening must not re-render the Toaster at all.
     if (!watch) return;
     const check = () => setOpen(!!document.querySelector("[role=dialog]"));
+    // Every dialog is a portal, a child of the body (Radix and vaul): the page itself changing, a screen swapped as a
+    // tap opens it, must not wake this up (each wake-up searches the whole page, ~3 ms at 4× on a phone).
     const observer = new MutationObserver(check);
-    observer.observe(document.body, { childList: true, subtree: true });
+    observer.observe(document.body, { childList: true });
     check();
     return () => {
       observer.disconnect();

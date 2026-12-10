@@ -10,6 +10,7 @@ import { ForOffer } from "@/components/ui/ForOffer";
 import { UpNextIcon, WishIcon } from "@/components/ui/icons";
 import { TagOffer } from "@/components/ui/TagOffer";
 import { TagButton, TagChip } from "@/components/ui/Tags";
+import { loadTagField, tagField } from "@/components/ui/tag-field-load";
 import { useForLine, useOtherPerson } from "@/lib/for-whom";
 import { addTag, dismissTag, removeTag } from "@/lib/item-tags";
 import { type ItemView, useBuilds, useIdeas } from "@/lib/items";
@@ -17,11 +18,10 @@ import { sessionQuery } from "@/lib/queries";
 import { useKeepEditing } from "@/lib/read-only";
 import { setUpNext } from "@/lib/up-next";
 import { useIsDesktop } from "@/lib/use-media-query";
+import { useWarmSoon } from "@/lib/warm-soon";
 import { toggleWishlist, useWishlistIds } from "@/lib/wishlist";
 
 // The line for adding a tag loads when "Tag" is tapped (or pressed).
-const TagField = lazy(() => import("@/components/ui/TagField"));
-const loadTagField = () => void import("@/components/ui/TagField");
 
 interface IdeaTitleChipsProps {
   item: ItemView;
@@ -47,6 +47,8 @@ export function IdeaTitleChips({ item, forWhom, setForWhom, readOnly }: IdeaTitl
   const forLine = useForLine();
   const [asking, setAsking] = useState(false);
   const [tagging, setTagging] = useState(false);
+  // "+ Tag" opens its field at once: its code comes before the tap, not with it (a pointer-enter is no warning on a phone).
+  useWarmSoon(loadTagField);
   const tags = item.tags ?? [];
   const isDesktop = useIsDesktop();
   // Suggested tags (decision 0101): dashed offers after the tags, on the tags' line only, so taking one turns it into
@@ -56,7 +58,14 @@ export function IdeaTitleChips({ item, forWhom, setForWhom, readOnly }: IdeaTitl
   const addButton = () =>
     !locked &&
     !tagging && (
-      <TagButton onPointerEnter={loadTagField} onFocus={loadTagField} onClick={() => setTagging(true)}>
+      <TagButton
+        onPointerEnter={loadTagField}
+        onFocus={loadTagField}
+        onClick={() => {
+          loadTagField();
+          setTagging(true);
+        }}
+      >
         Tag
       </TagButton>
     );
@@ -151,11 +160,7 @@ export function IdeaTitleChips({ item, forWhom, setForWhom, readOnly }: IdeaTitl
       {/* A phone with no tags' line: "+ Tag" on a quiet line of its own, clear of the row above (their 44 px taps never
         overlap). */}
       {!tagsLine && !isDesktop && !locked && <div className="-ml-2.5 pt-2">{addButton()}</div>}
-      {tagging && (
-        <Suspense fallback={null}>
-          <TagLine item={item} onClose={() => setTagging(false)} />
-        </Suspense>
-      )}
+      {tagging && <TagLine item={item} onClose={() => setTagging(false)} />}
     </>
   );
 }
@@ -165,6 +170,9 @@ function TagLine({ item, onClose }: { item: ItemView; onClose: () => void }) {
   const queryClient = useQueryClient();
   const { items: ideas } = useIdeas();
   const { items: builds } = useBuilds();
+  const field = tagField.use();
+  if (!field) return null;
+  const TagField = field.default;
   return (
     <TagField
       className="mt-2"
