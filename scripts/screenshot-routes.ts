@@ -4376,7 +4376,7 @@ export const shots: Shot[] = [
     path: "/ideas",
     prepare: async (page) => {
       await page.getByRole("button", { name: /^40C3,/ }).click();
-      await page.getByRole("button", { name: "Hide 40C3 instead" }).click();
+      await page.getByRole("button", { name: "All but 40C3" }).click();
       await page.getByText(/^Hiding \d+ from 40C3/).waitFor();
       await page.waitForTimeout(500);
     },
@@ -4384,18 +4384,18 @@ export const shots: Shot[] = [
   },
   {
     name: "idea-tags",
-    path: `/ideas/${SEED_IDS.tugboat}`,
+    path: `/ideas/${SEED_IDS.deskTidy}`,
     prepare: async (page) => {
       await page.getByRole("textbox", { name: "Title" }).waitFor();
-      await page.getByRole("button", { name: "Take off Gifts" }).waitFor();
+      await page.getByRole("button", { name: "Take off Desk" }).waitFor();
     },
   },
   {
     name: "idea-tag-adding",
-    path: `/ideas/${SEED_IDS.lithophane}`,
+    path: `/ideas/${SEED_IDS.helmetHook}`,
     prepare: async (page) => {
       await page.getByRole("textbox", { name: "Title" }).waitFor();
-      await page.getByRole("button", { name: "Add a tag" }).click();
+      await page.getByRole("button", { name: "Tag", exact: true }).click();
       await page.getByRole("group", { name: "Tags in use" }).waitFor();
       await page.waitForTimeout(400);
     },

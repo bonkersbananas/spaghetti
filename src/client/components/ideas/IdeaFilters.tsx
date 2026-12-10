@@ -109,7 +109,7 @@ export function IdeaFilters({ modelCount, total, model, onModel, uses, tag, onTa
 
 /**
  * While a tag filter hides ideas, the page says so quietly under the row, so nothing seems lost: "Hiding 23 from 40C3"
- * or "Only 40C3, 31 others hidden", then the other way ("Only 40C3 instead", "Hide 40C3 instead") and "Show all".
+ * or "Only 40C3 · 31 hidden", then the other way ("All but 40C3", "Only 40C3") and "Show all".
  */
 export function TagNote({
   use,
@@ -129,15 +129,13 @@ export function TagNote({
       actions={
         <>
           <FilterNoteAction onClick={() => onTag(flip)}>
-            {only ? `Hide ${use.label} instead` : `Only ${use.label} instead`}
+            {only ? `All but ${use.label}` : `Only ${use.label}`}
           </FilterNoteAction>
           <FilterNoteAction onClick={() => onTag(null)}>Show all</FilterNoteAction>
         </>
       }
     >
-      {only
-        ? `Only ${use.label}${hidden ? `, ${hidden} other${hidden === 1 ? "" : "s"} hidden` : ""}.`
-        : `Hiding ${hidden} from ${use.label}.`}
+      {only ? `Only ${use.label}${hidden ? ` · ${hidden} hidden` : ""}` : `Hiding ${hidden} from ${use.label}`}
     </FilterNote>
   );
 }

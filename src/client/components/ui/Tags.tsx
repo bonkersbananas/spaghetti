@@ -167,7 +167,7 @@ export function TagFilterChip({ children, count, state, className, ...props }: T
 
 /**
  * The quiet line under a filter row while a filter hides ideas, so nothing seems lost: what it does in words ("Hiding
- * 23 from 40C3") and its actions as quiet words after it ("Only 40C3 instead", "Show all").
+ * 23 from 40C3") and its actions as quiet words after it ("All but 40C3", "Show all").
  */
 export function FilterNote({ children, actions }: { children: ReactNode; actions?: ReactNode }) {
   return (

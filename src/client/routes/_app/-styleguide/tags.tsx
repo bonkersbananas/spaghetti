@@ -47,7 +47,7 @@ export function TagsSection() {
             ))}
             {!adding && (
               <TagButton aria-label={own.length ? "Add a tag" : "Tag"} onClick={() => setAdding(true)}>
-                {own.length ? "" : "Tag"}
+                Tag
               </TagButton>
             )}
           </div>

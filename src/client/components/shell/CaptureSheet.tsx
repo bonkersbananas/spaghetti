@@ -18,6 +18,7 @@ import { TagButton, TagChip } from "@/components/ui/Tags";
 import { toast } from "@/components/ui/Toast";
 import { printingAttempts, usePrintingNow } from "@/lib/builds";
 import { type CaptureTarget, useCapture } from "@/lib/capture";
+import { cn } from "@/lib/cn";
 import { useHasCamera } from "@/lib/has-camera";
 import { useBuilds, useIdeas } from "@/lib/items";
 import { keyboardProxy, releaseKeyboard } from "@/lib/keyboard-proxy";
@@ -447,7 +448,8 @@ function CaptureTags({ tags, onChange }: { tags: string[]; onChange: (tags: stri
   const [tagging, setTagging] = useState(false);
   return (
     <div className="-mt-1 flex flex-col gap-1.5">
-      <div className="-ml-2.5 flex flex-wrap items-center gap-1.5">
+      {/* The quiet "Tag" alone lines its words up with the note's; a tag's pill starts at the column's edge. */}
+      <div className={cn("flex flex-wrap items-center gap-1.5", !tags.length && "-ml-2.5")}>
         {tags.map((tag) => (
           <TagChip key={tag} onRemove={() => onChange(withoutTag(tags, tag))}>
             {tag}
@@ -460,7 +462,7 @@ function CaptureTags({ tags, onChange }: { tags: string[]; onChange: (tags: stri
             onClick={() => setTagging(true)}
             aria-label={tags.length ? "Add a tag" : "Tag"}
           >
-            {tags.length ? "" : "Tag"}
+            Tag
           </TagButton>
         )}
       </div>

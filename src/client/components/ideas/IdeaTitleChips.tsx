@@ -103,7 +103,7 @@ export function IdeaTitleChips({ item, forWhom, setForWhom, readOnly }: IdeaTitl
               onClick={() => setTagging(true)}
               aria-label={tags.length ? "Add a tag" : "Tag"}
             >
-              {tags.length ? "" : "Tag"}
+              Tag
             </TagButton>
           )}
           {!forWhom.trim() && !asking && !locked && (
