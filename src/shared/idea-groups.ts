@@ -1,19 +1,18 @@
 /**
- * The Ideas inbox in time (decision 0092): the newest ideas as full cards, the rest as tiles in groups: "This week",
+ * The Ideas inbox in time (decisions 0092 and 0099): this week's ideas as full cards, the rest as tiles in groups:
  * "Last week", then a group for each earlier month, newest first, all by the workspace's (Stockholm) calendar and not
  * the browser's, as the Journal's months are.
  *
- * Full cards are for what just came in: an idea from today or the two days before (a Stockholm calendar day each), as
- * many as `cards` allow. They come first and have no heading; every other idea is a tile in its group, and the group
- * that would have been "This week" says "Earlier this week" when cards sit above it. The list must already be newest
- * first.
+ * Full cards are for what just came in, with no cap: every idea from this week (Monday first) and from today and the
+ * two days before, whichever reaches further back (on a Monday the weekend stays cards). They come first and have no
+ * heading; every other idea is a tile in its group. The list must already be newest first.
  */
 import { addWeeks, mondayOf, startOfZonedDay, zonedParts } from "./week.ts";
 
 export interface IdeaGroup<T> {
-  /** Stable across renders and filters: "this-week", "last-week", "m-2026-10". */
+  /** Stable across renders and filters: "last-week", "m-2026-10". */
   key: string;
-  /** "Earlier this week", "This week", "Last week", "October" (with the year when it isn't this year's). */
+  /** "Last week", "October" (with the year when it isn't this year's). */
   label: string;
   /** The tiles of the group, newest first. */
   tiles: T[];
@@ -26,7 +25,7 @@ export interface IdeaGroups<T> {
   groups: Array<IdeaGroup<T>>;
 }
 
-/** How far back a full card goes: today and the two days before. */
+/** A full card goes back at least this many days: today and the two days before (and to this week's Monday if that is further). */
 export const CARD_DAYS = 3;
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -46,27 +45,22 @@ export function ideaDay(now: number): string {
   return `${p.year}-${pad(p.month)}-${pad(p.day)}`;
 }
 
-export function groupIdeas<T extends { createdAt: number }>(
-  items: T[],
-  now: number,
-  { cards: cap }: { cards: number },
-): IdeaGroups<T> {
+export function groupIdeas<T extends { createdAt: number }>(items: T[], now: number): IdeaGroups<T> {
   const thisMonday = mondayOf(now);
   const lastMonday = addWeeks(thisMonday, -1);
   const year = zonedParts(now).year;
-  const cardsFrom = startOfDaysAgo(now, CARD_DAYS - 1);
+  const cardsFrom = Math.min(startOfDaysAgo(now, CARD_DAYS - 1), startOfZonedDay(thisMonday));
   const cards: T[] = [];
   const groups: Array<IdeaGroup<T>> = [];
   for (const item of items) {
-    if (item.createdAt >= cardsFrom && cards.length < cap) {
+    if (item.createdAt >= cardsFrom) {
       cards.push(item);
       continue;
     }
     const monday = mondayOf(item.createdAt);
     let key: string;
     let label: string;
-    if (monday >= thisMonday) [key, label] = ["this-week", cards.length ? "Earlier this week" : "This week"];
-    else if (monday === lastMonday) [key, label] = ["last-week", "Last week"];
+    if (monday === lastMonday) [key, label] = ["last-week", "Last week"];
     else {
       const p = zonedParts(item.createdAt);
       key = `m-${p.year}-${p.month}`;

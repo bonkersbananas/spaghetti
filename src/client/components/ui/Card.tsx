@@ -167,8 +167,8 @@ export function Card({
                 // The card's link is named by its first photo; the others would only repeat it.
                 alt={i === 0 ? slide.alt : ""}
                 color={slide.color}
-                // The next one is ready before the finger gets there.
-                eager={i <= index + 1}
+                // Once swiped, the next one is ready before the finger gets there; until then the browser loads a card's photos as it nears the screen.
+                eager={index > 0 && i <= index + 1}
                 className="size-full shrink-0 snap-center snap-always"
                 imgClassName="group-hover:scale-[1.02] transition-[opacity,transform] duration-slow"
               />

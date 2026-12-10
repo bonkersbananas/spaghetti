@@ -100,6 +100,22 @@ test("@phone a fold stays open, and the idea you opened from it is in view, when
   await expect(month.getByRole("link", { name: /Old idea 15/ })).toBeInViewport();
 });
 
+test("@phone every idea from this week is a card, however many, with no 'Earlier this week' group", async ({
+  page,
+}) => {
+  const now = Date.now();
+  // This week's Monday, 12:00 Stockholm, is this week whatever day it is; ten more today.
+  const monday = startOfZonedDay(mondayOf(now)) + 12 * 3_600_000;
+  await seed(page, [
+    { title: "Monday's idea", createdAt: Math.min(monday, now - 60_000) },
+    ...Array.from({ length: 10 }, (_, n) => ({ title: `Today ${n}`, createdAt: now - (n + 1) * 60_000 })),
+  ]);
+  await page.reload();
+  await expect(inbox(page).getByRole("link", { name: /Monday's idea/ })).toContainText("ago");
+  await expect(inbox(page).getByRole("link")).toHaveCount(11);
+  await expect(page.getByRole("heading", { name: /this week/i })).toHaveCount(0);
+});
+
 test("opening a fold puts the focus on the first tile it added, and J goes on from there", async ({
   page,
   isMobile,
