@@ -1,5 +1,6 @@
 import type { Item, ItemResponse } from "@shared/api";
 import type { CommentsResponse } from "@shared/comments";
+import { MAX_TAGS } from "@shared/idea-tags";
 import { movedText, withMoved, withoutMoved } from "@shared/move";
 import type { QueryClient } from "@tanstack/react-query";
 import { toast } from "@/components/ui/Toast";
@@ -53,15 +54,17 @@ export function moveIntoBuild(
     upload: undefined,
   }));
   const ids = new Set(moved.map((photo) => photo.id));
+  const carriedTags = (own: readonly string[] = []) =>
+    (idea.tags ?? [])
+      .filter((tag) => !own.some((mine) => mine.toLowerCase() === tag.toLowerCase()))
+      .slice(0, Math.max(0, MAX_TAGS - own.length));
+  const tookTags = new Set(carriedTags(build.tags).map((tag) => tag.toLowerCase()));
 
   patchCachedItem(queryClient, build.id, (cached) => ({
     ...cached,
     photos: [...cached.photos, ...moved],
-    // Its tags go along (the server adds them too): the build's own first, then the idea's it lacks.
-    tags: [
-      ...(cached.tags ?? []),
-      ...(idea.tags ?? []).filter((tag) => !cached.tags?.some((own) => own.toLowerCase() === tag.toLowerCase())),
-    ],
+    // Its tags go along, as the server does: those the build lacks, as many as it has room for (its undo takes them off).
+    tags: [...(cached.tags ?? []), ...carriedTags(cached.tags)],
     note: attempt ? cached.note : withMoved(cached.note, added),
     attempts: attempt
       ? cached.attempts.map((a) => (a.id === attempt.id ? { ...a, note: withMoved(a.note, added) } : a))
@@ -73,6 +76,7 @@ export function moveIntoBuild(
   const putBack = () => {
     patchCachedItem(queryClient, build.id, (cached) => ({
       ...cached,
+      tags: cached.tags?.filter((tag) => !tookTags.has(tag.toLowerCase())),
       photos: cached.photos.filter((photo) => !ids.has(photo.id)),
       note: attempt ? cached.note : withoutMoved(cached.note, added),
       attempts: attempt

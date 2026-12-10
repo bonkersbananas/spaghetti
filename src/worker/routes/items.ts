@@ -920,6 +920,15 @@ export const itemRoutes = new Hono<AppEnv>()
     if (nextNote.length > MAX_NOTE) {
       return apiError(c, 409, "too_long", "That would make the note too long. Shorten one of them first.");
     }
+    const [ideaTagRows, buildTagRows] = await Promise.all([
+      db.select().from(itemTags).where(eq(itemTags.itemId, itemId)).orderBy(asc(itemTags.createdAt)),
+      db.select({ key: itemTags.key }).from(itemTags).where(eq(itemTags.itemId, targetId)),
+    ]);
+    const buildKeys = new Set(buildTagRows.map((row) => row.key));
+    const carriedTags = ideaTagRows
+      .filter((row) => !buildKeys.has(row.key))
+      .slice(0, Math.max(0, MAX_TAGS - buildKeys.size))
+      .map(({ key, label, createdBy }) => ({ key, label, createdBy }));
     const actor = c.var.actor;
     const movedId = crypto.randomUUID();
     await db.batch([
@@ -930,6 +939,7 @@ export const itemRoutes = new Hono<AppEnv>()
         movedAt: now,
         carried: movingPhotos.map((photo) => photo.id),
         tookNote: source.note,
+        tookTags: carriedTags.map((tag) => tag.key),
       }),
       ...movingPhotos.map((photo, index) =>
         db
@@ -955,13 +965,14 @@ export const itemRoutes = new Hono<AppEnv>()
       ...(attempt
         ? [db.update(attempts).set({ note: nextNote, updatedAt: now }).where(eq(attempts.id, attempt.id))]
         : [db.update(items).set({ note: nextNote }).where(eq(items.id, targetId))]),
-      // Its tags go with it (the build's own stay), so search finds the build by them.
-      db
-        .insert(itemTags)
-        .select(
-          sql`SELECT ${targetId}, key, label, created_by, ${now.getTime()} FROM item_tags WHERE item_id = ${itemId}`,
-        )
-        .onConflictDoNothing(),
+      // Its tags go with it, those the build lacks and as many as the build has room for, so search finds the build by
+      // them; the move's row keeps which, for its undo.
+      ...carriedTags.map((tag, index) =>
+        db
+          .insert(itemTags)
+          .values({ ...tag, itemId: targetId, createdAt: new Date(now.getTime() + index) })
+          .onConflictDoNothing(),
+      ),
       db.update(items).set({ updatedAt: now }).where(eq(items.id, targetId)),
       recordChange(db, { entity: "item", id: targetId, itemId: targetId, action: "updated", actor }),
       db
@@ -1146,6 +1157,19 @@ export const itemRoutes = new Hono<AppEnv>()
               .update(items)
               .set({ note: withoutMoved(homeNote, mine.added), updatedAt: now })
               .where(eq(items.id, home)),
+          ]
+        : []),
+      // The tags the move gave the build go again (the build's own stay).
+      ...(mine
+        ? [
+            db
+              .delete(itemTags)
+              .where(
+                and(
+                  eq(itemTags.itemId, targetId),
+                  sql`${itemTags.key} IN (SELECT value FROM json_each((SELECT took_tags FROM idea_moves WHERE idea_id = ${itemId})))`,
+                ),
+              ),
           ]
         : []),
       db.delete(ideaMoves).where(eq(ideaMoves.ideaId, itemId)),

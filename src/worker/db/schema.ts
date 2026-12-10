@@ -1680,6 +1680,8 @@ export const ideaMoves = sqliteTable(
     added: text("added"),
     /** The idea's note as the move took it (the row's own note is cleared): what its undo gives back. */
     tookNote: text("took_note").notNull().default(""),
+    /** The tags (keys) the move gave the build, which it lacked (decision 0100): what its undo takes off again. */
+    tookTags: text("took_tags", { mode: "json" }).$type<string[]>().notNull().default([]),
   },
   (table) => [index("idea_moves_idea_idx").on(table.ideaId)],
 );

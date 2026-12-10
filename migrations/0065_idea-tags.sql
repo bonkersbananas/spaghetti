@@ -10,6 +10,7 @@ CREATE TABLE `item_tags` (
 );
 --> statement-breakpoint
 CREATE INDEX `item_tags_key_idx` ON `item_tags` (`key`);--> statement-breakpoint
+ALTER TABLE `idea_moves` ADD `took_tags` text DEFAULT '[]' NOT NULL;--> statement-breakpoint
 -- An idea's tags are searchable ("40c3" finds every idea tagged 40C3): they go in the item row's tags column, after
 -- "for whom" and the part names.
 DROP VIEW `search_item_tags`;

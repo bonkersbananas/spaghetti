@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "cb6420e7-a2d4-4ca6-97e0-3a9d877df400",
+  "id": "44a62add-0544-4b59-b35f-d2fd44216d2c",
   "prevId": "2bfac930-1c56-4123-aea4-4592a9a85a39",
   "tables": {
     "agent_tokens": {
@@ -1544,6 +1544,14 @@
           "notNull": true,
           "autoincrement": false,
           "default": "''"
+        },
+        "took_tags": {
+          "name": "took_tags",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'[]'"
         }
       },
       "indexes": {

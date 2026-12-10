@@ -103,11 +103,32 @@ describe("tags on ideas", () => {
     });
     expect(moved.status).toBe(200);
     expect(await tagsOf(build.id)).toEqual(["Gifts", "40C3"]);
+    // The undo takes off what the move gave, and leaves the build's own.
+    const undone = await request(`/api/items/${ideaId}/unmove`, {
+      method: "POST",
+      cookie: alex,
+      json: { targetId: build.id, photos: [], note: "" },
+    });
+    expect(undone.status).toBe(200);
+    expect(await tagsOf(build.id)).toEqual(["Gifts"]);
+    expect(await tagsOf(ideaId)).toEqual(["40C3"]);
     const { id: gone } = await idea();
     await tag(gone, "kitchen");
     await request(`/api/items/${gone}`, { method: "DELETE", cookie: alex });
     const { id: next } = await idea();
     expect((await tag(next, "Kitchen")).tags).toEqual(["Kitchen"]);
+  });
+
+  it("a move gives a build only as many tags as it has room for", async () => {
+    const { id: ideaId } = await idea({ title: "Clip" });
+    const build = await idea({ title: "Lanyard", stage: "building" });
+    for (let n = 0; n < 8; n++) await tag(build.id, `build ${n}`);
+    for (let n = 0; n < 8; n++) await tag(ideaId, `idea ${n}`);
+    await tag(ideaId, "build 1");
+    await request(`/api/items/${ideaId}/move`, { method: "POST", cookie: alex, json: { targetId: build.id } });
+    const tags = (await tagsOf(build.id)) ?? [];
+    expect(tags).toHaveLength(12);
+    expect(tags.slice(8)).toEqual(["idea 0", "idea 1", "idea 2", "idea 3"]);
   });
 
   it("refuses an empty tag, too many, and an idea that is gone", async () => {
