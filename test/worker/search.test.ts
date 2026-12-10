@@ -75,6 +75,13 @@ describe("signed out", () => {
 });
 
 describe("search", () => {
+  it("hands an idea found by its tag the tags it carries, so the result can say why", async () => {
+    const idea = await createItem({ stage: "idea", note: "", tags: ["40C3", "Gifts"] });
+    const found = await search({ q: "40c3" });
+    expect(found.ideas.map((hit) => hit.item.id)).toEqual([idea.id]);
+    expect(found.ideas[0]?.tags).toEqual(["40C3", "Gifts"]);
+  });
+
   it("finds an attempt by a failure tag plus a material", async () => {
     const box = await createItem({ title: "Swatch box", stage: "building" });
     const vase = await createItem({ title: "Vase", stage: "building" });

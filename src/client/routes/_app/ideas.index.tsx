@@ -1,4 +1,4 @@
-import { filterByTag, tagUses } from "@shared/idea-tags";
+import { filterByTag, tagUses, tagUsesAmong } from "@shared/idea-tags";
 import { modelOf } from "@shared/model-mark";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
@@ -70,7 +70,8 @@ function Ideas() {
   const byModel = filter ? inbox.filter((item) => !!modelOf(item) === (filter === "model")) : inbox;
   // Tags (decision 0100): only this one, or all but it, remembered on this device; with the model chips, both apply.
   // Like them, a tag narrows the inbox, never Up next, which is already picked.
-  const uses = tagUses(inbox);
+  // Each chip counts what picking it would leave on the grid: with a model chip on, the ideas that chip keeps.
+  const uses = filter ? tagUsesAmong(inbox, byModel) : tagUses(inbox);
   const tagged = useTagFilter();
   const tagUse = uses.find((use) => use.key === tagged.filter?.key);
   const tagFilter = tagUse ? tagged.filter : null;

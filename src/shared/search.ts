@@ -145,6 +145,18 @@ export function printNameMatch(
 }
 
 /**
+ * The tags of an idea or build that the words matched, when nothing else shown says why it was found (a title,
+ * a note, a snippet): an untitled photo idea found by "40C3" would otherwise look like a wrong result. Empty when the
+ * visible text already holds every word, or no tag holds a word left over.
+ */
+export function tagMatch(tags: readonly string[], visible: readonly string[], terms: readonly SearchTerm[]): string[] {
+  const seen = (text: string, term: SearchTerm) => words(text).some((word) => matchesTerm(word, [term]));
+  const open = terms.filter((term) => !visible.some((text) => seen(text, term)));
+  if (!open.length) return [];
+  return tags.filter((tag) => open.some((term) => seen(tag, term)));
+}
+
+/**
  * A long text cut to fit `max` characters around its first matched word, with … where it was cut, so a match at
  * the end of a long file name ("…-v4(3)-12-2") stays in view instead of being truncated away.
  */

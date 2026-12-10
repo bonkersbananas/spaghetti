@@ -132,3 +132,27 @@ test("a capture made while a tag filter is on stays in view", async ({ page }) =
   await expect(page.getByText("Only 40C3 · 1 hidden")).toBeVisible();
   await expect(inbox.getByText("Cable chain", { exact: true })).toHaveCount(0);
 });
+
+test("search says an idea matched its tag, and the tag field stops at the limit the save keeps @phone", async ({
+  page,
+}) => {
+  const id = crypto.randomUUID();
+  await page.request.post("/api/items", {
+    headers: { Origin: origin(page) },
+    data: { id, note: "", createdAt: Date.now() - 40 * DAY, tags: ["Zorbulon"] },
+  });
+  await page.goto("/search?q=zorbulon");
+  const hit = page.getByRole("link", { name: /Untitled idea/ }).first();
+  await expect(hit).toBeVisible();
+  await expect(hit.getByText("Tagged")).toHaveCount(1);
+  await expect(hit).toContainText("Zorbulon");
+  // The field takes what the save keeps: no more, and it says so before the end.
+  await page.goto(`/ideas/${id}`);
+  await page.getByRole("button", { name: "Tag", exact: true }).click();
+  const field = page.getByRole("textbox", { name: "tag", exact: true });
+  await field.pressSequentially("Chaos Communication Congress 2026");
+  await expect(field).toHaveValue("Chaos Communication Congress 202");
+  await expect(page.getByText("32 of 32")).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => tagsOnServer(page, id)).toEqual(["Zorbulon", "Chaos Communication Congress 202"]);
+});

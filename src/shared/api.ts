@@ -741,6 +741,8 @@ export interface ItemHit {
     | "linkTitle"
     | "archivedAt"
   >;
+  /** The item's tags (decision 0100), as first typed: search says "Tagged 40C3" when only a tag matched. */
+  tags?: string[];
   /** How many attempts it has, and how the last one went. */
   attempts: number;
   lastOutcome: Outcome | null;
