@@ -4486,12 +4486,8 @@
                     "maximum": 100
                   },
                   "tags": {
-                    "maxItems": 12,
                     "type": "array",
-                    "items": {
-                      "type": "string",
-                      "maxLength": 200
-                    }
+                    "items": {}
                   }
                 },
                 "required": [
