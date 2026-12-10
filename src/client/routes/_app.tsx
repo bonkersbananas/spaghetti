@@ -1,3 +1,4 @@
+import type { ChangesResponse } from "@shared/changes";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Outlet, redirect, useNavigate, useRouter } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useState } from "react";
@@ -10,12 +11,12 @@ import { StatusBarCap } from "@/components/shell/StatusBarCap";
 import { sections, workshop } from "@/components/shell/sections";
 import { TabBar } from "@/components/shell/TabBar";
 import { AnswerRunProvider } from "@/lib/answer-run";
+import { api } from "@/lib/api";
 import { CaptureProvider, useCapture, useGlobalCapture } from "@/lib/capture";
 import { CONTENT_ID, focusContent } from "@/lib/focus-content";
 import { focusSearch } from "@/lib/focus-search";
 import { useHotkeys } from "@/lib/hotkeys";
 import { connectOutbox } from "@/lib/items";
-import { useLiveUpdates } from "@/lib/live";
 import { clearOfflineData } from "@/lib/offline";
 import { outbox } from "@/lib/outbox";
 import { PaletteProvider, usePalette } from "@/lib/palette";
@@ -120,8 +121,35 @@ function Shell() {
       else clearTimeout(id);
     };
   }, []);
-  // Follows what the other person does, while the app is open.
-  useLiveUpdates();
+  // Follows what the other person does, while the app is open: the feed's code (lib/live.ts) comes once the app is idle.
+  const router = useRouter();
+  useEffect(() => {
+    let stop: (() => void) | undefined;
+    let gone = false;
+    // Where the feed ends now: asked at once, so what the other person does before the feed's code comes isn't missed.
+    const firstAnswer = api<ChangesResponse>("/changes");
+    firstAnswer.catch(() => undefined);
+    const start = () =>
+      void import("@/lib/live").then((live) => {
+        if (gone) return;
+        stop = live.followChanges(
+          queryClient,
+          {
+            pathname: () => router.state.location.pathname,
+            leave: (to) => void router.navigate({ to, replace: true }),
+          },
+          firstAnswer,
+        );
+      });
+    const timer =
+      "requestIdleCallback" in window ? requestIdleCallback(start, { timeout: 4000 }) : setTimeout(start, 1500);
+    return () => {
+      gone = true;
+      if ("requestIdleCallback" in window) cancelIdleCallback(timer);
+      else clearTimeout(timer);
+      stop?.();
+    };
+  }, [queryClient, router]);
   // After a password sign-in on a device with no passkey: one quiet offer.
   usePasskeyOffer();
   // A tapped notification says where to go; an answer given offline lands in the outbox behind this page's back.
@@ -149,7 +177,6 @@ function Shell() {
   }, [queryClient]);
   // The two pages every list opens: their code is fetched once the app is idle (the tab bar already warms the lists),
   // so the first tap on an idea or a build doesn't wait for it. The routes have no loaders, so nothing else loads.
-  const router = useRouter();
   useWhenIdle(() => {
     // Every section's code too (it used to start with the first render and compete with it for the network). A tap
     // before then still gets a head start from the touch itself (the router preloads on intent).

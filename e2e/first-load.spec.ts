@@ -24,6 +24,8 @@ import { SEED_PASSWORD, SEED_USERS } from "../scripts/lib/local-app.ts";
  * Main's size plus 5 kB of room, rounded up. Measured on main on 2026-11-13, after the first-load win-back (the shell's
  * itemName no longer pulls the journal's cards into every screen, big uploads load when the first one goes), in gzip kB:
  *   /sign-in 179.8   /today 286.8   /ideas 253.5   /builds 261.4   /journal 270.4   /search 269.7   /pantry 252.0   /printer 253.8
+ * 2026-12-10: every ceiling but /sign-in lowered to the size now plus 1.5 to 2 kB: the change feed (lib/live.ts) loads once the app is
+ * idle, 1.9 to 3.6 kB off each screen. /today 285.2 /ideas 258.9 /builds 253.9 /journal 268.0 /search 269.7 /pantry 247.2 /printer 249.6.
  * Raise a screen's ceiling only for code that screen shows at once, and say why in the pull request.
  * 2026-11-15: /today and /journal +2: the "Since Thursday" gate on both (the block itself loads only when there is a catch-up, but its
  * lazy import adds its dependency list to the gate's chunk, about 1.5 kB gzip).
@@ -78,13 +80,13 @@ import { SEED_PASSWORD, SEED_USERS } from "../scripts/lib/local-app.ts";
  */
 const CEILING_KB = {
   "/sign-in": 185,
-  "/today": 294,
-  "/ideas": 262,
-  "/builds": 259,
-  "/journal": 280,
-  "/search": 277,
-  "/pantry": 262,
-  "/printer": 261,
+  "/today": 287,
+  "/ideas": 261,
+  "/builds": 256,
+  "/journal": 270,
+  "/search": 272,
+  "/pantry": 249,
+  "/printer": 252,
 } as const;
 
 /** Changes smaller than this don't make a screen heavier: a renamed chunk moves a few bytes in every screen. */
