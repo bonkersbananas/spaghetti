@@ -2,12 +2,10 @@ import type { Item, Person } from "@shared/api";
 import type { Change, ChangesResponse } from "@shared/changes";
 import { displayName } from "@shared/people";
 import type { QueryClient } from "@tanstack/react-query";
-import { useQueryClient } from "@tanstack/react-query";
-import { useRouter } from "@tanstack/react-router";
-import { useEffect, useSyncExternalStore } from "react";
 import { toast } from "@/components/ui/Toast";
 import { agentsQuery } from "./agents-query";
 import { api, onReplay } from "./api";
+import { markArrived } from "./arrived";
 import { isOnline, subscribeConnection } from "./connection";
 import { itemKeys } from "./items";
 import { printerQuery } from "./pantry-queries";
@@ -28,8 +26,6 @@ import { peopleQuery, sessionQuery } from "./queries";
 export const POLL_MS = 10_000;
 /** Timers drift a little: a tick this early still counts as due. */
 const TICK_SLACK_MS = 200;
-/** How long something the other person made counts as "just arrived" (it lands with the capture bounce when it mounts). */
-const ARRIVED_MS = 6000;
 
 /** What the feed needs from the app: where the person is looking. */
 export interface LiveScreen {
@@ -47,35 +43,6 @@ export function pollDelay(queryClient: QueryClient, now = Date.now()): number {
   const items = lists.flatMap(([, data]) => (Array.isArray(data) ? data : (data?.items ?? [])));
   const bridge = queryClient.getQueryData(printerQuery.queryKey)?.bridge?.progress;
   return printEndingSoon(items, bridge, now) ? ENDING_POLL_MS : POLL_MS;
-}
-
-// --- who just arrived -----------------------------------------------------------------------------
-
-let arrived: ReadonlySet<string> = new Set();
-const arrivedListeners = new Set<() => void>();
-
-function markArrived(ids: string[]) {
-  if (!ids.length) return;
-  arrived = new Set([...arrived, ...ids]);
-  for (const listener of arrivedListeners) listener();
-  setTimeout(() => {
-    const next = new Set(arrived);
-    for (const id of ids) next.delete(id);
-    arrived = next;
-    for (const listener of arrivedListeners) listener();
-  }, ARRIVED_MS);
-}
-
-/** Ids of items the other person just made (or made a build): their cards land with the little bounce. */
-export function useArrived(): ReadonlySet<string> {
-  return useSyncExternalStore(
-    (listener) => {
-      arrivedListeners.add(listener);
-      return () => arrivedListeners.delete(listener);
-    },
-    () => arrived,
-    () => arrived,
-  );
 }
 
 // --- which queries a change touches ---------------------------------------------------------------
@@ -337,18 +304,4 @@ export function followChanges(queryClient: QueryClient, screen: LiveScreen) {
     unsubscribe();
     stopReplays();
   };
-}
-
-/** Follows the change feed while the signed-in app is open. */
-export function useLiveUpdates() {
-  const queryClient = useQueryClient();
-  const router = useRouter();
-  useEffect(
-    () =>
-      followChanges(queryClient, {
-        pathname: () => router.state.location.pathname,
-        leave: (to) => void router.navigate({ to, replace: true }),
-      }),
-    [queryClient, router],
-  );
 }
