@@ -460,13 +460,12 @@ export const itemRoutes = new Hono<AppEnv>()
     const { id: itemId, title: itemTitle, note: itemNote, createdAt, stage = "idea", twistId } = parsed.data;
     // A capture made offline keeps the time it was made, but never one in the future.
     const created = new Date(Math.min(createdAt ?? now, now));
-    // Tags come with the item only when this request makes it: a retry finds it there with whatever it has since.
+    // Tags come with the item only when this request makes it, in the same batch (each insert chained on the one
+    // before it: a new item, then one row per distinct tag), so the item never lands without them; a retry finds it
+    // there with whatever it has since.
     const tags = (parsed.data.tags ?? []).filter(
       (tag, index, all) => tagKey(tag) && all.findIndex((other) => tagKey(other) === tagKey(tag)) === index,
     );
-    const existed = tags.length
-      ? await c.var.db.select({ id: items.id }).from(items).where(eq(items.id, itemId)).get()
-      : undefined;
     // A retried capture finds its item already there and gets it back unchanged.
     await c.var.db.batch([
       c.var.db
@@ -493,11 +492,8 @@ export const itemRoutes = new Hono<AppEnv>()
         action: "created",
         actor: c.var.actor,
       }),
+      ...tags.map((tag) => insertTag(c.var.db, itemId, tag, c.var.user.id, created, true)),
     ]);
-    if (tags.length && !existed) {
-      const statements = tags.map((tag) => insertTag(c.var.db, itemId, tag, c.var.user.id, created));
-      await c.var.db.batch(statements as unknown as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
-    }
     // An idea saved without a title gets one from Claude once it has something to read (decision 0070).
     if (stage === "idea" && !itemTitle?.trim()) await titleAfterSave(c, itemId, parsed.data.photos ?? 0);
     const item = await loadItem(c.var.db, itemId);

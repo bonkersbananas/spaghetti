@@ -7,6 +7,8 @@ describe("idea tags", () => {
     expect(cleanTag("  #40C3 ")).toBe("40C3");
     expect(cleanTag("Gifts,  for   Mila")).toBe("Gifts for Mila");
     expect(cleanTag("##")).toBe("");
+    expect(cleanTag(" .. ")).toBe("");
+    expect(cleanTag("v1.2")).toBe("v1.2");
     expect(cleanTag("x".repeat(50))).toHaveLength(32);
     expect(tagKey(" #40c3")).toBe(tagKey("40C3"));
   });

@@ -32,13 +32,15 @@ export async function tagsFor(db: Db, itemIds: string[]) {
  * The statement that gives an item a tag, unless it has it: the label is the tag's first spelling when any item
  * already uses it ("40c3" typed where "40C3" exists reads "40C3"), else as typed (cleaned).
  */
-export function insertTag(db: Db, itemId: string, typed: string, userId: string, at: Date) {
+export function insertTag(db: Db, itemId: string, typed: string, userId: string, at: Date, afterChanged = false) {
   const key = tagKey(typed);
   const label = cleanTag(typed);
+  // `afterChanged`: only when the statement before it changed something (a new item's tags, chained in its batch).
+  const only = afterChanged ? sql` WHERE changes() > 0` : sql``;
   return db
     .insert(itemTags)
     .select(
-      sql`SELECT ${itemId}, ${key}, coalesce((SELECT label FROM item_tags WHERE key = ${key} ORDER BY created_at, item_id LIMIT 1), ${label}), ${userId}, ${at.getTime()}`,
+      sql`SELECT ${itemId}, ${key}, coalesce((SELECT label FROM item_tags WHERE key = ${key} ORDER BY created_at, item_id LIMIT 1), ${label}), ${userId}, ${at.getTime()}${only}`,
     )
     .onConflictDoNothing();
 }

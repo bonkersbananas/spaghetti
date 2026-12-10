@@ -78,6 +78,10 @@ describe("tags on ideas", () => {
   it("refuses an empty tag, too many, and an idea that is gone", async () => {
     const { id } = await idea();
     expect((await tag(id, "   ")).status).toBe(400);
+    expect(
+      (await request("/api/items", { method: "POST", cookie: alex, json: { id: uuid(), note: "x", tags: [".."] } }))
+        .status,
+    ).toBe(201);
     for (let n = 0; n < 12; n++) expect((await tag(id, `tag ${n}`)).status).toBe(200);
     expect((await tag(id, "one more")).status).toBe(400);
     // One it has already is fine.

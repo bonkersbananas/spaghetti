@@ -14,7 +14,7 @@ export const MAX_TAGS = 12;
 
 /**
  * A tag as people should see it: trimmed, inner spaces folded to one, a leading "#" dropped (people type hashtags),
- * cut at `MAX_TAG_LENGTH`. Empty when nothing is left.
+ * cut at `MAX_TAG_LENGTH`. Empty when nothing is left, or only dots.
  */
 export function cleanTag(typed: string): string {
   const folded = typed
@@ -24,7 +24,9 @@ export function cleanTag(typed: string): string {
     .replace(/[,;]+/g, " ")
     .replace(/ +/g, " ")
     .trim();
-  return [...folded].slice(0, MAX_TAG_LENGTH).join("").trim();
+  const tag = [...folded].slice(0, MAX_TAG_LENGTH).join("").trim();
+  // Only dots ("." or "..") would be read as a path step in the tag's address: no tag.
+  return /^\.+$/.test(tag) ? "" : tag;
 }
 
 /** What two spellings of a tag share: "40C3", "40c3" and " #40c3 " are one tag. */
