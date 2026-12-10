@@ -112,6 +112,10 @@ const emojiUse = z.object({
   recent: z.array(z.string()).describe("The ones you gave last, newest first."),
 });
 const reactionsAnswer = z.object({ reactions: z.array(Reaction) });
+const offersAnswer = z.object({
+  tagOffers: z.array(z.object({ label: z.string(), why: z.string().nullable() })),
+  dismissedTags: z.array(z.string()),
+});
 const tagsAnswer = z.object({
   tags: z.array(z.string()).describe("The idea's tags as they now are, in the order added."),
 });
@@ -688,6 +692,18 @@ export const operations: Record<string, Operation> = {
   "DELETE /items/:id/tags/:tag": {
     summary: "Takes a tag off an idea (or build), in any spelling. Idempotent.",
     response: tagsAnswer,
+    errors: { 400: "invalid: no words." },
+  },
+
+  "PUT /items/:id/dismissed-tags/:tag": {
+    summary:
+      "Dismisses a suggested tag on an idea (decision 0101; `?source=words|burst|claude`): it is never offered there again. Idempotent.",
+    response: offersAnswer,
+    errors: { 400: "invalid: no words." },
+  },
+  "DELETE /items/:id/dismissed-tags/:tag": {
+    summary: "Takes a dismissal back (its Undo): Claude's offer stands again, the others may be offered again.",
+    response: offersAnswer,
     errors: { 400: "invalid: no words." },
   },
 

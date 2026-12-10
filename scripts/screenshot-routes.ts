@@ -4434,6 +4434,25 @@ export const shots: Shot[] = [
       await page.waitForTimeout(400);
     },
   },
+  // Suggested tags (decision 0101): Claude's from the photo (with its sparkle) and the words' on the lanyard clip; the
+  // burst's on the last of the 40C3 evening.
+  {
+    name: "idea-tag-offers",
+    path: `/ideas/${SEED_IDS.lanyardClip}`,
+    prepare: async (page) => {
+      await page.getByRole("button", { name: "Add tag 40C3, suggested" }).waitFor();
+      await page.getByRole("button", { name: "Add tag Desk, suggested" }).waitFor();
+      await page.waitForTimeout(400);
+    },
+  },
+  {
+    name: "idea-tag-burst",
+    path: `/ideas/${SEED_IDS.burstLast}`,
+    prepare: async (page) => {
+      await page.getByRole("button", { name: "Add tag 40C3, suggested" }).waitFor();
+      await page.waitForTimeout(400);
+    },
+  },
   {
     name: "idea-tags",
     path: `/ideas/${SEED_IDS.deskTidy}`,

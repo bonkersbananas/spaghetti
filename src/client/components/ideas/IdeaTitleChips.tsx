@@ -1,5 +1,6 @@
 import { tagUses } from "@shared/idea-tags";
 import { displayName } from "@shared/people";
+import { suggestTags } from "@shared/tag-suggest";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useState } from "react";
 import { ToggleChip } from "@/components/ui/Chip";
@@ -7,9 +8,11 @@ import { ChipRow } from "@/components/ui/FilterChips";
 import { ForField } from "@/components/ui/ForField";
 import { ForOffer } from "@/components/ui/ForOffer";
 import { UpNextIcon, WishIcon } from "@/components/ui/icons";
+import { TagOffer } from "@/components/ui/TagOffer";
 import { TagButton, TagChip } from "@/components/ui/Tags";
+import { cn } from "@/lib/cn";
 import { useForLine, useOtherPerson } from "@/lib/for-whom";
-import { addTag, removeTag } from "@/lib/item-tags";
+import { addTag, dismissTag, removeTag } from "@/lib/item-tags";
 import { type ItemView, useBuilds, useIdeas } from "@/lib/items";
 import { sessionQuery } from "@/lib/queries";
 import { useKeepEditing } from "@/lib/read-only";
@@ -47,12 +50,28 @@ export function IdeaTitleChips({ item, forWhom, setForWhom, readOnly }: IdeaTitl
   const [tagging, setTagging] = useState(false);
   const tags = item.tags ?? [];
   const isDesktop = useIsDesktop();
-  const tagButton = () =>
-    !locked &&
-    !tagging && (
-      <TagButton onPointerEnter={loadTagField} onFocus={loadTagField} onClick={() => setTagging(true)}>
-        Tag
-      </TagButton>
+  // Suggested tags (decision 0101): dashed offers before "+ Tag", from the idea's words, its burst, or Claude.
+  const { items: ideas } = useIdeas();
+  const { items: builds } = useBuilds();
+  const offers = item.pending || item.archivedAt ? [] : suggestTags(item, [...ideas, ...builds]);
+  // What ends the tags' line: the offers, then "+ Tag".
+  const tagEnd = () =>
+    !locked && (
+      <>
+        {offers.map((suggestion) => (
+          <TagOffer
+            key={suggestion.key}
+            suggestion={suggestion}
+            onTake={() => addTag(queryClient, item, suggestion.label)}
+            onDismiss={() => dismissTag(queryClient, item, suggestion)}
+          />
+        ))}
+        {!tagging && (
+          <TagButton onPointerEnter={loadTagField} onFocus={loadTagField} onClick={() => setTagging(true)}>
+            Tag
+          </TagButton>
+        )}
+      </>
     );
   // Offline, the line being typed in stays editable (it waits to be saved); the others are read-only.
   const keep = useKeepEditing(readOnly);
@@ -84,7 +103,7 @@ export function IdeaTitleChips({ item, forWhom, setForWhom, readOnly }: IdeaTitl
               </li>
             ))}
           </ul>
-          {tagButton()}
+          {tagEnd()}
         </div>
       )}
       {/* Pulled left so the quiet toggles' words line up with the title; the row runs to the screen's edge on phones.
@@ -126,11 +145,13 @@ export function IdeaTitleChips({ item, forWhom, setForWhom, readOnly }: IdeaTitl
             />
           )}
           {/* No tags yet: "+ Tag" ends the row on a laptop; a phone has no room left for it there (its own line below). */}
-          {!tags.length && isDesktop && tagButton()}
+          {!tags.length && isDesktop && tagEnd()}
         </ChipRow>
       </div>
       {/* Clear of the row above: their 44 px taps never overlap. */}
-      {!tags.length && !isDesktop && <div className="-ml-2.5 pt-2">{tagButton()}</div>}
+      {!tags.length && !isDesktop && !locked && (
+        <div className={cn("flex flex-wrap items-center gap-1.5 pt-2", !offers.length && "-ml-2.5")}>{tagEnd()}</div>
+      )}
       {tagging && (
         <Suspense fallback={null}>
           <TagLine item={item} onClose={() => setTagging(false)} />

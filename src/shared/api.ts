@@ -394,6 +394,10 @@ export interface Item {
    * order they were added. Absent in a copy saved by an older version.
    */
   tags?: string[];
+  /** Claude's tag offers from its photos still standing (decision 0101): one tap takes one. Absent in older copies. */
+  tagOffers?: Array<{ label: string; why: string | null }>;
+  /** The tags (keys) someone dismissed on it: never offered again there. Absent in older copies. */
+  dismissedTags?: string[];
 }
 
 /** GET /api/features: what this Worker can do beyond the basics. */

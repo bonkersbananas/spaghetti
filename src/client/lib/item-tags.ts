@@ -1,6 +1,7 @@
 import { withoutTag, withTag } from "@shared/idea-tag-edits";
 import { cleanTag, tagKey } from "@shared/idea-tags";
 import type { QueryClient } from "@tanstack/react-query";
+import { toast } from "@/components/ui/Toast";
 import { couldnt } from "@/lib/couldnt";
 import { api } from "./api";
 import { cachedItem, patchCachedItem } from "./items";
@@ -75,3 +76,41 @@ export const removeTag = (
   item: { id: string; pending?: boolean; tags?: readonly string[] },
   tag: string,
 ) => sendTag(queryClient, item, tag, false);
+
+/**
+ * Dismisses a suggested tag on an idea (decision 0101): it goes at once and is never offered there again, with an Undo.
+ */
+export function dismissTag(
+  queryClient: QueryClient,
+  item: { id: string; pending?: boolean },
+  suggestion: { key: string; label: string; source: string },
+) {
+  if (!canEdit(item.pending) || item.pending) return;
+  const before = cachedItem(queryClient, item.id);
+  const set = (dismissed: boolean) =>
+    patchCachedItem(queryClient, item.id, (cached) => ({
+      ...cached,
+      dismissedTags: dismissed
+        ? [...(cached.dismissedTags ?? []).filter((key) => key !== suggestion.key), suggestion.key]
+        : (cached.dismissedTags ?? []).filter((key) => key !== suggestion.key),
+      tagOffers: dismissed
+        ? (cached.tagOffers ?? []).filter((offer) => tagKey(offer.label) !== suggestion.key)
+        : (before?.tagOffers ?? cached.tagOffers),
+    }));
+  const send = (dismissed: boolean) =>
+    api<{ tagOffers: { label: string; why: string | null }[]; dismissedTags: string[] }>(
+      `/items/${item.id}/dismissed-tags/${encodeURIComponent(suggestion.label)}?source=${suggestion.source}`,
+      { method: dismissed ? "PUT" : "DELETE" },
+    ).catch((error) => {
+      set(!dismissed);
+      couldnt(error, dismissed ? "Couldn't dismiss that" : "Couldn't bring that back", "Try again in a moment.");
+    });
+  set(true);
+  void send(true);
+  toast.undo(`Won't suggest ${suggestion.label} here`, {
+    onUndo: () => {
+      set(false);
+      void send(false);
+    },
+  });
+}

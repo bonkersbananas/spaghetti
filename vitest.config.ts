@@ -30,6 +30,8 @@ export default defineConfig(async () => {
                   TITLES_ON_SAVE: "off",
                   // The naming job waits 2.5 s for the rest of a capture; the tests wait a good deal less.
                   TITLES_SETTLE_MS: "1000",
+                  // An idea's photo doesn't ask Claude for a tag (test/worker/tag-reads.test.ts turns it on).
+                  TAG_READS_ON_SAVE: "off",
                   // A print the bridge files doesn't ask Claude which build it is (test/worker/print-match.test.ts turns it on).
                   PRINT_MATCH_ON_FILE: "off",
                   // The tests' own relying party: requests come from http://spaghetti.test (test/worker/helpers.ts).

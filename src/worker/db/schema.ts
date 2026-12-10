@@ -248,6 +248,53 @@ export const itemTags = sqliteTable(
 export type ItemTagRow = typeof itemTags.$inferSelect;
 
 /**
+ * Suggested tags kept on an idea (decision 0101): Claude's offers from its photos, and every dismissal, whatever its
+ * source (the words and burst sources are worked out by the screens, so only their dismissals are stored). A row with
+ * `dismissedAt` is never offered again for that idea.
+ */
+export const tagOffers = sqliteTable(
+  "tag_offers",
+  {
+    itemId: text("item_id")
+      .notNull()
+      .references(() => items.id, { onDelete: "cascade" }),
+    key: text("key").notNull(),
+    label: text("label").notNull(),
+    /** Who offered it: "claude", or the source a dismissal was of ("words", "burst"). */
+    source: text("source").$type<"words" | "burst" | "claude">().notNull(),
+    /** Claude's reason, a few words. */
+    why: text("why"),
+    dismissedAt: integer("dismissed_at", { mode: "timestamp_ms" }),
+    dismissedBy: text("dismissed_by"),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.itemId, table.key] })],
+);
+
+export type TagOfferRow = typeof tagOffers.$inferSelect;
+
+/**
+ * Claude looking at an idea's photos for a tag (decision 0101): the job and the record of its run, one row per idea
+ * (an idea is read once). What the day's cap counts (rows with `ranAt`). `runOutcome` and `detail` say why a run
+ * proposed nothing: Claude's own words in `detail.why`, or the call's failure.
+ */
+export const tagReads = sqliteTable("tag_reads", {
+  itemId: text("item_id")
+    .primaryKey()
+    .references(() => items.id, { onDelete: "cascade" }),
+  /** reading: waiting or running; offered: a tag is on offer; none: Claude saw nothing a tag would name; failed. */
+  status: text("status").$type<"reading" | "offered" | "none" | "failed">().notNull(),
+  claimedAt: integer("claimed_at", { mode: "timestamp_ms" }),
+  tries: integer("tries").notNull().default(0),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  ranAt: integer("ran_at", { mode: "timestamp_ms" }),
+  runOutcome: text("run_outcome"),
+  detail: text("detail"),
+});
+
+export type TagReadRow = typeof tagReads.$inferSelect;
+
+/**
  * One go at printing a build: what was printed, how, and how it went. The
  * client picks the id. `outcome` is null while it is still printing.
  * Deleting is soft, like items; the purge removes it (and its photos) later.

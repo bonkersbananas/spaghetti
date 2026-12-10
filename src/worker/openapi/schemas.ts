@@ -218,6 +218,10 @@ export const Item = z
     tags: z
       .array(z.string())
       .describe("Its tags (decision 0100): short words to narrow the inbox by, as first typed, in the order added."),
+    tagOffers: z
+      .array(z.object({ label: z.string(), why: z.string().nullable() }))
+      .describe("Claude's tag offers from its photos still standing (decision 0101)."),
+    dismissedTags: z.array(z.string()).describe("Tags (lower case) dismissed on it: never offered again there."),
     files: z.array(AttemptFile).describe("Slicer files kept with the idea (and its build), oldest first."),
     twistModel: AttemptFile.nullable()
       .optional()
