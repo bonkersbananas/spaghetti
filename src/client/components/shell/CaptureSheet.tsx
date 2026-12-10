@@ -1,5 +1,6 @@
 import type { Outcome } from "@shared/attempts";
-import { tagUses, withoutTag, withTag } from "@shared/idea-tags";
+import { withoutTag, withTag } from "@shared/idea-tag-edits";
+import { tagUses } from "@shared/idea-tags";
 import { itemName } from "@shared/item-name";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";

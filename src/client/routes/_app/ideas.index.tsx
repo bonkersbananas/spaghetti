@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useState } from "react";
 import type { UpNextMenu } from "@/components/ideas/IdeaCard";
-import { IdeaFilters, TagNote, useTagFilter } from "@/components/ideas/IdeaFilters";
+import { IdeaFilters, useTagFilter } from "@/components/ideas/IdeaFilters";
 import { IdeaGroups } from "@/components/ideas/IdeaGroups";
 import { LazyStartedIdeas, useStartedDrawn } from "@/components/ideas/LazyStartedIdeas";
 import { startedIdeas } from "@/components/ideas/started";
@@ -29,11 +29,16 @@ import { scrollBehavior } from "@/lib/motion";
 import { peopleQuery, sessionQuery } from "@/lib/queries";
 import { dropUpNext, moveUpNext, setUpNext, splitQueue } from "@/lib/up-next";
 import { useIsDesktop } from "@/lib/use-media-query";
+import { useWarmSoon } from "@/lib/warm-soon";
 
 // The way to the wishlists on phones, a pill in the header: on demand, so desktop (which has the sidebar) never loads it.
 const WishlistLink = lazy(() =>
   import("@/components/wishlist/WishlistLink").then((m) => ({ default: m.WishlistLink })),
 );
+
+// The line that says what a tag filter hides (decision 0100): it loads soon after the first screen, or once one is on.
+const TagNote = lazy(() => import("@/components/ideas/TagNote"));
+const loadTagNote = () => import("@/components/ideas/TagNote");
 
 // The archived tiles (decision 0094) load when the foot is opened: they are not in the inbox's first load.
 const ArchivedIdeas = lazy(() => import("@/components/ideas/ArchivedIdeas"));
@@ -70,6 +75,8 @@ function Ideas() {
   const tagUse = uses.find((use) => use.key === tagged.filter?.key);
   const tagFilter = tagUse ? tagged.filter : null;
   const everything = filterByTag(byModel, tagFilter);
+  // The note's chunk comes shortly after the first screen, so a tap on a tag shows it at once.
+  useWarmSoon(loadTagNote);
   // Ideas that were started stay here, after the rest: they are the builds that began as an idea.
   const { items: builds } = useBuilds();
   const started = startedIdeas(builds);
@@ -187,13 +194,16 @@ function Ideas() {
   const grid = (
     <>
       {tagUse && tagFilter && (
-        <div className="-mt-1 mb-4 md:mt-0">
-          <TagNote
-            use={tagUse}
-            filter={tagFilter}
-            hidden={byModel.length - everything.length}
-            onTag={tagged.setFilter}
-          />
+        // Its own boundary, a line tall while its chunk comes, so the grid under it never waits or jumps.
+        <div className="-mt-1 mb-4 min-h-7 md:mt-0">
+          <Suspense fallback={null}>
+            <TagNote
+              use={tagUse}
+              filter={tagFilter}
+              hidden={byModel.length - everything.length}
+              onTag={tagged.setFilter}
+            />
+          </Suspense>
         </div>
       )}
       {filter && !tagFilter && !everything.length && (

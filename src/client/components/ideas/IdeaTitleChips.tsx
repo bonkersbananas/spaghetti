@@ -30,8 +30,8 @@ interface IdeaTitleChipsProps {
 
 /**
  * What sits under an idea's title: the "for Sam" line once someone is named, then one row of chips: the two toggles
- * (Up next, My wishlist), its tags (decision 0100) with the quiet "Tag" that adds one, and, while nobody is named, the
- * dashed "For Sam" offer. "Tag" opens the `TagField` line under the row. On a phone the row stays one line and
+ * (Up next, My wishlist), while nobody is named the dashed "For Sam" offer, then the quiet "Tag" that adds a tag and
+ * the idea's tags (decision 0100), last so that on a phone the actions stay in view. "Tag" opens the `TagField` line under the row. On a phone the row stays one line and
  * scrolls sideways (`ChipRow`), the toggles first, and the offer says only the first name there ("For Sam"), so
  * a long name never pushes it onto a second line or past the screen's edge.
  */
@@ -91,21 +91,6 @@ export function IdeaTitleChips({ item, forWhom, setForWhom, readOnly }: IdeaTitl
               My wishlist
             </ToggleChip>
           )}
-          {tags.map((tag) => (
-            <TagChip key={tag} onRemove={locked ? undefined : () => removeTag(queryClient, item, tag)}>
-              {tag}
-            </TagChip>
-          ))}
-          {!locked && !tagging && (
-            <TagButton
-              onPointerEnter={loadTagField}
-              onFocus={loadTagField}
-              onClick={() => setTagging(true)}
-              aria-label={tags.length ? "Add a tag" : "Tag"}
-            >
-              Tag
-            </TagButton>
-          )}
           {!forWhom.trim() && !asking && !locked && (
             <ForOffer
               name={other && displayName(other)}
@@ -116,6 +101,22 @@ export function IdeaTitleChips({ item, forWhom, setForWhom, readOnly }: IdeaTitl
               className="max-md:h-7"
             />
           )}
+          {!locked && !tagging && (
+            <TagButton
+              onPointerEnter={loadTagField}
+              onFocus={loadTagField}
+              onClick={() => setTagging(true)}
+              aria-label={tags.length ? "Add a tag" : "Tag"}
+            >
+              Tag
+            </TagButton>
+          )}
+          {/* The tags last: on a phone the actions before them never scroll out of sight. */}
+          {tags.map((tag) => (
+            <TagChip key={tag} onRemove={locked ? undefined : () => removeTag(queryClient, item, tag)}>
+              {tag}
+            </TagChip>
+          ))}
         </ChipRow>
       </div>
       {tagging && (

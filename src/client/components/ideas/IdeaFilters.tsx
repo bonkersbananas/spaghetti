@@ -1,8 +1,9 @@
-import { type TagFilter, type TagUse, tagKey } from "@shared/idea-tags";
+import type { TagFilter, TagUse } from "@shared/idea-tags";
 import { useState } from "react";
 import { collapseChips, MoreChip, ToggleChip } from "@/components/ui/Chip";
 import { ChipDivider, ChipRow } from "@/components/ui/FilterChips";
-import { FilterNote, FilterNoteAction, TagFilterChip } from "@/components/ui/Tags";
+import { TagFilterChip } from "@/components/ui/TagFilter";
+import { scrollBehavior } from "@/lib/motion";
 
 /** How many tags the row shows before "N more": a long list never pushes the inbox down (decision 0100). */
 const MOST_TAGS = 5;
@@ -10,11 +11,8 @@ const KEY = "spaghetti:ideas-tag-filter";
 
 function storedFilter(): TagFilter | null {
   try {
-    const kept: unknown = JSON.parse(localStorage.getItem(KEY) ?? "null");
-    if (kept && typeof kept === "object" && "key" in kept && "mode" in kept) {
-      const { key, mode } = kept as Record<string, unknown>;
-      if (typeof key === "string" && (mode === "only" || mode === "hide")) return { key, mode };
-    }
+    const kept = JSON.parse(localStorage.getItem(KEY) ?? "null");
+    if (kept?.mode === "only" || kept?.mode === "hide") return { key: String(kept.key), mode: kept.mode };
   } catch {}
   return null;
 }
@@ -72,7 +70,14 @@ export function IdeaFilters({ modelCount, total, model, onModel, uses, tag, onTa
       key={use.key}
       count={use.count}
       state={tag?.key === use.key ? tag.mode : null}
-      onClick={() => onTag(tag?.key === use.key ? null : { key: use.key, mode: "only" })}
+      onClick={(event) => {
+        const chip = event.currentTarget;
+        onTag(tag?.key === use.key ? null : { key: use.key, mode: "only" });
+        // On a phone the row scrolls: a picked chip is never left half under its fading end.
+        requestAnimationFrame(() =>
+          chip.scrollIntoView({ block: "nearest", inline: "nearest", behavior: scrollBehavior() }),
+        );
+      }}
     >
       {use.label}
     </TagFilterChip>
@@ -104,38 +109,5 @@ export function IdeaFilters({ modelCount, total, model, onModel, uses, tag, onTa
       {rest.map(chip)}
       {hidden > 0 && <MoreChip hidden={hidden} onClick={() => setExpanded(true)} />}
     </ChipRow>
-  );
-}
-
-/**
- * While a tag filter hides ideas, the page says so quietly under the row, so nothing seems lost: "Hiding 23 from 40C3"
- * or "Only 40C3 · 31 hidden", then the other way ("All but 40C3", "Only 40C3") and "Show all".
- */
-export function TagNote({
-  use,
-  filter,
-  hidden,
-  onTag,
-}: {
-  use: TagUse;
-  filter: TagFilter;
-  hidden: number;
-  onTag: (filter: TagFilter | null) => void;
-}) {
-  const only = filter.mode === "only";
-  const flip = { key: tagKey(use.label), mode: only ? "hide" : "only" } as const;
-  return (
-    <FilterNote
-      actions={
-        <>
-          <FilterNoteAction onClick={() => onTag(flip)}>
-            {only ? `All but ${use.label}` : `Only ${use.label}`}
-          </FilterNoteAction>
-          <FilterNoteAction onClick={() => onTag(null)}>Show all</FilterNoteAction>
-        </>
-      }
-    >
-      {only ? `Only ${use.label}${hidden ? ` · ${hidden} hidden` : ""}` : `Hiding ${hidden} from ${use.label}`}
-    </FilterNote>
   );
 }

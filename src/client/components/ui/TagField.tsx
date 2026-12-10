@@ -1,8 +1,10 @@
-import { cleanTag, MAX_TAG_LENGTH, type TagUse, tagKey, tagOffers } from "@shared/idea-tags";
+import { tagOffers } from "@shared/idea-tag-edits";
+import { cleanTag, MAX_TAG_LENGTH, type TagUse, tagKey } from "@shared/idea-tags";
 import { useEffect, useId, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import { ToggleChip } from "./Chip";
 import { ChipRow } from "./FilterChips";
+import { Hash } from "./Tags";
 
 interface TagFieldProps {
   /** The tags in use, most used first: offered as you type, one tap to add. */
@@ -84,6 +86,7 @@ export default function TagField({ uses, own, onAdd, onClose, className }: TagFi
                 onClose();
               }}
             >
+              <Hash className="text-ink-faint -mr-0.5" />
               {use.label}
             </ToggleChip>
           ))}

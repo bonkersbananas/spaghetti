@@ -34,18 +34,6 @@ export const tagKey = (tag: string) => cleanTag(tag).toLocaleLowerCase("en");
 export const hasTag = (item: { tags?: readonly string[] }, key: string) =>
   !!item.tags?.some((tag) => tagKey(tag) === key);
 
-/** Adds a tag to a list, unless one like it is there: the list as it then is. */
-export function withTag(tags: readonly string[] | undefined, tag: string): string[] {
-  const list = [...(tags ?? [])];
-  const key = tagKey(tag);
-  if (!key || list.some((existing) => tagKey(existing) === key)) return list;
-  return [...list, cleanTag(tag)];
-}
-
-/** Takes a tag off a list (by key). */
-export const withoutTag = (tags: readonly string[] | undefined, tag: string) =>
-  (tags ?? []).filter((existing) => tagKey(existing) !== tagKey(tag));
-
 export interface TagUse {
   key: string;
   /** As first typed. */
@@ -90,18 +78,4 @@ export function filterByTag<T extends { tags?: readonly string[] }>(
 ): T[] {
   if (!filter) return [...items];
   return items.filter((item) => hasTag(item, filter.key) === (filter.mode === "only"));
-}
-
-/**
- * The tags to offer while someone types one: those that start with what is typed first, then those that hold it, most
- * used first; the idea's own tags are left out. With nothing typed, the most used.
- */
-export function tagOffers(uses: readonly TagUse[], typed: string, own: readonly string[] = [], most = 8): TagUse[] {
-  const mine = new Set(own.map(tagKey));
-  const key = tagKey(typed);
-  const open = uses.filter((use) => !mine.has(use.key));
-  if (!key) return open.slice(0, most);
-  const starts = open.filter((use) => use.key.startsWith(key));
-  const holds = open.filter((use) => !use.key.startsWith(key) && use.key.includes(key));
-  return [...starts, ...holds].slice(0, most);
 }

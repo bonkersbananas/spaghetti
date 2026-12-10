@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { cleanTag, filterByTag, tagKey, tagOffers, tagUses, withoutTag, withTag } from "../../src/shared/idea-tags.ts";
+import { tagOffers, withoutTag, withTag } from "../../src/shared/idea-tag-edits.ts";
+import { cleanTag, filterByTag, tagKey, tagUses } from "../../src/shared/idea-tags.ts";
 
 describe("idea tags", () => {
   it("cleans what people type: spaces, a hashtag, commas, length", () => {

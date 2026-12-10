@@ -1,11 +1,13 @@
 import { type TagFilter, tagUses } from "@shared/idea-tags";
 import { useRef, useState } from "react";
-import { TagNote } from "@/components/ideas/IdeaFilters";
+import TagNote from "@/components/ideas/TagNote";
 import { ActionMenu, ActionMenuItem } from "@/components/ui/ActionMenu";
 import { ToggleChip } from "@/components/ui/Chip";
 import { ChipDivider, ChipRow } from "@/components/ui/FilterChips";
+import { FilterNote } from "@/components/ui/FilterNote";
 import TagField from "@/components/ui/TagField";
-import { FilterNote, TagButton, TagChip, TagFilterChip, type TagFilterState } from "@/components/ui/Tags";
+import { TagFilterChip, type TagFilterState } from "@/components/ui/TagFilter";
+import { TagButton, TagChip } from "@/components/ui/Tags";
 import { Label, Panel, Section } from "./shared";
 
 /** Ideas as the inbox might hold them during an event: a burst of 40C3, a few gifts, the kitchen. */

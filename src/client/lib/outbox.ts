@@ -10,7 +10,6 @@ import type {
 } from "@shared/api";
 import { ONE_REQUEST_FILE_BYTES } from "@shared/api";
 import type { AttemptSettings } from "@shared/attempts";
-import { tagKey } from "@shared/idea-tags";
 import { IDEMPOTENCY_KEY_HEADER, REPLAYED_HEADER } from "@shared/idempotency";
 import { isOutcome, type Outcome } from "@shared/outcomes";
 import type { AttemptPart } from "@shared/parts";
@@ -780,16 +779,15 @@ class Outbox {
           if (!(error instanceof ApiError && error.status < 500 && error.status !== 404)) throw new RetryLater(error);
         }
       }
-      // Tags added or taken off here after the first send: each is its own idempotent write.
-      const tagChanges = tagEdits(first.tags ?? [], current.tags ?? []);
-      if (tagChanges.length) {
+      // Tags added or taken off here after the first send: each is its own idempotent write (rare: loaded then).
+      if ((current.tags ?? []).join("\n") !== (first.tags ?? []).join("\n")) {
         try {
-          for (const [tag, on] of tagChanges) {
-            const { tags } = await api<{ tags: string[] }>(`/items/${entry.itemId}/tags/${encodeURIComponent(tag)}`, {
-              method: on ? "PUT" : "DELETE",
-            });
-            item = { ...item, tags };
-          }
+          const tags = await (await import("./outbox-tags")).sendTagEdits(
+            entry.itemId,
+            first.tags ?? [],
+            current.tags ?? [],
+          );
+          if (tags) item = { ...item, tags };
         } catch (error) {
           if (!(error instanceof ApiError && error.status < 500 && error.status !== 404)) throw new RetryLater(error);
         }
@@ -1160,17 +1158,6 @@ function send(url: string, body: FormData, onProgress: (fraction: number) => voi
     xhr.timeout = 120_000;
     xhr.send(body);
   });
-}
-
-/** The tags to add (true) or take off (false) to go from `from` to `to`, by key. */
-function tagEdits(from: readonly string[], to: readonly string[]): Array<[string, boolean]> {
-  const keys = (list: readonly string[]) => new Set(list.map(tagKey));
-  const had = keys(from);
-  const has = keys(to);
-  return [
-    ...to.filter((tag) => !had.has(tagKey(tag))).map((tag): [string, boolean] => [tag, true]),
-    ...from.filter((tag) => !has.has(tagKey(tag))).map((tag): [string, boolean] => [tag, false]),
-  ];
 }
 
 export const outbox = new Outbox();

@@ -1,4 +1,5 @@
-import { cleanTag, tagKey, withoutTag, withTag } from "@shared/idea-tags";
+import { withoutTag, withTag } from "@shared/idea-tag-edits";
+import { cleanTag, tagKey } from "@shared/idea-tags";
 import type { QueryClient } from "@tanstack/react-query";
 import { couldnt } from "@/lib/couldnt";
 import { api } from "./api";

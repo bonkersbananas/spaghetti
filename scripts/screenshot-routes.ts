@@ -4377,7 +4377,7 @@ export const shots: Shot[] = [
     prepare: async (page) => {
       await page.getByRole("button", { name: /^40C3,/ }).click();
       await page.getByRole("button", { name: "All but 40C3" }).click();
-      await page.getByText(/^Hiding \d+ from 40C3/).waitFor();
+      await page.getByText(/^All but 40C3 · \d+ hidden/).waitFor();
       await page.waitForTimeout(500);
     },
     cleanup: forgetTagFilter,
