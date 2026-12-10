@@ -12,8 +12,6 @@ import type { ItemView } from "@/lib/items";
 import { unreadQuery } from "@/lib/unread-comments";
 import { useIsDesktop, useMediaQuery } from "@/lib/use-media-query";
 
-/** Full cards at most: a phone's three rows of two, a laptop's two rows of four. */
-export const MOST_CARDS = { phone: 6, desktop: 8 };
 /**
  * A group of this many tiles or fewer is small: from md, small groups that follow one another share rows of the
  * tile grid (5 columns, 6 from xl), each keeping its overline heading and count. A group is exactly as wide as its
@@ -52,9 +50,9 @@ interface IdeaGroupsProps {
 }
 
 /**
- * The inbox in time (decision 0092). The newest ideas, from the last three days (6 on a phone, 8 on a laptop), are full
- * cards with no heading; everything else is a square tile in a group under an overline: "Earlier this week", "Last
- * week", each earlier month. A group with more than a few rows of tiles folds the rest behind "25 more from November",
+ * The inbox in time (decision 0092). Every idea from this week (and from the last three days) is a full card with no
+ * heading, however many; everything else is a square tile in a group under an overline: "Last week", each earlier
+ * month (decision 0099). A group with more than a few rows of tiles folds the rest behind "25 more from November",
  * which opens in place and stays open for this history entry. Only what is shown is in the page, so J and K walk what is
  * shown. Every list is named "Ideas".
  */
@@ -78,7 +76,6 @@ export function IdeaGroups({ items, person, via, menuFor, landed, section, filte
       openFolds.set(key, next);
       return next;
     });
-  const cap = isDesktop ? MOST_CARDS.desktop : MOST_CARDS.phone;
   const most = isDesktop ? MOST_TILES.desktop : MOST_TILES.phone;
 
   // The groups are worked out from ids and times only, again when one of them or the Stockholm day changes, not on every
@@ -91,9 +88,8 @@ export function IdeaGroups({ items, person, via, menuFor, landed, section, filte
       groupIdeas(
         items.map(({ id, createdAt }) => ({ id, createdAt })),
         now ?? Date.now(),
-        { cards: cap },
       ),
-    [stamp, day, cap],
+    [stamp, day],
   );
   const byId = new Map(items.map((item) => [item.id, item]));
   const cards = grouped.cards.flatMap(({ id }) => byId.get(id) ?? []);

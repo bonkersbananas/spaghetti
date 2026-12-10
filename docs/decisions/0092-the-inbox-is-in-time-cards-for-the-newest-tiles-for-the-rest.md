@@ -1,6 +1,6 @@
 # 0092. The inbox is in time: cards for the newest, tiles for the rest
 
-Status: Accepted (Friday Dec 4, 2026; amends 0007)
+Status: Accepted (Friday Dec 4, 2026; amends 0007; amended by 0099: this week is all cards)
 
 **Decision:** the Ideas inbox is grouped by when ideas came in: "This week", "Last week" and a group for each earlier month, newest first, cut by the workspace's (Stockholm) calendar as the Journal's months are, never the browser's. Ideas from today and the two days before (Stockholm calendar days) are full 4:5 cards with no heading, at most 6 on a phone and 8 on a laptop; every other idea is a small square tile in a group under an overline ("Earlier this week", "Last week", each earlier month). A group with more than 9 tiles on a phone (12 on a laptop) folds the rest behind "25 more from November", which opens in place. A tile has no model sticker and, on a touch screen, no "…": a long press opens its menu (with a mouse the dot shows on hover and focus, and a right click works). Up next, the model filters, "Started" and Search are as they were; the filters narrow every group and a group they empty isn't drawn.
 

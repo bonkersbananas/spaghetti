@@ -23,12 +23,10 @@ describe("grouping the inbox by when ideas came in", () => {
         idea("last year", Date.parse("2025-12-20T12:00:00Z")),
       ],
       NOW,
-      { cards: 6 },
     );
     expect(shape(grouped)).toEqual({
-      cards: ["today"],
+      cards: ["today", "monday"],
       groups: [
-        ["Earlier this week", ["monday"]],
         ["Last week", ["last wednesday"]],
         ["November", ["nov 12"]],
         ["October", ["oct 20"]],
@@ -38,29 +36,46 @@ describe("grouping the inbox by when ideas came in", () => {
   });
 
   it("weeks start on Stockholm's Monday, not UTC's", () => {
-    // Sunday 29 Nov 23:30 UTC is already Monday 00:30 in Stockholm: this week (and no card: it is days back).
-    const { groups } = groupIdeas([idea("just after midnight", Date.parse("2026-11-29T23:30:00Z"))], NOW, {
-      cards: 0,
-    });
-    expect(groups[0]?.label).toBe("This week");
+    // Sunday 29 Nov 23:30 UTC is already Monday 00:30 in Stockholm: this week, so a card; 29 Nov 22:30 UTC is Sunday.
+    const grouped = groupIdeas(
+      [
+        idea("just after midnight", Date.parse("2026-11-29T23:30:00Z")),
+        idea("sunday", Date.parse("2026-11-29T22:30:00Z")),
+      ],
+      NOW,
+    );
+    expect(shape(grouped)).toEqual({ cards: ["just after midnight"], groups: [["Last week", ["sunday"]]] });
   });
 
-  it("keeps full cards for the last three Stockholm days, up to the cap, the rest as tiles", () => {
-    const list = [
-      idea("a", NOW - HOUR),
-      idea("b", NOW - 2 * HOUR),
-      idea("c", Date.parse("2026-12-01T10:00:00Z")),
-      idea("two days", Date.parse("2026-12-01T00:30:00Z")),
-      idea("four days", Date.parse("2026-11-30T20:00:00Z")),
-    ];
-    expect(shape(groupIdeas(list, NOW, { cards: 6 }))).toEqual({
-      cards: ["a", "b", "c", "two days"],
-      groups: [["Earlier this week", ["four days"]]],
-    });
-    expect(shape(groupIdeas(list, NOW, { cards: 2 }))).toEqual({
-      cards: ["a", "b"],
-      groups: [["Earlier this week", ["c", "two days", "four days"]]],
-    });
+  it("makes a card of every idea from this week, however many", () => {
+    const list = Array.from({ length: 20 }, (_, n) => idea(`n${n}`, NOW - n * HOUR));
+    list.push(idea("monday early", Date.parse("2026-11-29T23:30:00Z")));
+    expect(groupIdeas(list, NOW).cards).toHaveLength(21);
+    expect(groupIdeas(list, NOW).groups).toEqual([]);
+  });
+
+  it("on a Monday the weekend's ideas stay cards: cards reach back to the earlier of this Monday and two days ago", () => {
+    // Monday 30 Nov, 10:00 in Stockholm: two days back is Saturday 28 Nov 00:00; Friday evening is last week's tile.
+    const monday = Date.parse("2026-11-30T09:00:00Z");
+    const grouped = groupIdeas(
+      [
+        idea("monday", monday - HOUR),
+        idea("sunday", Date.parse("2026-11-29T12:00:00Z")),
+        idea("saturday", Date.parse("2026-11-28T08:00:00Z")),
+        idea("friday", Date.parse("2026-11-27T12:00:00Z")),
+      ],
+      monday,
+    );
+    expect(shape(grouped)).toEqual({ cards: ["monday", "sunday", "saturday"], groups: [["Last week", ["friday"]]] });
+  });
+
+  it("on a Sunday the whole week back to Monday is cards, and last week's Sunday is a tile", () => {
+    const sunday = Date.parse("2026-12-06T12:00:00Z");
+    const grouped = groupIdeas(
+      [idea("tuesday", Date.parse("2026-12-01T12:00:00Z")), idea("last sunday", Date.parse("2026-11-29T12:00:00Z"))],
+      sunday,
+    );
+    expect(shape(grouped)).toEqual({ cards: ["tuesday"], groups: [["Last week", ["last sunday"]]] });
   });
 
   it("counts the three days on Stockholm's calendar, not UTC's", () => {
@@ -73,7 +88,6 @@ describe("grouping the inbox by when ideas came in", () => {
         idea("friday evening", Date.parse("2026-11-27T22:30:00Z")),
       ],
       now,
-      { cards: 6 },
     );
     expect(names(grouped.cards)).toEqual(["saturday just after midnight"]);
     expect(grouped.groups.flatMap((g) => names(g.tiles))).toEqual(["friday evening"]);
@@ -83,12 +97,12 @@ describe("grouping the inbox by when ideas came in", () => {
     // Monday 26 Oct 2026, 10:00 in Stockholm. The clocks went back on Sunday 25 Oct (a 25-hour day), so two days back
     // by the calendar is Saturday 24 Oct 00:00 (Friday 22:00 UTC), an hour earlier than 48 hours before today's start.
     const now = Date.parse("2026-10-26T09:00:00Z");
-    const grouped = groupIdeas([idea("saturday 00:30", Date.parse("2026-10-23T22:30:00Z"))], now, { cards: 6 });
+    const grouped = groupIdeas([idea("saturday 00:30", Date.parse("2026-10-23T22:30:00Z"))], now);
     expect(names(grouped.cards)).toEqual(["saturday 00:30"]);
   });
 
   it("an empty inbox has no groups", () => {
-    expect(groupIdeas([], NOW, { cards: 6 })).toEqual({ cards: [], groups: [] });
+    expect(groupIdeas([], NOW)).toEqual({ cards: [], groups: [] });
   });
 
   it("names the day it was cut on, which changes at Stockholm midnight", () => {
