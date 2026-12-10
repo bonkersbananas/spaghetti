@@ -17,7 +17,7 @@ import { printTileGrid } from "@/components/ui/PrintTile";
 import { Reflow } from "@/components/ui/Reflow";
 import { Section as PageSection } from "@/components/ui/Section";
 import { CardSkeleton, Skeleton } from "@/components/ui/Skeleton";
-import { useVia } from "@/lib/agents";
+import { useVia } from "@/lib/agents-query";
 import { createBuild, lastActivity, printingAttempts } from "@/lib/builds";
 import { shortcutCaps, useHotkeys } from "@/lib/hotkeys";
 import { type ItemView, sweepUntouched, useBuilds } from "@/lib/items";

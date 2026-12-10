@@ -3,17 +3,11 @@ import { type QueryClient, useQuery } from "@tanstack/react-query";
 import { useCallback, useSyncExternalStore } from "react";
 import { toast } from "@/components/ui/Toast";
 import { couldnt } from "@/lib/couldnt";
-import { agentsQuery } from "./agents-query";
+import { agentsQuery, useVia } from "./agents-query";
 import { api } from "./api";
 import { canEdit } from "./read-only";
 
-export { agentsQuery };
-
-/** Looks up an agent's name for "via …": `via(item.createdVia)`. Undefined for a person's own work (or an agent not known yet). */
-export function useVia(): (agentId: string | null | undefined) => string | undefined {
-  const { data } = useQuery(agentsQuery);
-  return useCallback((agentId) => (agentId ? data?.find((agent) => agent.id === agentId)?.name : undefined), [data]);
-}
+export { agentsQuery, useVia };
 
 const withAgent = (queryClient: QueryClient, agent: AgentInfo) =>
   queryClient.setQueryData<AgentInfo[]>(agentsQuery.queryKey, (agents) =>

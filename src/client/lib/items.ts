@@ -11,7 +11,8 @@ import type {
   PhotoResponse,
   UnscrapRequest,
 } from "@shared/api";
-import { byPrintTime, changesSince, mergeNote, unionTags } from "@shared/attempt-changes";
+import { byPrintTime, mergeNote, unionTags } from "@shared/attempt-order";
+import type { AttemptSettings } from "@shared/attempts";
 import { isOutcome } from "@shared/outcomes";
 import { type InfiniteData, type QueryClient, queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
@@ -214,6 +215,11 @@ export interface AttemptFileView extends AttemptFile {
 /** An attempt as the UI shows it, numbered from the first print. */
 export interface AttemptView extends Omit<Attempt, "file"> {
   file: AttemptFileView | null;
+  /**
+   * The settings of the attempt before it (null for the first), for `changesOf` (lib/attempt-diff.ts) to say what
+   * changed: the diff loads with the build page, not with every screen's item cache. `changes` is what the server said.
+   */
+  before?: AttemptSettings | null;
   /** 1 for the first attempt. */
   number: number;
   /** The server doesn't have it yet. */
@@ -247,7 +253,7 @@ export function viewAttempts(
       ...attempt,
       // A copy saved before parts existed has none.
       parts: attempt.parts ?? [],
-      changes: before ? changesSince(before.settings, attempt) : [],
+      before: before?.settings ?? null,
       file: waiting ? { ...fromPendingFile(waiting), replaces: attempt.file } : attempt.file,
       number: index + 1,
       pending: pendingIds.has(attempt.id),

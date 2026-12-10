@@ -6,7 +6,7 @@ import { PrintingCard } from "@/components/builds/PrintingCard";
 import { NotificationsOfferGate } from "@/components/today/NotificationsOfferGate";
 import { Since } from "@/components/today/Since";
 import { Section } from "@/components/ui/Section";
-import { useVia } from "@/lib/agents";
+import { useVia } from "@/lib/agents-query";
 import { askingAttempts, printingAttempts } from "@/lib/builds";
 import { cn } from "@/lib/cn";
 import { useBuilds } from "@/lib/items";

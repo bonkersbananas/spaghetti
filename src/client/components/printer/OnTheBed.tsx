@@ -7,7 +7,7 @@ import { PrintingCard } from "@/components/builds/PrintingCard";
 import { ArrowRightIcon } from "@/components/ui/icons";
 import { Section } from "@/components/ui/Section";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { useVia } from "@/lib/agents";
+import { useVia } from "@/lib/agents-query";
 import { useAnswerHere, waitingRun } from "@/lib/answer-here";
 import { printingAttempts } from "@/lib/builds";
 import { useBuilds } from "@/lib/items";

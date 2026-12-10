@@ -8,7 +8,7 @@ import { MessageGroup, NewDivider } from "@/components/ui/Message";
 import { Section } from "@/components/ui/Section";
 import { SectionHeading } from "@/components/ui/SectionHeading";
 import { Sheet } from "@/components/ui/Sheet";
-import { useVia } from "@/lib/agents";
+import { useVia } from "@/lib/agents-query";
 import { cn } from "@/lib/cn";
 import { boxFocus, sendComment, takeWaitingWords, useDraft, useThread } from "@/lib/comments";
 import { scrollBehavior } from "@/lib/motion";
