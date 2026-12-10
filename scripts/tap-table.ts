@@ -901,6 +901,52 @@ const scenarios: Scenario[] = [
       }
     },
   },
+  // ---- added Dec 10: the taps of the idea tags (decisions 0100, 0101) ----
+  {
+    name: "Ideas: tag filter chip",
+    run: async (env, _s, run) => {
+      const word = `Tapword${run}x`;
+      const ids: string[] = [];
+      try {
+        for (const n of [1, 2]) {
+          const id = crypto.randomUUID();
+          await api(env, "post", "/api/items", { id, title: `Tagged ${word} ${n}`, tags: [word] });
+          ids.push(id);
+        }
+        const chip = env.page.getByRole("button", { name: new RegExp(`^${word}, \\d+$`) });
+        await goto(env, "/ideas", chip);
+        await env.settle();
+        const on = await tapLatency(
+          env.page,
+          () => env.press(chip),
+          `!!document.querySelector('button[aria-pressed=true][aria-label^="${word},"]')`,
+        );
+        await env.page.waitForTimeout(800);
+        await env.press(chip);
+        await env.page.waitForTimeout(800);
+        return { "Ideas: tag filter chip on": on };
+      } finally {
+        await deleteItems(env, ids);
+      }
+    },
+  },
+  {
+    name: "idea page: + Tag",
+    run: async (env, _s, run) => {
+      const id = await makeIdea(env, `Tap table tag ${run}`);
+      try {
+        await goto(env, `/ideas/${id}`, "textarea");
+        await env.settle();
+        const button = env.page.getByRole("button", { name: "Tag", exact: true }).first();
+        await button.waitFor();
+        const tap = await tapLatency(env.page, () => env.press(button), onScreen('input[placeholder*="a word"]'));
+        await env.page.waitForTimeout(800);
+        return { "idea page: + Tag opens the field": tap };
+      } finally {
+        await deleteItems(env, [id]);
+      }
+    },
+  },
   {
     name: "Journal filters",
     run: async (env) => {

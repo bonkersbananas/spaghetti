@@ -1,13 +1,27 @@
 import { startTransition, useEffect, useState, useSyncExternalStore } from "react";
 
+/**
+ * One MediaQueryList per query, kept: its `matches` is live. A component asks for its query on every render, and
+ * `matchMedia` builds a new list (and parses the query) each time: a page of forty components paid about 4 ms for it on
+ * a phone at 4×, in the frame of the tap that opened it.
+ */
+const lists = new Map<string, MediaQueryList>();
+function listFor(query: string) {
+  const kept = lists.get(query);
+  if (kept) return kept;
+  const list = window.matchMedia(query);
+  lists.set(query, list);
+  return list;
+}
+
 export function useMediaQuery(query: string): boolean {
   return useSyncExternalStore(
     (onChange) => {
-      const list = window.matchMedia(query);
+      const list = listFor(query);
       list.addEventListener("change", onChange);
       return () => list.removeEventListener("change", onChange);
     },
-    () => window.matchMedia(query).matches,
+    () => listFor(query).matches,
     () => false,
   );
 }

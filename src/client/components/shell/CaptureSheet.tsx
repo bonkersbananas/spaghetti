@@ -20,6 +20,7 @@ import { Sheet } from "@/components/ui/Sheet";
 import { TagOffer } from "@/components/ui/TagOffer";
 import { TagButton, TagChip } from "@/components/ui/Tags";
 import { toast } from "@/components/ui/Toast";
+import { loadTagField, tagField } from "@/components/ui/tag-field-load";
 import { printingAttempts, usePrintingNow } from "@/lib/builds";
 import { type CaptureTarget, useCapture } from "@/lib/capture";
 import { cn } from "@/lib/cn";
@@ -29,12 +30,10 @@ import { keyboardProxy, releaseKeyboard } from "@/lib/keyboard-proxy";
 import { photoSrc } from "@/lib/previews";
 import { sessionQuery } from "@/lib/queries";
 import { useIsDesktop } from "@/lib/use-media-query";
+import { useWarmSoon } from "@/lib/warm-soon";
 
 /** Only a print that went wrong asks what, so the tags load then. */
 const FailureTags = lazy(() => import("@/components/builds/FailureTags"));
-/** A tag for the new idea, only if wanted (decision 0100): its line loads when "Tag" is tapped. */
-const TagField = lazy(() => import("@/components/ui/TagField"));
-const loadTagField = () => void import("@/components/ui/TagField");
 
 type Target =
   | { kind: "idea" }
@@ -476,6 +475,8 @@ function CaptureTags({
   onDismiss: (keys: string[]) => void;
 }) {
   const [tagging, setTagging] = useState(false);
+  // "Tag" opens its field at once: the code comes with the sheet, not with the tap (a pointer-enter is no warning on a phone).
+  useWarmSoon(loadTagField);
   // Suggested tags (decision 0101), before Save: the words being typed name a tag in use, or this capture continues a
   // burst after one the person tagged (at an event: tag the first, the next ones offer it). One tap takes one; the
   // cross puts it away for this capture.
@@ -507,19 +508,20 @@ function CaptureTags({
           />
         ))}
         {!tagging && (
-          <TagButton onPointerEnter={loadTagField} onFocus={loadTagField} onClick={() => setTagging(true)}>
+          <TagButton
+            onPointerEnter={loadTagField}
+            onFocus={loadTagField}
+            onClick={() => {
+              loadTagField();
+              setTagging(true);
+            }}
+          >
             Tag
           </TagButton>
         )}
       </div>
       {tagging && (
-        <Suspense fallback={null}>
-          <CaptureTagField
-            tags={tags}
-            onAdd={(tag) => onChange(withTag(tags, tag))}
-            onClose={() => setTagging(false)}
-          />
-        </Suspense>
+        <CaptureTagField tags={tags} onAdd={(tag) => onChange(withTag(tags, tag))} onClose={() => setTagging(false)} />
       )}
     </div>
   );
@@ -536,5 +538,8 @@ function CaptureTagField({
 }) {
   const { items: ideas } = useIdeas();
   const { items: builds } = useBuilds();
+  const field = tagField.use();
+  if (!field) return null;
+  const TagField = field.default;
   return <TagField uses={tagUses([...ideas, ...builds])} own={tags} onAdd={onAdd} onClose={onClose} />;
 }
