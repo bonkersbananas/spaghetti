@@ -112,18 +112,19 @@ export function NoteField({
           }
         }}
         aria-describedby={nearLimit ? limitId : undefined}
-        className={nearLimit ? undefined : className}
       />
     );
-    if (!nearLimit || maxLength === undefined) return field;
+    // Always the same wrapper: a field whose parent changed as the count appeared would remount and lose the caret.
     return (
       <div className={cn("flex flex-col gap-1", className)}>
         {field}
-        <p id={limitId} className="text-small text-ink-faint tabular">
-          {value.length > maxLength
-            ? `${count(value.length)} characters, kept whole: it can get shorter, not longer`
-            : `${count(value.length)} of ${count(maxLength)}`}
-        </p>
+        {nearLimit && maxLength !== undefined && (
+          <p id={limitId} className="text-small text-ink-faint tabular">
+            {value.length > maxLength
+              ? `${count(value.length)} characters, kept whole: it can get shorter, not longer`
+              : `${count(value.length)} of ${count(maxLength)}`}
+          </p>
+        )}
       </div>
     );
   }
