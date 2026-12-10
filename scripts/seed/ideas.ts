@@ -49,6 +49,10 @@ export const SEED_IDS = {
   amsRoller: "5eed0000-0000-4000-8000-000000000017",
   /** A short note and nothing else: named by its first line. */
   helmetHook: "5eed0000-0000-4000-8000-000000000015",
+  /** Suggested tags (decision 0101): Claude's from its photo, and its words'. */
+  lanyardClip: "5eed0000-0000-4000-8000-000000000018",
+  /** The last of the 40C3 burst, untagged: its page offers 40C3 from the burst. */
+  burstLast: "5eed0000-0000-4000-8000-0000000040c5",
 };
 
 export const SEED_IDEAS: SeedIdea[] = [
@@ -203,6 +207,16 @@ export const SEED_IDEAS: SeedIdea[] = [
     forWhom: "Alex",
     photos: [],
   },
+  {
+    // A photo of a lanyard and words that name a tag in use: Claude offers 40C3 from the photo, its words offer Desk
+    // (decision 0101).
+    id: SEED_IDS.lanyardClip,
+    by: "alex",
+    ago: 2 * DAY + 4 * HOUR,
+    title: "Lanyard clip that doesn't spin",
+    note: "Swivel clip for the congress lanyard. One for the desk too, for the keys.",
+    photos: [{ file: "cable-clips.svg", color: "#a5967e" }],
+  },
   // A burst from an event (40C3, decision 0100): one evening at the congress, every idea tagged.
   ...[
     "Badge holder that clips to the 40C3 lanyard",
@@ -217,7 +231,8 @@ export const SEED_IDEAS: SeedIdea[] = [
       by: "sam",
       ago: 8 * DAY + 3 * HOUR - index * 25 * MIN,
       note,
-      tags: ["40C3"],
+      // The last of the evening was never tagged: its page offers 40C3, from the burst (decision 0101).
+      ...(index < 5 ? { tags: ["40C3"] } : {}),
       photos: index === 2 ? [{ file: "cable-clips.svg", color: "#a5967e" }] : [],
     }),
   ),

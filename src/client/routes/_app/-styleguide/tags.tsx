@@ -1,10 +1,12 @@
 import { type TagFilter, tagUses } from "@shared/idea-tags";
+import type { TagSuggestion } from "@shared/tag-suggest";
 import { useState } from "react";
 import TagNote from "@/components/ideas/TagNote";
 import { ToggleChip } from "@/components/ui/Chip";
 import { ChipDivider, ChipRow } from "@/components/ui/FilterChips";
 import TagField from "@/components/ui/TagField";
 import { TagFilterChip } from "@/components/ui/TagFilter";
+import { TagOffer } from "@/components/ui/TagOffer";
 import { TagButton, TagChip } from "@/components/ui/Tags";
 import { Label, Panel, Section } from "./shared";
 
@@ -20,6 +22,12 @@ const USES = tagUses(SAMPLE);
 const TOTAL = SAMPLE.length;
 const FORTY = USES[0] ?? { key: "40c3", label: "40C3", count: 23 };
 
+const SUGGESTIONS: TagSuggestion[] = [
+  { key: "kitchen", label: "Kitchen", source: "words" },
+  { key: "desk", label: "Desk", source: "burst" },
+  { key: "40c3", label: "40C3", source: "claude", why: "the 40C3 logo printed on the lanyard" },
+];
+
 /** Tags on ideas (decision 0100): on an idea, adding one, and as Ideas' filters. */
 export function TagsSection() {
   const [own, setOwn] = useState(["Gifts"]);
@@ -31,7 +39,7 @@ export function TagsSection() {
     <Section
       id="tags"
       title="Tags"
-      note="Short words people give an idea, only if they want to (40C3, Gifts, Kitchen), to narrow the inbox by. On an idea the tags are a line of TagChips above the title's chips: facts, soft pills after a faint #, the cross takes one off with no undo. TagButton is the quiet way to add one (no ring: the dashed ring is for offers to take); it opens TagField, a line like the “for” line with the tags in use under it. On Ideas a TagFilterChip joins the filters after a divider, most used first: a tap shows only its ideas (the ink pill), a second tap shows everything; the FilterNote under the row says what is hidden and offers the other way, “all but”, in words."
+      note="Short words people give an idea, only if they want to (40C3, Gifts, Kitchen), to narrow the inbox by. On an idea the tags are a line of TagChips above the title's chips: facts, soft pills after a faint #, the cross takes one off with no undo. TagButton is the quiet way to add one (no ring: the dashed ring is for offers to take); it opens TagField, a line like the “for” line with the tags in use under it. A TagOffer is a suggested tag (decision 0101): the dashed offer “+ 40C3” before it, one tap takes it, the cross dismisses it for good; Claude's carries its sparkle, and the tooltip says where each came from. On Ideas a TagFilterChip joins the filters after a divider, most used first: a tap shows only its ideas (the ink pill), a second tap shows everything; the FilterNote under the row says what is hidden and offers the other way, “all but”, in words."
     >
       <div className="grid grid-cols-1 gap-8 md:grid-cols-2">
         <Panel className="flex flex-col gap-3">
@@ -63,6 +71,17 @@ export function TagsSection() {
               onClose={() => setAdding(false)}
             />
           )}
+          <Label>Suggested (words, burst, Claude)</Label>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {SUGGESTIONS.filter((one) => !own.includes(one.label)).map((suggestion) => (
+              <TagOffer
+                key={suggestion.key}
+                suggestion={suggestion}
+                onTake={() => setOwn([...own, suggestion.label])}
+                onDismiss={() => setOwn(own)}
+              />
+            ))}
+          </div>
           <Label>Without a remove (read-only, offline)</Label>
           <div className="flex gap-2">
             <TagChip>40C3</TagChip>

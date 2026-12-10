@@ -112,6 +112,8 @@ export interface OutboxEntry {
     titleShared?: boolean;
     /** Its tags (decision 0100), picked in the capture sheet or on its page while it waits. */
     tags?: string[];
+    /** Suggested tags dismissed in the capture sheet (decision 0101): never offered on it. */
+    dismissedTags?: string[];
     /**
      * What the first send of the create carried. A later try may find the item made by it (its answer was lost), and
      * then the server ignores the try's words: edits made here since the first send are sent after it as a PATCH.
@@ -727,8 +729,10 @@ class Outbox {
           createdAt: create.createdAt,
           // A capture is an idea unless it says otherwise; a build finished offline is created as a build.
           stage: sentStage,
-          ...(create.twistId ? { twistId: create.twistId } : {}),
-          ...(first.tags?.length ? { tags: first.tags } : {}),
+          // Left out of the JSON when undefined.
+          twistId: create.twistId,
+          tags: first.tags,
+          dismissedTags: create.dismissedTags,
           // The photos coming after it: Claude starts naming an untitled idea (and its screens say so) at once.
           ...(entry.photos.length ? { photos: entry.photos.filter((photo) => !photo.attemptId).length } : {}),
         },

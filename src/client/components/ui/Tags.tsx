@@ -1,5 +1,6 @@
 import type { ComponentPropsWithRef, ReactNode } from "react";
 import { cn } from "@/lib/cn";
+import { OfferMore } from "./ForOffer";
 import { PlusIcon } from "./icons";
 
 /*
@@ -26,8 +27,8 @@ export function Hash({ className }: { className?: string }) {
   );
 }
 
-/** A cross for taking a tag off, drawn here (12 px). */
-function Cross() {
+/** A cross for taking a tag off or dismissing an offer, drawn here (12 px). */
+export function Cross() {
   return (
     <svg
       viewBox="0 0 16 16"
@@ -52,31 +53,32 @@ interface TagChipProps {
 }
 
 /**
- * A tag an idea has: a fact, so a soft neutral pill like a `Chip`, its words after a faint "#"; the cross at its end
- * takes it off (44 px to tap).
+ * A tag an idea has: a fact, so a soft neutral pill like a `Chip`, its words after a faint "#"; the cross at its end,
+ * after a hairline, takes it off (44 px to tap). Exactly as wide and tall as the offer (`TagOffer`) it may have been.
  */
 export function TagChip({ children, onRemove, className }: TagChipProps) {
   return (
     <span
       className={cn(
-        "rounded-pill text-small bg-ink/6 text-ink-soft inline-flex h-7 shrink-0 items-center font-semibold md:h-6",
-        onRemove ? "pl-2" : "px-2.5",
+        "rounded-pill text-small bg-ink/6 text-ink-soft inline-flex h-7 shrink-0 items-stretch border border-transparent font-semibold md:h-6",
         className,
       )}
     >
-      <Hash className="text-ink-faint mr-1" />
-      {children}
+      {/* The metrics of a suggested tag's offer (OfferChip, OfferMore): taking one, the tag stands exactly where it was. */}
+      <span className={cn("inline-flex items-center gap-1.5 pl-2.5", onRemove ? "pr-2.5" : "pr-3.5")}>
+        <span className="inline-flex w-3.5 justify-center">
+          <Hash className="text-ink-faint" />
+        </span>
+        {children}
+      </span>
       {onRemove && (
-        <button
-          type="button"
+        <OfferMore
           data-roving=""
-          aria-label={`Take off ${children}`}
-          title="Take off"
+          label={`Take off ${children}`}
+          icon={<Cross />}
           onClick={onRemove}
-          className="pressable focus-ring touch-target text-ink-faint hover:text-ink rounded-pill relative ml-0.5 inline-flex h-full items-center pr-2 pl-1"
-        >
-          <Cross />
-        </button>
+          className="text-ink-faint"
+        />
       )}
     </span>
   );

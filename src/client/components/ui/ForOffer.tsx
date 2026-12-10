@@ -49,6 +49,8 @@ interface OfferChipProps extends Omit<ComponentPropsWithRef<"button">, "children
   children: ReactNode;
   /** A second choice at its end, after a hairline: an `OfferMore`. */
   more?: ReactNode;
+  /** `sm`: as tall as a tag beside it (`TagChip`, a suggested tag); the default sits among filter-sized chips. */
+  size?: "md" | "sm";
 }
 
 const segment =
@@ -59,11 +61,12 @@ const segment =
  * a fact (a `Chip`) or as a toggle that is off (a `ToggleChip`). Taking it sets the thing and the offer goes: what was
  * set shows as itself (the "for Sam" line), not as a chip. The ring is ink at 55 %, 3:1 on paper.
  */
-export function OfferChip({ children, more, className, ...props }: OfferChipProps) {
+export function OfferChip({ children, more, size = "md", className, ...props }: OfferChipProps) {
   return (
     <span
       className={cn(
-        "rounded-pill text-small text-ink-soft border-ink/55 inline-flex h-9 shrink-0 items-stretch border border-dashed font-semibold md:h-8",
+        "rounded-pill text-small text-ink-soft border-ink/55 inline-flex shrink-0 items-stretch border border-dashed font-semibold",
+        size === "sm" ? "h-7 md:h-6" : "h-9 md:h-8",
         className,
       )}
     >
@@ -76,12 +79,16 @@ export function OfferChip({ children, more, className, ...props }: OfferChipProp
   );
 }
 
-/** The other choice at an `OfferChip`'s end, an icon after a hairline: the pencil that writes someone else. */
+/**
+ * The other choice at an `OfferChip`'s end, an icon after a hairline: the pencil that writes someone else, or a cross
+ * (a suggested tag's dismissal, a tag's removal: the same segment, so a tag is exactly as wide as its offer was).
+ */
 export function OfferMore({
   label,
+  icon,
   className,
   ...props
-}: Omit<ComponentPropsWithRef<"button">, "children"> & { label: string }) {
+}: Omit<ComponentPropsWithRef<"button">, "children"> & { label: string; icon?: ReactNode }) {
   return (
     <button
       type="button"
@@ -94,7 +101,7 @@ export function OfferMore({
       )}
       {...props}
     >
-      <RenameIcon size={15} aria-hidden />
+      {icon ?? <RenameIcon size={15} aria-hidden />}
     </button>
   );
 }

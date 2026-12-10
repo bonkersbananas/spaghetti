@@ -4434,6 +4434,56 @@ export const shots: Shot[] = [
       await page.waitForTimeout(400);
     },
   },
+  // Suggested tags (decision 0101): Claude's from the photo (with its sparkle) and the words' on the lanyard clip; the
+  // burst's on the last of the 40C3 evening.
+  {
+    name: "idea-tag-offers",
+    path: `/ideas/${SEED_IDS.lanyardClip}`,
+    prepare: async (page) => {
+      await page.getByRole("button", { name: "Add tag 40C3, suggested" }).waitFor();
+      await page.getByRole("button", { name: "Add tag Desk, suggested" }).waitFor();
+      await page.waitForTimeout(400);
+    },
+  },
+  {
+    // "+ Desk" taken: it is the tag where the offer stood; the other offer stays put. One tag and one offer.
+    name: "idea-tag-offer-taken",
+    path: `/ideas/${SEED_IDS.lanyardClip}`,
+    prepare: async (page) => {
+      await page.getByRole("button", { name: "Add tag Desk, suggested" }).click();
+      await page.getByRole("button", { name: "Take off Desk" }).waitFor();
+      await page.waitForTimeout(600);
+    },
+    cleanup: async (page) => {
+      const headers = { Origin: new URL(page.url()).origin };
+      await page.request.delete(`/api/items/${SEED_IDS.lanyardClip}/tags/Desk`, { headers });
+      await page.request.delete(`/api/items/${SEED_IDS.lanyardClip}/dismissed-tags/Desk`, { headers });
+    },
+  },
+  {
+    // "Not Desk": the offer goes, and the toast keeps an Undo.
+    name: "idea-tag-dismissed",
+    path: `/ideas/${SEED_IDS.lanyardClip}`,
+    width: 390,
+    why: "the toast reads the same on a laptop",
+    prepare: async (page) => {
+      await page.getByRole("button", { name: "Not Desk" }).click();
+      await page.getByText("Won't suggest Desk here").waitFor();
+      await page.waitForTimeout(400);
+    },
+    cleanup: async (page) => {
+      const headers = { Origin: new URL(page.url()).origin };
+      await page.request.delete(`/api/items/${SEED_IDS.lanyardClip}/dismissed-tags/Desk`, { headers });
+    },
+  },
+  {
+    name: "idea-tag-burst",
+    path: `/ideas/${SEED_IDS.burstLast}`,
+    prepare: async (page) => {
+      await page.getByRole("button", { name: "Add tag 40C3, suggested" }).waitFor();
+      await page.waitForTimeout(400);
+    },
+  },
   {
     name: "idea-tags",
     path: `/ideas/${SEED_IDS.deskTidy}`,
@@ -4467,6 +4517,28 @@ export const shots: Shot[] = [
       await sheet.getByRole("button", { name: "Tag", exact: true }).click();
       await sheet.getByRole("group", { name: "Tags in use" }).waitFor();
       await page.waitForTimeout(400);
+    },
+    cleanup: async (page) => {
+      await page.evaluate(() => {
+        localStorage.removeItem("spaghetti:capture-tags");
+        localStorage.removeItem("spaghetti:capture-draft");
+      });
+    },
+  },
+  {
+    // Typing a word that names a tag in use: capture offers it, before Save.
+    name: "capture-tag-offer",
+    path: "/ideas",
+    width: 390,
+    why: "capture's offers are a phone's moment",
+    prepare: async (page) => {
+      await page.getByRole("button", { name: "New idea" }).first().click();
+      const sheet = page.getByRole("dialog");
+      await sheet.waitFor();
+      await sheet.getByRole("textbox", { name: "Note" }).fill("Hooks under the desk for the headphones");
+      await sheet.getByRole("button", { name: "Add tag Desk, suggested" }).waitFor();
+      await page.waitForTimeout(700);
+      await sheet.getByRole("textbox", { name: "Note" }).blur();
     },
     cleanup: async (page) => {
       await page.evaluate(() => {

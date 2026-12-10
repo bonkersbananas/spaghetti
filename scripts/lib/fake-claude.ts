@@ -378,6 +378,36 @@ async function answerTitle(naming: boolean, body: string, response: import("node
   );
 }
 
+/**
+ * A tag from an idea's photo (decision 0101): the stand-in "sees" the 40C3 logo when the idea's title or note mentions
+ * a lanyard, and nothing otherwise (so every other seeded photo stays quiet).
+ */
+function answerTag(body: string, response: import("node:http").ServerResponse) {
+  const sees = /lanyard/i.test(body.slice(body.indexOf("Which tag, if any")));
+  response.setHeader("Content-Type", "application/json");
+  response.end(
+    JSON.stringify({
+      id: "msg_fake",
+      type: "message",
+      role: "assistant",
+      model: "claude-haiku-5-5",
+      content: [
+        {
+          type: "text",
+          text: JSON.stringify(
+            sees
+              ? { tag: "40C3", why: "the 40C3 logo printed on the lanyard" }
+              : { tag: null, why: "nothing in the photo names a group of ideas" },
+          ),
+        },
+      ],
+      stop_reason: "end_turn",
+      stop_sequence: null,
+      usage: { input_tokens: 10, output_tokens: 10 },
+    }),
+  );
+}
+
 /** The week's paragraph, as the stand-in writes it. */
 export const WEEK_NOTE =
   "PETG warped twice this week, and both times the bed was 70 °C. The prints that worked all had a brim: worth keeping for the next one.";
@@ -614,6 +644,7 @@ export async function startFakeClaude(
         if (slowNaming) await new Promise((resolve) => setTimeout(resolve, SLOW_PHOTO_MS));
         return answerTitle(naming, body, response);
       }
+      if (body.includes("Which tag, if any, does this idea's photo call for?")) return answerTag(body, response);
       if (body.includes("Find the Prisjakt page for this thing")) return answerSearch(body, response);
       if (body.includes("Read the spool label")) return answerLabel(body, response);
       if (body.includes("What should they try on the next attempt?")) return answerCoach(body, response);

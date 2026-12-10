@@ -40,6 +40,7 @@ import {
   parts,
   photos,
   reactions,
+  tagOffers,
   twistFiles,
   twists,
 } from "../db/schema.ts";
@@ -50,8 +51,9 @@ import { linkTitles } from "../link-titles.ts";
 import { photoReadsEnabled, readsByAttempt, runRead, startRead, toApiPhotoRead } from "../photo-read/run.ts";
 import { photoKey, photoOwner } from "../photos.ts";
 import { mergedTarget, movedFrom, printerAgents, printNowIn, printViews, withPrintViews } from "../prints.ts";
+import { tagReadAfterPhoto } from "../tag-read/run.ts";
 import { type TitleJobView, titleAfterSave, titleJobs } from "../title/run.ts";
-import { insertTag, tagsFor } from "./item-tags.ts";
+import { insertTag, offersFor, tagsFor } from "./item-tags.ts";
 import { reactionsFor } from "./reactions.ts";
 
 const id = z.uuid();
@@ -78,6 +80,8 @@ const createItem = z.object({
    * (a capture refused is a capture lost): the first 12 distinct ones are kept, each cut to 32 characters.
    */
   tags: z.array(z.unknown()).optional(),
+  /** Suggested tags dismissed in the capture sheet (decision 0101): never offered on it. Kept only when this request makes it. */
+  dismissedTags: z.array(z.unknown()).optional(),
 });
 const updateItem = z.object({
   title: title.optional(),
@@ -292,40 +296,55 @@ export async function loadItems(db: Db, where: ReturnType<typeof and>) {
     )
   ).flat();
   const twistIds = [...new Set(rows.flatMap((row) => (row.twistId ? [row.twistId] : [])))];
-  const [itemFileSlices, coaches, reactionsByItem, twistPicture, jobs, prints, printer, pageTitles, tagsByItem] =
-    await Promise.all([
-      Promise.all(
-        slices.map((ids) =>
-          db
-            .select()
-            .from(itemFiles)
-            .where(and(inArray(itemFiles.itemId, ids), isNull(itemFiles.deletedAt)))
-            .orderBy(asc(itemFiles.createdAt), asc(itemFiles.id)),
-        ),
+  const [
+    itemFileSlices,
+    coaches,
+    reactionsByItem,
+    twistPicture,
+    jobs,
+    prints,
+    printer,
+    pageTitles,
+    tagsByItem,
+    offers,
+  ] = await Promise.all([
+    Promise.all(
+      slices.map((ids) =>
+        db
+          .select()
+          .from(itemFiles)
+          .where(and(inArray(itemFiles.itemId, ids), isNull(itemFiles.deletedAt)))
+          .orderBy(asc(itemFiles.createdAt), asc(itemFiles.id)),
       ),
-      coachesByAttempt(db, [...liveAttempts]),
-      reactionsFor(
-        db,
-        rows.map((row) => row.id),
-      ),
-      // A build that prints a twist falls back to the twist's picture for its cover (shared/cover.ts).
-      twistPictures(db, twistIds),
-      // Claude's naming jobs (decisions 0070, 0072): the title it gave, or that it is naming an idea right now.
-      titleJobs(
-        db,
-        rows.flatMap((row) => (row.title || row.stage === "idea" ? [row.id] : [])),
-      ),
-      // How the printer bridge placed its prints, and who moved an attempt here (decision 0076).
-      printViews(db, attemptSlices.flat()),
-      printerAgents(db),
-      // What an untitled idea pasted from a model page is called: that page's title (shared/item-name.ts).
-      linkTitles(db, rows),
-      // Its tags (decision 0100), in the order they were added.
-      tagsFor(
-        db,
-        rows.map((row) => row.id),
-      ),
-    ]);
+    ),
+    coachesByAttempt(db, [...liveAttempts]),
+    reactionsFor(
+      db,
+      rows.map((row) => row.id),
+    ),
+    // A build that prints a twist falls back to the twist's picture for its cover (shared/cover.ts).
+    twistPictures(db, twistIds),
+    // Claude's naming jobs (decisions 0070, 0072): the title it gave, or that it is naming an idea right now.
+    titleJobs(
+      db,
+      rows.flatMap((row) => (row.title || row.stage === "idea" ? [row.id] : [])),
+    ),
+    // How the printer bridge placed its prints, and who moved an attempt here (decision 0076).
+    printViews(db, attemptSlices.flat()),
+    printerAgents(db),
+    // What an untitled idea pasted from a model page is called: that page's title (shared/item-name.ts).
+    linkTitles(db, rows),
+    // Its tags (decision 0100), in the order they were added.
+    tagsFor(
+      db,
+      rows.map((row) => row.id),
+    ),
+    // Claude's tag offers and the dismissed ones (decision 0101).
+    offersFor(
+      db,
+      rows.map((row) => row.id),
+    ),
+  ]);
   const reads = new Map<string, PhotoRead>();
   for (const [attemptId, rows] of await readsByAttempt(db, [...liveAttempts])) {
     const read = toApiPhotoRead(rows);
@@ -367,6 +386,8 @@ export async function loadItems(db: Db, where: ReturnType<typeof and>) {
       titleJob: titleJobView(row.title, jobs.get(row.id)),
       linkTitle: pageTitles.get(row.id) ?? null,
       tags: tagsByItem.get(row.id) ?? [],
+      tagOffers: offers.get(row.id)?.offers ?? [],
+      dismissedTags: offers.get(row.id)?.dismissed ?? [],
     };
   });
 }
@@ -473,6 +494,11 @@ export const itemRoutes = new Hono<AppEnv>()
       .map(cleanTag)
       .filter((tag, index, all) => tag && all.findIndex((other) => tagKey(other) === tagKey(tag)) === index)
       .slice(0, MAX_TAGS);
+    const dismissed = (c.var.scopes ? [] : (parsed.data.dismissedTags ?? []))
+      .filter((tag): tag is string => typeof tag === "string")
+      .map(cleanTag)
+      .filter((tag, index, all) => tag && all.findIndex((other) => tagKey(other) === tagKey(tag)) === index)
+      .slice(0, 20);
     // A retried capture finds its item already there and gets it back unchanged.
     await c.var.db.batch([
       c.var.db
@@ -502,6 +528,15 @@ export const itemRoutes = new Hono<AppEnv>()
       // A millisecond apart, so they read back in the order they were added.
       ...tags.map((tag, index) =>
         insertTag(c.var.db, itemId, tag, c.var.user.id, new Date(created.getTime() + index), true),
+      ),
+      // Then what the capture sheet dismissed, chained on the same new item.
+      ...dismissed.map((typed) =>
+        c.var.db
+          .insert(tagOffers)
+          .select(
+            sql`SELECT ${itemId}, ${tagKey(typed)}, ${cleanTag(typed)}, 'words', NULL, ${created.getTime()}, ${c.var.user.id}, ${created.getTime()} WHERE changes() > 0`,
+          )
+          .onConflictDoNothing(),
       ),
     ]);
     // An idea saved without a title gets one from Claude once it has something to read (decision 0070).
@@ -1361,6 +1396,9 @@ export const itemRoutes = new Hono<AppEnv>()
           .where(and(eq(items.id, itemId), afterChange)),
       ]);
       const row = replaced[0] ?? (await c.var.db.select().from(photos).where(eq(photos.id, photoId)).get()) ?? existing;
+      // A provisional photo (an iPhone Shortcut's, an agent's) is readable once a browser resized it: its idea may be
+      // read for a tag now (decision 0101).
+      if (replaced[0] && !row.attemptId) await tagReadAfterPhoto(c, itemId);
       return c.json<PhotoResponse>({ photo: toApiPhoto(row) });
     }
 
@@ -1474,6 +1512,8 @@ export const itemRoutes = new Hono<AppEnv>()
     }
     // An untitled idea's first photo is something Claude can name it from (once; decision 0070).
     if (row && !attemptId) await titleAfterSave(c, itemId);
+    // An idea's first photo may show what a tag would name (the 40C3 logo): Claude offers one (once; decision 0101).
+    if (row && !attemptId) await tagReadAfterPhoto(c, itemId);
     return c.json<PhotoResponse>({ photo: toApiPhoto(photo) }, 201);
   });
 

@@ -54,8 +54,8 @@ interface CaptureContextValue {
   snapPrint: (aim: PrintAim, files?: Iterable<File>) => void;
   /** Opens the sheet with photos or text already in it (paste, drop). */
   openWith: (input: { files?: Iterable<File>; text?: string }) => void;
-  /** Saves the capture to the outbox and closes the sheet at once. Returns the new id. */
-  save: () => string | null;
+  /** Saves the capture to the outbox and closes the sheet at once, with the suggested tags dismissed in it. Returns the new id. */
+  save: (dismissedTags?: string[]) => string | null;
   /** Adds the capture to an item or an attempt. Returns false when there was nothing to add. */
   saveTo: (target: Exclude<CaptureTarget, { kind: "idea" }>) => boolean;
   /**
@@ -339,62 +339,66 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
     [addFiles],
   );
 
-  const save = useCallback(() => {
-    const note = draft.trim();
-    const current = photosRef.current;
-    const user = queryClient.getQueryData(sessionQuery.queryKey);
-    if ((!note && !current.length) || !user) return null;
+  const save = useCallback(
+    (dismissedTags?: string[]) => {
+      const note = draft.trim();
+      const current = photosRef.current;
+      const user = queryClient.getQueryData(sessionQuery.queryKey);
+      if ((!note && !current.length) || !user) return null;
 
-    const itemId = crypto.randomUUID();
-    // The ideas may not have answered yet (a capture right after opening the app): ask, before this one is sent.
-    const nothingQueued = outbox.getSnapshot().entries.length === 0;
-    const cachedIdeas = queryClient.getQueryData(ideasQuery.queryKey);
-    const firstEver =
-      cachedIdeas === undefined
-        ? isFirstIdea([], nothingQueued)
-          ? queryClient.fetchQuery(ideasQuery).then(
-              (ideas) =>
-                isFirstIdea(
-                  ideas.filter((idea) => idea.id !== itemId),
-                  nothingQueued,
-                ),
-              () => false,
-            )
-          : false
-        : isFirstIdea(cachedIdeas, nothingQueued);
-    const now = Date.now();
-    void outbox.add({
-      itemId,
-      create: {
-        title: null,
-        note,
-        createdAt: now,
-        createdBy: user.id,
-        ...(draftTags.length ? { tags: draftTags } : {}),
-      },
-      photos: current.map((photo, position) => ({
-        id: photo.id,
-        position,
-        // Still resizing: the outbox finishes the job from the original.
-        ...(photo.processed ? { processed: photo.processed } : { file: photo.file }),
-      })),
-      queuedAt: now,
-    });
-    setDraft("");
-    setDraftTags([]);
-    clearPhotos();
-    setOpen(false);
-    capturedHere.add(itemId);
-    setLanded(itemId);
-    void Promise.resolve(firstEver).then((first) => {
-      if (!first) return;
-      try {
-        localStorage.setItem(FIRST_KEY, "1");
-      } catch {}
-      toast.delight("First one in the pot", "Every print starts as an idea like this. Add more whenever they come.");
-    });
-    return itemId;
-  }, [draft, draftTags, queryClient, setDraft, setDraftTags, photosRef, clearPhotos]);
+      const itemId = crypto.randomUUID();
+      // The ideas may not have answered yet (a capture right after opening the app): ask, before this one is sent.
+      const nothingQueued = outbox.getSnapshot().entries.length === 0;
+      const cachedIdeas = queryClient.getQueryData(ideasQuery.queryKey);
+      const firstEver =
+        cachedIdeas === undefined
+          ? isFirstIdea([], nothingQueued)
+            ? queryClient.fetchQuery(ideasQuery).then(
+                (ideas) =>
+                  isFirstIdea(
+                    ideas.filter((idea) => idea.id !== itemId),
+                    nothingQueued,
+                  ),
+                () => false,
+              )
+            : false
+          : isFirstIdea(cachedIdeas, nothingQueued);
+      const now = Date.now();
+      void outbox.add({
+        itemId,
+        create: {
+          title: null,
+          note,
+          createdAt: now,
+          createdBy: user.id,
+          ...(draftTags.length ? { tags: draftTags } : {}),
+          dismissedTags,
+        },
+        photos: current.map((photo, position) => ({
+          id: photo.id,
+          position,
+          // Still resizing: the outbox finishes the job from the original.
+          ...(photo.processed ? { processed: photo.processed } : { file: photo.file }),
+        })),
+        queuedAt: now,
+      });
+      setDraft("");
+      setDraftTags([]);
+      clearPhotos();
+      setOpen(false);
+      capturedHere.add(itemId);
+      setLanded(itemId);
+      void Promise.resolve(firstEver).then((first) => {
+        if (!first) return;
+        try {
+          localStorage.setItem(FIRST_KEY, "1");
+        } catch {}
+        toast.delight("First one in the pot", "Every print starts as an idea like this. Add more whenever they come.");
+      });
+      return itemId;
+    },
+    [draft, draftTags, queryClient, setDraft, setDraftTags, photosRef, clearPhotos],
+  );
 
   /**
    * Adds the capture to an item or attempt instead of making an idea: its

@@ -1,6 +1,7 @@
 import { withoutTag, withTag } from "@shared/idea-tag-edits";
 import { cleanTag, tagKey } from "@shared/idea-tags";
 import type { QueryClient } from "@tanstack/react-query";
+import { toast } from "@/components/ui/Toast";
 import { couldnt } from "@/lib/couldnt";
 import { api } from "./api";
 import { cachedItem, patchCachedItem } from "./items";
@@ -43,7 +44,18 @@ function sendTag(
   if (has === on) return;
   const next = on ? withTag(before, label) : withoutTag(before, label);
   if (item.pending && outbox.updatePending(item.id, { tags: next })) return;
-  patchCachedItem(queryClient, item.id, (cached) => ({ ...cached, tags: next }));
+  // Taking one off is saying no to it here: the server keeps it from being suggested again, and so does the screen.
+  const key = tagKey(label);
+  patchCachedItem(queryClient, item.id, (cached) => ({
+    ...cached,
+    tags: next,
+    ...(on
+      ? {}
+      : {
+          dismissedTags: [...(cached.dismissedTags ?? []).filter((one) => one !== key), key],
+          tagOffers: (cached.tagOffers ?? []).filter((offer) => tagKey(offer.label) !== key),
+        }),
+  }));
   inFlight.set(item.id, (inFlight.get(item.id) ?? 0) + 1);
   api<{ tags: string[] }>(`/items/${item.id}/tags/${encodeURIComponent(label)}`, { method: on ? "PUT" : "DELETE" })
     .then(({ tags }) => {
@@ -75,3 +87,59 @@ export const removeTag = (
   item: { id: string; pending?: boolean; tags?: readonly string[] },
   tag: string,
 ) => sendTag(queryClient, item, tag, false);
+
+/** The dismissals (and their Undos) still on their way, per idea and tag. */
+const dismissals = new Map<string, Promise<void>>();
+
+/**
+ * Dismisses a suggested tag on an idea (decision 0101): it goes at once and is never offered there again, with an Undo.
+ */
+export function dismissTag(
+  queryClient: QueryClient,
+  item: { id: string; pending?: boolean },
+  suggestion: { key: string; label: string; source: string },
+) {
+  if (!canEdit(item.pending) || item.pending) return;
+  const before = cachedItem(queryClient, item.id);
+  const set = (dismissed: boolean) =>
+    patchCachedItem(queryClient, item.id, (cached) => ({
+      ...cached,
+      dismissedTags: dismissed
+        ? [...(cached.dismissedTags ?? []).filter((key) => key !== suggestion.key), suggestion.key]
+        : (cached.dismissedTags ?? []).filter((key) => key !== suggestion.key),
+      tagOffers: dismissed
+        ? (cached.tagOffers ?? []).filter((offer) => tagKey(offer.label) !== suggestion.key)
+        : (before?.tagOffers ?? cached.tagOffers),
+    }));
+  // One after the other per idea and tag: an Undo tapped at once never overtakes its dismissal.
+  const chainKey = `${item.id}/${suggestion.key}`;
+  const send = (dismissed: boolean) => {
+    const next = (dismissals.get(chainKey) ?? Promise.resolve())
+      .then(() =>
+        api<{ tagOffers: { label: string; why: string | null }[]; dismissedTags: string[] }>(
+          `/items/${item.id}/dismissed-tags/${encodeURIComponent(suggestion.label)}?source=${suggestion.source}`,
+          { method: dismissed ? "PUT" : "DELETE" },
+        ),
+      )
+      .then(
+        () => undefined,
+        (error) => {
+          set(!dismissed);
+          couldnt(error, dismissed ? "Couldn't dismiss that" : "Couldn't bring that back", "Try again in a moment.");
+        },
+      );
+    dismissals.set(chainKey, next);
+    void next.then(() => {
+      if (dismissals.get(chainKey) === next) dismissals.delete(chainKey);
+    });
+    return next;
+  };
+  set(true);
+  void send(true);
+  toast.undo(`Won't suggest ${suggestion.label} here`, {
+    onUndo: () => {
+      set(false);
+      void send(false);
+    },
+  });
+}
