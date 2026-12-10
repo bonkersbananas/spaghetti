@@ -108,6 +108,8 @@ export function CaptureSheet() {
     draftTags,
     setDraftTags,
   } = useCapture();
+  // Suggested tags dismissed in this capture (decision 0101): sent with it, so its page never offers them either.
+  const [draftDismissed, setDraftDismissed] = useState<string[]>([]);
   const isDesktop = useIsDesktop();
   const hasCamera = useHasCamera();
   const navigate = useNavigate();
@@ -226,7 +228,8 @@ export function CaptureSheet() {
 
   function onSave() {
     if (target.kind === "idea") {
-      const id = save();
+      const id = save(draftDismissed);
+      setDraftDismissed([]);
       if (id && pathname !== "/ideas") {
         toast.action("Saved to Ideas", {
           label: "View",
@@ -246,6 +249,7 @@ export function CaptureSheet() {
           }
         : { kind: "item", itemId: target.itemId };
     if (!saveTo(to)) return;
+    setDraftDismissed([]);
     const here = pathname.endsWith(target.itemId);
     const message =
       target.kind === "attempt"
@@ -411,7 +415,15 @@ export function CaptureSheet() {
             }
           }}
         />
-        {target.kind === "idea" && <CaptureTags tags={draftTags} onChange={setDraftTags} draft={draft} />}
+        {target.kind === "idea" && (
+          <CaptureTags
+            tags={draftTags}
+            onChange={setDraftTags}
+            draft={draft}
+            dismissed={draftDismissed}
+            onDismiss={setDraftDismissed}
+          />
+        )}
         {target.kind === "attempt" && (
           <div className="flex flex-col gap-2.5">
             <p className="text-small text-ink-soft px-0.5 font-semibold">Done printing? How did it go?</p>
@@ -449,7 +461,20 @@ export function CaptureSheet() {
  * A tag for the new idea, only if wanted (decision 0100): nothing but a quiet "Tag" under the note, out of Save's way;
  * it opens the `TagField` line, and the tags picked show as chips beside it until the idea is saved.
  */
-function CaptureTags({ tags, onChange, draft }: { tags: string[]; onChange: (tags: string[]) => void; draft: string }) {
+function CaptureTags({
+  tags,
+  onChange,
+  draft,
+  dismissed,
+  onDismiss,
+}: {
+  tags: string[];
+  onChange: (tags: string[]) => void;
+  draft: string;
+  /** Dismissed in this capture: sent with it, so the idea's page never offers them either. */
+  dismissed: string[];
+  onDismiss: (keys: string[]) => void;
+}) {
   const [tagging, setTagging] = useState(false);
   // Suggested tags (decision 0101), before Save: the words being typed name a tag in use, or this capture continues a
   // burst after one the person tagged (at an event: tag the first, the next ones offer it). One tap takes one; the
@@ -457,7 +482,6 @@ function CaptureTags({ tags, onChange, draft }: { tags: string[]; onChange: (tag
   const { data: user } = useQuery(sessionQuery);
   const { items: ideas } = useIdeas();
   const { items: builds } = useBuilds();
-  const [dismissed, setDismissed] = useState<string[]>([]);
   const offers = user
     ? suggestTags(
         { id: "capture", note: draft, tags, createdBy: user.id, createdAt: Date.now(), dismissedTags: dismissed },
@@ -468,7 +492,7 @@ function CaptureTags({ tags, onChange, draft }: { tags: string[]; onChange: (tag
   return (
     <div className="-mt-1 flex flex-col gap-1.5">
       {/* The quiet "Tag" alone lines its words up with the note's; a tag's pill starts at the column's edge. */}
-      <div className={cn("flex flex-wrap items-center gap-1.5", !leadsWithPill && "-ml-2.5")}>
+      <div className={cn("flex flex-wrap items-center gap-2", !leadsWithPill && "-ml-2.5")}>
         {tags.map((tag) => (
           <TagChip key={tag} onRemove={() => onChange(withoutTag(tags, tag))}>
             {tag}
@@ -479,7 +503,7 @@ function CaptureTags({ tags, onChange, draft }: { tags: string[]; onChange: (tag
             key={suggestion.key}
             suggestion={suggestion}
             onTake={() => onChange(withTag(tags, suggestion.label))}
-            onDismiss={() => setDismissed([...dismissed, suggestion.key])}
+            onDismiss={() => onDismiss([...dismissed, suggestion.key])}
           />
         ))}
         {!tagging && (

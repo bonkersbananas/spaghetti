@@ -49,7 +49,7 @@ export function TagFilterChip({ children, count, state, className, ...props }: T
       type="button"
       data-roving=""
       aria-pressed={state !== null}
-      aria-label={state === "hide" ? `All but ${children}, ${count}` : `${children}, ${count}`}
+      aria-label={`${state === "hide" ? "All but " : ""}${children}, ${count}`}
       className={cn(
         "pressable focus-ring touch-target rounded-pill text-small relative inline-flex h-9 shrink-0 items-center gap-1.5 pr-3.5 pl-3 font-semibold md:h-8",
         state ? "bg-select text-on-select" : "bg-cream text-ink-soft shadow-soft hover:text-ink",

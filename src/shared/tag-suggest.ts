@@ -1,4 +1,4 @@
-import { type TagUse, tagKey, tagUses } from "./idea-tags.ts";
+import { MAX_TAGS, type TagUse, tagKey, tagUses } from "./idea-tags.ts";
 
 /**
  * Suggested tags (decision 0101): a dashed offer on an idea, one tap to take, dismissible, never applied by itself. The
@@ -35,6 +35,9 @@ export interface SuggestFor {
   tagOffers?: readonly { label: string; why?: string | null }[];
   /** Tags (keys) someone dismissed for this idea: never offered again. */
   dismissedTags?: readonly string[];
+  /** Made by the printer (a print's build) or through an agent: never part of a person's burst. */
+  fromPrinter?: boolean;
+  createdVia?: string | null;
 }
 
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -62,6 +65,8 @@ export function fromBurst(idea: SuggestFor, items: readonly SuggestFor[]): strin
   let previous: SuggestFor | undefined;
   for (const other of items) {
     if (other.id === idea.id || other.createdBy !== idea.createdBy) continue;
+    // A print started between two captures, or an agent's capture, isn't the person's previous idea.
+    if (other.fromPrinter || other.createdVia) continue;
     if (other.createdAt > idea.createdAt || other.createdAt < idea.createdAt - BURST_MS) continue;
     if (other.createdAt === idea.createdAt && other.id > idea.id) continue;
     if (!previous || other.createdAt > previous.createdAt) previous = other;
@@ -74,6 +79,8 @@ export function fromBurst(idea: SuggestFor, items: readonly SuggestFor[]): strin
  * dismissed for it. `items` are the ideas and builds known (the idea itself may be among them).
  */
 export function suggestTags(idea: SuggestFor, items: readonly SuggestFor[], most = MOST_SUGGESTIONS): TagSuggestion[] {
+  // Full: nothing more could be taken.
+  if ((idea.tags?.length ?? 0) >= MAX_TAGS) return [];
   const others = items.filter((item) => item.id !== idea.id);
   const uses = tagUses(others);
   const spelled = new Map(uses.map((use) => [use.key, use.label]));

@@ -2,6 +2,7 @@ import { and, asc, desc, eq, gte, isNull, lt, or, sql } from "drizzle-orm";
 import type { Context } from "hono";
 import { tagKey } from "../../shared/idea-tags.ts";
 import { TAG_READS_PER_DAY } from "../../shared/tag-suggest.ts";
+import { startOfZonedDay, zonedParts } from "../../shared/week.ts";
 import { recordChange } from "../changes.ts";
 import { type Db, getDb } from "../db/index.ts";
 import { items, itemTags, photos, type TagReadRow, tagOffers, tagReads } from "../db/schema.ts";
@@ -18,12 +19,18 @@ import { askClaudeForTag, type IdeaToTag } from "./claude.ts";
  */
 
 const MAX_TRIES = 2;
-const DAY_MS = 24 * 60 * 60 * 1000;
 const CRON_TIMEOUT_MS = 60_000;
-const MAX_PHOTOS = 3;
+/** Only the first photo: it is the one that shows what the idea is (decision 0101), and it keeps each read cheap. */
+const MAX_PHOTOS = 1;
 const CONTENT_TYPES = ["image/jpeg", "image/webp", "image/png", "image/gif"] as const;
 
 export const tagReadsEnabled = (env: Pick<Env, "ANTHROPIC_API_KEY">) => !!env.ANTHROPIC_API_KEY?.trim();
+
+/** The workspace's calendar day (YYYY-MM-DD) at an instant. */
+function isoDay(time: number): string {
+  const p = zonedParts(time);
+  return `${p.year}-${String(p.month).padStart(2, "0")}-${String(p.day).padStart(2, "0")}`;
+}
 
 function settleFor(env: Env): number {
   const set = Number(env.TITLES_SETTLE_MS);
@@ -121,10 +128,18 @@ export async function runTagRead(
     .get();
   if (!item) return void (await finish(db, itemId, { status: "failed", runOutcome: "gone" }));
 
+  // An idea someone tagged already needs no suggestion: no call.
+  if (await db.$count(itemTags, eq(itemTags.itemId, itemId))) {
+    return void (await finish(db, itemId, { status: "none", runOutcome: "tagged" }));
+  }
   const now = Date.now();
-  const since = new Date(now - (now % DAY_MS));
+  // The cap counts the workspace's (Stockholm) day; an idea over it waits for the next day, read by the cron.
+  const since = new Date(startOfZonedDay(isoDay(now)));
   if ((await db.$count(tagReads, gte(tagReads.ranAt, since))) >= TAG_READS_PER_DAY) {
-    return void (await finish(db, itemId, { status: "failed", runOutcome: "cap" }));
+    return void (await db
+      .update(tagReads)
+      .set({ claimedAt: null, tries: 0, runOutcome: "cap" })
+      .where(eq(tagReads.itemId, itemId)));
   }
 
   const photoRows = await db
@@ -142,7 +157,9 @@ export async function runTagRead(
     if (photo.width > 8000 || photo.height > 8000) continue;
     read.push({ bytes: new Uint8Array(await object.arrayBuffer()), contentType });
   }
-  if (!read.length) return void (await finish(db, itemId, { status: "none", runOutcome: "no_photo" }));
+  // Nothing readable yet (a Shortcut's original waiting for a browser to resize it): the job steps aside, so the resized
+  // photo starts it again.
+  if (!read.length) return void (await db.delete(tagReads).where(eq(tagReads.itemId, itemId)));
 
   await db
     .update(tagReads)

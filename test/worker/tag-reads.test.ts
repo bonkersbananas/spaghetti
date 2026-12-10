@@ -109,7 +109,7 @@ describe("Claude offers a tag from an idea's photo", () => {
     await request(`/api/items/${dismissed}/dismissed-tags/40C3?source=burst`, { method: "PUT", cookie });
     await uploadPhoto(dismissed, uuid(), cookie);
     const rows = await settled();
-    expect(rows.map((row) => row.run_outcome).sort()).toEqual(["dismissed", "had_it"]);
+    expect(rows.map((row) => row.run_outcome).sort()).toEqual(["dismissed", "tagged"]);
     vi.restoreAllMocks();
     stubClaude({ status: 529 });
     const broken = await idea();
@@ -120,7 +120,7 @@ describe("Claude offers a tag from an idea's photo", () => {
     });
   });
 
-  it("stops at the day's cap, and the cron picks up a job a Worker lost", async () => {
+  it("waits at the day's cap for the next day, and the cron picks up a job a Worker lost", async () => {
     stubClaude();
     const db = getDb(env.DB);
     const now = Date.now();
@@ -135,10 +135,18 @@ describe("Claude offers a tag from an idea's photo", () => {
     await uploadPhoto(capped, uuid(), cookie);
     expect(await startTagRead(db, capped)).toBe(true);
     await runTagRead(env, capped, db, { settleMs: 0 });
+    // Not given up on: it waits, unclaimed, for a day with room.
     expect((await reads()).find((row) => row.item_id === capped)).toMatchObject({
-      status: "failed",
+      status: "reading",
       run_outcome: "cap",
+      claimed_at: null,
     });
+    // A new day: the cron reads it.
+    await env.DB.prepare("UPDATE tag_reads SET ran_at = ? WHERE status = 'none'")
+      .bind(now - 2 * 86_400_000)
+      .run();
+    await resumeTagReads(env);
+    expect((await getItem(capped)).tagOffers).toEqual([{ label: "40C3", why: "the 40C3 logo on the badge" }]);
     // A lost job (claimed long ago) is taken up by the cron.
     await env.DB.prepare("DELETE FROM tag_reads").run();
     const lost = await idea();
@@ -149,6 +157,63 @@ describe("Claude offers a tag from an idea's photo", () => {
       .run();
     expect(await resumeTagReads(env)).toBe(1);
     expect((await getItem(lost)).tagOffers).toEqual([{ label: "40C3", why: "the 40C3 logo on the badge" }]);
+  });
+
+  it("reads only the first photo, and doesn't call Claude for an idea that has a tag", async () => {
+    const web = stubClaude();
+    const tagged = await idea({ title: "Tagged", tags: ["Gifts"] });
+    await uploadPhoto(tagged, uuid(), cookie);
+    const [row] = await settled();
+    expect(row).toMatchObject({ status: "none", run_outcome: "tagged" });
+    expect(web.bodies).toHaveLength(0);
+  });
+
+  it("reads an iPhone Shortcut's capture, and a provisional photo once a browser resized it", async () => {
+    stubClaude();
+    const shortcut = await request("/api/agents", {
+      method: "POST",
+      cookie,
+      json: { name: "Shortcut", scopes: ["capture"] },
+    });
+    const { token } = await shortcut.json<{ token: string }>();
+    const form = new FormData();
+    form.set("text", "Lanyard clip");
+    form.set(
+      "image",
+      new File(
+        [new Uint8Array([0xff, 0xd8, 0xff, 0xc0, 0, 0x11, 8, 4, 0xb0, 6, 0x40, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1])],
+        "IMG.jpg",
+        { type: "image/jpeg" },
+      ),
+    );
+    const captured = await request("/api/capture", {
+      method: "POST",
+      body: form,
+      headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+    });
+    expect(captured.status).toBe(201);
+    const { id: capturedId } = await captured.json<{ id: string }>();
+    await settled();
+    expect((await getItem(capturedId)).tagOffers).toEqual([{ label: "40C3", why: "the 40C3 logo on the badge" }]);
+
+    // An original too big to read waits; the browser's resized copy starts the read.
+    await env.DB.prepare("DELETE FROM tag_reads").run();
+    const itemId = await idea();
+    const photoId = uuid();
+    const big = new FormData();
+    big.set("width", "4000");
+    big.set("height", "3000");
+    big.set("color", "#A08060");
+    big.set("needsResize", "1");
+    big.set("large", new File([new Uint8Array(6 * 1024 * 1024)], "large.jpg", { type: "image/jpeg" }));
+    big.set("thumb", new File([new Uint8Array(6 * 1024 * 1024)], "thumb.jpg", { type: "image/jpeg" }));
+    expect((await request(`/api/items/${itemId}/photos/${photoId}`, { method: "PUT", body: big, cookie })).status).toBe(
+      201,
+    );
+    await vi.waitFor(async () => expect(await reads()).toEqual([]), { timeout: 8000, interval: 100 });
+    expect((await uploadPhoto(itemId, photoId, cookie)).status).toBeLessThan(300);
+    await settled();
+    expect((await getItem(itemId)).tagOffers).toEqual([{ label: "40C3", why: "the 40C3 logo on the badge" }]);
   });
 });
 
@@ -174,5 +239,26 @@ describe("dismissing a suggested tag", () => {
     await request(`/api/items/${itemId}/dismissed-tags/Gifts`, { method: "DELETE", cookie });
     expect((await getItem(itemId)).dismissedTags).toEqual([]);
     expect((await request(`/api/items/${itemId}/dismissed-tags/%20`, { method: "PUT", cookie })).status).toBe(400);
+  });
+
+  it("taking off a tag Claude offered keeps it from coming back", async () => {
+    stubClaude();
+    const itemId = await idea();
+    await uploadPhoto(itemId, uuid(), cookie);
+    await settled();
+    await request(`/api/items/${itemId}/tags/40C3`, { method: "PUT", cookie });
+    await request(`/api/items/${itemId}/tags/40C3`, { method: "DELETE", cookie });
+    expect(await getItem(itemId)).toMatchObject({ tags: [], tagOffers: [], dismissedTags: ["40c3"] });
+  });
+
+  it("keeps what the capture sheet dismissed with the new idea", async () => {
+    const id = uuid();
+    const made = await request("/api/items", {
+      method: "POST",
+      cookie,
+      json: { id, note: "Kitchen jar", tags: ["Jars"], dismissedTags: ["Kitchen", "kitchen", 3] },
+    });
+    expect(made.status).toBe(201);
+    expect(await getItem(id)).toMatchObject({ tags: ["Jars"], dismissedTags: ["kitchen"] });
   });
 });

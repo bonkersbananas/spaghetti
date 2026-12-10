@@ -4488,6 +4488,10 @@
                   "tags": {
                     "type": "array",
                     "items": {}
+                  },
+                  "dismissedTags": {
+                    "type": "array",
+                    "items": {}
                   }
                 },
                 "required": [

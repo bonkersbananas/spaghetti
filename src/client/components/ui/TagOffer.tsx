@@ -1,7 +1,7 @@
 import type { TagSuggestion } from "@shared/tag-suggest";
-import { cn } from "@/lib/cn";
-import { OfferChip } from "./ForOffer";
-import { CloseIcon, SparkleIcon } from "./icons";
+import { OfferChip, OfferMore } from "./ForOffer";
+import { SparkleIcon } from "./icons";
+import { Cross } from "./Tags";
 
 const WHY: Record<TagSuggestion["source"], string> = {
   words: "Its words name it",
@@ -28,23 +28,15 @@ export function TagOffer({
   const why = suggestion.why ? `${WHY[suggestion.source]}: ${suggestion.why}` : WHY[suggestion.source];
   return (
     <OfferChip
+      size="sm"
       onClick={onTake}
       aria-label={`Add tag ${suggestion.label}, suggested`}
       title={why}
-      className={cn("max-md:h-7", className)}
-      more={
-        <button
-          type="button"
-          aria-label={`Not ${suggestion.label}`}
-          title="Don't suggest it here"
-          onClick={onDismiss}
-          className="pressable focus-ring touch-target before:bg-ink/20 hover:text-ink rounded-pill relative inline-flex items-center pr-2.5 pl-2 before:absolute before:inset-y-2 before:left-0 before:w-px"
-        >
-          <CloseIcon size={12} weight="bold" aria-hidden />
-        </button>
-      }
+      className={className}
+      more={<OfferMore label={`Not ${suggestion.label}`} icon={<Cross />} onClick={onDismiss} />}
     >
-      <span className="inline-flex items-center gap-1">
+      {/* A clear gap before Claude's sparkle, so it never reads as part of the name. */}
+      <span className="inline-flex items-center gap-1.5">
         {suggestion.label}
         {suggestion.source === "claude" && (
           <SparkleIcon size={12} weight="fill" aria-hidden className="text-ink-faint" />

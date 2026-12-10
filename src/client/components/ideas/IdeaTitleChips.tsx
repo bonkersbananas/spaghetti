@@ -10,7 +10,6 @@ import { ForOffer } from "@/components/ui/ForOffer";
 import { UpNextIcon, WishIcon } from "@/components/ui/icons";
 import { TagOffer } from "@/components/ui/TagOffer";
 import { TagButton, TagChip } from "@/components/ui/Tags";
-import { cn } from "@/lib/cn";
 import { useForLine, useOtherPerson } from "@/lib/for-whom";
 import { addTag, dismissTag, removeTag } from "@/lib/item-tags";
 import { type ItemView, useBuilds, useIdeas } from "@/lib/items";
@@ -50,33 +49,23 @@ export function IdeaTitleChips({ item, forWhom, setForWhom, readOnly }: IdeaTitl
   const [tagging, setTagging] = useState(false);
   const tags = item.tags ?? [];
   const isDesktop = useIsDesktop();
-  // Suggested tags (decision 0101): dashed offers before "+ Tag", from the idea's words, its burst, or Claude.
+  // Suggested tags (decision 0101): dashed offers after the tags, on the tags' line only, so taking one turns it into
+  // the tag where it stood and nothing else on the page moves.
   const { items: ideas } = useIdeas();
   const { items: builds } = useBuilds();
-  const offers = item.pending || item.archivedAt ? [] : suggestTags(item, [...ideas, ...builds]);
-  // What ends the tags' line: the offers, then "+ Tag".
-  const tagEnd = () =>
-    !locked && (
-      <>
-        {offers.map((suggestion) => (
-          <TagOffer
-            key={suggestion.key}
-            suggestion={suggestion}
-            onTake={() => addTag(queryClient, item, suggestion.label)}
-            onDismiss={() => dismissTag(queryClient, item, suggestion)}
-          />
-        ))}
-        {!tagging && (
-          <TagButton onPointerEnter={loadTagField} onFocus={loadTagField} onClick={() => setTagging(true)}>
-            Tag
-          </TagButton>
-        )}
-      </>
+  const addButton = () =>
+    !locked &&
+    !tagging && (
+      <TagButton onPointerEnter={loadTagField} onFocus={loadTagField} onClick={() => setTagging(true)}>
+        Tag
+      </TagButton>
     );
   // Offline, the line being typed in stays editable (it waits to be saved); the others are read-only.
   const keep = useKeepEditing(readOnly);
   const locked = readOnly || item.pending;
   const fieldLocked = keep.readOnly || item.pending;
+  const offers = locked || item.archivedAt ? [] : suggestTags(item, [...ideas, ...builds]);
+  const tagsLine = tags.length > 0 || offers.length > 0;
 
   return (
     <>
@@ -92,18 +81,28 @@ export function IdeaTitleChips({ item, forWhom, setForWhom, readOnly }: IdeaTitl
         onOpen={() => setAsking(true)}
         onDone={() => setAsking(false)}
       />
-      {/* The idea's tags, a quiet line of their own like the "for" line, so they never push the row's actions out of
-        view on a phone; "+ Tag" ends it. */}
-      {tags.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <ul aria-label="Tags" className="contents">
-            {tags.map((tag) => (
-              <li key={tag}>
-                <TagChip onRemove={locked ? undefined : () => removeTag(queryClient, item, tag)}>{tag}</TagChip>
-              </li>
-            ))}
-          </ul>
-          {tagEnd()}
+      {/* The idea's tags and the offers after them, a quiet line of their own like the "for" line, so they never push the
+        row's actions out of view on a phone (where "+ Tag" ends it); taking an offer makes it the tag where it stood. */}
+      {tagsLine && (
+        <div className="flex flex-wrap items-center gap-2">
+          {tags.length > 0 && (
+            <ul aria-label="Tags" className="contents">
+              {tags.map((tag) => (
+                <li key={tag} className="flex">
+                  <TagChip onRemove={locked ? undefined : () => removeTag(queryClient, item, tag)}>{tag}</TagChip>
+                </li>
+              ))}
+            </ul>
+          )}
+          {offers.map((suggestion) => (
+            <TagOffer
+              key={suggestion.key}
+              suggestion={suggestion}
+              onTake={() => addTag(queryClient, item, suggestion.label)}
+              onDismiss={() => dismissTag(queryClient, item, suggestion)}
+            />
+          ))}
+          {!isDesktop && addButton()}
         </div>
       )}
       {/* Pulled left so the quiet toggles' words line up with the title; the row runs to the screen's edge on phones.
@@ -145,13 +144,13 @@ export function IdeaTitleChips({ item, forWhom, setForWhom, readOnly }: IdeaTitl
             />
           )}
           {/* No tags yet: "+ Tag" ends the row on a laptop; a phone has no room left for it there (its own line below). */}
-          {!tags.length && isDesktop && tagEnd()}
+          {/* On a laptop "+ Tag" always ends the row; a phone has no room left for it there. */}
+          {isDesktop && addButton()}
         </ChipRow>
       </div>
-      {/* Clear of the row above: their 44 px taps never overlap. */}
-      {!tags.length && !isDesktop && !locked && (
-        <div className={cn("flex flex-wrap items-center gap-1.5 pt-2", !offers.length && "-ml-2.5")}>{tagEnd()}</div>
-      )}
+      {/* A phone with no tags' line: "+ Tag" on a quiet line of its own, clear of the row above (their 44 px taps never
+        overlap). */}
+      {!tagsLine && !isDesktop && !locked && <div className="-ml-2.5 pt-2">{addButton()}</div>}
       {tagging && (
         <Suspense fallback={null}>
           <TagLine item={item} onClose={() => setTagging(false)} />

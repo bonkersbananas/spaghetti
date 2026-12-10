@@ -96,3 +96,50 @@ test("Claude offers a tag from the photo, with its sparkle and why", async ({ pa
   await offer.click();
   await expect.poll(() => tagsOnServer(page, id)).toEqual(["40C3"]);
 });
+
+test("taking the first of two offers moves neither the second nor the chips under them @phone", async ({ page }) => {
+  await makeIdea(page, { title: "Spice rack", tags: ["Kitchen"], createdAt: Date.now() - 60 * DAY });
+  await makeIdea(page, { title: "Pen cup", tags: ["Desk"], createdAt: Date.now() - 70 * DAY });
+  const id = await makeIdea(page, { title: "Timer stand", note: "For the kitchen or the desk" });
+  await page.goto(`/ideas/${id}`);
+  const first = page.getByRole("button", { name: "Add tag Desk, suggested" });
+  const second = page.getByRole("button", { name: "Add tag Kitchen, suggested" });
+  const row = page.getByRole("group", { name: "About this idea" });
+  await expect(second).toBeVisible();
+  const before = { second: await second.boundingBox(), row: await row.boundingBox() };
+  await first.click();
+  await expect(page.getByRole("button", { name: "Take off Desk" })).toBeVisible();
+  const after = { second: await second.boundingBox(), row: await row.boundingBox() };
+  expect(Math.abs((after.second?.x ?? 0) - (before.second?.x ?? 0))).toBeLessThan(1);
+  expect(Math.abs((after.second?.y ?? 0) - (before.second?.y ?? 0))).toBeLessThan(1);
+  expect(Math.abs((after.row?.y ?? 0) - (before.row?.y ?? 0))).toBeLessThan(1);
+});
+
+test("a suggestion dismissed in capture isn't offered again on the idea", async ({ page }) => {
+  await makeIdea(page, { title: "Spice rack", tags: ["Kitchen"], createdAt: Date.now() - 60 * DAY });
+  await page.goto("/ideas");
+  await expect(page.getByText("Spice rack", { exact: true }).first()).toBeVisible();
+  await page.getByRole("button", { name: "New idea" }).first().click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByRole("textbox", { name: "Note" }).fill("Lid for the kitchen jar");
+  await sheet.getByRole("button", { name: "Not Kitchen" }).click();
+  await expect(sheet.getByRole("button", { name: "Add tag Kitchen, suggested" })).toHaveCount(0);
+  await sheet.getByRole("button", { name: "Save idea" }).click();
+  await expect(sheet).toHaveCount(0);
+  let id = "";
+  await expect
+    .poll(async () => {
+      const items = (await (await page.request.get("/api/items?stage=idea")).json()).items as Array<{
+        id: string;
+        note: string;
+        dismissedTags: string[];
+      }>;
+      const made = items.find((item) => item.note.startsWith("Lid for"));
+      id = made?.id ?? "";
+      return made?.dismissedTags;
+    })
+    .toEqual(["kitchen"]);
+  await page.goto(`/ideas/${id}`);
+  await expect(page.getByRole("group", { name: "About this idea" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add tag Kitchen, suggested" })).toHaveCount(0);
+});

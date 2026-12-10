@@ -40,6 +40,10 @@ describe("suggested tags", () => {
     // The idea just before decides: an untagged one in between ends the run.
     const between = item({ createdAt: at + 15 * 60_000 });
     expect(suggestTags(next, [first, between])).toEqual([]);
+    // A print the printer started in between, or an agent's capture, doesn't break the run.
+    const print = item({ createdAt: at + 17 * 60_000, fromPrinter: true });
+    const agent = item({ createdAt: at + 18 * 60_000, createdVia: "agent-1" });
+    expect(suggestTags(next, [first, print, agent]).map((one) => one.label)).toEqual(["40C3"]);
     // Too long after: no burst.
     expect(suggestTags(item({ createdAt: at + BURST_MS + 1 }), [first])).toEqual([]);
   });
@@ -57,5 +61,8 @@ describe("suggested tags", () => {
     ]);
     const kept = { ...idea, tags: ["kitchen"], dismissedTags: ["gifts"] };
     expect(suggestTags(kept, others)).toEqual([{ key: "40c3", label: "40C3", source: "claude", why: "the logo" }]);
+    // Full: nothing more could be taken, so nothing is offered.
+    const full = { ...idea, tags: Array.from({ length: 12 }, (_, index) => `tag ${index}`) };
+    expect(suggestTags(full, others)).toEqual([]);
   });
 });

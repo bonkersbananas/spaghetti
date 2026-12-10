@@ -40,6 +40,7 @@ import {
   parts,
   photos,
   reactions,
+  tagOffers,
   twistFiles,
   twists,
 } from "../db/schema.ts";
@@ -79,6 +80,8 @@ const createItem = z.object({
    * (a capture refused is a capture lost): the first 12 distinct ones are kept, each cut to 32 characters.
    */
   tags: z.array(z.unknown()).optional(),
+  /** Suggested tags dismissed in the capture sheet (decision 0101): never offered on it. Kept only when this request makes it. */
+  dismissedTags: z.array(z.unknown()).optional(),
 });
 const updateItem = z.object({
   title: title.optional(),
@@ -491,6 +494,11 @@ export const itemRoutes = new Hono<AppEnv>()
       .map(cleanTag)
       .filter((tag, index, all) => tag && all.findIndex((other) => tagKey(other) === tagKey(tag)) === index)
       .slice(0, MAX_TAGS);
+    const dismissed = (c.var.scopes ? [] : (parsed.data.dismissedTags ?? []))
+      .filter((tag): tag is string => typeof tag === "string")
+      .map(cleanTag)
+      .filter((tag, index, all) => tag && all.findIndex((other) => tagKey(other) === tagKey(tag)) === index)
+      .slice(0, 20);
     // A retried capture finds its item already there and gets it back unchanged.
     await c.var.db.batch([
       c.var.db
@@ -520,6 +528,15 @@ export const itemRoutes = new Hono<AppEnv>()
       // A millisecond apart, so they read back in the order they were added.
       ...tags.map((tag, index) =>
         insertTag(c.var.db, itemId, tag, c.var.user.id, new Date(created.getTime() + index), true),
+      ),
+      // Then what the capture sheet dismissed, chained on the same new item.
+      ...dismissed.map((typed) =>
+        c.var.db
+          .insert(tagOffers)
+          .select(
+            sql`SELECT ${itemId}, ${tagKey(typed)}, ${cleanTag(typed)}, 'words', NULL, ${created.getTime()}, ${c.var.user.id}, ${created.getTime()} WHERE changes() > 0`,
+          )
+          .onConflictDoNothing(),
       ),
     ]);
     // An idea saved without a title gets one from Claude once it has something to read (decision 0070).
@@ -1379,6 +1396,9 @@ export const itemRoutes = new Hono<AppEnv>()
           .where(and(eq(items.id, itemId), afterChange)),
       ]);
       const row = replaced[0] ?? (await c.var.db.select().from(photos).where(eq(photos.id, photoId)).get()) ?? existing;
+      // A provisional photo (an iPhone Shortcut's, an agent's) is readable once a browser resized it: its idea may be
+      // read for a tag now (decision 0101).
+      if (replaced[0] && !row.attemptId) await tagReadAfterPhoto(c, itemId);
       return c.json<PhotoResponse>({ photo: toApiPhoto(row) });
     }
 
