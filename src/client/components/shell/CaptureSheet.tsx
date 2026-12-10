@@ -34,7 +34,6 @@ import { useWarmSoon } from "@/lib/warm-soon";
 
 /** Only a print that went wrong asks what, so the tags load then. */
 const FailureTags = lazy(() => import("@/components/builds/FailureTags"));
-/** A tag for the new idea, only if wanted (decision 0100): its line loads when "Tag" is tapped. */
 
 type Target =
   | { kind: "idea" }

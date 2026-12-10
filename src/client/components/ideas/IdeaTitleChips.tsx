@@ -2,7 +2,7 @@ import { tagUses } from "@shared/idea-tags";
 import { displayName } from "@shared/people";
 import { suggestTags } from "@shared/tag-suggest";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { lazy, Suspense, useState } from "react";
+import { useState } from "react";
 import { ToggleChip } from "@/components/ui/Chip";
 import { ChipRow } from "@/components/ui/FilterChips";
 import { ForField } from "@/components/ui/ForField";
@@ -20,8 +20,6 @@ import { setUpNext } from "@/lib/up-next";
 import { useIsDesktop } from "@/lib/use-media-query";
 import { useWarmSoon } from "@/lib/warm-soon";
 import { toggleWishlist, useWishlistIds } from "@/lib/wishlist";
-
-// The line for adding a tag loads when "Tag" is tapped (or pressed).
 
 interface IdeaTitleChipsProps {
   item: ItemView;
