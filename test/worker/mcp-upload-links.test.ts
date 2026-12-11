@@ -493,6 +493,21 @@ describe("check_uploads: a failed upload is said plainly", () => {
     expect(checked.text).toContain("Don't tell the person the file was added");
   });
 
+  it("counts a renamed file and ignores a person's photo and an unsent link's", async () => {
+    const { token } = await makeAgent(["capture"]);
+    const buildId = await idea(token);
+    const sent = await link(token, { kind: "model", build_id: buildId, name: "box copy.stl" });
+    expect((await put(sent, boxStl(10))).status).toBe(200);
+    expect((await callTool(token, "check_uploads")).text).toContain("ARRIVED: box copy.stl");
+    // Two photo links, one sent: only that one arrived.
+    const first = await link(token, { kind: "photo", build_id: buildId });
+    await link(token, { kind: "photo", build_id: buildId });
+    expect((await put(first, PNG)).status).toBeLessThan(500);
+    const checked = await callTool(token, "check_uploads");
+    expect(checked.text.match(/ARRIVED: a photo/g)).toHaveLength(1);
+    expect(checked.text).toContain("NOT SENT YET: a photo");
+  });
+
   it("is told to be called by upload_link, and shows only the agent's own links", async () => {
     const { token } = await makeAgent(["capture"]);
     const other = await makeAgent(["capture"], "Claude for Sam");

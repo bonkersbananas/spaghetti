@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gt, gte, isNull, lt, ne, or } from "drizzle-orm";
+import { and, count, desc, eq, gt, gte, isNull, lt, lte, ne, or } from "drizzle-orm";
 import { type AgentScope, hashToken } from "../../shared/agents.ts";
 import { MAX_PHOTO_BYTES } from "../../shared/api.ts";
 import { app } from "../app.ts";
@@ -421,9 +421,16 @@ export interface LinkReport {
   tries: number;
 }
 
-/** Whether what the link was for is there now: a model by its name, a photo by a picture added since the link was made. */
+/**
+ * Whether this link's file is there: something was stored on its target during the link's own request, between the
+ * claim (`usedAt`) and the end (`doneAt`, or a few seconds after a claim that never ended). Never by name (the app
+ * cleans a name, "box copy.stl" is kept as "box.stl") and never by "anything new": a person's photo, or another link's,
+ * is not this link's.
+ */
 async function landed(db: Db, link: typeof uploadLinks.$inferSelect, itemId: string | null) {
-  const since = link.createdAt;
+  if (!link.usedAt) return false;
+  const from = link.usedAt;
+  const to = new Date((link.doneAt ?? link.usedAt).getTime() + 5_000);
   const found = async (query: PromiseLike<unknown>) => Boolean(await query);
   if (link.kind === "photo") {
     if (!itemId) return false;
@@ -435,7 +442,8 @@ async function landed(db: Db, link: typeof uploadLinks.$inferSelect, itemId: str
           and(
             eq(photos.itemId, itemId),
             isNull(photos.deletedAt),
-            gte(photos.createdAt, since),
+            gte(photos.createdAt, from),
+            lte(photos.createdAt, to),
             link.attemptId ? eq(photos.attemptId, link.attemptId) : undefined,
           ),
         )
@@ -450,8 +458,10 @@ async function landed(db: Db, link: typeof uploadLinks.$inferSelect, itemId: str
         .where(
           and(
             eq(attemptFiles.attemptId, link.attemptId),
+            eq(attemptFiles.createdVia, link.agentId),
             isNull(attemptFiles.deletedAt),
-            gte(attemptFiles.createdAt, since),
+            gte(attemptFiles.createdAt, from),
+            lte(attemptFiles.createdAt, to),
           ),
         )
         .get(),
@@ -463,7 +473,13 @@ async function landed(db: Db, link: typeof uploadLinks.$inferSelect, itemId: str
         .select({ id: twistFiles.id })
         .from(twistFiles)
         .where(
-          and(eq(twistFiles.twistId, link.twistId), isNull(twistFiles.deletedAt), gte(twistFiles.createdAt, since)),
+          and(
+            eq(twistFiles.twistId, link.twistId),
+            eq(twistFiles.createdVia, link.agentId),
+            isNull(twistFiles.deletedAt),
+            gte(twistFiles.createdAt, from),
+            lte(twistFiles.createdAt, to),
+          ),
         )
         .get(),
     );
@@ -476,9 +492,10 @@ async function landed(db: Db, link: typeof uploadLinks.$inferSelect, itemId: str
       .where(
         and(
           eq(itemFiles.itemId, itemId),
-          eq(itemFiles.name, link.name),
+          eq(itemFiles.createdVia, link.agentId),
           isNull(itemFiles.deletedAt),
-          gte(itemFiles.createdAt, since),
+          gte(itemFiles.createdAt, from),
+          lte(itemFiles.createdAt, to),
         ),
       )
       .get(),
