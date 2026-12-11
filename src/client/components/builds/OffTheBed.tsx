@@ -90,7 +90,8 @@ export function OffTheBed({
             ) : (
               <span className="text-ink font-semibold">{offTheBedLabel(endedAt)}</span>
             )}{" "}
-            · how did it go?
+            {/* The question never splits across lines. */}
+            <span className="whitespace-nowrap">· how did it go?</span>
           </span>
           {shortcut && <Kbd keys={shortcut} />}
         </p>
