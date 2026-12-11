@@ -70,12 +70,17 @@ export function OffTheBed({
   // Its own small input rather than PhotoTiles' picker: the question shows on screens (search, journal) that
   // otherwise carry none of the photo tiles' code.
   const cameraRef = useRef<HTMLInputElement>(null);
+  // A small camera at the line's end (the print card's snap, or our own quiet icon on the flat track): the sentence
+  // wraps beside it rather than pushing it onto a line of its own.
+  const inLine = !!snap || (flat && !!onPhotos && !photoRead);
   return (
     <div className={cn("flex flex-col gap-2.5", className)}>
       {/* The sentence keeps its line; on a narrow card the Photo button goes under it instead of squeezing it. */}
-      <div className={cn("flex justify-between gap-x-3 gap-y-1", snap ? "items-start" : "flex-wrap items-center")}>
-        <p className={cn("text-small text-ink-soft flex gap-2", snap ? "min-w-0 flex-1 items-start" : "items-center")}>
-          <FinishIcon size={16} className={cn("text-ink-faint shrink-0", !!snap && "mt-0.5")} aria-hidden />
+      <div className={cn("flex justify-between gap-x-3 gap-y-1", inLine ? "items-start" : "flex-wrap items-center")}>
+        <p
+          className={cn("text-small text-ink-soft flex gap-2", inLine ? "min-w-0 flex-1 items-start" : "items-center")}
+        >
+          <FinishIcon size={16} className={cn("text-ink-faint shrink-0", inLine && "mt-0.5")} aria-hidden />
           <span className={cn(brief && "max-md:truncate")}>
             {brief ? (
               <>
@@ -101,7 +106,7 @@ export function OffTheBed({
                 variant="soft"
                 size="sm"
                 onClick={() => cameraRef.current?.click()}
-                className="shrink-0"
+                className="-m-1.5 shrink-0"
               />
             ) : (
               <Button
