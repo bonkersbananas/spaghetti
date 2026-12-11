@@ -130,6 +130,27 @@ export function highlight(text: string, terms: readonly SearchTerm[]): Segment[]
 }
 
 /**
+ * Marked words with only spaces between them as one mark: a phrase or a two-word tag ("Maker Faire") reads as one
+ * pen stroke, not two with a gap. Anything else between them (a dot, a hyphen, a comma) keeps them apart.
+ */
+export function joinMarks(segments: readonly Segment[]): Segment[] {
+  const joined: Segment[] = [];
+  for (let i = 0; i < segments.length; i++) {
+    const segment = segments[i] as Segment;
+    const previous = joined.at(-1);
+    const next = segments[i + 1];
+    if (previous?.match && !segment.match && next?.match && /^[^\S\n]+$/.test(segment.text)) {
+      previous.text += segment.text + next.text;
+      i++;
+      continue;
+    }
+    if (previous?.match && segment.match) previous.text += segment.text;
+    else joined.push({ ...segment });
+  }
+  return joined;
+}
+
+/**
  * The print file name worth showing under a result: the first of `names` with a word that some term matches, when
  * that term matches nothing the row already shows (`visible`). A result whose own words matched needs no line.
  */

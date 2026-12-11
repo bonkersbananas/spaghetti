@@ -224,3 +224,32 @@ describe("recently deleted: everything else", () => {
     expect((await listed()).length).toBe(0);
   });
 });
+
+describe("recently deleted: ideas and builds", () => {
+  const items = async () => (await (await request("/api/deleted", { cookie })).json<DeletedResponse>()).items;
+
+  it("shows a build by its print's photo when all its photos are of its attempts", async () => {
+    const build = await idea("Purge bin");
+    await request(`/api/items/${build.id}`, { method: "PATCH", cookie, json: { stage: "building" } });
+    const attemptId = uuid();
+    const made = await request(`/api/items/${build.id}/attempts`, {
+      method: "POST",
+      cookie,
+      json: { id: attemptId, outcome: "success", printedAt: Date.now() - 60_000, settings: {} },
+    });
+    expect(made.status).toBe(201);
+    const photoId = uuid();
+    expect((await uploadPhoto(build.id, photoId, cookie, { attemptId })).status).toBe(201);
+    expect((await remove(`/api/items/${build.id}`)).status).toBe(204);
+    expect((await items()).find((entry) => entry.id === build.id)).toMatchObject({ photoId });
+  });
+
+  it("never shows a photo that was removed on its own", async () => {
+    const thing = await idea("Hook");
+    const photoId = uuid();
+    await uploadPhoto(thing.id, photoId, cookie);
+    await remove(`/api/photos/${photoId}`);
+    await remove(`/api/items/${thing.id}`);
+    expect((await items()).find((entry) => entry.id === thing.id)).toMatchObject({ photoId: null });
+  });
+});

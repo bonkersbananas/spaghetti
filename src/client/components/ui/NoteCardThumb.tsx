@@ -1,33 +1,22 @@
-import { type ModelMark, modelLetter } from "@shared/model-mark";
 import { cn } from "@/lib/cn";
 
-/**
- * The letter that stands for a note that is only a link, as LinkCard's tile has it: the model's place (M for
- * MakerWorld, STL for a file) or the site's initial. Undefined for a note with words of its own.
- */
-export function linkLetter(note: string, model?: ModelMark | null): string | undefined {
-  const trimmed = note.trim();
-  if (!/^https?:\/\/\S+$/i.test(trimmed)) return undefined;
-  if (model) return modelLetter(model);
-  const host = trimmed
-    .replace(/^https?:\/\//i, "")
-    .replace(/^www\./i, "")
-    .split(/[/?#:]/)[0];
-  return host?.charAt(0).toUpperCase() || undefined;
-}
+export { linkLetter } from "./link-letter";
 
 /**
  * A note-only idea's picture at thumbnail size, where its words would be too small to read: the note card itself, in
  * miniature (the paper, its faint tomato rule and NoteFace's spaghetti strand), or, for a note that is only a link,
  * LinkCard's letter tile (`letter`, from linkLetter). Fills its parent. On wishlist rows (RankRow) and Up next's slim
- * cards on a phone (MiniCard `slim`).
+ * cards on a phone (MiniCard `slim`), which sit on a raised surface. `raised` is for a tile straight on the page (Deleted,
+ * Search): it rounds itself and, by day, rises as a card on a soft shadow, since the note's paper is the page's own.
  */
-export function NoteCardThumb({ letter }: { letter?: string }) {
+export function NoteCardThumb({ letter, raised = false }: { letter?: string; raised?: boolean }) {
+  const face = raised && "note-thumb-raised overflow-hidden rounded-md";
   if (letter) {
     return (
       <span
         className={cn(
           "bg-ink/5 text-ink-soft font-display flex size-full items-center justify-center",
+          face,
           letter.length > 1 ? "text-small font-semibold" : "text-title",
         )}
       >
@@ -36,7 +25,7 @@ export function NoteCardThumb({ letter }: { letter?: string }) {
     );
   }
   return (
-    <span className="paper-grain bg-note relative block size-full">
+    <span className={cn("paper-grain bg-note relative block size-full", face)}>
       <span className="bg-tomato/25 absolute inset-x-2 top-2.5 h-px md:inset-x-3 md:top-3.5" />
       {/* NoteFace's strand (the note-strand mask's path), drawn with a stroke that stays fine at any tile size. */}
       <svg
