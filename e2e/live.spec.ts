@@ -157,6 +157,34 @@ test("a new idea from the other person lands in the inbox, and the list keeps it
   await samContext.close();
 });
 
+test("a focus before the feed's code has come still brings the other person's news once it starts", async ({
+  page,
+  browser,
+}) => {
+  const samContext = await browser.newContext({ viewport: page.viewportSize(), baseURL: origin() });
+  const samPage = await samContext.newPage();
+  await signInAs(page, alex);
+  await signInAs(samPage, sam);
+  // The feed's code comes once the app is idle: hold that, as a busy phone or a slow runner does.
+  await page.addInitScript(() => {
+    const held: IdleRequestCallback[] = [];
+    window.requestIdleCallback = (callback) => held.push(callback);
+    (window as unknown as { releaseIdle: () => void }).releaseIdle = () => {
+      for (const callback of held.splice(0)) callback({ didTimeout: true, timeRemaining: () => 0 });
+    };
+  });
+  await page.goto("/ideas");
+  await expect(page.getByRole("heading", { name: "Ideas", level: 1 })).toBeVisible();
+  await create(samPage, { id: crypto.randomUUID(), title: "Sam's held-back idea" });
+  await focus(page);
+  await page.evaluate(() => (window as unknown as { releaseIdle: () => void }).releaseIdle());
+  // Well inside the feed's 10 s round: the focus counted although nobody was listening yet.
+  await expect(page.getByRole("list", { name: "Ideas" }).getByRole("link", { name: /held-back idea/ })).toHaveCount(1, {
+    timeout: 5000,
+  });
+  await samContext.close();
+});
+
 test("the spool page and the printer setup follow the other person's edits, and a save sends only what was changed here", async ({
   page,
   browser,
