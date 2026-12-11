@@ -195,9 +195,13 @@ function TokenRow({ agent, token, readOnly }: { agent: AgentInfo; token: AgentTo
       <Button
         variant="quiet"
         size="sm"
-        disabled={readOnly || revoking}
-        onClick={() => revokeToken(queryClient, agent, token)}
+        disabled={readOnly}
+        // Not `disabled` while it is revoked: a disabled button drops the keyboard's focus to <body>, and the Undo
+        // puts the button back where the focus used to be.
+        aria-disabled={revoking || undefined}
+        onClick={() => !revoking && revokeToken(queryClient, agent, token)}
         aria-label={`Revoke ${token.prefix}`}
+        className="aria-disabled:text-ink-ghost aria-disabled:pointer-events-none"
       >
         Revoke
       </Button>
@@ -246,9 +250,11 @@ function ConnectedCard({
         <Button
           variant="quiet"
           size="sm"
-          disabled={readOnly || ending}
-          onClick={() => disconnectApp(queryClient, agent)}
+          disabled={readOnly}
+          aria-disabled={ending || undefined}
+          onClick={() => !ending && disconnectApp(queryClient, agent)}
           aria-label={`Disconnect ${agent.name}`}
+          className="aria-disabled:text-ink-ghost aria-disabled:pointer-events-none"
         >
           Disconnect
         </Button>

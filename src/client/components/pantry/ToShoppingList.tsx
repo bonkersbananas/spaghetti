@@ -38,8 +38,11 @@ export function ToShoppingList({ low, demo }: { low: readonly LowSpool[]; demo?:
       variant="secondary"
       size="sm"
       icon={allOnList ? CheckIcon : ShoppingIcon}
-      disabled={isPending || demo || allOnList || readOnly}
-      onClick={() => void put()}
+      disabled={isPending || demo || readOnly}
+      // Not `disabled` once everything is on the list: a disabled button drops the keyboard's focus to <body>.
+      aria-disabled={allOnList || undefined}
+      onClick={() => !allOnList && void put()}
+      className="aria-disabled:text-ink-ghost aria-disabled:pointer-events-none"
     >
       {allOnList ? "On the shopping list" : "Add to shopping list"}
     </Button>
