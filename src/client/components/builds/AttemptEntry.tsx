@@ -409,6 +409,10 @@ export const AttemptEntry = forwardRef<HTMLLIElement, AttemptEntryProps>(functio
                 shortcut={askShortcut}
                 photoRead={attempt.photoRead}
                 onPhotos={photos.length ? undefined : onPhotos}
+                // The card's header chip already says "Off the bed": on a phone the line says only when, so it reads on one.
+                brief
+                // The attempt card is the raised surface: its outcomes are one flat row, as on Today's and the Journal's cards.
+                flat
                 className="pointer-events-auto"
               />
             )}

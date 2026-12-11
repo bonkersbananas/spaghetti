@@ -2,7 +2,7 @@ import type { Outcome } from "@shared/attempts";
 import type { PhotoRead } from "@shared/photo-read";
 import { offTheBedLabel, offTheBedTime } from "@shared/print-progress";
 import { type ReactNode, useRef } from "react";
-import { Button } from "@/components/ui/Button";
+import { Button, IconButton } from "@/components/ui/Button";
 import { CameraIcon, FinishIcon } from "@/components/ui/icons";
 import { Kbd } from "@/components/ui/Kbd";
 import { cn } from "@/lib/cn";
@@ -70,12 +70,17 @@ export function OffTheBed({
   // Its own small input rather than PhotoTiles' picker: the question shows on screens (search, journal) that
   // otherwise carry none of the photo tiles' code.
   const cameraRef = useRef<HTMLInputElement>(null);
+  // A small camera at the line's end (the print card's snap, or our own quiet icon on the flat track): the sentence
+  // wraps beside it rather than pushing it onto a line of its own.
+  const inLine = !!snap || (flat && !!onPhotos && !photoRead);
   return (
     <div className={cn("flex flex-col gap-2.5", className)}>
       {/* The sentence keeps its line; on a narrow card the Photo button goes under it instead of squeezing it. */}
-      <div className={cn("flex justify-between gap-x-3 gap-y-1", snap ? "items-start" : "flex-wrap items-center")}>
-        <p className={cn("text-small text-ink-soft flex gap-2", snap ? "min-w-0 flex-1 items-start" : "items-center")}>
-          <FinishIcon size={16} className={cn("text-ink-faint shrink-0", !!snap && "mt-0.5")} aria-hidden />
+      <div className={cn("flex justify-between gap-x-3 gap-y-1", inLine ? "items-start" : "flex-wrap items-center")}>
+        <p
+          className={cn("text-small text-ink-soft flex gap-2", inLine ? "min-w-0 flex-1 items-start" : "items-center")}
+        >
+          <FinishIcon size={16} className={cn("text-ink-faint shrink-0", inLine && "mt-0.5")} aria-hidden />
           <span className={cn(brief && "max-md:truncate")}>
             {brief ? (
               <>
@@ -85,22 +90,36 @@ export function OffTheBed({
             ) : (
               <span className="text-ink font-semibold">{offTheBedLabel(endedAt)}</span>
             )}{" "}
-            · how did it go?
+            {/* The question never splits across lines. */}
+            <span className="whitespace-nowrap">· how did it go?</span>
           </span>
           {shortcut && <Kbd keys={shortcut} />}
         </p>
         {snap && <div className="-m-1.5 shrink-0">{snap}</div>}
         {onPhotos && !snap && !photoRead && (
           <>
-            <Button
-              variant="secondary"
-              size="sm"
-              icon={CameraIcon}
-              onClick={() => cameraRef.current?.click()}
-              className="shrink-0"
-            >
-              Take photo
-            </Button>
+            {flat ? (
+              // On a raised card with the flat track the camera is a quiet icon, the one button on its line, as on the
+              // print cards (design.md: the card stays the only raised thing).
+              <IconButton
+                icon={CameraIcon}
+                label="Take photo"
+                variant="soft"
+                size="sm"
+                onClick={() => cameraRef.current?.click()}
+                className="-m-1.5 shrink-0"
+              />
+            ) : (
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={CameraIcon}
+                onClick={() => cameraRef.current?.click()}
+                className="shrink-0"
+              >
+                Take photo
+              </Button>
+            )}
             <input
               ref={cameraRef}
               type="file"

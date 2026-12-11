@@ -97,6 +97,9 @@ function Builds() {
   const waiting = onBed.filter(({ attempt }) => isOffTheBed(attempt));
   const bed = isDesktop ? printing : onBed;
   const asRow = !isDesktop && waiting.length > 1;
+  // Counted as drawn: on a phone the waiting prints are one row that says how many ("5 prints to answer"), so the
+  // heading counts only what is printing, and never says a print that came off hours ago is on the plate.
+  const bedCount = asRow ? printing.length : bed.length;
   if (onBed.length > 0 && !BedCards && !PrintingCard && !ToAnswerRow) void bedCards.start();
   const onBedIds = new Set(onBed.map(({ item }) => item.id));
   const inProgress = items.filter((item) => item.stage === "building" && !onBedIds.has(item.id)).sort(byActivity);
@@ -135,7 +138,7 @@ function Builds() {
               still printing and those waiting for "how did it go?" are two sections, so "On the bed" never names a
               print that came off hours ago. A phone keeps one (its waiting prints are one row, or a single card). */}
           {bed.length > 0 && (
-            <Section title="On the bed" count={bed.length > 1 ? bed.length : undefined}>
+            <Section title="On the bed" count={bedCount > 1 ? bedCount : undefined}>
               {!BedCards || !PrintingCard || !ToAnswerRow ? (
                 <Skeleton className="h-44 rounded-lg" />
               ) : asRow ? (
