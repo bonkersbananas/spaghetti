@@ -1,4 +1,4 @@
-import { and, count, eq, gt, isNull, lt, ne, or } from "drizzle-orm";
+import { and, count, desc, eq, gt, gte, isNull, lt, lte, ne, or } from "drizzle-orm";
 import { type AgentScope, hashToken } from "../../shared/agents.ts";
 import { MAX_PHOTO_BYTES } from "../../shared/api.ts";
 import { app } from "../app.ts";
@@ -9,8 +9,10 @@ import {
   agentTokens,
   attemptFiles,
   attempts,
+  itemFiles,
   items,
   oauthRefreshTokens,
+  photos,
   twistFiles,
   twists,
   uploadLinks,
@@ -405,4 +407,144 @@ export async function receiveUpload(request: Request, env: Env, ctx: ExecutionCo
     await finish().catch(() => undefined);
     return say(500, `${FROM_APP} Something went wrong on our side. ${UNKNOWN}`);
   }
+}
+
+/** What check_uploads says about one link. */
+export type LinkState = "arrived" | "arriving" | "waiting" | "never-reached" | "failed" | "closed-unseen";
+
+export interface LinkReport {
+  state: LinkState;
+  kind: string;
+  name: string;
+  /** Where the person adds it by hand: the idea's or build's page (or the twist's). */
+  path: string | null;
+  tries: number;
+}
+
+/**
+ * Whether this link's file is there: something was stored on its target during the link's own request, between the
+ * claim (`usedAt`) and the end (`doneAt`, or a few seconds after a claim that never ended). Never by name (the app
+ * cleans a name, "box copy.stl" is kept as "box.stl") and never by "anything new": a person's photo, or another link's,
+ * is not this link's.
+ */
+async function landed(db: Db, link: typeof uploadLinks.$inferSelect, itemId: string | null) {
+  if (!link.usedAt) return false;
+  const from = link.usedAt;
+  // The write comes before `finish()` sets `doneAt`; only a claim that never ended gets a little slack.
+  const to = link.doneAt ?? new Date(link.usedAt.getTime() + 5_000);
+  const found = async (query: PromiseLike<unknown>) => Boolean(await query);
+  if (link.kind === "photo") {
+    if (!itemId) return false;
+    return found(
+      db
+        .select({ id: photos.id })
+        .from(photos)
+        .where(
+          and(
+            eq(photos.itemId, itemId),
+            isNull(photos.deletedAt),
+            gte(photos.createdAt, from),
+            lte(photos.createdAt, to),
+            link.attemptId ? eq(photos.attemptId, link.attemptId) : undefined,
+          ),
+        )
+        .get(),
+    );
+  }
+  if (link.attemptId) {
+    return found(
+      db
+        .select({ id: attemptFiles.id })
+        .from(attemptFiles)
+        .where(
+          and(
+            eq(attemptFiles.attemptId, link.attemptId),
+            eq(attemptFiles.createdVia, link.agentId),
+            isNull(attemptFiles.deletedAt),
+            gte(attemptFiles.createdAt, from),
+            lte(attemptFiles.createdAt, to),
+          ),
+        )
+        .get(),
+    );
+  }
+  if (link.twistId) {
+    return found(
+      db
+        .select({ id: twistFiles.id })
+        .from(twistFiles)
+        .where(
+          and(
+            eq(twistFiles.twistId, link.twistId),
+            eq(twistFiles.createdVia, link.agentId),
+            isNull(twistFiles.deletedAt),
+            gte(twistFiles.createdAt, from),
+            lte(twistFiles.createdAt, to),
+          ),
+        )
+        .get(),
+    );
+  }
+  if (!itemId) return false;
+  return found(
+    db
+      .select({ id: itemFiles.id })
+      .from(itemFiles)
+      .where(
+        and(
+          eq(itemFiles.itemId, itemId),
+          eq(itemFiles.createdVia, link.agentId),
+          isNull(itemFiles.deletedAt),
+          gte(itemFiles.createdAt, from),
+          lte(itemFiles.createdAt, to),
+        ),
+      )
+      .get(),
+  );
+}
+
+/**
+ * What became of the upload links this agent made in the last day, newest first, for check_uploads. A link nobody
+ * ever sent a request to (used_at empty, no tries) is the sandbox's network blocking the app, not a bad file; and
+ * only a file or photo found on its target counts as arrived, whatever the link's own bookkeeping says.
+ */
+export async function reportUploadLinks(
+  db: Db,
+  agentId: string,
+  only?: { buildId?: string; attemptId?: string; twistId?: string },
+): Promise<LinkReport[]> {
+  const now = Date.now();
+  const rows = await db
+    .select()
+    .from(uploadLinks)
+    .where(
+      and(
+        eq(uploadLinks.agentId, agentId),
+        gte(uploadLinks.createdAt, new Date(now - 24 * 3600_000)),
+        only?.buildId ? eq(uploadLinks.itemId, only.buildId) : undefined,
+        only?.attemptId ? eq(uploadLinks.attemptId, only.attemptId) : undefined,
+        only?.twistId ? eq(uploadLinks.twistId, only.twistId) : undefined,
+      ),
+    )
+    .orderBy(desc(uploadLinks.createdAt))
+    .limit(20);
+  const reports: LinkReport[] = [];
+  for (const link of rows) {
+    let itemId = link.itemId;
+    if (!itemId && link.attemptId) {
+      itemId =
+        (await db.select({ itemId: attempts.itemId }).from(attempts).where(eq(attempts.id, link.attemptId)).get())
+          ?.itemId ?? null;
+    }
+    const path = itemId ? `/ideas/${itemId}` : link.twistId ? `/twists/${link.twistId}` : null;
+    let state: LinkState;
+    if (await landed(db, link, itemId)) state = "arrived";
+    else if (link.doneAt) state = "closed-unseen";
+    else if (link.usedAt && link.usedAt.getTime() > now - STALE_CLAIM_MS) state = "arriving";
+    else if (link.usedAt || link.tries > 0) state = "failed";
+    else if (link.expiresAt.getTime() <= now) state = "never-reached";
+    else state = "waiting";
+    reports.push({ state, kind: link.kind, name: link.name, path, tries: link.tries });
+  }
+  return reports;
 }

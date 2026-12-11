@@ -445,3 +445,75 @@ describe("add_file and add_photo point at the link", () => {
     expect(notBase64.text).toContain("upload_link");
   });
 });
+
+describe("check_uploads: a failed upload is said plainly", () => {
+  it("says a link nobody sent anything to did not arrive, names the idea's page and never leaks a token", async () => {
+    const { token } = await makeAgent(["capture"]);
+    const buildId = await idea(token);
+    const secret = await link(token, { kind: "model", build_id: buildId, name: "band.3mf" });
+    const waiting = await callTool(token, "check_uploads");
+    expect(waiting.text).toContain("NOT SENT YET");
+    expect(waiting.isError).toBe(false);
+    await env.DB.prepare("UPDATE upload_links SET expires_at = ?")
+      .bind(Date.now() - 1000)
+      .run();
+    const after = await callTool(token, "check_uploads", { build_id: buildId });
+    expect(after.isError).toBe(true);
+    expect(after.text).toContain("DID NOT ARRIVE: band.3mf");
+    expect(after.text).toContain("did not reach Spaghetti");
+    expect(after.text).toContain(`/ideas/${buildId}`);
+    expect(after.text).toContain('tap "Add a file"');
+    expect(after.text).not.toContain(secret);
+  });
+
+  it("says arrived only when the file is on the idea", async () => {
+    const { token } = await makeAgent(["capture"]);
+    const buildId = await idea(token);
+    const sent = await link(token, { kind: "model", build_id: buildId, name: "box.stl" });
+    expect((await put(sent, boxStl(10))).status).toBe(200);
+    const checked = await callTool(token, "check_uploads");
+    expect(checked.isError).toBe(false);
+    expect(checked.text).toContain("ARRIVED: box.stl");
+    // The file is removed: the link still says done, but nothing is there, and the answer says so.
+    await env.DB.prepare("UPDATE item_files SET deleted_at = ?").bind(Date.now()).run();
+    const gone = await callTool(token, "check_uploads");
+    expect(gone.text).toContain("NOT FOUND");
+    expect(gone.isError).toBe(true);
+  });
+
+  it("says a refused file did not arrive, and a photo arrives", async () => {
+    const { token } = await makeAgent(["capture"]);
+    const buildId = await idea(token);
+    const bad = await link(token, { kind: "model", build_id: buildId, name: "junk.stl" });
+    expect((await put(bad, new Uint8Array([1, 2, 3, 4]))).status).toBe(422);
+    const photo = await link(token, { kind: "photo", build_id: buildId });
+    expect((await put(photo, PNG)).status).toBeLessThan(500);
+    const checked = await callTool(token, "check_uploads");
+    expect(checked.text).toMatch(/DID NOT ARRIVE: junk\.stl[^\n]*refused/);
+    expect(checked.text).toContain("Don't tell the person the file was added");
+  });
+
+  it("counts a renamed file and ignores a person's photo and an unsent link's", async () => {
+    const { token } = await makeAgent(["capture"]);
+    const buildId = await idea(token);
+    const sent = await link(token, { kind: "model", build_id: buildId, name: "box copy.stl" });
+    expect((await put(sent, boxStl(10))).status).toBe(200);
+    expect((await callTool(token, "check_uploads")).text).toContain("ARRIVED: box copy.stl");
+    // Two photo links, one sent: only that one arrived.
+    const first = await link(token, { kind: "photo", build_id: buildId });
+    await link(token, { kind: "photo", build_id: buildId });
+    expect((await put(first, PNG)).status).toBeLessThan(500);
+    const checked = await callTool(token, "check_uploads");
+    expect(checked.text.match(/ARRIVED: a photo/g)).toHaveLength(1);
+    expect(checked.text).toContain("NOT SENT YET: a photo");
+  });
+
+  it("is told to be called by upload_link, and shows only the agent's own links", async () => {
+    const { token } = await makeAgent(["capture"]);
+    const other = await makeAgent(["capture"], "Claude for Sam");
+    const buildId = await idea(token);
+    const made = await callTool(token, "upload_link", { kind: "model", build_id: buildId, name: "a.stl" });
+    expect(made.text).toContain("check_uploads");
+    expect((await callTool(other.token, "check_uploads")).text).toContain("No upload links");
+  });
+});

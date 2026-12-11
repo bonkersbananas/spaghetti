@@ -49,7 +49,7 @@ import {
   uploadFile,
   uploadPhoto,
 } from "./send.ts";
-import { checkAsk, LINK_MINUTES } from "./upload-links.ts";
+import { checkAsk, LINK_MINUTES, type LinkReport } from "./upload-links.ts";
 
 export type { ApiResult, ToolContext, ToolResult };
 
@@ -531,7 +531,7 @@ export const tools: Tool[] = [
   tool({
     name: "upload_link",
     title: "Get a one-time address to upload a file or photo from a shell",
-    description: `Use this for a file or picture you can reach with a shell (a chat's uploaded files, or anything you made) instead of add_file or add_photo with base64, which a model can't copy faithfully past a few kB. It returns an address on Spaghetti's own origin and a one-time token (sent in a header), good for ${LINK_MINUTES} minutes and for exactly one file (it stops working after the first successful upload), and the curl command to send it: run that command in your shell with the file's real path and read what it prints. kind is "model" (an .stl or .3mf, up to 25 MB; give its name, and exactly one of build_id, attempt_id or twist_id as for add_file) or "photo" (JPEG, WebP or PNG up to 12 MB; give build_id, and attempt_id if it shows an attempt). What arrives is handled exactly as add_file or add_photo handle theirs. If the command can't reach the app (the connection is refused, or a proxy answers 403 or "blocked"), the sandbox's network settings are blocking the domain: tell the person in one sentence to allow the app's domain in Claude's settings (Settings, then Capabilities, then Code execution and file creation, then Allow network egress, adding the domain), or that they can add the file in the app themselves. Needs the "capture" scope for an idea, build or twist, the "attempts" scope for an attempt. Keep the token out of anything shown to the person: it is a secret until used.`,
+    description: `Use this for a file or picture you can reach with a shell (a chat's uploaded files, or anything you made) instead of add_file or add_photo with base64, which a model can't copy faithfully past a few kB. It returns an address on Spaghetti's own origin and a one-time token (sent in a header), good for ${LINK_MINUTES} minutes and for exactly one file (it stops working after the first successful upload), and the curl command to send it: run that command in your shell with the file's real path and read what it prints. kind is "model" (an .stl or .3mf, up to 25 MB; give its name, and exactly one of build_id, attempt_id or twist_id as for add_file) or "photo" (JPEG, WebP or PNG up to 12 MB; give build_id, and attempt_id if it shows an attempt). What arrives is handled exactly as add_file or add_photo handle theirs. If the command can't reach the app (the connection is refused, or a proxy answers 403 or "blocked"), the sandbox's network settings are blocking the domain: tell the person in one sentence to allow the app's domain in Claude's settings (Settings, then Capabilities, then Code execution and file creation, then Allow network egress, adding the domain), or that they can add the file in the app themselves. Needs the "capture" scope for an idea, build or twist, the "attempts" scope for an attempt. Keep the token out of anything shown to the person: it is a secret until used. ALWAYS call check_uploads after sending (it does not use your shell, so it works even when the shell can't reach the app) and never tell the person a file or photo was added until it says arrived: a command that was never run, or that couldn't connect, leaves nothing in the app.`,
     scopes: ["capture", "attempts"],
     readOnly: false,
     input: z.object({
@@ -572,9 +572,58 @@ export const tools: Tool[] = [
           "Send the file from your shell (put the file's real path where PATH is, in single quotes):",
           `curl -sS --fail-with-body -H 'X-Upload-Token: ${link.token}' -T 'PATH' '${link.url}'`,
           "",
-          'It prints "File added" or "Photo added" when it worked, or says what was wrong (a bad file may be sent again, a few times; a used or expired link needs a new one from this tool). The file is the whole body of a PUT, which -T does: not -F or POST.',
+          'After the command, call check_uploads: it says from Spaghetti\'s side whether the file arrived. Say "added" to the person only when it does. If it says the file did not arrive, tell the person plainly that the file did not reach Spaghetti and give them the link it names to add it themselves ("tap Add a file").',
+          'curl prints "File added" or "Photo added" when it worked, or says what was wrong (a bad file may be sent again, a few times; a used or expired link needs a new one from this tool). The file is the whole body of a PUT, which -T does: not -F or POST.',
           `Any answer that has words from Spaghetti (they begin "This answer is from Spaghetti, not a network block") is the app talking, so the network is fine: act on what it says. Only when curl can't connect at all, or a proxy (not Spaghetti) answers 403 or "blocked", is the sandbox stopping the app's domain (${ctx.links.host}): then tell the person in one sentence, "Please allow ${ctx.links.host} in Settings, Capabilities, Code execution and file creation, Allow network egress, or add the file in the app yourself." Don't try other ways round it.`,
         ].join("\n"),
+      };
+    },
+  }),
+
+  tool({
+    name: "check_uploads",
+    title: "Check that files and photos sent with upload_link arrived",
+    description:
+      'Say, from Spaghetti\'s own side, what became of the upload links you made in the last 24 hours: arrived, still waiting, failed, or never used (no request ever reached Spaghetti). Call it after every upload_link command, even when curl printed nothing or you could not run it: it works without your shell. Optionally narrow it with build_id, attempt_id or twist_id. For anything that did not arrive, tell the person plainly that the file did not reach Spaghetti, and give them the link this answer names, where they tap "Add a file". Never say a file was added unless this says it arrived. Needs the "capture", "attempts" or "read" scope.',
+    scopes: ["capture", "attempts", "read"],
+    readOnly: true,
+    input: z.object({
+      build_id: id.optional().describe("Only links for this idea or build."),
+      attempt_id: id.optional().describe("Only links for this attempt."),
+      twist_id: id.optional().describe("Only links for this twist."),
+    }),
+    async run(args, ctx) {
+      if (!ctx.links) return { text: "Upload links aren't available here.", isError: true };
+      const reports = await ctx.links.report({
+        buildId: args.build_id,
+        attemptId: args.attempt_id,
+        twistId: args.twist_id,
+      });
+      if (!reports.length) return { text: "No upload links made by you in the last 24 hours." };
+      const origin = ctx.links.origin;
+      const what = (r: LinkReport) => (r.kind === "photo" ? "a photo" : r.name || "a file");
+      const where = (r: LinkReport) => (r.path ? `${origin}${r.path}` : "the app");
+      const line = (r: LinkReport) => {
+        switch (r.state) {
+          case "arrived":
+            return `ARRIVED: ${what(r)} is in Spaghetti.`;
+          case "arriving":
+            return `ARRIVING: ${what(r)} is being received right now; check again in a few seconds.`;
+          case "waiting":
+            return `NOT SENT YET: ${what(r)}. The link is still good: run the curl command, then check again.`;
+          case "never-reached":
+            return `DID NOT ARRIVE: ${what(r)}. No request ever reached Spaghetti with this link (your sandbox most likely can't reach ${ctx.links?.host}), and it has now expired. Tell the person plainly that the file did not reach Spaghetti, and that they can add it themselves: open ${where(r)} and tap "Add a file".`;
+          case "failed":
+            return `DID NOT ARRIVE: ${what(r)}. Spaghetti received a request but refused the file (${r.tries} refused). Tell the person plainly that the file did not reach Spaghetti, and that they can add it themselves: open ${where(r)} and tap "Add a file".`;
+          case "closed-unseen":
+            return `NOT FOUND: the link was closed, but ${what(r)} is not on the idea. Check ${where(r)} (or get_build) before sending again; if it is not there, tell the person plainly that the file did not reach Spaghetti and that they can tap "Add a file" there.`;
+        }
+      };
+      const lines = reports.map((r) => `- ${line(r)}`);
+      const bad = reports.some((r) => !["arrived", "arriving", "waiting"].includes(r.state));
+      return {
+        text: `${lines.join("\n")}${bad ? "\n\nDon't tell the person the file was added." : ""}`,
+        isError: bad,
       };
     },
   }),
