@@ -441,8 +441,8 @@ export const ItemResult = forwardRef<HTMLAnchorElement, ItemResultProps>(functio
   const snippet = hit.snippet ? snippetSegments(hit.snippet) : null;
   // Under the name, the words it doesn't already say: an untitled thing's note goes on after the line it is named by.
   const rest = noteAfterName(item);
-  // A count goes with the name, as an attempt's number does ("· 3 attempts"); a time sits at the chips' end. Beside
-  // two chips a count would wrap onto a line of its own on a phone.
+  // A count goes with the name, as an attempt's number does ("· 3 attempts"); a time sits under the name, in the same
+  // place on every row. Beside two chips a count would wrap onto a line of its own on a phone.
   const count =
     item.stage !== "idea" && hit.attempts
       ? `${hit.attempts}\u00a0${hit.attempts === 1 ? "attempt" : "attempts"}`
@@ -496,15 +496,14 @@ export const ItemResult = forwardRef<HTMLAnchorElement, ItemResultProps>(functio
       onPointerEnter={onHover}
       onOpen={onOpen}
     >
-      {/* Under the Ideas heading every row is an idea: a stage chip would only say it again, so an idea's time goes
-          under its name instead. Builds keep theirs (In progress, Done). */}
+      {/* Under the Ideas heading every row is an idea: a stage chip would only say it again. Builds keep theirs (In
+          progress, Done) and their last outcome. Every row says its time in one place, under its name. */}
       {item.stage !== "idea" && (
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <Chip tone={look.tone} icon={look.icon}>
             {look.label}
           </Chip>
           {hit.lastOutcome && <OutcomeChip outcome={hit.lastOutcome} />}
-          {meta && <span className="text-small text-ink-faint ml-auto shrink-0">{meta}</span>}
         </span>
       )}
       {/* Two lines, then an ellipsis: a long page title wraps rather than being cut mid-word. */}
@@ -517,7 +516,7 @@ export const ItemResult = forwardRef<HTMLAnchorElement, ItemResultProps>(functio
         <Highlight text={name.text} terms={terms} />
         {count && <span className="text-small text-ink-faint font-medium"> · {count}</span>}
       </span>
-      {item.stage === "idea" && meta && <span className="text-small text-ink-faint -mt-1">{meta}</span>}
+      {meta && <span className="text-small text-ink-faint -mt-1">{meta}</span>}
       {hit.comment && snippet ? (
         // Found in the thread: who said it and when, then their words.
         <span className="flex min-w-0 flex-col gap-0.5">

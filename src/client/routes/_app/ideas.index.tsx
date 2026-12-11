@@ -380,9 +380,9 @@ function ArchivedWayIn() {
   }, [none]);
   if (none) return null;
   return (
-    // Up 8 px into the room under the subtitle and 8 px further from Up next, so it reads as the header's footnote, not
-    // part of that heading; it still takes no height of its own, so the first photo doesn't move.
-    <div className="-mt-6 mb-1 h-5">
+    // Up 8 px into the room under the subtitle, and clearly more room under it than Up next has above its strip, so it
+    // reads as the header's footnote, not part of that heading (the first photo moves down 8 px for it).
+    <div className="-mt-6 mb-3 h-5">
       <WayIn
         icon={ArchiveIcon}
         count={items.length}
