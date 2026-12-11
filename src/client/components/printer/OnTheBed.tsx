@@ -17,7 +17,7 @@ import { useNow } from "@/lib/use-now";
 
 /**
  * What the printer is printing now, at the top of the Printer page: the print as one compact `PrintingCard` (the same
- * card as Today and Builds), or a clear bed The X2D prints one at a time. Prints it stopped that nobody has
+ * card as Today and Builds), or, with nothing on the bed, "The bed is clear". The X2D prints one at a time. Prints it stopped that nobody has
  * answered don't get cards here (that is Today's job): at most one quiet line says how many wait, and where. Lazy:
  * the card comes with its own code, so the page's first load stays small.
  */
