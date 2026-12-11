@@ -452,9 +452,7 @@ export const ItemResult = forwardRef<HTMLAnchorElement, ItemResultProps>(functio
       ? item.archivedAt
         ? `Archived ${inlineTime(item.archivedAt)}`
         : `Captured ${inlineTime(item.createdAt)}`
-      : count
-        ? null
-        : `Started ${inlineTime(item.startedAt ?? item.createdAt)}`;
+      : `Started ${inlineTime(item.startedAt ?? item.createdAt)}`;
   const shownName = printNameMatch(
     hit.printNames ?? [],
     [
