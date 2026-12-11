@@ -64,6 +64,7 @@ export async function loadSlot(
   /** Settles once a spool just added is on the server. */
   after?: Promise<boolean>,
 ) {
+  const noAms = !queryClient.getQueryData(printerQuery.queryKey);
   const cameEarly = !queryClient.getQueryData(printerQuery.queryKey) || !queryClient.getQueryData(spoolsQuery.queryKey);
   const was = knownSlots(queryClient) ?? {};
   const wasIn = spoolId ? Object.entries(was).find(([, id]) => id === spoolId)?.[0] : undefined;
@@ -78,7 +79,8 @@ export async function loadSlot(
     if (after && !(await after)) throw new SpoolNotAdded();
     const saved = await api<PrinterResponse>(`/printer/slots/${slot}`, { method: "PUT", json: { spoolId } });
     // The answer is the whole AMS as of the server: it replaces ours only if no other slot was changed here since.
-    const untouched = !!shown && JSON.stringify(knownSlots(queryClient)) === JSON.stringify(shown);
+    // An AMS that arrived while this was in flight is the world from before it, not another change made here.
+    const untouched = noAms || (!!shown && JSON.stringify(knownSlots(queryClient)) === JSON.stringify(shown));
     queryClient.setQueryData<PrinterResponse>(printerQuery.queryKey, (printer) =>
       printer ? { ...saved, setup: printer.setup, slots: untouched ? saved.slots : printer.slots } : saved,
     );
