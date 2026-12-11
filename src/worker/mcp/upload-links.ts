@@ -430,7 +430,8 @@ export interface LinkReport {
 async function landed(db: Db, link: typeof uploadLinks.$inferSelect, itemId: string | null) {
   if (!link.usedAt) return false;
   const from = link.usedAt;
-  const to = new Date((link.doneAt ?? link.usedAt).getTime() + 5_000);
+  // The write comes before `finish()` sets `doneAt`; only a claim that never ended gets a little slack.
+  const to = link.doneAt ?? new Date(link.usedAt.getTime() + 5_000);
   const found = async (query: PromiseLike<unknown>) => Boolean(await query);
   if (link.kind === "photo") {
     if (!itemId) return false;
