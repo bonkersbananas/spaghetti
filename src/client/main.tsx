@@ -11,7 +11,7 @@ import { registerServiceWorker } from "./lib/offline";
 import { MAX_AGE, persistOptions, recordFetch, refetchRestored, saveWhenLeaving } from "./lib/persist";
 import { isBackMove, trackMoves } from "./lib/previous-path";
 import { createRoot } from "./lib/react-root";
-import { RouterError } from "./lib/router-error";
+import { RouterError, RouterNotFound } from "./lib/router-error";
 import { initTheme } from "./lib/theme";
 import { followTouchPress } from "./lib/touch-press";
 import { trackVisibleViewport } from "./lib/viewport";
@@ -45,6 +45,7 @@ const router = createRouter({
   // (app.css); forward moves and tab switches don't animate unless the link asks for it (a card's photo travelling).
   defaultViewTransition: { types: () => (isBackMove() ? ["back"] : false) },
   defaultErrorComponent: RouterError,
+  defaultNotFoundComponent: RouterNotFound,
 });
 
 trackMoves(router);
