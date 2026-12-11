@@ -14,17 +14,40 @@ export function withoutSpool(slots: Record<string, string>, spoolId: string) {
   return Object.fromEntries(Object.entries(slots).filter(([, id]) => id !== spoolId));
 }
 
+/**
+ * What is loaded where, as far as this device knows: the AMS if it has arrived, else what the spools say (the spool's
+ * page is drawn from them, and may be drawn before the AMS is asked for).
+ */
+function knownSlots(queryClient: QueryClient): Record<string, string> | undefined {
+  const printer = queryClient.getQueryData<PrinterResponse>(printerQuery.queryKey);
+  if (printer) return printer.slots;
+  const spools = queryClient.getQueryData<Spool[]>(spoolsQuery.queryKey);
+  if (!spools) return undefined;
+  return Object.fromEntries(spools.flatMap((spool) => (spool.slot ? [[spool.slot, spool.id]] : [])));
+}
+
 export function patchSlots(
   queryClient: QueryClient,
   change: (slots: Record<string, string>) => Record<string, string>,
 ) {
+  const before = knownSlots(queryClient);
+  if (!before) return;
+  const slots = change(before);
   queryClient.setQueryData<PrinterResponse>(printerQuery.queryKey, (printer) =>
-    printer ? { ...printer, slots: change(printer.slots) } : printer,
+    printer ? { ...printer, slots } : printer,
   );
-  const slots = queryClient.getQueryData<PrinterResponse>(printerQuery.queryKey)?.slots;
-  if (!slots) return;
   const bySpool = new Map(Object.entries(slots).map(([slot, id]) => [id, slot]));
   patchSpools(queryClient, (spools) => spools.map((spool) => ({ ...spool, slot: bySpool.get(spool.id) ?? null })));
+}
+
+/**
+ * A query that was still on its way when a write changed what it holds answers with the world as it was before: ask
+ * again once the write has settled, so what stays on screen is what the server has.
+ */
+function askAgainIfMissing(queryClient: QueryClient, missing: boolean) {
+  if (!missing) return;
+  void queryClient.invalidateQueries({ queryKey: printerQuery.queryKey });
+  void queryClient.invalidateQueries({ queryKey: spoolsQuery.queryKey });
 }
 
 /** The spool a slot was to take wasn't added: that add has its own toast, and no slot request was sent. */
@@ -41,7 +64,8 @@ export async function loadSlot(
   /** Settles once a spool just added is on the server. */
   after?: Promise<boolean>,
 ) {
-  const was = queryClient.getQueryData<PrinterResponse>(printerQuery.queryKey)?.slots ?? {};
+  const cameEarly = !queryClient.getQueryData(printerQuery.queryKey) || !queryClient.getQueryData(spoolsQuery.queryKey);
+  const was = knownSlots(queryClient) ?? {};
   const wasIn = spoolId ? Object.entries(was).find(([, id]) => id === spoolId)?.[0] : undefined;
   patchSlots(queryClient, (slots) => {
     const next = spoolId ? withoutSpool(slots, spoolId) : { ...slots };
@@ -49,17 +73,17 @@ export async function loadSlot(
     else delete next[slot];
     return next;
   });
-  const shown = queryClient.getQueryData<PrinterResponse>(printerQuery.queryKey)?.slots;
+  const shown = knownSlots(queryClient);
   try {
     if (after && !(await after)) throw new SpoolNotAdded();
     const saved = await api<PrinterResponse>(`/printer/slots/${slot}`, { method: "PUT", json: { spoolId } });
     // The answer is the whole AMS as of the server: it replaces ours only if no other slot was changed here since.
-    const now = queryClient.getQueryData<PrinterResponse>(printerQuery.queryKey);
-    const untouched = !!shown && JSON.stringify(now?.slots) === JSON.stringify(shown);
+    const untouched = !!shown && JSON.stringify(knownSlots(queryClient)) === JSON.stringify(shown);
     queryClient.setQueryData<PrinterResponse>(printerQuery.queryKey, (printer) =>
       printer ? { ...saved, setup: printer.setup, slots: untouched ? saved.slots : printer.slots } : saved,
     );
     patchSlots(queryClient, (slots) => slots);
+    askAgainIfMissing(queryClient, cameEarly);
   } catch (error) {
     // Only this change is undone: the two slots it touched go back, whatever was done to the others meanwhile.
     patchSlots(queryClient, (slots) => {
@@ -69,6 +93,7 @@ export async function loadSlot(
       if (spoolId && wasIn) next[wasIn] = spoolId;
       return next;
     });
+    askAgainIfMissing(queryClient, cameEarly);
     // The add has said what went wrong already; no slot request was sent.
     if (!(error instanceof SpoolNotAdded)) couldnt(error, "Couldn't change the AMS", "It's back the way it was.");
   }
