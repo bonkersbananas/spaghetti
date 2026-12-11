@@ -610,7 +610,7 @@ export const tools: Tool[] = [
           case "arriving":
             return `ARRIVING: ${what(r)} is being received right now; check again in a few seconds.`;
           case "waiting":
-            return `NOT SENT YET: ${what(r)}. The link is still good: run the curl command, then check again.`;
+            return `NOT SENT YET: ${what(r)}. No request has reached Spaghetti with this link. If you have not run the curl command yet, run it now and check again. If you ran it and it could not connect (refused, 403, "blocked", a proxy error), or you can't run a shell, your sandbox can't reach ${ctx.links?.host}: tell the person plainly that the file did not reach Spaghetti and that they can tap "Add a file" at ${where(r)}, and don't make more upload links in this chat.`;
           case "never-reached":
             return `DID NOT ARRIVE: ${what(r)}. No request ever reached Spaghetti with this link (your sandbox most likely can't reach ${ctx.links?.host}), and it has now expired. Tell the person plainly that the file did not reach Spaghetti, and that they can add it themselves: open ${where(r)} and tap "Add a file".`;
           case "failed":
