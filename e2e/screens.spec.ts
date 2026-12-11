@@ -254,6 +254,8 @@ const CHECKED_ROUTES = [
   // Redirects and hand-offs with no screen of their own.
   "index",
   "share",
+  // The not-found screen in the shell, for any address no page answers (e2e/sign-in-redirect.spec.ts).
+  "$",
 ];
 
 test("every screen is checked", () => {

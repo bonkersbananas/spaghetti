@@ -115,3 +115,21 @@ test("a target that isn't one of the app's pages goes home instead", async ({ pa
     expect(new URL(page.url()).pathname, evil).toMatch(/^\/(today|journal)$/);
   }
 });
+
+test("an address no page answers shows the not-found screen in the shell, and sign-in from it goes home", {
+  tag: "@phone",
+}, async ({ page, isMobile }) => {
+  // Signed out: sign in first, then home, not a not-found page.
+  await gotoRedirected(page, "/no-such-page");
+  await expect(page).toHaveURL(/\/sign-in\?redirect=%2Fno-such-page$/);
+  await fillPassword(page);
+  await expect(page).toHaveURL(/\/(today|journal)$/);
+
+  // Signed in: the screen sits in the shell, with the tab bar or the sidebar a tap away.
+  await page.goto("/no-such-page");
+  await expect(page.getByRole("heading", { level: 1, name: "Not on the menu" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Go to Ideas" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Builds", exact: !isMobile }).first()).toBeVisible();
+  await page.getByRole("button", { name: "Go to Ideas" }).click();
+  await expect(page).toHaveURL(/\/ideas$/);
+});

@@ -37,7 +37,14 @@ const queryClient = new QueryClient({
 const router = createRouter({
   routeTree,
   // `router` is only read once the app runs, by which time it exists.
-  context: { queryClient, knows: (pathname: string): boolean => !!router.getMatchedRoutes(pathname)[2] },
+  context: {
+    queryClient,
+    // A page answers it: the catch-all not-found route (_app/$) doesn't count, so sign-in still goes home from a dead link.
+    knows: (pathname: string): boolean => {
+      const page = router.getMatchedRoutes(pathname)[2];
+      return !!page && page.id !== "/_app/$";
+    },
+  },
   defaultPreload: "intent",
   defaultPreloadStaleTime: 0,
   scrollRestoration: true,
