@@ -304,6 +304,16 @@
     radial-gradient(circle at 32% 26%, rgb(255 255 255 / 0.18), transparent 46%),
     repeating-radial-gradient(circle, rgb(255 255 255 / 0.08) 0 1px, transparent 1px 3px), var(--spool-fill, none);
 }
+/*
+ * A note card in miniature (ui/NoteCardThumb `raised`) straight on the page: by day the note's paper is the page's own,
+ * so the tile would show only its hairline and strand. It rises as a card does, cream on a soft shadow. At night the
+ * note is already a step above the page and stays as it is.
+ */
+:root:not([data-theme="dark"]) .note-thumb-raised {
+  background-color: var(--sg-cream);
+  box-shadow: var(--sg-shadow-soft);
+}
+
 :root:not([data-theme="dark"]) .spool-wound[data-tone="light"] {
   background-image:
     radial-gradient(circle at 32% 26%, rgb(255 255 255 / 0.32), transparent 46%),

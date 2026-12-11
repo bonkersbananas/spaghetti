@@ -1,4 +1,4 @@
-import { highlight, type SearchTerm, type Segment } from "@shared/search";
+import { highlight, joinMarks, type SearchTerm, type Segment } from "@shared/search";
 import { shortenLinks } from "@shared/search-links";
 import { cn } from "@/lib/cn";
 
@@ -16,7 +16,7 @@ interface HighlightProps {
  * a pen stroke in a notebook. Used in search results.
  */
 export function Highlight({ text = "", terms = [], segments, className }: HighlightProps) {
-  const pieces = shortenLinks(segments ?? highlight(text, terms));
+  const pieces = joinMarks(shortenLinks(segments ?? highlight(text, terms)));
   return (
     <span className={className}>
       {pieces.map((piece, index) => {
