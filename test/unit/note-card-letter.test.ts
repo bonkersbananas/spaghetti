@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { linkLetter } from "../../src/client/components/ui/NoteCardThumb.tsx";
+import { linkLetter } from "../../src/client/components/ui/link-letter.ts";
 import { modelLetter, modelMarkOf } from "../../src/shared/model-mark.ts";
 
 // linkLetter writes modelLetter's one line out (importing it would bring the link reader onto Search's first load):
