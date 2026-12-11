@@ -15,6 +15,7 @@ import { Route as JoinRouteImport } from './routes/join'
 import { Route as LinkRouteImport } from './routes/link'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
+import { Route as AppSplatRouteImport } from './routes/_app/$'
 import { Route as AppAgentsRouteImport } from './routes/_app/agents'
 import { Route as AppDeletedRouteImport } from './routes/_app/deleted'
 import { Route as AppJournalRouteImport } from './routes/_app/journal'
@@ -64,6 +65,11 @@ const SignInRoute = SignInRouteImport.update({
 const AppIndexRoute = AppIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSplatRoute = AppSplatRouteImport.update({
+  id: '/$',
+  path: '/$',
   getParentRoute: () => AppRoute,
 } as any)
 const AppAgentsRoute = AppAgentsRouteImport.update({
@@ -178,6 +184,7 @@ export interface FileRoutesByFullPath {
   '/join': typeof JoinRoute
   '/link': typeof LinkRoute
   '/sign-in': typeof SignInRoute
+  '/$': typeof AppSplatRoute
   '/agents': typeof AppAgentsRoute
   '/deleted': typeof AppDeletedRoute
   '/journal': typeof AppJournalRoute
@@ -205,6 +212,7 @@ export interface FileRoutesByTo {
   '/join': typeof JoinRoute
   '/link': typeof LinkRoute
   '/sign-in': typeof SignInRoute
+  '/$': typeof AppSplatRoute
   '/agents': typeof AppAgentsRoute
   '/deleted': typeof AppDeletedRoute
   '/journal': typeof AppJournalRoute
@@ -235,6 +243,7 @@ export interface FileRoutesById {
   '/join': typeof JoinRoute
   '/link': typeof LinkRoute
   '/sign-in': typeof SignInRoute
+  '/_app/$': typeof AppSplatRoute
   '/_app/agents': typeof AppAgentsRoute
   '/_app/deleted': typeof AppDeletedRoute
   '/_app/journal': typeof AppJournalRoute
@@ -266,6 +275,7 @@ export interface FileRouteTypes {
     | '/join'
     | '/link'
     | '/sign-in'
+    | '/$'
     | '/agents'
     | '/deleted'
     | '/journal'
@@ -293,6 +303,7 @@ export interface FileRouteTypes {
     | '/join'
     | '/link'
     | '/sign-in'
+    | '/$'
     | '/agents'
     | '/deleted'
     | '/journal'
@@ -322,6 +333,7 @@ export interface FileRouteTypes {
     | '/join'
     | '/link'
     | '/sign-in'
+    | '/_app/$'
     | '/_app/agents'
     | '/_app/deleted'
     | '/_app/journal'
@@ -396,6 +408,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof AppIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/$': {
+      id: '/_app/$'
+      path: '/$'
+      fullPath: '/$'
+      preLoaderRoute: typeof AppSplatRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/agents': {
@@ -549,6 +568,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface AppRouteChildren {
+  AppSplatRoute: typeof AppSplatRoute
   AppAgentsRoute: typeof AppAgentsRoute
   AppDeletedRoute: typeof AppDeletedRoute
   AppJournalRoute: typeof AppJournalRoute
@@ -574,6 +594,7 @@ interface AppRouteChildren {
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppSplatRoute: AppSplatRoute,
   AppAgentsRoute: AppAgentsRoute,
   AppDeletedRoute: AppDeletedRoute,
   AppJournalRoute: AppJournalRoute,

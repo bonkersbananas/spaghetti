@@ -8,8 +8,10 @@ import { cn } from "@/lib/cn";
 export function FilterNote({ children, actions }: { children: ReactNode; actions?: ReactNode }) {
   return (
     <p className="text-small text-ink-soft flex flex-wrap items-center gap-x-1 gap-y-0.5" aria-live="polite">
-      <span className="mr-1">{children}</span>
-      {actions}
+      <span className="mr-3">{children}</span>
+      {/* The actions keep together, and give back their pills' padding, so on a narrow screen they wrap as one line
+          whose words start on the text's edge, not 8 px in. */}
+      {actions && <span className="-mx-2 flex flex-wrap items-center gap-x-1">{actions}</span>}
     </p>
   );
 }

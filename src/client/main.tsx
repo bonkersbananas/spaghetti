@@ -11,7 +11,7 @@ import { registerServiceWorker } from "./lib/offline";
 import { MAX_AGE, persistOptions, recordFetch, refetchRestored, saveWhenLeaving } from "./lib/persist";
 import { isBackMove, trackMoves } from "./lib/previous-path";
 import { createRoot } from "./lib/react-root";
-import { RouterError } from "./lib/router-error";
+import { RouterError, RouterNotFound } from "./lib/router-error";
 import { initTheme } from "./lib/theme";
 import { followTouchPress } from "./lib/touch-press";
 import { trackVisibleViewport } from "./lib/viewport";
@@ -37,7 +37,14 @@ const queryClient = new QueryClient({
 const router = createRouter({
   routeTree,
   // `router` is only read once the app runs, by which time it exists.
-  context: { queryClient, knows: (pathname: string): boolean => !!router.getMatchedRoutes(pathname)[2] },
+  context: {
+    queryClient,
+    // A page answers it: the catch-all not-found route (_app/$) doesn't count, so sign-in still goes home from a dead link.
+    knows: (pathname: string): boolean => {
+      const page = router.getMatchedRoutes(pathname)[2];
+      return !!page && page.id !== "/_app/$";
+    },
+  },
   defaultPreload: "intent",
   defaultPreloadStaleTime: 0,
   scrollRestoration: true,
@@ -45,6 +52,7 @@ const router = createRouter({
   // (app.css); forward moves and tab switches don't animate unless the link asks for it (a card's photo travelling).
   defaultViewTransition: { types: () => (isBackMove() ? ["back"] : false) },
   defaultErrorComponent: RouterError,
+  defaultNotFoundComponent: RouterNotFound,
 });
 
 trackMoves(router);
