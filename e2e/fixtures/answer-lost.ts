@@ -31,19 +31,23 @@ export type LostAnswers = {
 /** Lets the matching requests reach the server, then drops their answers (the first `times` of them, default all). */
 export async function loseAnswer(page: Page, url: string | RegExp, match: Match = {}): Promise<LostAnswers> {
   const sent: Request[] = [];
+  // Requests whose answer the server has given and the page was refused: `sent` fills when one is on its way, and
+  // landed() judged by that let a test read the server before the write had been made.
+  let dropped = 0;
   const waiting: Array<{ count: number; resolve: () => void }> = [];
   const handler = async (route: Route) => {
     if (!matches(route, match) || (match.times !== undefined && sent.length >= match.times)) return route.fallback();
     sent.push(route.request());
     await route.fetch().catch(() => undefined);
     await route.abort("connectionreset").catch(() => undefined);
-    for (const wait of waiting.filter((w) => sent.length >= w.count)) wait.resolve();
+    dropped += 1;
+    for (const wait of waiting.filter((w) => dropped >= w.count)) wait.resolve();
   };
   await page.route(url, handler);
   return {
     sent,
     landed: (count = 1) =>
-      sent.length >= count ? Promise.resolve() : new Promise((resolve) => waiting.push({ count, resolve })),
+      dropped >= count ? Promise.resolve() : new Promise((resolve) => waiting.push({ count, resolve })),
     stop: () => page.unroute(url, handler),
   };
 }
