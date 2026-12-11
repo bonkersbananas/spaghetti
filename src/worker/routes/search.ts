@@ -24,6 +24,7 @@ import {
 } from "../../shared/attempts.ts";
 import { bestPhoto } from "../../shared/cover.ts";
 import { findFixes, isFailure } from "../../shared/fixes.ts";
+import { tagKey } from "../../shared/idea-tags.ts";
 import { OUTCOME_FILTERS, outcomesFor } from "../../shared/journal.ts";
 import { attemptPartsLabel } from "../../shared/parts.ts";
 import { recipesFor } from "../../shared/recipes.ts";
@@ -826,6 +827,25 @@ const WORKED_FIRST = "CASE a.outcome WHEN 'success' THEN 1.5 WHEN 'partial' THEN
 const FAILED_FIRST = "CASE a.outcome WHEN 'failed' THEN 1.5 WHEN 'partial' THEN 1.2 ELSE 0.8 END";
 
 /**
+ * Words that are exactly a tag ("Maker Faire", "#40C3") ask for that tag's ideas and builds: every one of them is as
+ * relevant as the next (the ranking would only weigh how long their notes are), so they list newest first, the way
+ * they were caught at the event, ahead of anything else the words found, which keeps its order.
+ */
+export function tagHitsNewestFirst<T extends { item: { createdAt: number }; tags?: string[] }>(
+  hits: T[],
+  q: string,
+): T[] {
+  const key = tagKey(q);
+  if (!key) return hits;
+  const tagged = hits.filter((hit) => hit.tags?.some((tag) => tagKey(tag) === key));
+  if (!tagged.length) return hits;
+  return [
+    ...tagged.sort((a, b) => b.item.createdAt - a.item.createdAt),
+    ...hits.filter((hit) => !tagged.includes(hit)),
+  ];
+}
+
+/**
  * Search, filter chips and "what worked last time". Search runs on the FTS5
  * index (migrations/0003_search.sql), which triggers keep up to date.
  */
@@ -905,6 +925,8 @@ export const searchRoutes = new Hono<AppEnv>()
     const fixes = f.outcome ? [] : await fixesFor(db, result.attempts, problem, custom);
     return c.json<SearchResponse>({
       ...result,
+      ideas: tagHitsNewestFirst(result.ideas, q),
+      builds: tagHitsNewestFirst(result.builds, q),
       fixes,
       terms: markTerms(terms),
       corrected,
