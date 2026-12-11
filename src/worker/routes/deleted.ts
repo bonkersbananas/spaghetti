@@ -2,9 +2,10 @@ import { and, desc, eq, gt, inArray, isNotNull, isNull, ne } from "drizzle-orm";
 import { Hono } from "hono";
 import type { DeletedAttempt, DeletedItem, DeletedResponse } from "../../shared/api.ts";
 import { PURGE_AFTER_MS } from "../../shared/deleted.ts";
-import { attempts, itemFiles, items, photos } from "../db/schema.ts";
+import { attempts, itemFiles, items } from "../db/schema.ts";
 import { deletedThings } from "../deleted-things.ts";
 import type { AppEnv } from "../env.ts";
+import { itemPhoto, liveAttempts, livePhotos } from "./search.ts";
 
 /** Most that are listed of each kind: a month of two people's deletes is far fewer. */
 const LIMIT = 200;
@@ -31,12 +32,17 @@ export const deletedRoutes = new Hono<AppEnv>().get("/", async (c) => {
   const hasFiles = new Set<string>();
   for (let i = 0; i < ids.length; i += 90) {
     const slice = ids.slice(i, i + 90);
-    const photoRows = await db
-      .select({ id: photos.id, itemId: photos.itemId })
-      .from(photos)
-      .where(and(inArray(photos.itemId, slice), isNull(photos.attemptId)))
-      .orderBy(photos.position);
-    for (const row of photoRows) if (!firstPhoto.has(row.itemId)) firstPhoto.set(row.itemId, row.id);
+    // Its picture by the one cover rule (shared/cover.ts), as its card had it: a build's photos are mostly its prints'.
+    const sliceAttempts = await liveAttempts(db, slice);
+    const slicePhotos = await livePhotos(db, slice, new Set(sliceAttempts.map((row) => row.id)));
+    for (const row of itemRows.filter((row) => slice.includes(row.id))) {
+      const picture = itemPhoto(
+        slicePhotos.filter((photo) => photo.itemId === row.id),
+        sliceAttempts.filter((attempt) => attempt.itemId === row.id),
+        row.coverPhotoId,
+      );
+      if (picture) firstPhoto.set(row.id, picture.id);
+    }
     const attemptRows = await db
       .selectDistinct({ itemId: attempts.itemId })
       .from(attempts)
