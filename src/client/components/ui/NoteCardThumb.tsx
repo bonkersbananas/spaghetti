@@ -9,7 +9,7 @@ export function linkLetter(note: string, model?: ModelMark | null): string | und
   const trimmed = note.trim();
   if (!/^https?:\/\/\S+$/i.test(trimmed)) return undefined;
   // model-mark's modelLetter, written out: importing it would bring the whole link reader to every screen that draws a
-  // thumb (Search, Deleted), where a type import brings nothing.
+  // thumb (Search, Deleted), where a type import brings nothing. test/unit/note-card-letter.test.ts keeps them equal.
   if (model) return model.kind === "page" ? model.name.charAt(0) : model.name.slice(1).toUpperCase();
   const host = trimmed
     .replace(/^https?:\/\//i, "")
