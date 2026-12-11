@@ -399,8 +399,13 @@ test("AMS bays say what is left, and the desktop list view is remembered", async
 test("taking a spool out of the printer keeps the keyboard on the spool's page", async ({ page }) => {
   const teal = await addSpoolByApi(page, { material: "PLA", colorName: "Teal", colorHex: "#2c8a87" });
   await page.request.put("/api/printer/slots/A1", { headers: { Origin: origin(page) }, data: { spoolId: teal } });
+  // The AMS is asked for a moment after the spool: Take out waits until it is cached (loadSlot's optimistic change
+  // needs it; a press before that is a race of its own, not what this test is about).
+  const ams = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/printer");
   await page.goto(`/pantry/${teal}`);
   await expect(page.getByText("Loaded in A1")).toBeVisible();
+  await ams;
+  await page.waitForTimeout(300);
   await page.getByRole("button", { name: "Take out", exact: true }).focus();
   await page.keyboard.press("Enter");
   await expect(page.getByText("Not loaded")).toBeVisible();
