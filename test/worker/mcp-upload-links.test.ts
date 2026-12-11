@@ -453,6 +453,13 @@ describe("check_uploads: a failed upload is said plainly", () => {
     const secret = await link(token, { kind: "model", build_id: buildId, name: "band.3mf" });
     const waiting = await callTool(token, "check_uploads");
     expect(waiting.text).toContain("NOT SENT YET");
+    expect(waiting.text).toContain("If you have not run the curl command yet, run it now");
+    expect(waiting.text).toContain("could not connect");
+    expect(waiting.text).toContain("did not reach Spaghetti");
+    expect(waiting.text).toContain(`/ideas/${buildId}`);
+    expect(waiting.text).toContain('tap "Add a file"');
+    expect(waiting.text).toContain("don't make more upload links");
+    expect(waiting.text).not.toContain(secret);
     expect(waiting.isError).toBe(false);
     await env.DB.prepare("UPDATE upload_links SET expires_at = ?")
       .bind(Date.now() - 1000)
