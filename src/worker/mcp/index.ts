@@ -6,7 +6,7 @@ import { bearerToken, readAgentToken } from "../auth/agent.ts";
 import { scopeList } from "../auth/scopes.ts";
 import { getDb } from "../db/index.ts";
 import { type ApiResult, describeTool, toolByName, tools } from "./tools.ts";
-import { mintUploadLink } from "./upload-links.ts";
+import { mintUploadLink, reportUploadLinks } from "./upload-links.ts";
 
 /**
  * The MCP server: Model Context Protocol over Streamable HTTP, at /mcp, for
@@ -143,6 +143,8 @@ async function handle(msg: Message, caller: Caller): Promise<ReturnType<typeof r
           scopes: caller.scopes,
           links: {
             host: new URL(caller.origin).host,
+            origin: caller.origin,
+            report: (only) => reportUploadLinks(getDb(caller.env.DB), caller.agentId, only),
             mint: (ask) =>
               mintUploadLink(
                 getDb(caller.env.DB),

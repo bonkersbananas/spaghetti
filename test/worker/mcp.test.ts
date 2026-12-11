@@ -142,6 +142,7 @@ describe("the MCP endpoint", () => {
       "add_photo",
       "add_file",
       "upload_link",
+      "check_uploads",
       "add_comment",
       "set_parts",
       "start_attempt",

@@ -2,6 +2,7 @@ import type { AgentScope } from "../../shared/agents.ts";
 import type { AttemptFile, Photo } from "../../shared/api.ts";
 import type { FileInfo } from "./file.ts";
 import type { readAgentImage } from "./image.ts";
+import type { LinkReport } from "./upload-links.ts";
 
 /** The upload code add_file, add_photo, capture_idea and upload links share (decision 0097). */
 
@@ -35,6 +36,10 @@ export interface ToolContext {
   links?: {
     mint: (args: MintArgs) => Promise<{ url: string; expiresAt: number; token: string } | { error: string }>;
     host: string;
+    /** What became of this agent's recent links (check_uploads). */
+    report: (only?: { buildId?: string; attemptId?: string; twistId?: string }) => Promise<LinkReport[]>;
+    /** The app's own address, for the page a person adds a file on. */
+    origin: string;
   };
 }
 
