@@ -2,7 +2,7 @@ import type { Outcome } from "@shared/attempts";
 import type { PhotoRead } from "@shared/photo-read";
 import { offTheBedLabel, offTheBedTime } from "@shared/print-progress";
 import { type ReactNode, useRef } from "react";
-import { Button } from "@/components/ui/Button";
+import { Button, IconButton } from "@/components/ui/Button";
 import { CameraIcon, FinishIcon } from "@/components/ui/icons";
 import { Kbd } from "@/components/ui/Kbd";
 import { cn } from "@/lib/cn";
@@ -92,15 +92,28 @@ export function OffTheBed({
         {snap && <div className="-m-1.5 shrink-0">{snap}</div>}
         {onPhotos && !snap && !photoRead && (
           <>
-            <Button
-              variant="secondary"
-              size="sm"
-              icon={CameraIcon}
-              onClick={() => cameraRef.current?.click()}
-              className="shrink-0"
-            >
-              Take photo
-            </Button>
+            {flat ? (
+              // On a raised card with the flat track the camera is a quiet icon, the one button on its line, as on the
+              // print cards (design.md: the card stays the only raised thing).
+              <IconButton
+                icon={CameraIcon}
+                label="Take photo"
+                variant="soft"
+                size="sm"
+                onClick={() => cameraRef.current?.click()}
+                className="shrink-0"
+              />
+            ) : (
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={CameraIcon}
+                onClick={() => cameraRef.current?.click()}
+                className="shrink-0"
+              >
+                Take photo
+              </Button>
+            )}
             <input
               ref={cameraRef}
               type="file"
