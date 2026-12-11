@@ -82,6 +82,32 @@ describe("search", () => {
     expect(found.ideas[0]?.tags).toEqual(["40C3", "Gifts"]);
   });
 
+  it("lists a tag's ideas newest first when the words are exactly that tag, then what else they found", async () => {
+    const older = await createItem({
+      stage: "idea",
+      title: "Badge clip",
+      createdAt: minutesAgo(3000),
+      tags: ["Maker Faire"],
+    });
+    const newest = await createItem({
+      stage: "idea",
+      title: "Booth sign",
+      note: "A long note that has much more to say about the booth sign than the others do, so ranking would move it.",
+      createdAt: minutesAgo(10),
+      tags: ["Maker Faire"],
+    });
+    const middle = await createItem({
+      stage: "idea",
+      title: "Lanyard",
+      createdAt: minutesAgo(600),
+      tags: ["Maker Faire"],
+    });
+    const mention = await createItem({ stage: "idea", title: "Seen at the maker faire", createdAt: minutesAgo(1) });
+    const byTag = (await search({ q: "Maker Faire" })).ideas.map((hit) => hit.item.id);
+    expect(byTag).toEqual([newest.id, middle.id, older.id, mention.id]);
+    expect((await search({ q: "#maker faire" })).ideas.map((hit) => hit.item.id)).toEqual(byTag);
+  });
+
   it("finds an attempt by a failure tag plus a material", async () => {
     const box = await createItem({ title: "Swatch box", stage: "building" });
     const vase = await createItem({ title: "Vase", stage: "building" });
