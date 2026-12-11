@@ -265,7 +265,8 @@ export function followChanges(
         // One that has waited a while (the tab was hidden, the code was slow to load) is followed by an ask at once; a
         // fresh one leaves what happened since to the next round, as every round does.
         // So is one followed by the window being focused before this code came: that focus asked for news.
-        early = response !== undefined && (Date.now() - (firstAnswer?.at ?? 0) > EARLY_STALE_MS || !!firstAnswer?.woken);
+        early =
+          response !== undefined && (Date.now() - (firstAnswer?.at ?? 0) > EARLY_STALE_MS || !!firstAnswer?.woken);
       }
       response ??= await api<ChangesResponse>(first ? "/changes" : `/changes?after=${cursor}`);
       if (stopped) return;

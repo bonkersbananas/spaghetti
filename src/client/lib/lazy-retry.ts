@@ -8,19 +8,19 @@ const RETRY_MS = 3000;
  * This one stays suspended (the page shows its fallback) and tries again when the device is back online, or after a
  * few seconds.
  */
-export function lazyRetry<P extends object>(load: () => Promise<{ default: ComponentType<P> }>) {
+// biome-ignore lint/suspicious/noExplicitAny: the same bound as React.lazy's, so any component's props are kept
+export function lazyRetry<T extends ComponentType<any>>(load: () => Promise<{ default: T }>) {
   const attempt = (): ReturnType<typeof load> =>
-    load().catch(
-      () =>
-        new Promise<void>((resolve) => {
-          const done = () => {
-            window.removeEventListener("online", done);
-            clearTimeout(timer);
-            resolve();
-          };
-          const timer = setTimeout(done, RETRY_MS);
-          window.addEventListener("online", done);
-        }).then(attempt),
+    load().catch(() =>
+      new Promise<void>((resolve) => {
+        const done = () => {
+          window.removeEventListener("online", done);
+          clearTimeout(timer);
+          resolve();
+        };
+        const timer = setTimeout(done, RETRY_MS);
+        window.addEventListener("online", done);
+      }).then(attempt),
     );
   return lazy(attempt);
 }

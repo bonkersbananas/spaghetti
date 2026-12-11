@@ -132,7 +132,9 @@ test("saved things are read-only with no connection, and editable again once it 
     .toBe("Back online");
 });
 
-test("a build's thread code that can't be fetched yet waits for a better moment, not the error screen", async ({ page }) => {
+test("a build's thread code that can't be fetched yet waits for a better moment, not the error screen", async ({
+  page,
+}) => {
   // The connection dropping just as the page asks for the thread's code (CI caught it as 'Something went wrong!').
   const { id } = await makeBuild(page);
   let refused = 0;
