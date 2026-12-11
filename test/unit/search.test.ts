@@ -3,6 +3,7 @@ import {
   excerpt,
   ftsQuery,
   highlight,
+  joinMarks,
   printNameMatch,
   SNIPPET_CLOSE,
   SNIPPET_OPEN,
@@ -85,6 +86,31 @@ describe("highlight", () => {
       { text: " holder for the ", match: false },
       { text: "shelf", match: true },
     ]);
+  });
+});
+
+describe("joinMarks", () => {
+  it("draws words with only a space between them as one mark", () => {
+    expect(joinMarks(highlight("# Maker Faire · Kids", searchTerms("maker faire")))).toEqual([
+      { text: "# ", match: false },
+      { text: "Maker Faire", match: true },
+      { text: " · Kids", match: false },
+    ]);
+  });
+
+  it("keeps marks apart across anything but spaces", () => {
+    expect(joinMarks(highlight("Warped PETG, warping again", searchTerms("warp petg")))).toEqual([
+      { text: "Warped PETG", match: true },
+      { text: ", ", match: false },
+      { text: "warping", match: true },
+      { text: " again", match: false },
+    ]);
+  });
+
+  it("leaves the pieces it is given untouched", () => {
+    const pieces = highlight("Maker Faire", searchTerms("maker faire"));
+    joinMarks(pieces);
+    expect(pieces).toHaveLength(3);
   });
 });
 

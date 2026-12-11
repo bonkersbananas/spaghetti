@@ -13,6 +13,7 @@ import { EmptyPot } from "@/components/illustrations/EmptyPot";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { BuildsIcon } from "@/components/ui/icons";
+import { linkLetter, NoteCardThumb } from "@/components/ui/NoteCardThumb";
 import { Photo } from "@/components/ui/Photo";
 import { Section } from "@/components/ui/Section";
 import { RowSkeleton, Skeleton } from "@/components/ui/Skeleton";
@@ -84,6 +85,11 @@ function RecentlyDeleted() {
                             alt=""
                             className="size-12 shrink-0 rounded-md"
                           />
+                        ) : entry.stage === "idea" ? (
+                          // A note-only idea as it is everywhere else in a row: its note card in miniature.
+                          <span className="size-12 shrink-0 overflow-hidden rounded-md">
+                            <NoteCardThumb letter={linkLetter(entry.note)} />
+                          </span>
                         ) : (
                           <span className="bg-ink/5 text-ink-faint flex size-12 shrink-0 items-center justify-center rounded-md">
                             <BuildsIcon size={22} aria-hidden />

@@ -25,6 +25,7 @@ import {
   PrinterIcon,
   ShelveIcon,
 } from "@/components/ui/icons";
+import { linkLetter, NoteCardThumb } from "@/components/ui/NoteCardThumb";
 import { PhotoRow } from "@/components/ui/PhotoRow";
 import { useTagOptions } from "@/lib/builds";
 import { cn } from "@/lib/cn";
@@ -61,6 +62,8 @@ interface RowProps {
   /** Without a photo, the plate render the thing's cover falls back to (coverOf), when this device has it. */
   plate?: AttemptFile;
   fallbackIcon: Icon;
+  /** Without a photo, a picture in the icon's place: a note-only idea's note card, as other rows draw it. */
+  fallback?: ReactNode;
   selected: boolean;
   onPointerEnter?: () => void;
   onOpen?: () => void;
@@ -87,7 +90,20 @@ const loadLarge = () => import("@/components/ui/large-photos-load");
 
 /** A result: its photo first, the words that matched beside it. */
 export const ResultRow = forwardRef<HTMLAnchorElement, RowProps>(function ResultRow(
-  { link, photo, plate, fallbackIcon: FallbackIcon, selected, onPointerEnter, onOpen, attempt, name, inCard, children },
+  {
+    link,
+    photo,
+    plate,
+    fallbackIcon: FallbackIcon,
+    fallback,
+    selected,
+    onPointerEnter,
+    onOpen,
+    attempt,
+    name,
+    inCard,
+    children,
+  },
   ref,
 ) {
   const queryClient = useQueryClient();
@@ -134,8 +150,8 @@ export const ResultRow = forwardRef<HTMLAnchorElement, RowProps>(function Result
             ? { src: fileThumbSrc(plate), fit: "contain" }
             : null
       }
-      tile={<FallbackIcon size={26} aria-hidden />}
-      tileClassName="bg-ink/5 text-ink-faint"
+      tile={fallback ?? <FallbackIcon size={26} aria-hidden />}
+      tileClassName={fallback ? "overflow-hidden" : "bg-ink/5 text-ink-faint"}
       size="lg"
       align="start"
       selected={selected}
@@ -462,6 +478,7 @@ export const ItemResult = forwardRef<HTMLAnchorElement, ItemResultProps>(functio
       photo={hit.photo}
       plate={cover?.kind === "plate" ? cover.file : undefined}
       fallbackIcon={look.icon}
+      fallback={item.stage === "idea" ? <NoteCardThumb letter={linkLetter(item.note)} /> : undefined}
       selected={selected}
       onPointerEnter={onHover}
       onOpen={onOpen}
