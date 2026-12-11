@@ -78,7 +78,7 @@ interface RowProps {
 // first load (blank note paper for the moment it takes).
 const NoteThumb = lazy(() =>
   import("@/components/ui/NoteCardThumb").then((m) => ({
-    default: ({ note }: { note: string }) => <m.NoteCardThumb letter={m.linkLetter(note)} />,
+    default: ({ note }: { note: string }) => <m.NoteCardThumb raised letter={m.linkLetter(note)} />,
   })),
 );
 
@@ -158,7 +158,7 @@ export const ResultRow = forwardRef<HTMLAnchorElement, RowProps>(function Result
             : null
       }
       tile={fallback ?? <FallbackIcon size={26} aria-hidden />}
-      tileClassName={fallback ? "overflow-hidden" : "bg-ink/5 text-ink-faint"}
+      tileClassName={fallback ? "" : "bg-ink/5 text-ink-faint"}
       size="lg"
       align="start"
       selected={selected}
@@ -487,7 +487,7 @@ export const ItemResult = forwardRef<HTMLAnchorElement, ItemResultProps>(functio
       fallbackIcon={look.icon}
       fallback={
         item.stage === "idea" ? (
-          <Suspense fallback={<span className="bg-note block size-full" />}>
+          <Suspense fallback={<span className="note-thumb-raised bg-note block size-full rounded-md" />}>
             <NoteThumb note={item.note} />
           </Suspense>
         ) : undefined

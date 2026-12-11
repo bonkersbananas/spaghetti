@@ -87,8 +87,8 @@ function RecentlyDeleted() {
                           />
                         ) : entry.stage === "idea" ? (
                           // A note-only idea as it is everywhere else in a row: its note card in miniature.
-                          <span className="size-12 shrink-0 overflow-hidden rounded-md">
-                            <NoteCardThumb letter={linkLetter(entry.note)} />
+                          <span className="size-12 shrink-0">
+                            <NoteCardThumb raised letter={linkLetter(entry.note)} />
                           </span>
                         ) : (
                           <span className="bg-ink/5 text-ink-faint flex size-12 shrink-0 items-center justify-center rounded-md">

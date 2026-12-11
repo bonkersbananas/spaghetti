@@ -12,6 +12,7 @@ import * as Icons from "@/components/ui/icons";
 import { LinkCard } from "@/components/ui/LinkCard";
 import { MiniCard } from "@/components/ui/MiniCard";
 import { NameSourceLine } from "@/components/ui/NameSourceLine";
+import { NoteCardThumb } from "@/components/ui/NoteCardThumb";
 import { PrintTile, printTileGrid } from "@/components/ui/PrintTile";
 import { Reflow } from "@/components/ui/Reflow";
 import { Section as GroupSection } from "@/components/ui/Section";
@@ -263,6 +264,21 @@ export function CardSection() {
             <MiniCard slim link={{ to: "/styleguide" }} title="Untitled idea" standIn />
           </Reflow>
         </ul>
+        <Label>
+          The same thumb straight on the page (`raised`, Deleted's rows and Search's tiles): by day it rises as a card,
+          cream on a soft shadow, since the note's paper is the page's own; at night it stays the note's step
+        </Label>
+        <div className="mb-6 flex items-center gap-4">
+          <span className="size-12">
+            <NoteCardThumb raised />
+          </span>
+          <span className="size-12">
+            <NoteCardThumb raised letter="M" />
+          </span>
+          <span className="size-20">
+            <NoteCardThumb raised />
+          </span>
+        </div>
         <Label>
           Mini cards with news, three across on a phone (`fill`): the title and one quiet line for what happened, as in
           "Since Thursday"
