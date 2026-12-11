@@ -7,7 +7,7 @@ import { excerpt, highlight, printNameMatch, type SearchTerm, snippetSegments, t
 import { inlineTime, relativeTime } from "@shared/time";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { LinkProps } from "@tanstack/react-router";
-import { forwardRef, type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { forwardRef, lazy, type ReactNode, Suspense, useLayoutEffect, useRef, useState } from "react";
 import { OutcomeChip } from "@/components/builds/Outcome";
 import { SettingsLine } from "@/components/builds/SettingsLine";
 import { filamentNames, summarizeSettings } from "@/components/builds/settings";
@@ -25,7 +25,6 @@ import {
   PrinterIcon,
   ShelveIcon,
 } from "@/components/ui/icons";
-import { linkLetter, NoteCardThumb } from "@/components/ui/NoteCardThumb";
 import { PhotoRow } from "@/components/ui/PhotoRow";
 import { useTagOptions } from "@/lib/builds";
 import { cn } from "@/lib/cn";
@@ -74,6 +73,14 @@ interface RowProps {
   inCard?: keyof typeof ACTION_ROOM;
   children: ReactNode;
 }
+
+// A note-only idea's note card in miniature, as Ideas, Archived and Wishlists draw it: its own chunk, off Search's
+// first load (blank note paper for the moment it takes).
+const NoteThumb = lazy(() =>
+  import("@/components/ui/NoteCardThumb").then((m) => ({
+    default: ({ note }: { note: string }) => <m.NoteCardThumb letter={m.linkLetter(note)} />,
+  })),
+);
 
 // The viewer (ui/LargePhotos.tsx), loaded when a photo is first pointed at.
 /** A note longer than this starts at its match in a result. */
@@ -478,7 +485,13 @@ export const ItemResult = forwardRef<HTMLAnchorElement, ItemResultProps>(functio
       photo={hit.photo}
       plate={cover?.kind === "plate" ? cover.file : undefined}
       fallbackIcon={look.icon}
-      fallback={item.stage === "idea" ? <NoteCardThumb letter={linkLetter(item.note)} /> : undefined}
+      fallback={
+        item.stage === "idea" ? (
+          <Suspense fallback={<span className="bg-note block size-full" />}>
+            <NoteThumb note={item.note} />
+          </Suspense>
+        ) : undefined
+      }
       selected={selected}
       onPointerEnter={onHover}
       onOpen={onOpen}

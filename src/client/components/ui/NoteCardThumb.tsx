@@ -1,4 +1,4 @@
-import { type ModelMark, modelLetter } from "@shared/model-mark";
+import type { ModelMark } from "@shared/model-mark";
 import { cn } from "@/lib/cn";
 
 /**
@@ -8,7 +8,9 @@ import { cn } from "@/lib/cn";
 export function linkLetter(note: string, model?: ModelMark | null): string | undefined {
   const trimmed = note.trim();
   if (!/^https?:\/\/\S+$/i.test(trimmed)) return undefined;
-  if (model) return modelLetter(model);
+  // model-mark's modelLetter, written out: importing it would bring the whole link reader to every screen that draws a
+  // thumb (Search, Deleted), where a type import brings nothing.
+  if (model) return model.kind === "page" ? model.name.charAt(0) : model.name.slice(1).toUpperCase();
   const host = trimmed
     .replace(/^https?:\/\//i, "")
     .replace(/^www\./i, "")
