@@ -25,6 +25,9 @@ async function ideaWith(page: Page, title: string) {
 test("an .stl kept with an idea is sliced in the browser, kept beside its original, opens in 3D, and is the cover until a photo comes", {
   tag: "@phone",
 }, async ({ page, isMobile }) => {
+  // Honestly long: slicing in the browser (~6 s on a CI runner) and the 3D view's first frame (~6 s) are two of its
+  // steps, and green runs took 15-27.5 s of the default 30 (a try that took 29.7 s passed, another ran out).
+  test.setTimeout(60_000);
   await signIn(page);
   const id = await ideaWith(page, "Cube");
   await page.getByTestId("idea-file-input").setInputFiles({

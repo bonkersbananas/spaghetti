@@ -132,6 +132,24 @@ test("saved things are read-only with no connection, and editable again once it 
     .toBe("Back online");
 });
 
+test("a build's thread code that can't be fetched yet waits for a better moment, not the error screen", async ({
+  page,
+}) => {
+  // The connection dropping just as the page asks for the thread's code (CI caught it as 'Something went wrong!').
+  const { id } = await makeBuild(page);
+  let refused = 0;
+  await page.route(/\/assets\/Thread-[\w-]+\.js$/, async (route) => {
+    if (refused++ < 1) return route.abort("internetdisconnected");
+    return route.continue();
+  });
+  await page.goto(`/builds/${id}`);
+  await expect(page.getByRole("button", { name: "Finish build" })).toBeEnabled();
+  await expect.poll(() => refused).toBeGreaterThan(0);
+  await expect(page.getByText("Something went wrong")).toHaveCount(0);
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect(page.getByRole("textbox", { name: /Say something/ })).toBeVisible();
+});
+
 test("two tabs on one idea: the later edit wins, and a tab never sends back what it hadn't touched", async ({
   page,
   context,

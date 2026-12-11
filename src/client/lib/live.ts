@@ -240,7 +240,7 @@ export function applyChanges(queryClient: QueryClient, screen: LiveScreen, respo
 export function followChanges(
   queryClient: QueryClient,
   screen: LiveScreen,
-  firstAnswer?: { answer: Promise<ChangesResponse>; at: number },
+  firstAnswer?: { answer: Promise<ChangesResponse>; at: number; woken?: boolean },
 ) {
   let cursor: number | null = null;
   // Where the feed ended when the app opened, asked for before this code came (see routes/_app.tsx): used once.
@@ -264,7 +264,9 @@ export function followChanges(
         response = await asked.catch(() => undefined);
         // One that has waited a while (the tab was hidden, the code was slow to load) is followed by an ask at once; a
         // fresh one leaves what happened since to the next round, as every round does.
-        early = response !== undefined && Date.now() - (firstAnswer?.at ?? 0) > EARLY_STALE_MS;
+        // So is one followed by the window being focused before this code came: that focus asked for news.
+        early =
+          response !== undefined && (Date.now() - (firstAnswer?.at ?? 0) > EARLY_STALE_MS || !!firstAnswer?.woken);
       }
       response ??= await api<ChangesResponse>(first ? "/changes" : `/changes?after=${cursor}`);
       if (stopped) return;

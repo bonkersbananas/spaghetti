@@ -117,8 +117,14 @@ function Shell() {
   const router = useRouter();
   useEffect(() => {
     // Where the feed ends now: asked at once, so what the other person does before the feed's code comes isn't missed.
-    const firstAnswer = { answer: api<ChangesResponse>("/changes"), at: Date.now() };
+    const firstAnswer = { answer: api<ChangesResponse>("/changes"), at: Date.now(), woken: false };
     firstAnswer.answer.catch(() => undefined);
+    // Coming back to the window before the feed's code is there: the feed isn't listening yet, so it is told after.
+    const wake = () => {
+      if (document.visibilityState !== "hidden") firstAnswer.woken = true;
+    };
+    window.addEventListener("focus", wake);
+    document.addEventListener("visibilitychange", wake);
     // An answer given from the server's memory (a resent save) may sit over something newer: everything shown is fetched
     // again. Listening from the start, not when the feed's code arrives, since the outbox resends in the first seconds.
     const stopReplays = onReplay(() => void queryClient.invalidateQueries());
@@ -135,6 +141,8 @@ function Shell() {
         ),
     );
     return () => {
+      window.removeEventListener("focus", wake);
+      document.removeEventListener("visibilitychange", wake);
       stopReplays();
       stopFeed();
     };

@@ -155,6 +155,31 @@ test.describe("on a laptop", () => {
     await expect(account).toBeFocused();
   });
 
+  test("what is typed into the frame while the palette's code is held back is still there when the real palette comes", async ({
+    page,
+  }) => {
+    // The frame's unmount once cleared the typed words before the real palette (which the dialog's portal mounts a
+    // beat later) had read them: CI caught it now and then as a palette with an empty box and no search.
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await create(page, { title: "Tugboat deck", stage: "building" });
+    await page.route(/\/assets\/CommandPalette-[\w-]+\.js$/, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.goto("/ideas");
+    await expect(page.getByRole("heading", { name: "Ideas", level: 1 })).toBeVisible();
+    await page.keyboard.press(open);
+    const palette = page.getByRole("dialog", { name: "Command palette" });
+    const box = palette.getByRole("combobox");
+    await box.fill("tugb");
+    release();
+    await expect(palette.getByRole("option", { name: "Tugboat deck" })).toBeVisible();
+    await expect(box).toHaveValue("tugb");
+  });
+
   test("opens from anywhere, lists actions and recent items, and closes with Escape", async ({ page }) => {
     const id = await create(page, { title: "Tugboat deck", stage: "building" });
     await page.goto(`/builds/${id}`);
