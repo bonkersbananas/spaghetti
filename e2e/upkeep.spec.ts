@@ -158,8 +158,24 @@ test("a spool past its drying window asks to be dried", async ({ page }) => {
 
 test("the Printer page leads with the bed: nothing on it when idle", async ({ page }) => {
   await page.goto("/printer");
-  await expect(page.getByRole("heading", { name: "Printing now" })).toBeVisible();
-  await expect(page.getByText("Nothing printing.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "The bed is clear" })).toBeVisible();
+  await expect(page.getByText("The next print shows up here.")).toBeVisible();
+  await expect(page.getByText("Printing now")).toHaveCount(0);
+});
+
+test("a bridge not heard from for minutes does not say it is listening", async ({ page }) => {
+  // Past the 3 minutes the app counts as connected (BRIDGE_CONNECTED_MS).
+  const stale = async (route: import("@playwright/test").Route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    body.bridge = { printerState: "idle", progress: null, unknownTrays: [], lastSeenAt: Date.now() - 8 * 60_000 };
+    await route.fulfill({ response, json: body });
+  };
+  await page.route("**/api/printer", stale);
+  await page.goto("/printer");
+  await expect(page.getByText(/^Printer bridge last heard/)).toBeVisible();
+  await expect(page.getByText("Prints won't start attempts until it is running again.")).toBeVisible();
+  await expect(page.getByText("Listening to the printer.")).toHaveCount(0);
 });
 
 test("the Journal's one-line upkeep notice gives up the count first, then shortens, and cuts the name last", {

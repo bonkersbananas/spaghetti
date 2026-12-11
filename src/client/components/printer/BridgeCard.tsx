@@ -48,7 +48,12 @@ export function BridgeCard({ className }: { className?: string }) {
           <p className="text-small text-ink-faint">
             {state === "none"
               ? "Connect one and prints sent from Bambu Studio start their attempts here by themselves."
-              : details || "Listening to the printer."}
+              : details ||
+                (state === "quiet"
+                  ? "Prints won't start attempts until it is running again."
+                  : state === "no-printer"
+                    ? "Waiting for the printer to come back."
+                    : "Listening to the printer.")}
           </p>
         </div>
       </div>

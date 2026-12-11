@@ -90,6 +90,8 @@ test("makes an agent, copies its token once, revokes it with an undo, and it sto
   await page.getByRole("button", { name: /^Revoke/ }).click();
   await expect(page.getByText("Token revoked")).toBeVisible();
   await expect(card.getByText("Revoked")).toBeVisible();
+  // The button rests (aria-disabled, not disabled) and keeps the keyboard where it was, for the Tab to the Undo's neighbours.
+  await expect(page.getByRole("button", { name: /^Revoke/ })).toBeFocused();
   expect(await tokenWorks(page, token)).toBe(200);
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(card.getByText("Revoked")).toHaveCount(0);

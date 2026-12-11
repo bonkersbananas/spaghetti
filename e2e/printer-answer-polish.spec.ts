@@ -53,16 +53,16 @@ for (const waiting of [0, 1, 3]) {
   test(`the Printer page's top is one column with ${waiting} prints waiting for an answer @phone`, async ({ page }) => {
     for (let i = 0; i < waiting; i++) await offTheBed(page, await build(page, `Waiting print ${i + 1}`));
     await page.goto("/printer");
-    const printing = page.getByRole("region", { name: "Printing now" });
+    const printing = page.getByRole("region", { name: "The bed is clear" });
     await expect(printing).toBeVisible();
     const link = printing.getByRole("button", { name: /to answer/ });
     if (waiting === 0) {
-      await expect(page.getByText("Nothing printing.")).toBeVisible();
+      await expect(page.getByText("The next print shows up here.")).toBeVisible();
       await expect(link).toHaveCount(0);
     } else {
       // Said on the heading's line, not as a row of its own: nothing sits between the section and the X2D's section.
       await expect(link).toHaveText(`${waiting} to answer`);
-      const heading = await printing.getByRole("heading", { name: "Printing now" }).boundingBox();
+      const heading = await printing.getByRole("heading", { name: "The bed is clear" }).boundingBox();
       const note = await link.boundingBox();
       expect(Math.abs((note?.y ?? 0) - (heading?.y ?? 0))).toBeLessThan(30);
     }

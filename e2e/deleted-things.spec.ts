@@ -116,6 +116,25 @@ test("a deleted model, slicer file and twist model come back where they lived", 
   }
 });
 
+test("bringing a thing back with the keyboard leaves it on the next Bring back, not on the page's top", async ({
+  page,
+}) => {
+  const made = await deleteOneOfEach(page, crypto.randomUUID().slice(0, 8));
+  try {
+    await page.goto("/deleted");
+    await expect(page.getByRole("heading", { level: 1, name: "Deleted" })).toBeVisible();
+    const row = (text: string) => page.getByRole("listitem").filter({ hasText: text });
+    const first = row(made.comment.body).getByRole("button", { name: "Bring back" });
+    await first.focus();
+    await page.keyboard.press("Enter");
+    await expect(row(made.comment.body)).toHaveCount(0);
+    // Focus is on another Bring back of the page, not on <body> (where the next Tab would start at the logo).
+    await expect(page.locator("main button:focus")).toHaveAccessibleName(/Bring back/);
+  } finally {
+    await putAway(page, made);
+  }
+});
+
 test("a deleted comment, spool, recipe and upkeep task come back where they lived", async ({ page }) => {
   const made = await deleteOneOfEach(page, crypto.randomUUID().slice(0, 8));
   try {

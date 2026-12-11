@@ -17,7 +17,7 @@ import {
 import { inlineTime } from "@shared/time";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { EmptyPot } from "@/components/illustrations/EmptyPot";
 import { SpoolStrand } from "@/components/illustrations/SpoolStrand";
 import { AmsLoadout } from "@/components/pantry/Ams";
@@ -181,6 +181,7 @@ function SpoolPage({ spool }: { spool: Spool }) {
     { keepAs: `spool:${spool.id}` },
   );
   const [placing, setPlacing] = useState(false);
+  const placeButton = useRef<HTMLButtonElement>(null);
   const [weighing, setWeighing] = useState(false);
   const [settingWeight, setSettingWeight] = useState(false);
   const labelReads = useLabelReadsEnabled();
@@ -491,14 +492,19 @@ function SpoolPage({ spool }: { spool: Spool }) {
                 <div className="flex min-h-8 items-center justify-between gap-3">
                   <span className="text-small text-ink-soft font-semibold">In the printer</span>
                   <div className="flex items-center gap-1.5">
-                    <Button variant="secondary" size="sm" onClick={() => setPlacing(true)}>
+                    <Button ref={placeButton} variant="secondary" size="sm" onClick={() => setPlacing(true)}>
                       {spool.slot ? "Move" : "Load it"}
                     </Button>
                     {spool.slot && (
                       <Button
                         variant="quiet"
                         size="sm"
-                        onClick={() => spool.slot && void loadSlot(queryClient, spool.slot, null)}
+                        onClick={() => {
+                          if (!spool.slot) return;
+                          void loadSlot(queryClient, spool.slot, null);
+                          // Take out goes with the slot; the keyboard carries on at "Load it", where it was.
+                          placeButton.current?.focus();
+                        }}
                       >
                         Take out
                       </Button>

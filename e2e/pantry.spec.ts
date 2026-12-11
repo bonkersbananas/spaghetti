@@ -396,6 +396,23 @@ test("AMS bays say what is left, and the desktop list view is remembered", async
   expect(await page.evaluate(() => localStorage.getItem("sg-pantry-view"))).toBe("cards");
 });
 
+test("taking a spool out of the printer keeps the keyboard on the spool's page", async ({ page }) => {
+  const teal = await addSpoolByApi(page, { material: "PLA", colorName: "Teal", colorHex: "#2c8a87" });
+  await page.request.put("/api/printer/slots/A1", { headers: { Origin: origin(page) }, data: { spoolId: teal } });
+  // The AMS is asked for a moment after the spool: Take out waits until it is cached (loadSlot's optimistic change
+  // needs it; a press before that is a race of its own, not what this test is about).
+  const ams = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/printer");
+  await page.goto(`/pantry/${teal}`);
+  await expect(page.getByText("Loaded in A1")).toBeVisible();
+  await ams;
+  await page.waitForTimeout(300);
+  await page.getByRole("button", { name: "Take out", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Not loaded")).toBeVisible();
+  // Take out went with the slot: the keyboard is on "Load it", the button beside it, not on <body>.
+  await expect(page.getByRole("button", { name: "Load it" })).toBeFocused();
+});
+
 test("running-low spools go on the shopping list in one tap, and only once", { tag: "@phone" }, async ({ page }) => {
   const headers = { Origin: origin(page) };
   await addSpoolByApi(page, { material: "PLA", colorName: "Sunflower yellow", colorHex: "#f0b323", remaining: "low" });
@@ -418,7 +435,10 @@ test("running-low spools go on the shopping list in one tap, and only once", { t
   await expect.poll(onServer).toEqual(mine);
 
   // Everything is on the list now: the button says so and stays quiet, so a second tap can't double it.
-  await expect(low.getByRole("button", { name: "On the shopping list" })).toBeDisabled();
+  // It is not `disabled`, which would drop the keyboard's focus to <body>: the tap's focus stays on it.
+  const rested = low.getByRole("button", { name: "On the shopping list" });
+  await expect(rested).toHaveAttribute("aria-disabled", "true");
+  await expect(rested).toBeFocused();
   const after = await (await page.request.get("/api/shopping-items")).json();
   const added = after.shoppingItems.filter((item: { name: string }) => mine.includes(item.name));
   expect(added).toHaveLength(2);

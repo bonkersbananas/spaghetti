@@ -18,6 +18,7 @@ import { Photo } from "@/components/ui/Photo";
 import { Section } from "@/components/ui/Section";
 import { RowSkeleton, Skeleton } from "@/components/ui/Skeleton";
 import { deletedQuery, restoreDeletedAttempt, restoreDeletedItem, restoreDeletedThing } from "@/lib/deleted";
+import { handOffFocus } from "@/lib/focus-handoff";
 import { itemName } from "@/lib/item-name";
 import { photoSrc } from "@/lib/previews";
 import { canEdit, useReadOnly } from "@/lib/read-only";
@@ -64,7 +65,14 @@ function RecentlyDeleted() {
           Whatever you delete waits here first, in case you miss the Undo.
         </EmptyState>
       ) : (
-        <div className="max-w-content flex flex-col gap-12 md:gap-16">
+        <div
+          className="max-w-content flex flex-col gap-12 md:gap-16"
+          // A thing brought back leaves the list with its button: focus goes to the next Bring back, not to <body>.
+          onClickCapture={(event) => {
+            const button = (event.target as HTMLElement).closest("button");
+            if (button && button === document.activeElement) handOffFocus(button, event.currentTarget, "button");
+          }}
+        >
           {photos.length > 0 && (
             <Section id="deleted-photos" title="Photos" count={photos.length}>
               <DeletedPhotos things={photos} readOnly={readOnly} onBack={bringBack} />

@@ -5529,7 +5529,7 @@ export const shots: Shot[] = [
     prepare: async (page) => {
       await coverRuleBuild(page, "waiting");
       await page.goto("/printer");
-      await page.getByRole("heading", { name: "Printing now" }).waitFor();
+      await page.getByRole("heading", { name: /^(Printing now|The bed is clear)$/ }).waitFor();
     },
     beforeShot: gearClipCardInView,
     cleanup: removeModelItems,
@@ -5548,7 +5548,7 @@ export const shots: Shot[] = [
     prepare: async (page) => {
       await coverRuleBuild(page, "unframed");
       await page.goto("/printer");
-      await page.getByRole("heading", { name: "Printing now" }).waitFor();
+      await page.getByRole("heading", { name: /^(Printing now|The bed is clear)$/ }).waitFor();
     },
     beforeShot: gearClipCardInView,
     cleanup: removeModelItems,
@@ -9849,7 +9849,7 @@ export const shots: Shot[] = [
             await page.request.patch(`/api/attempts/${attempt.id}`, { headers, data: { outcome: "success" } });
           }
       await page.reload();
-      await page.getByText("Nothing printing.").waitFor();
+      await page.getByText("The next print shows up here.").waitFor();
     },
     cleanup: async (page) => {
       const headers = { Origin: new URL(page.url()).origin };
