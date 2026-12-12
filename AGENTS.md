@@ -387,6 +387,8 @@ What keeps each screen's first load small (the check, its ceilings and how to me
 - Every `lazy()` import adds its dependency list to the importing chunk: put a big lazy module behind a tiny loader (`ui/large-photos-load.ts`), and import that loader dynamically, not statically.
 - Another Phosphor icon costs every screen: draw small glyphs as inline SVG. New `Chip` variants go in their own file.
 - A shared component imported by several first-load chunks becomes its own chunk in each: check `pnpm build:report` before sharing one.
+- A module shared by a first-load chunk and by lazy chunks becomes its own chunk (moving `tagKey` out of the outbox cost `/ideas` 0.2 kB): keep what the shell needs in a module the lazy chunks don't import.
+- A sheet or field a tap opens renders from `lib/preloaded.ts`, not through `React.lazy` (it suspends once even when loaded and holds the reveal ~300-400 ms, and a lazy swap of a focused control drops focus to body); other `lazy()` sites whose chunk can fail offline use `lazyRetry` from `lib/lazy-retry.ts`, since plain `React.lazy` throws to the root error screen and remembers the failure.
 - `useQueryClient` or `lib/live` in a lazy component splits `QueryClientProvider` into its own chunk: avoid it there.
 - Heavy parsing belongs in the Worker, not the client. Take `createRoot` from `lib/react-root.ts`.
 - A page-state look goes in `app.css` as one rule on an attribute (`html[data-action-tray] .sg-tabbar`), not a class string plus a `cn` import in the shell.
