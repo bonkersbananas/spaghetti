@@ -6,6 +6,8 @@ import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client
 import { createRouter, RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { focusContentAfterMoves } from "./lib/focus-content";
+import { itemKeys } from "./lib/item-keys";
+import { startWhenIdle } from "./lib/lazy-start";
 import { followTextSize, stopPageZoom } from "./lib/no-page-zoom";
 import { registerServiceWorker } from "./lib/offline";
 import { MAX_AGE, persistOptions, recordFetch, refetchRestored, saveWhenLeaving } from "./lib/persist";
@@ -15,15 +17,29 @@ import { RouterError, RouterNotFound } from "./lib/router-error";
 import { initTheme } from "./lib/theme";
 import { followTouchPress } from "./lib/touch-press";
 import { trackVisibleViewport } from "./lib/viewport";
-import { warmPhotosFor } from "./lib/warm-photos";
 import { routeTree } from "./routeTree.gen";
+
+// Warming photos for offline starts a moment after a list arrives, once the app is idle: its code stays out of the first
+// load, and what arrived before it loaded is handed over then.
+let warmPhotosFor: ((queryKey: readonly unknown[], data: unknown) => void) | undefined;
+const arrived: Array<[readonly unknown[], unknown]> = [];
+startWhenIdle(
+  () => import("./lib/warm-photos"),
+  (warm) => {
+    warmPhotosFor = warm.warmPhotosFor;
+    for (const [queryKey, data] of arrived.splice(0)) warmPhotosFor(queryKey, data);
+    return undefined;
+  },
+);
 
 const queryClient = new QueryClient({
   // Only answers from the server date what was seen (optimistic edits don't).
   queryCache: new QueryCache({
     onSuccess: (data, query) => {
       recordFetch(query);
-      warmPhotosFor(query.queryKey, data);
+      if (query.queryKey[0] !== itemKeys.all[0]) return;
+      if (warmPhotosFor) warmPhotosFor(query.queryKey, data);
+      else arrived.push([query.queryKey, data]);
     },
   }),
   defaultOptions: {

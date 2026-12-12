@@ -17,7 +17,6 @@ import type { AttemptPart } from "@shared/parts";
 import type { FileKind } from "@shared/slicing/types.ts";
 import { useSyncExternalStore } from "react";
 import { ApiError, api, notifyReplay } from "./api";
-import { discardUpload, dropUpload, isRefusal, setUpload, uploadInParts } from "./big-upload";
 import { isFlapping, isOnline, reportReachable, reportUnreachable, subscribeConnection } from "./connection";
 import { openStore } from "./idb";
 import type { ProcessedPhoto } from "./images";
@@ -1054,7 +1053,10 @@ class Outbox {
 
   private async uploadFile(entry: OutboxEntry, pending: PendingFile) {
     const big = !!pending.file && pending.file.size > ONE_REQUEST_FILE_BYTES;
-    if (big && pending.file) {
+    // Its code isn't in the first load: it comes with the first big file.
+    const upload = big ? await import("./big-upload") : undefined;
+    if (upload && pending.file) {
+      const { isRefusal, setUpload, uploadInParts } = upload;
       // A big file goes in parts first (lib/big-upload.ts); the form then says so instead of carrying it.
       try {
         setUpload(pending.id, { fraction: 0, failed: false });
@@ -1094,9 +1096,9 @@ class Outbox {
     else if (pending.file) form.set("file", pending.file, pending.name);
     const response = await send(`/api/attempts/${pending.attemptId}/file`, form, () => undefined);
     const dropFile = () => {
-      setUpload(pending.id, null);
+      upload?.setUpload(pending.id, null);
       // Its bytes may be whole on the server with no row to own them.
-      if (big) void discardUpload(pending.id);
+      void upload?.discardUpload(pending.id);
       this.dropFile(entry.itemId, pending.id);
     };
     if (response.status === 404) return dropFile();
@@ -1104,7 +1106,7 @@ class Outbox {
     if (response.status === 409 && big) {
       const body = JSON.parse(response.body || "{}") as { error?: { code?: string } };
       if (body.error?.code === "upload_incomplete") {
-        await dropUpload(pending.id);
+        await upload?.dropUpload(pending.id);
         throw new RetryLater();
       }
     }

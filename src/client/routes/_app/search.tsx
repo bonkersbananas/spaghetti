@@ -20,7 +20,6 @@ import { RecentIcon, SearchIcon, TagIcon } from "@/components/ui/icons";
 import { Kbd } from "@/components/ui/Kbd";
 import { Overline } from "@/components/ui/Overline";
 import { RowSkeleton } from "@/components/ui/Skeleton";
-import { useTagOptions } from "@/lib/builds";
 import { cn } from "@/lib/cn";
 import { useHotkeys } from "@/lib/hotkeys";
 import { type Filters as FilterValues, facetsQuery, filterParams, hasFilters, readFilters } from "@/lib/journal";
@@ -28,6 +27,7 @@ import { keyboardProxy } from "@/lib/keyboard-proxy";
 import { peopleQuery } from "@/lib/queries";
 import { forgetSearches, recentSearches, rememberSearch, SEARCH_BOX_ID, searchQuery } from "@/lib/search";
 import { isPrintVocabulary, tagLabelWords } from "@/lib/search-vocabulary";
+import { useTagOptions } from "@/lib/tag-options";
 import { useWarmAttemptParts } from "@/lib/warm-attempt-parts";
 import { useWarmHits } from "@/lib/warm-hits";
 

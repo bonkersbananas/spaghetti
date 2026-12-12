@@ -18,11 +18,15 @@ async function open(page: Page, standalone: boolean) {
       return original(...args);
     }) as typeof window.scrollTo;
   }, standalone);
+  const nudgesLoaded = page.waitForResponse((response) => /viewport-nudges-[\w-]+\.js$/.test(response.url()));
   await page.reload();
   await expect(page.getByRole("heading", { level: 1, name: "Ideas" })).toBeVisible();
   // The heading shows over the card skeletons while the list loads; when the list answers (an empty inbox is much
   // shorter) the document shrinks by more than SHRINK_NUDGE_PX and the nudge rightly runs, so measure once it has.
   await expect(page.locator(".sg-skeleton")).toHaveCount(0);
+  // The nudges start once the app is idle (lib/viewport.ts loads them then): wait for their chunk, then a beat to run it.
+  await nudgesLoaded;
+  await page.waitForTimeout(200);
 }
 
 /** Makes the page 3000 px taller, scrolls down it, and takes the extra height away again. */

@@ -8,7 +8,7 @@ import { ActionCard } from "@/components/ui/ActionCard";
 import { ChangeLine } from "@/components/ui/ChangeLine";
 import { Highlight } from "@/components/ui/Highlight";
 import { BuildsIcon } from "@/components/ui/icons";
-import { useTagOptions } from "@/lib/builds";
+import { useTagOptions } from "@/lib/tag-options";
 import { afterWords, attemptLink, NOTE_MAX, ResultRow, usePlateFallback } from "./Results";
 import { StartAgain } from "./StartAgain";
 

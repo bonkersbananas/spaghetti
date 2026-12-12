@@ -86,7 +86,10 @@ export function iconWeightsUsed(exported: string, files: Map<string, string>): M
         const at = hit.index;
         if (code.slice(at - 2, at) === "</") continue;
         if (code[at - 1] !== "<") {
-          valueIcons.add(icon);
+          // The sections' own icons are drawn only by the sidebar and the tab bar (regular, fill when current) and the
+          // palette (regular): their own list says so rather than asking for whatever other components draw.
+          if (file.endsWith("components/shell/sections.ts")) ask(icon, ["fill"]);
+          else valueIcons.add(icon);
           continue;
         }
         ask(icon, inTag(tagAttributes(code, at + alias.length)));

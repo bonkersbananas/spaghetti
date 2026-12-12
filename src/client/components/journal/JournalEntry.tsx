@@ -26,11 +26,11 @@ import { MetaList } from "@/components/ui/MetaList";
 import { Photo } from "@/components/ui/Photo";
 import { PhotoRow } from "@/components/ui/PhotoRow";
 import { PrintProgress } from "@/components/ui/PrintProgress";
-import { useTagOptions } from "@/lib/builds";
 import { cn } from "@/lib/cn";
 import { flight, heroClick } from "@/lib/hero";
 import { itemName } from "@/lib/item-name";
 import { coverOf, fileThumbSrc, photoSrc } from "@/lib/previews";
+import { useTagOptions } from "@/lib/tag-options";
 import { useNow } from "@/lib/use-now";
 
 /** Where an entry leads: the attempt in its build, the build, or the idea. */

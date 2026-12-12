@@ -26,12 +26,12 @@ import {
   ShelveIcon,
 } from "@/components/ui/icons";
 import { PhotoRow } from "@/components/ui/PhotoRow";
-import { useTagOptions } from "@/lib/builds";
 import { cn } from "@/lib/cn";
 import { flight, heroClick } from "@/lib/hero";
 import { cachedItem } from "@/lib/items";
 import { coverOf, fileThumbSrc, photoSrc } from "@/lib/previews";
 import { peopleQuery, sessionQuery } from "@/lib/queries";
+import { useTagOptions } from "@/lib/tag-options";
 import { useIsDesktop } from "@/lib/use-media-query";
 
 /** Where a result leads. */

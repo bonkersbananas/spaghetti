@@ -10,9 +10,9 @@ import { Button } from "@/components/ui/Button";
 import { type ChipTone, ToggleChip } from "@/components/ui/Chip";
 import { ChipDivider, ChipRow, FilterGroup } from "@/components/ui/FilterChips";
 import { CloseIcon, type Icon, LessonsIcon } from "@/components/ui/icons";
-import { useTagOptions } from "@/lib/builds";
 import { type Filters as FilterValues, facetsQuery, hasFilters } from "@/lib/journal";
 import { peopleQuery } from "@/lib/queries";
+import { useTagOptions } from "@/lib/tag-options";
 
 const outcomeLook: Record<OutcomeFilter, { icon: Icon; tone: ChipTone }> = {
   failures: { icon: LessonsIcon, tone: "tomato" },
