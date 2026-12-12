@@ -413,6 +413,53 @@ test("taking a spool out of the printer keeps the keyboard on the spool's page",
   await expect(page.getByRole("button", { name: "Load it" })).toBeFocused();
 });
 
+test("Take out holds when the AMS reaches the page after it, on the page and on the Printer screen", async ({
+  page,
+}) => {
+  const teal = await addSpoolByApi(page, { material: "PLA", colorName: "Teal", colorHex: "#2c8a87" });
+  await page.request.put("/api/printer/slots/A1", { headers: { Origin: origin(page) }, data: { spoolId: teal } });
+  // The AMS answer is read from the server before Take out is pressed, and handed to the page after it: it is the
+  // world as it was (Teal in A1), arriving late (a phone on slow signal).
+  let releaseAms: () => void = () => {};
+  const amsHeld = new Promise<void>((done) => {
+    releaseAms = done;
+  });
+  let releaseWrite: () => void = () => {};
+  const writeHeld = new Promise<void>((done) => {
+    releaseWrite = done;
+  });
+  let asked = 0;
+  await page.route("**/api/printer", async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    asked += 1;
+    if (asked > 1) return route.fallback();
+    const response = await route.fetch();
+    await amsHeld;
+    await route.fulfill({ response });
+  });
+  // The write is held too, so the late AMS lands while it is in flight (before its answer).
+  await page.route("**/api/printer/slots/A1", async (route) => {
+    const response = await route.fetch();
+    await writeHeld;
+    await route.fulfill({ response });
+  });
+  await page.goto(`/pantry/${teal}`);
+  await expect(page.getByText("Loaded in A1")).toBeVisible();
+  await expect.poll(() => asked).toBe(1);
+  await page.getByRole("button", { name: "Take out", exact: true }).click();
+  await expect(page.getByText("Not loaded")).toBeVisible();
+  releaseAms();
+  await page.waitForTimeout(300);
+  await expect(page.getByText("Not loaded")).toBeVisible();
+  releaseWrite();
+  await page.waitForTimeout(500);
+  await expect(page.getByText("Not loaded")).toBeVisible();
+  await expect(page.getByText("Loaded in A1")).toHaveCount(0);
+  await expect.poll(async () => (await (await page.request.get("/api/printer")).json()).slots).toEqual({});
+  await page.goto("/printer");
+  await expect(page.getByText("Teal")).toHaveCount(0);
+});
+
 test("running-low spools go on the shopping list in one tap, and only once", { tag: "@phone" }, async ({ page }) => {
   const headers = { Origin: origin(page) };
   await addSpoolByApi(page, { material: "PLA", colorName: "Sunflower yellow", colorHex: "#f0b323", remaining: "low" });

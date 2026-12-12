@@ -38,8 +38,10 @@ test("archives from the card menu with an undo, and the foot says how many are p
 
   await page.getByRole("button", { name: "Options for Hose clip" }).click();
   await page.getByRole("button", { name: "Archive", exact: true }).click();
-  // Undo is on for 6 s: look for it first, before anything slower that a busy runner could stretch past it.
-  await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
+  // Undo is on for 6 s, and a stalled runner can hold this test for longer between two steps (a CI trace showed the
+  // page right, Undo on screen, and the next check answered 10 s later). So rest the pointer on the toast, as a person
+  // reading it does: Sonner keeps a hovered toast up.
+  await page.getByRole("button", { name: "Undo" }).hover();
   await expect(page.getByRole("heading", { name: "Hose clip" })).toHaveCount(0);
   await expect.poll(() => archivedOnServer(page)).toEqual(["Hose clip"]);
   await expect(page.getByRole("button", { name: "Archived 1" })).toBeVisible();
