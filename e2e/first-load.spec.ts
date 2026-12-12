@@ -219,10 +219,16 @@ test("no screen's first load grows past its ceiling, and none loads the rarely u
     // zod is for the Worker; a route's validateSearch loads with the app, so the client checks search params by hand.
     expect(zod, `${path} loads zod`).toBe(false);
     // Held to the ceiling only where this change made the screen heavier (or with nothing to compare with).
+    // Main's own push runs (E2E_FIRST_LOAD_ON_MAIN) hold every screen outright, so steps under GREW_KB can't creep past.
     const heavier = was === undefined || gzip - was > GREW_KB;
-    if (heavier && gzip > ceiling) {
+    const onMain = !!process.env.E2E_FIRST_LOAD_ON_MAIN;
+    if ((heavier || onMain) && gzip > ceiling) {
       over.push(
-        `${path}: ${gzip.toFixed(1)} kB gzip, ceiling ${ceiling} kB${was === undefined ? "" : ` (main: ${was.toFixed(1)})`}`,
+        `${path}: ${gzip.toFixed(1)} kB gzip, ceiling ${ceiling} kB${was === undefined || onMain ? "" : ` (main: ${was.toFixed(1)})`}${
+          onMain
+            ? ". Main itself is over: win it back (AGENTS.md's first-load section) or raise this ceiling in CEILING_KB with a reason"
+            : ""
+        }`,
       );
     }
     await context.close();
