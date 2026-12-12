@@ -419,17 +419,11 @@ export function connectOutbox(queryClient: QueryClient) {
     photoDropped: (message) => toast.error("Photo not saved", message),
     // Never dropped: the capture stays in the list as waiting, its photos too, and goes when the server takes it.
     writeRefused: (error, what) =>
-      what === "capture"
-        ? couldnt(
-            error,
-            "Couldn't send this idea yet",
-            "It's kept on this device with its words and photos. Spaghetti keeps trying.",
-          )
-        : couldnt(
-            error,
-            "Couldn't send that print yet",
-            "It's kept on this device with its words and photos. Spaghetti keeps trying.",
-          ),
+      couldnt(
+        error,
+        `Couldn't send ${what === "capture" ? "this idea" : "that print"} yet`,
+        "It's kept on this device with its words and photos. Spaghetti keeps trying.",
+      ),
   };
   void outbox.resume();
 }

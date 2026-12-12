@@ -4,9 +4,10 @@ import { useState } from "react";
 import { collapseChips, MoreChip, ToggleChip } from "@/components/ui/Chip";
 import { ClaudeLine } from "@/components/ui/ClaudeLine";
 import { PlusIcon } from "@/components/ui/icons";
-import { addTag, useTagOptions } from "@/lib/builds";
+import { addTag } from "@/lib/builds";
 import { cn } from "@/lib/cn";
 import { facetsQuery } from "@/lib/journal";
+import { useTagOptions } from "@/lib/tag-options";
 
 interface TagPickerProps {
   kind: TagKind;

@@ -40,6 +40,7 @@ import {
 import { scrollBehavior } from "./motion";
 import { outbox } from "./outbox";
 import { canEdit } from "./read-only";
+import { tagsQuery } from "./tag-options";
 
 /** The fields of a stage change, as the server sets them. */
 function stageFields(item: Pick<Item, "startedAt">, stage: ItemStage, now = Date.now()) {
@@ -377,23 +378,6 @@ export const askingAttempts = (items: ItemView[], now = Date.now()) =>
             .map((attempt) => ({ item, attempt })),
     )
     .sort((a, b) => b.attempt.printedAt - a.attempt.printedAt);
-
-/** Failure tags and success notes people added themselves. */
-export const tagsQuery = queryOptions({
-  queryKey: ["tags"] as const,
-  queryFn: async () => (await api<TagsResponse>("/tags")).tags,
-  staleTime: 5 * 60_000,
-});
-
-/** Built-in tags first, then people's own, for one kind. */
-export function useTagOptions(kind: TagKind): TagDefinition[] {
-  const { data } = useQuery(tagsQuery);
-  return useMemo(() => {
-    const builtIn = BUILT_IN_TAGS[kind];
-    const own = (data ?? []).filter((tag) => tag.kind === kind && !builtIn.some((b) => b.slug === tag.slug));
-    return [...builtIn, ...own.map(({ slug, label }) => ({ slug, label }))];
-  }, [data, kind]);
-}
 
 /** Adds someone's own tag on the fly; returns its slug, or null when the label has nothing usable. */
 export function addTag(queryClient: QueryClient, kind: TagKind, label: string): string | null {

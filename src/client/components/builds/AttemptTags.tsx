@@ -1,8 +1,8 @@
 import { tagLabel } from "@shared/attempts";
 import { Chip } from "@/components/ui/Chip";
 import { CheckIcon } from "@/components/ui/icons";
-import { useTagOptions } from "@/lib/builds";
 import type { AttemptView } from "@/lib/items";
+import { useTagOptions } from "@/lib/tag-options";
 
 /** An attempt's failure tags (tomato) and success notes (basil) as chips; nothing when it has none. */
 export function AttemptTags({ attempt }: { attempt: Pick<AttemptView, "failureTags" | "successNotes"> }) {

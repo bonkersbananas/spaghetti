@@ -37,6 +37,14 @@ describe("the weights each icon is asked for", () => {
     expect(used.get("X")).toEqual(new Set(["regular"]));
   });
 
+  it("gives the sections' icons the weights the sidebar and the tab bar draw", () => {
+    const files = new Map([
+      ["src/client/components/shell/sections.ts", `export const a = { icon: BuildsIcon };`],
+      ["src/client/file.tsx", `export const B = ({ icon: Icon }) => <Icon weight="bold" />;`],
+    ]);
+    expect(iconWeightsUsed(icons, files).get("Cube")).toEqual(new Set(["regular", "fill"]));
+  });
+
   it("keeps every weight where a weight can't be read", () => {
     expect(weights(`<CloseIcon weight={w} />`).get("X")).toBe("all");
     expect(weights(`<CloseIcon weight={a ? "fill" : b ? "bold" : "regular"} />`).get("X")).toBe("all");

@@ -21,6 +21,13 @@ import { SEED_PASSWORD, SEED_USERS } from "../scripts/lib/local-app.ts";
  */
 
 /**
+ * 2026-12-12: /ideas and /search were over their ceilings on main (261.2 and 272.7), growth in steps under GREW_KB. Won back, nothing people
+ * see moved: photo warming (lib/warm-photos.ts), the big-upload code (outbox.ts) and the Home Screen layout nudges (lib/viewport-nudges.ts)
+ * load once the app is idle or with the first big file; the sections' icons keep only regular and fill (sections.ts); tag options left
+ * lib/builds (lib/tag-options.ts), so Search no longer loads the build writes. Now /today 285.4 /ideas 259.6 /builds 254.4 /journal
+ * 268.5 /search 269.0 /pantry 247.4 /printer 249.8: each at least 1 kB under its ceiling. Check the screens against their ceilings
+ * (not main's sizes) now and then: only growth of 0.5 kB or more in one pull request fails CI.
+ *
  * Main's size plus 5 kB of room, rounded up. Measured on main on 2026-11-13, after the first-load win-back (the shell's
  * itemName no longer pulls the journal's cards into every screen, big uploads load when the first one goes), in gzip kB:
  *   /sign-in 179.8   /today 286.8   /ideas 253.5   /builds 261.4   /journal 270.4   /search 269.7   /pantry 252.0   /printer 253.8
