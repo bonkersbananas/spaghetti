@@ -6,14 +6,14 @@ import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client
 import { createRouter, RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { focusContentAfterMoves } from "./lib/focus-content";
+import { itemKeys } from "./lib/item-keys";
+import { startWhenIdle } from "./lib/lazy-start";
 import { followTextSize, stopPageZoom } from "./lib/no-page-zoom";
 import { registerServiceWorker } from "./lib/offline";
 import { MAX_AGE, persistOptions, recordFetch, refetchRestored, saveWhenLeaving } from "./lib/persist";
 import { isBackMove, trackMoves } from "./lib/previous-path";
 import { createRoot } from "./lib/react-root";
 import { RouterError, RouterNotFound } from "./lib/router-error";
-import { itemKeys } from "./lib/item-keys";
-import { startWhenIdle } from "./lib/lazy-start";
 import { initTheme } from "./lib/theme";
 import { followTouchPress } from "./lib/touch-press";
 import { trackVisibleViewport } from "./lib/viewport";

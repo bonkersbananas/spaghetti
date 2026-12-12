@@ -13,12 +13,12 @@ import { PhotoRow } from "@/components/ui/PhotoRow";
 import { PrintTile } from "@/components/ui/PrintTile";
 import { ReactionGlance } from "@/components/ui/ReactionGlance";
 import { useReflow } from "@/components/ui/Reflow";
-import { useTagOptions } from "@/lib/builds";
 import { cn } from "@/lib/cn";
 import { useForLine } from "@/lib/for-whom";
 import type { ItemView } from "@/lib/items";
 import { coverOf, photoAlt, plateAlt } from "@/lib/previews";
 import { usePrintProgress } from "@/lib/print-progress";
+import { useTagOptions } from "@/lib/tag-options";
 import { useUnreadCount, useUnreadThreadSearch } from "@/lib/unread-comments";
 import { OutcomeChip } from "./Outcome";
 

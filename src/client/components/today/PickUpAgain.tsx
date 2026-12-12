@@ -8,12 +8,13 @@ import { CoverPicture } from "@/components/ui/CoverPicture";
 import { BuildsIcon } from "@/components/ui/icons";
 import { MetaList } from "@/components/ui/MetaList";
 import { Section } from "@/components/ui/Section";
-import { lastActivity, useTagOptions } from "@/lib/builds";
+import { lastActivity } from "@/lib/builds";
 import { cn } from "@/lib/cn";
 import { itemName } from "@/lib/item-name";
 import type { ItemView } from "@/lib/items";
 import { duration, ease, spring } from "@/lib/motion";
 import { coverOf } from "@/lib/previews";
+import { useTagOptions } from "@/lib/tag-options";
 
 const MOST = 4;
 
