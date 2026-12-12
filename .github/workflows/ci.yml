@@ -78,6 +78,8 @@ jobs:
         env:
           E2E_FIRST_LOAD_BASE: .first-load/base.json
           E2E_FIRST_LOAD_OUT: .first-load/main.json
+          # Set only on a push to main: every screen is held to its ceiling outright there.
+          E2E_FIRST_LOAD_ON_MAIN: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && '1' || '' }}
         run: |
           # Main's sizes are the ones to compare with; the shard that measures writes this commit's in their place.
           if [ -f .first-load/main.json ]; then mv .first-load/main.json .first-load/base.json; fi
