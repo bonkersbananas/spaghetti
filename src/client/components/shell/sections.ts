@@ -13,6 +13,10 @@ import {
   WorkshopIcon,
 } from "@/components/ui/icons";
 
+/**
+ * The icons here are drawn in regular, and in fill for the current one (Sidebar, TabBar; the palette draws regular):
+ * the build leaves their other weights out (scripts/vite-phosphor-weights.ts). Draw one in another weight and it shows nothing.
+ */
 export interface Section {
   to:
     | "/today"
