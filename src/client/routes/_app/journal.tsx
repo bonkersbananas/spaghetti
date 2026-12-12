@@ -43,6 +43,7 @@ import {
 import { scrollBehavior } from "@/lib/motion";
 import { peopleQuery } from "@/lib/queries";
 import { useAfterPaint, useIsDesktop } from "@/lib/use-media-query";
+import { useWarmAttemptParts } from "@/lib/warm-attempt-parts";
 
 // A brand-new notebook's drawing: drawn once, so it loads only then (its size is held meanwhile).
 const OpenNotebook = lazy(() =>
@@ -124,6 +125,7 @@ export const Route = createFileRoute("/_app/journal")({
 });
 
 function Journal() {
+  useWarmAttemptParts();
   const filters = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const { data: people } = useQuery(peopleQuery);

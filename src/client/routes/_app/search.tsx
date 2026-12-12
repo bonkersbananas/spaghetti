@@ -28,6 +28,7 @@ import { keyboardProxy } from "@/lib/keyboard-proxy";
 import { peopleQuery } from "@/lib/queries";
 import { forgetSearches, recentSearches, rememberSearch, SEARCH_BOX_ID, searchQuery } from "@/lib/search";
 import { isPrintVocabulary, tagLabelWords } from "@/lib/search-vocabulary";
+import { useWarmAttemptParts } from "@/lib/warm-attempt-parts";
 import { useWarmHits } from "@/lib/warm-hits";
 
 /** Recipe results are drawn only when the search found one. */
@@ -81,6 +82,7 @@ const didWork = (r: Result): r is Extract<Result, { kind: "attempt" }> =>
   r.kind === "attempt" && r.hit.attempt.outcome === "success";
 
 function Search() {
+  useWarmAttemptParts();
   const { q = "", ...filters } = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const inputRef = useRef<HTMLInputElement>(null);
