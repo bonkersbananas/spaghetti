@@ -1,28 +1,17 @@
-import type {
-  Attempt,
-  AttemptResponse,
-  Item,
-  ItemResponse,
-  ItemStage,
-  Photo,
-  Tag,
-  TagResponse,
-  TagsResponse,
-} from "@shared/api";
+import type { Attempt, AttemptResponse, Item, ItemResponse, ItemStage, Photo, Tag, TagResponse } from "@shared/api";
 import {
   type AttemptSettings,
   asksWhichBuild,
   BUILT_IN_TAGS,
   type Outcome,
   slugify,
-  type TagDefinition,
   type TagKind,
 } from "@shared/attempts";
 import type { BridgeProgress } from "@shared/bridge";
 import { bestPhoto, finalPhoto } from "@shared/cover";
 import type { AttemptPart } from "@shared/parts";
 import { bedOrderKey, compareBedOrder, livePrintProgress, printProgress } from "@shared/print-progress";
-import { type QueryClient, queryOptions, useQuery } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { toast } from "@/components/ui/Toast";
 import { couldnt } from "@/lib/couldnt";
