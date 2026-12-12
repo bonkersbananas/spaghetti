@@ -30,6 +30,7 @@ import { peopleQuery, sessionQuery } from "@/lib/queries";
 import { unreadQuery } from "@/lib/unread-comments";
 import { useIsDesktop } from "@/lib/use-media-query";
 import { useNow } from "@/lib/use-now";
+import { useWarmAttemptParts } from "@/lib/warm-attempt-parts";
 
 // The printing cards come with their own code (progress, outcome buttons, the camera): only a list with something on
 // the bed loads it, so the first load stays as light as the grid. They render straight from the loaded module, not
@@ -61,6 +62,7 @@ const byFinished = (a: ItemView, b: ItemView) => (b.finishedAt ?? b.updatedAt) -
  * quieter Done and On the shelf.
  */
 function Builds() {
+  useWarmAttemptParts();
   useListPicker();
   const { items, isPending } = useBuilds();
   const { data: people } = useQuery(peopleQuery);
