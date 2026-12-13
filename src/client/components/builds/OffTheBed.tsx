@@ -28,6 +28,8 @@ interface OffTheBedProps {
   onPhotos?: (files: File[]) => void;
   /** A camera button of the caller's own (the card's "Snap this print"), beside the sentence; it replaces "Take photo". */
   snap?: ReactNode;
+  /** The caller has its own reason to hide "Take photo" (the attempt already has photos); the camera input stays. */
+  cameraHidden?: boolean;
   /**
    * Phones, a card in Now's sideways row whose picture carries the "Off the bed" badge: the sentence is its time and the
    * question on one line ("11:45 AM · how did it go?"), so the card is as tall as the cards beside it.
@@ -60,6 +62,7 @@ export function OffTheBed({
   withTags = true,
   onPhotos,
   snap,
+  cameraHidden = false,
   brief = false,
   reasonHidden = false,
   shortcut,
@@ -96,7 +99,7 @@ export function OffTheBed({
           {shortcut && <Kbd keys={shortcut} />}
         </p>
         {snap && <div className="-m-1.5 shrink-0">{snap}</div>}
-        {onPhotos && !snap && !photoRead && (
+        {onPhotos && !snap && !photoRead && !cameraHidden && (
           <>
             {flat ? (
               // On a raised card with the flat track the camera is a quiet icon, the one button on its line, as on the
@@ -120,20 +123,25 @@ export function OffTheBed({
                 Take photo
               </Button>
             )}
-            <input
-              ref={cameraRef}
-              type="file"
-              accept="image/*"
-              capture="environment"
-              hidden
-              data-testid="camera-input"
-              onChange={(event) => {
-                void takePicked(event.target).then((files) => {
-                  if (files.length) onPhotos(files);
-                });
-              }}
-            />
           </>
+        )}
+        {/* The input stays mounted whenever photos are taken here, even once the button is gone: the camera is a
+            separate app on a phone, and a photo read or a first photo arriving meanwhile must not unmount the input
+            the photo comes back to (its change event would be lost). */}
+        {onPhotos && !snap && (
+          <input
+            ref={cameraRef}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            hidden
+            data-testid="camera-input"
+            onChange={(event) => {
+              void takePicked(event.target).then((files) => {
+                if (files.length) onPhotos(files);
+              });
+            }}
+          />
         )}
       </div>
       {onPick && (
