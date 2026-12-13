@@ -8,14 +8,16 @@ import { api } from "./api";
 import { markArrived } from "./arrived";
 import { isOnline, subscribeConnection } from "./connection";
 import { itemKeys } from "./items";
+import { pollPace, TICK_MS } from "./live-pace";
 import { printerQuery } from "./pantry-queries";
-import { ENDING_POLL_MS, printEndingSoon } from "./print-ending";
+import { printEndingSoon } from "./print-ending";
 import { peopleQuery, sessionQuery } from "./queries";
 
 /**
  * Live updates between the two people. The Worker records every write in a
  * change feed (`GET /api/changes?after=<cursor>`, see shared/changes.ts); while
- * the app is visible and online this asks for what is new every POLL_MS, and at
+ * the app is visible and online this asks for what is new every POLL_MS (quicker on the Ideas list and while a print
+ * is ending, see live-pace.ts), and at
  * once on focus, on coming back to the tab and when the connection returns,
  * then refreshes only the queries those changes touch.
  *
@@ -23,7 +25,7 @@ import { peopleQuery, sessionQuery } from "./queries";
  * read, it works the same on Workers and in the local container, and a hidden
  * or offline tab simply stops asking and catches up when it returns.
  */
-export const POLL_MS = 10_000;
+
 /** Timers drift a little: a tick this early still counts as due. */
 const TICK_SLACK_MS = 200;
 /** An answer asked for at mount this old is stale when the feed starts: ask again at once. */
@@ -39,12 +41,12 @@ export interface LiveScreen {
 
 // --- how often to ask -----------------------------------------------------------------------------
 
-/** How long to wait before the next ask: quick while a print is ending, else POLL_MS. */
-export function pollDelay(queryClient: QueryClient, now = Date.now()): number {
+/** How long to wait before the next ask: quick while a print is ending, quicker on the Ideas list, else POLL_MS. */
+export function pollDelay(queryClient: QueryClient, pathname: string, now = Date.now()): number {
   const lists = queryClient.getQueriesData<Item[] | { items: Item[] }>({ queryKey: itemKeys.list("builds") });
   const items = lists.flatMap(([, data]) => (Array.isArray(data) ? data : (data?.items ?? [])));
   const bridge = queryClient.getQueryData(printerQuery.queryKey)?.bridge?.progress;
-  return printEndingSoon(items, bridge, now) ? ENDING_POLL_MS : POLL_MS;
+  return pollPace(pathname, printEndingSoon(items, bridge, now));
 }
 
 // --- which queries a change touches ---------------------------------------------------------------
@@ -292,11 +294,12 @@ export function followChanges(
     timer = undefined;
     if (stopped || !visible()) return;
     poll();
-    // Ticks at the quick pace and asks only when the pace in force (POLL_MS, or ENDING_POLL_MS while a print is about
-    // to end) has passed since the last ask, so a print whose data arrives later still speeds it up at once.
+    // Ticks every second and asks only when the pace in force (POLL_MS; IDEAS_POLL_MS on the Ideas list;
+    // ENDING_POLL_MS while a print is about to end) has passed since the last ask, so opening Ideas or a print whose
+    // data arrives later speeds it up at once. Never an ask on top of a fresh answer: only the pace decides.
     timer = setInterval(() => {
-      if (Date.now() - lastAsk >= pollDelay(queryClient) - TICK_SLACK_MS) poll();
-    }, ENDING_POLL_MS);
+      if (Date.now() - lastAsk >= pollDelay(queryClient, screen.pathname()) - TICK_SLACK_MS) poll();
+    }, TICK_MS);
   }
 
   const onVisibility = () => start();
