@@ -9900,11 +9900,10 @@ export const shots: Shot[] = [
     // laptop too (decision 0103).
     name: "build-eight-attempts-so-far",
     path: "/builds",
+    selector: "section:has(#build-summary)",
     prepare: async (page) => {
       await fourAttemptBuild(page, true);
-      const heading = page.getByRole("heading", { name: /^So far/ });
-      await heading.waitFor();
-      await heading.evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 120));
+      await page.getByRole("heading", { name: /^So far/ }).waitFor();
       await page.waitForTimeout(800);
     },
     cleanup: removeModelItems,
