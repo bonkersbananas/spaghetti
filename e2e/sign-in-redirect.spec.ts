@@ -124,6 +124,8 @@ test("an address no page answers shows the not-found screen in the shell, and si
   await expect(page).toHaveURL(/\/sign-in\?redirect=%2Fno-such-page$/);
   await fillPassword(page);
   await expect(page).toHaveURL(/\/(today|journal)$/);
+  // Sign-in ends with a full navigation: in WebKit the URL changes before it has landed.
+  await expect(page.getByRole("heading", { level: 1, name: /^(Today|Journal)$/ })).toBeVisible();
 
   // Signed in: the screen sits in the shell, with the tab bar or the sidebar a tap away.
   await page.goto("/no-such-page");

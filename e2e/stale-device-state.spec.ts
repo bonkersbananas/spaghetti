@@ -85,6 +85,8 @@ for (const [name, edit] of Object.entries(shapes)) {
     // Edited from another tab once this one is gone, so this one can't save its own copy over the edit.
     const other = await page.context().newPage();
     await other.goto("/printer");
+    // WebKit still has the printer page's own navigation in flight when goto answers: let it land before leaving.
+    await expect(other.getByRole("heading", { level: 1 })).toBeVisible();
     await page.close();
     await rewriteCache(other, "Stale glass markers", edit);
     page = other;

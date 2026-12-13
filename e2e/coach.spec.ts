@@ -121,6 +121,22 @@ test("on a phone the new-attempt sheet opens on how it went and the photos, Clau
   const sheet = page.getByRole("dialog");
   const chips = sheet.getByRole("region", { name: "Claude's ideas for the next try" });
   await expect(chips).toBeVisible();
+  // The sheet rises into place (slower in WebKit): measure once it has stopped moving, for 20 frames in a row.
+  await sheet.evaluate(
+    (element) =>
+      new Promise<void>((resolve) => {
+        let still = 0;
+        let last = Number.NaN;
+        const frame = () => {
+          const y = element.getBoundingClientRect().y;
+          still = y === last ? still + 1 : 0;
+          last = y;
+          if (still >= 20) resolve();
+          else requestAnimationFrame(frame);
+        };
+        frame();
+      }),
+  );
   const top = async (locator: Locator) => (await locator.boundingBox())?.y ?? Number.NaN;
   const viewport = page.viewportSize()?.height ?? 0;
   const tilesY = await top(sheet.getByRole("radiogroup"));
