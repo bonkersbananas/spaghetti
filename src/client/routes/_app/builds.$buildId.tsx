@@ -4,7 +4,6 @@ import { beganAsIdea } from "@shared/deleted";
 import { MAX_NOTE } from "@shared/item-words";
 import { modelOf } from "@shared/model-mark";
 import { attemptPartsLabel } from "@shared/parts";
-import { isOffTheBed } from "@shared/print-progress";
 import { recipesFor, settingsMaterial } from "@shared/recipes";
 import { fullTime, inlineTime } from "@shared/time";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -1117,9 +1116,10 @@ function Build({ item }: { item: ItemView }) {
           </div>
         )}
 
-        {/* A print still printing is asked about here, within thumb reach (its card shows only how far along it is);
-            one that is off the bed asks on the attempt itself, with its three answers: one question, never two. */}
-        {bodyShown && !isDesktop && (active || printing) && !(printing && isOffTheBed(printing)) && (
+        {/* A print on the bed is asked about here, within thumb reach, printing or off the bed and waiting (decision
+            0103): the card of one off the bed keeps its three outcomes, about four screens down on a long build, and
+            this opens the same answer sheet as while it prints. */}
+        {bodyShown && !isDesktop && (active || printing) && (
           <ActionBar surface="tray">
             {finishNext ? (
               // As the idea's bar: the second action a quiet word on the left, the one primary on the thumb's side.

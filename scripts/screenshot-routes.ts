@@ -9884,6 +9884,32 @@ export const shots: Shot[] = [
   // ... a print that stopped and waits to hear how it went, on the build, in the builds list and the journal ...
   { name: "build-off-bed", path: `/builds/${SEED_BUILD_IDS.drawerDivider}`, fullPage: true },
   {
+    // The first screen of a build whose print is off the bed and waiting (decision 0103): the action bar asks "How did
+    // it go?" within thumb reach, while the card with its three outcomes is further down.
+    name: "build-off-bed-bar",
+    path: `/builds/${SEED_BUILD_IDS.drawerDivider}`,
+    width: 390,
+    why: "the action bar is the phone's",
+    prepare: async (page) => {
+      await page.getByRole("textbox", { name: "Title" }).waitFor();
+      await page.waitForTimeout(800);
+    },
+  },
+  {
+    // A build of eight attempts (fourAttemptBuild's long shape): "So far" with its trail of numbered photo rounds, on a
+    // laptop too (decision 0103).
+    name: "build-eight-attempts-so-far",
+    path: "/builds",
+    prepare: async (page) => {
+      await fourAttemptBuild(page, true);
+      const heading = page.getByRole("heading", { name: /^So far/ });
+      await heading.waitFor();
+      await heading.evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 120));
+      await page.waitForTimeout(800);
+    },
+    cleanup: removeModelItems,
+  },
+  {
     name: "build-off-bed-sheet",
     path: `/builds/${SEED_BUILD_IDS.drawerDivider}`,
     prepare: async (page) => {

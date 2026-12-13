@@ -72,3 +72,36 @@ for (const [withLink, staleFinish] of [
     await expect(page.getByRole("button", { name: "Attempt 2: off the bed" }).first()).toBeVisible();
   });
 }
+
+// A print off the bed and waiting: on a phone the action bar asks too (decision 0103), opening the same answer sheet as
+// while it prints, and the card keeps its three outcomes.
+test("@phone a phone's action bar asks how a print off the bed went, and the card keeps its outcomes", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "the action bar is the phone's");
+  const headers = { Origin: origin(page) };
+  const itemId = crypto.randomUUID();
+  const attempt = crypto.randomUUID();
+  await page.request.post("/api/items", { headers, data: { id: itemId, title: "Cable comb", stage: "building" } });
+  await page.request.post(`/api/items/${itemId}/attempts`, {
+    headers,
+    data: { id: attempt, printedAt: Date.now() - 90 * 60_000 },
+  });
+  await page.request.patch(`/api/attempts/${attempt}`, { headers, data: { endedAt: Date.now() - 10 * 60_000 } });
+  await page.goto(`/builds/${itemId}`);
+
+  const bar = page.locator("[data-action-bar]");
+  await expect(bar.getByRole("button", { name: "How did it go?" })).toBeVisible();
+  // The card's outcomes are still there.
+  await expect(
+    page.getByRole("radiogroup", { name: "How did it go?" }).getByRole("radio", { name: "Worked" }),
+  ).toBeAttached();
+
+  await bar.getByRole("button", { name: "How did it go?" }).click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByRole("radio", { name: "Worked" }).click();
+  await sheet.getByRole("button", { name: /^(Done|Finish attempt)$/ }).click();
+  await expect(sheet).toBeHidden();
+  await expect(page.locator("[data-action-bar]").getByRole("button", { name: "How did it go?" })).toHaveCount(0);
+});
