@@ -4140,7 +4140,8 @@ export const shots: Shot[] = [
         await route.fulfill({ response, json: { ...json, items } });
       });
       await page.reload();
-      await page.getByRole("heading", { name: "Yesterday" }).waitFor();
+      // Main has no day names: wait for the cards instead.
+      await page.locator('button[aria-label^="Options for"]').first().waitFor();
       await page.waitForTimeout(800);
     },
     cleanup: unmockToday,
