@@ -26,6 +26,7 @@ export const commentsQuery = (itemId: string) =>
       const me = client.getQueryData(sessionQuery.queryKey)?.id;
       const mine = () => unsettled(`comment:${itemId}:`).filter((kept) => kept.by === me);
       let answer: CommentsResponse;
+      const asked = Date.now();
       try {
         answer = await api<CommentsResponse>(`/items/${itemId}/comments`);
       } catch (error) {
@@ -80,6 +81,17 @@ export const commentsQuery = (itemId: string) =>
       // An answer that was on its way while a comment was sent (or one the server read before the send landed) doesn't
       // have it yet: it stays in the thread until its own answer comes.
       const unsent = [...unsentComments.values()].filter((c) => c.itemId === itemId && !ids.has(c.id));
+      // Likewise one that landed after this answer was asked for: the server read the thread before it (a slow answer),
+      // and the copy here, if it is still in the thread, is the newest.
+      const current = client.getQueryData(commentsQuery(itemId).queryKey)?.comments;
+      for (const [id, landed] of landedAt) {
+        if (landed.itemId !== itemId) continue;
+        if (landed.at < asked) landedAt.delete(id);
+        else if (!ids.has(id) && !unsent.some((c) => c.id === id)) {
+          const kept = current?.find((c) => c.id === id);
+          if (kept && kept.itemId === itemId) unsent.push(kept);
+        }
+      }
       const comments = answer.comments.filter((c) => !gone.has(c.id));
       return unsent.length || gone.size ? { ...answer, comments: [...comments, ...unsent] } : answer;
     },
@@ -130,6 +142,8 @@ const withComments = (queryClient: QueryClient, itemId: string, change: (list: C
 
 /** Comments sent and not yet answered, as they are in the thread now (an edit updates them): see commentsQuery. */
 const unsentComments = new Map<string, Comment>();
+/** When each comment sent from this page landed: an answer asked for before then may lack it (see commentsQuery). */
+const landedAt = new Map<string, { at: number; itemId: string }>();
 
 const SEND_RETRIES = [1500, 4000];
 
@@ -226,6 +240,7 @@ function startSend(queryClient: QueryClient, itemId: string, id: string, body: s
           method: "POST",
           json: { id, body },
         });
+        landedAt.set(id, { at: Date.now(), itemId });
         const before = keptSend(id);
         // Deleted here meanwhile: kept until its delete is answered, so a page that goes first still deletes it.
         const kept = sentId(id, !before?.deleted);
@@ -483,6 +498,7 @@ export function editComment(queryClient: QueryClient, comment: Comment, text: st
 export function deleteComment(queryClient: QueryClient, comment: Comment) {
   if (!canEdit()) return;
   unsentComments.delete(comment.id);
+  landedAt.delete(comment.id);
   withComments(queryClient, comment.itemId, (list) => list.filter((c) => c.id !== comment.id));
   const put = () =>
     withComments(queryClient, comment.itemId, (list) =>
