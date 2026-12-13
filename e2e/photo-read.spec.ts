@@ -212,3 +212,28 @@ test("at the printer, a photo from Today's card brings the suggestion there, in 
   // Claude's guess lands on Today's own buttons, without opening the build (the list asks again while it looks).
   await expect(page.getByRole("radio", { name: /Spaghetti suggested/ })).toBeVisible({ timeout: 15_000 });
 });
+
+test("a camera photo still lands when a frame arrives while the camera is up @phone", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "The camera is for a touch phone");
+  const { itemId, attemptId } = await offTheBed(page, "Mini snowman");
+  await page.goto(`/builds/${itemId}`);
+  const entry = page.getByRole("listitem").filter({ hasText: "Attempt 1" }).first();
+  await entry.getByRole("button", { name: "Take photo" }).waitFor();
+  // The input the tap opened: on a phone the camera is another app, and this page keeps running behind it.
+  const input = await entry.getByTestId("camera-input").elementHandle();
+  expect(input).not.toBeNull();
+  await entry.getByRole("button", { name: "Take photo" }).click();
+
+  // Meanwhile the printer's frame arrives: the button goes (the attempt has a photo), and with it, once, the input.
+  await addPhoto(page, itemId, attemptId);
+  await expect(entry.getByRole("button", { name: "Take photo" })).toHaveCount(0, { timeout: 20_000 });
+
+  // The camera returns its photo to the input that was clicked.
+  const before = (await (await page.request.get(`/api/items/${itemId}`)).json()).item.photos.length;
+  await input?.setInputFiles("e2e/fixtures/tugboat.jpg");
+  await expect
+    .poll(async () => (await (await page.request.get(`/api/items/${itemId}`)).json()).item.photos.length, {
+      timeout: 20_000,
+    })
+    .toBe(before + 1);
+});

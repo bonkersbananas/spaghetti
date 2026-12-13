@@ -240,6 +240,9 @@ export function PrintingCard({
     // On Today a compact card that becomes the first turns into the big one: Today's AutoHeight grows the box, and
     // the new layout fades in here (the compact one leaves at once), so nothing slides through anything.
     <article className="bg-cream shadow-soft hover:shadow-raised hover:bg-lifted duration-fast relative h-full rounded-lg p-1.5 transition-shadow has-[a:focus-visible]:shadow-[var(--sg-ring)]">
+      {/* One camera input for the whole card, whichever layout it is in: the camera is another app on a phone, and
+          the card changing (the print ending, a photo read arriving) meanwhile must not unmount what the photo returns to. */}
+      {snapInput}
       <m.div
         key={swaps.current}
         initial={swaps.current > 0 && !reduce ? { opacity: 0 } : false}
@@ -438,14 +441,7 @@ export function PrintingCard({
               reasonHidden={inRow}
               pinned={desktop === "wide" || desktop === "stack"}
               // Offline a saved build can't be changed (decision 0005), as in the attempt sheet: no photo then.
-              snap={
-                readOnly ? undefined : (
-                  <>
-                    {snapButton}
-                    {snapInput}
-                  </>
-                )
-              }
+              snap={readOnly ? undefined : snapButton}
               className={cn(
                 "pointer-events-auto",
                 // A grid card (`pinned`) takes the room itself: its answer row is the foot, the rest above it.
@@ -512,7 +508,6 @@ export function PrintingCard({
                       </Button>
                     )}
                   </div>
-                  {snapInput}
                 </div>
               </div>
               {due && (
