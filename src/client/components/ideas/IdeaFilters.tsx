@@ -91,10 +91,10 @@ export function IdeaFilters({ modelCount, has, needs, model, onModel, uses, tag,
       {hidden > 0 && <MoreChip hidden={hidden} onClick={() => setExpanded(true)} />}
       {modelCount > 0 && shown.length > 0 && <ChipDivider />}
       {modelCount > 0 && (
-        <>
+        // From md the row wraps with no hairline: the two model chips keep together at its end, so "N more" ends the
+        // tags; on a phone they are simply the next chips in the scrolling row.
+        <span className={cn("contents", shown.length > 0 && "md:ml-auto md:flex md:shrink-0 md:gap-2")}>
           <ToggleChip
-            // From md the row wraps with no hairline: the model chips go to its end, so "N more" ends the tags.
-            className={cn(shown.length > 0 && "md:ml-auto")}
             selected={model === "model"}
             count={has}
             onClick={() => onModel(model === "model" ? null : "model")}
@@ -108,7 +108,7 @@ export function IdeaFilters({ modelCount, has, needs, model, onModel, uses, tag,
           >
             Needs designing
           </ToggleChip>
-        </>
+        </span>
       )}
     </ChipRow>
   );
