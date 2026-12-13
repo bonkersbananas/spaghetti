@@ -145,7 +145,8 @@ export function OffTheBed({
         )}
       </div>
       {onPick && (
-        <div className={cn(pinned && "flex flex-col gap-2.5 lg:order-last lg:mt-auto")}>
+        // data-off-bed-picker: the build page's action bar steps aside while this is on screen (decision 0103).
+        <div data-off-bed-picker="" className={cn(pinned && "flex flex-col gap-2.5 lg:order-last lg:mt-auto")}>
           <OutcomePicker
             value={picked}
             onChange={(outcome) => {

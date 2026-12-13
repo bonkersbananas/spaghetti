@@ -4,6 +4,7 @@ import { beganAsIdea } from "@shared/deleted";
 import { MAX_NOTE } from "@shared/item-words";
 import { modelOf } from "@shared/model-mark";
 import { attemptPartsLabel } from "@shared/parts";
+import { isOffTheBed } from "@shared/print-progress";
 import { recipesFor, settingsMaterial } from "@shared/recipes";
 import { fullTime, inlineTime } from "@shared/time";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -73,6 +74,7 @@ import { useAnswerHere } from "@/lib/answer-here";
 import { deleteAttempt, finishBuild, heroPhoto, reopenBuild, setCover, shelveBuild } from "@/lib/builds";
 import { useCaptureHere } from "@/lib/capture";
 import { ariaShortcuts, shortcutCaps, useHotkeys } from "@/lib/hotkeys";
+import { useSelectorInView } from "@/lib/in-view";
 import { useItemFields } from "@/lib/item-fields";
 import { useReplayItemFiles } from "@/lib/item-file-store";
 import {
@@ -314,6 +316,11 @@ function Build({ item }: { item: ItemView }) {
   // A model or slicer file picked from the Files section (a drop on the build starts an attempt, above).
   const filePicker = useItemFilePicker(item, item.files ?? []);
   const primary = () => openSheet(printing?.id ?? null);
+  // The card of a print off the bed asks with its own outcomes: while they are on screen the phone's bar steps aside.
+  const offBedPickerShown = useSelectorInView(
+    "[data-off-bed-picker]",
+    bodyShown && !isDesktop && !!printing && isOffTheBed(printing),
+  );
   // The phone's "How did it go?" opens the answer sheet that walks the prints waiting (decision 0086); the rest of the page keeps its own.
   const answerHere = useAnswerHere();
   const [selected, setSelected] = useState<string | null>(linkedAttempt ?? null);
@@ -1117,9 +1124,10 @@ function Build({ item }: { item: ItemView }) {
         )}
 
         {/* A print on the bed is asked about here, within thumb reach, printing or off the bed and waiting (decision
-            0103): the card of one off the bed keeps its three outcomes, about four screens down on a long build, and
-            this opens the same answer sheet as while it prints. */}
-        {bodyShown && !isDesktop && (active || printing) && (
+            0103). One question, never two: the card of a print off the bed asks with its three outcomes, about four
+            screens down on a long build, and while those are on screen the bar steps aside; elsewhere on the page it
+            leads to the same answer as the card. */}
+        {bodyShown && !isDesktop && (active || printing) && !offBedPickerShown && (
           <ActionBar surface="tray">
             {finishNext ? (
               // As the idea's bar: the second action a quiet word on the left, the one primary on the thumb's side.

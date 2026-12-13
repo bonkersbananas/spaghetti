@@ -497,9 +497,9 @@ test("a build of many attempts folds its earliest steps in the trail, and the fo
     });
   await page.goto(`/builds/${id}`);
   const trail = page.getByRole("group", { name: /^14 attempts/ });
-  // One row: the newest five and a step for the nine before them on a phone, the newest seven and the seven before on a
-  // laptop (eight rounds to a row there, decision 0103).
-  const [shown, folded] = isMobile ? [5, 9] : [7, 7];
+  // One row: the newest five and a step for the nine before them on a phone, the newest six and the eight before on a
+  // laptop (seven rounds to a row there, decision 0103).
+  const [shown, folded] = isMobile ? [5, 9] : [6, 8];
   await expect(trail.getByRole("button", { name: /^Attempt \d+: partly$/ })).toHaveCount(shown);
   await expect(trail.getByRole("button", { name: "Attempt 1: partly" })).toHaveCount(0);
   await trail.getByRole("button", { name: `Show ${folded} earlier attempts` }).click();

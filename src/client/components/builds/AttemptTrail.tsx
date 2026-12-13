@@ -47,10 +47,11 @@ const stepRings: Record<Step, string> = {
 
 /**
  * Steps shown at most, a folded "+5" included; tapping that one shows them all. One row: six 48 px steps on a phone
- * (390 px), eight 36 px ones in the desktop's left column (about 390 px wide at 1280, 460 at 1440), so a long build's
- * trail stays reference and doesn't outshout the story.
+ * (390 px); seven 36 px ones in the desktop's left column, each with 16 px of thread to the next so it reads as a path
+ * (7 × 52 = 364 px: the column is about 390 px wide at 1280, 445 at 1440), so a long build's trail stays reference and
+ * doesn't outshout the story.
  */
-const MAX_STEPS = { phone: 6, desktop: 8 } as const;
+const MAX_STEPS = { phone: 6, desktop: 7 } as const;
 
 /**
  * The outcome strip as a control (the build page's summary): the build's attempts as a trail, oldest first, each step
@@ -78,7 +79,7 @@ export function AttemptTrail({ attempts, onPick, selected, className }: AttemptT
     cn(
       "relative flex flex-col items-center",
       desktop
-        ? "px-1 before:top-4.5 before:w-1 after:top-4.5 after:w-1"
+        ? "px-2 before:top-4.5 before:w-2 after:top-4.5 after:w-2"
         : "px-1.5 before:top-6 before:w-1.5 after:top-6 after:w-1.5",
       "before:bg-ink/10 after:bg-ink/10 before:absolute before:left-0 before:h-0.5 before:-translate-y-1/2 after:absolute after:right-0 after:h-0.5 after:-translate-y-1/2",
       index === 0 && "before:hidden",
@@ -98,7 +99,7 @@ export function AttemptTrail({ attempts, onPick, selected, className }: AttemptT
   return (
     <fieldset
       aria-label={outcomeSentence(attempts)}
-      className={cn("m-0 flex min-w-0 flex-wrap gap-y-2 border-0 p-0", desktop ? "-mx-1" : "-mx-1.5", className)}
+      className={cn("m-0 flex min-w-0 flex-wrap gap-y-2 border-0 p-0", desktop ? "-mx-2" : "-mx-1.5", className)}
     >
       {hidden > 0 && (
         <div className={thread(0)}>
