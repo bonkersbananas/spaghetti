@@ -84,8 +84,9 @@ export const commentsQuery = (itemId: string) =>
       // Likewise one that landed after this answer was asked for: the server read the thread before it (a slow answer),
       // and the copy here, if it is still in the thread, is the newest.
       const current = client.getQueryData(commentsQuery(itemId).queryKey)?.comments;
-      for (const [id, at] of landedAt) {
-        if (at < asked) landedAt.delete(id);
+      for (const [id, landed] of landedAt) {
+        if (landed.itemId !== itemId) continue;
+        if (landed.at < asked) landedAt.delete(id);
         else if (!ids.has(id) && !unsent.some((c) => c.id === id)) {
           const kept = current?.find((c) => c.id === id);
           if (kept && kept.itemId === itemId) unsent.push(kept);
@@ -142,7 +143,7 @@ const withComments = (queryClient: QueryClient, itemId: string, change: (list: C
 /** Comments sent and not yet answered, as they are in the thread now (an edit updates them): see commentsQuery. */
 const unsentComments = new Map<string, Comment>();
 /** When each comment sent from this page landed: an answer asked for before then may lack it (see commentsQuery). */
-const landedAt = new Map<string, number>();
+const landedAt = new Map<string, { at: number; itemId: string }>();
 
 const SEND_RETRIES = [1500, 4000];
 
@@ -239,7 +240,7 @@ function startSend(queryClient: QueryClient, itemId: string, id: string, body: s
           method: "POST",
           json: { id, body },
         });
-        landedAt.set(id, Date.now());
+        landedAt.set(id, { at: Date.now(), itemId });
         const before = keptSend(id);
         // Deleted here meanwhile: kept until its delete is answered, so a page that goes first still deletes it.
         const kept = sentId(id, !before?.deleted);
