@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { IdeaCard, type UpNextMenu } from "@/components/ideas/IdeaCard";
 import { IdeaTile } from "@/components/ideas/IdeaTile";
+import { DayLine } from "@/components/ui/DayLine";
 import { FoldButton } from "@/components/ui/FoldButton";
 import { Reflow } from "@/components/ui/Reflow";
 import { Section } from "@/components/ui/Section";
@@ -93,6 +94,8 @@ export function IdeaGroups({ items, person, via, menuFor, landed, section, filte
   );
   const byId = new Map(items.map((item) => [item.id, item]));
   const cards = grouped.cards.flatMap(({ id }) => byId.get(id) ?? []);
+  // Three evenings at an event make fifty cards: once they span two days or more, each day says which it is.
+  const days = grouped.days.length > 1 ? grouped.days : [];
 
   // A card's menu put an idea back in the inbox (U on an Up next card): if it lands in a fold, the fold opens for it.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only a new `reveal` asks.
@@ -137,7 +140,8 @@ export function IdeaGroups({ items, person, via, menuFor, landed, section, filte
     };
   }, [key, returning]);
 
-  const cardLevel = section;
+  // Under day lines the cards' titles go one level down, as tiles go under their group's heading.
+  const cardLevel = (days.length ? section + 1 : section) as 2 | 3 | 4;
   const tileLevel = (section + 1) as 3 | 4;
   // Runs of small groups share rows from md (decision 0098: IdeaGroups' `isSmall`); a big group is a block of its own.
   const blocks = grouped.groups.reduce<Array<Array<{ group: (typeof grouped.groups)[number]; index: number }>>>(
@@ -216,6 +220,27 @@ export function IdeaGroups({ items, person, via, menuFor, landed, section, filte
       </Section>
     );
   };
+  const drawCards = (list: ItemView[]) => (
+    <ul
+      data-picks
+      aria-label="Ideas"
+      className="relative grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-5 xl:grid-cols-4"
+    >
+      <Reflow key={filterKey}>
+        {list.map((item) => (
+          <IdeaCard
+            key={item.id}
+            item={item}
+            person={person(item)}
+            via={via(item)}
+            landing={landed(item)}
+            headingLevel={cardLevel}
+            menu={menuFor(item)}
+          />
+        ))}
+      </Reflow>
+    </ul>
+  );
   return (
     <div
       ref={root}
@@ -226,26 +251,24 @@ export function IdeaGroups({ items, person, via, menuFor, landed, section, filte
         if (id) openedFrom.set(key, id);
       }}
     >
-      {cards.length > 0 && (
-        <ul
-          data-picks
-          aria-label="Ideas"
-          className="relative grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-5 xl:grid-cols-4"
-        >
-          <Reflow key={filterKey}>
-            {cards.map((item) => (
-              <IdeaCard
-                key={item.id}
-                item={item}
-                person={person(item)}
-                via={via(item)}
-                landing={landed(item)}
-                headingLevel={cardLevel}
-                menu={menuFor(item)}
-              />
-            ))}
-          </Reflow>
-        </ul>
+      {days.length > 0 ? (
+        <div className="flex flex-col gap-6 md:gap-8">
+          {days.map((day) => {
+            const dayCards = day.cards.flatMap(({ id }) => byId.get(id) ?? []);
+            return (
+              dayCards.length > 0 && (
+                <div key={day.key} className="flex flex-col gap-2.5 md:gap-3">
+                  <DayLine as={`h${section}`} id={`day-${day.key}`}>
+                    {day.label}
+                  </DayLine>
+                  {drawCards(dayCards)}
+                </div>
+              )
+            );
+          })}
+        </div>
+      ) : (
+        cards.length > 0 && drawCards(cards)
       )}
       {blocks.map((block) =>
         block.length === 1 && !isSmall(block[0]?.group.tiles.length ?? 0) ? (

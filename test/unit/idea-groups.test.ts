@@ -12,6 +12,26 @@ const shape = <T extends { name: string }>(g: { cards: T[]; groups: Array<{ labe
 });
 
 describe("grouping the inbox by when ideas came in", () => {
+  it("cuts this week's cards by Stockholm day, in the app's day words", () => {
+    const grouped = groupIdeas(
+      [
+        idea("this morning", NOW - HOUR),
+        idea("just after midnight", Date.parse("2026-12-02T23:10:00Z")),
+        idea("late wednesday", Date.parse("2026-12-02T22:50:00Z")),
+        idea("wednesday", Date.parse("2026-12-02T09:00:00Z")),
+        idea("monday", Date.parse("2026-11-30T08:00:00Z")),
+        idea("last wednesday", Date.parse("2026-11-25T12:00:00Z")),
+      ],
+      NOW,
+    );
+    expect(grouped.days.map((day) => [day.key, day.label, names(day.cards)])).toEqual([
+      ["2026-12-03", "Today", ["this morning", "just after midnight"]],
+      ["2026-12-02", "Yesterday", ["late wednesday", "wednesday"]],
+      ["2026-11-30", "Monday", ["monday"]],
+    ]);
+    expect(names(grouped.cards)).toEqual(grouped.days.flatMap((day) => names(day.cards)));
+  });
+
   it("makes cards of the newest, then this week, last week and each earlier month, newest first", () => {
     const grouped = groupIdeas(
       [
@@ -102,7 +122,7 @@ describe("grouping the inbox by when ideas came in", () => {
   });
 
   it("an empty inbox has no groups", () => {
-    expect(groupIdeas([], NOW)).toEqual({ cards: [], groups: [] });
+    expect(groupIdeas([], NOW)).toEqual({ cards: [], days: [], groups: [] });
   });
 
   it("names the day it was cut on, which changes at Stockholm midnight", () => {

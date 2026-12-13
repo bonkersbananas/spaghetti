@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { Card, PhotoDots } from "@/components/ui/Card";
 import { Chip } from "@/components/ui/Chip";
 import { ClaudeLine } from "@/components/ui/ClaudeLine";
+import { DayLine } from "@/components/ui/DayLine";
 import { FoldButton } from "@/components/ui/FoldButton";
 import { FootButton } from "@/components/ui/FootButton";
 import * as Icons from "@/components/ui/icons";
@@ -346,6 +347,41 @@ export function CardSection() {
           />
           <PrintTile link={{ to: "/styleguide" }} note="Hook for the bike helmet" meta="Oct 31" />
         </ul>
+      </div>
+      <div className="mt-10">
+        <Label>
+          This week's cards by day (Ideas, decision 0102): once this week's full cards span two days or more, a quiet
+          `DayLine` ("Today", "Yesterday", "Saturday", by Stockholm's calendar) heads each day's run of cards and spans
+          the grid's columns. A label in the small faint face, sentence case so it never reads as a group's overline; no
+          rule, nothing sticky
+        </Label>
+        <div className="flex flex-col gap-6 md:gap-8">
+          <div className="flex flex-col gap-2.5 md:gap-3">
+            <DayLine as="h3">Today</DayLine>
+            <div className="grid grid-cols-2 items-start gap-3 md:grid-cols-4 md:gap-5">
+              <Card
+                photo={{ src: vasePhoto, alt: "A gold silk-PLA vase" }}
+                title="Spiral vase"
+                meta="1 h ago"
+                person={people[0]}
+                aspect="portrait"
+              />
+              <Card note="Cable clip for the desk leg" meta="3 h ago" person={people[1]} aspect="portrait" />
+            </div>
+          </div>
+          <div className="flex flex-col gap-2.5 md:gap-3">
+            <DayLine as="h3">Saturday</DayLine>
+            <div className="grid grid-cols-2 items-start gap-3 md:grid-cols-4 md:gap-5">
+              <Card
+                photo={{ src: dragonPhoto, alt: "A red articulated dragon on the print bed" }}
+                title="Articulated dragon"
+                meta="2 days ago"
+                person={people[0]}
+                aspect="portrait"
+              />
+            </div>
+          </div>
+        </div>
       </div>
       <div className="mt-10">
         <Label>

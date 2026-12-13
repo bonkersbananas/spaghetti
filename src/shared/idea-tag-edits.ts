@@ -1,4 +1,4 @@
-import { cleanTag, MAX_TAGS, type TagUse, tagKey } from "./idea-tags.ts";
+import { cleanTag, MAX_TAGS, type TagUse, tagKey, tagUses } from "./idea-tags.ts";
 
 /* Changing an idea's tags and offering them (decision 0100): kept apart from idea-tags.ts, which every first load reads. */
 
@@ -26,4 +26,19 @@ export function tagOffers(uses: readonly TagUse[], typed: string, own: readonly 
   const starts = open.filter((use) => use.key.startsWith(key));
   const holds = open.filter((use) => !use.key.startsWith(key) && use.key.includes(key));
   return [...starts, ...holds].slice(0, most);
+}
+
+/**
+ * The tags in use, the most recently used first: by the newest idea or build that carries each (then most used, then
+ * by name). Capture offers the first few of these (at an event the tag of the last capture leads), the rest a tap away.
+ */
+export function recentTagUses(items: readonly { tags?: readonly string[]; createdAt: number }[]): TagUse[] {
+  const latest = new Map<string, number>();
+  for (const item of items) {
+    for (const tag of item.tags ?? []) {
+      const key = tagKey(tag);
+      if (key && item.createdAt > (latest.get(key) ?? -Infinity)) latest.set(key, item.createdAt);
+    }
+  }
+  return tagUses(items).sort((a, b) => (latest.get(b.key) ?? 0) - (latest.get(a.key) ?? 0));
 }

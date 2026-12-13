@@ -599,6 +599,21 @@ let deletedKinds: DeletedKinds | undefined;
 /** The build the "no attempts yet" shot makes, and removes again. */
 const NO_ATTEMPTS_BUILD = "5eed0000-0000-4000-8000-0000000b0b01";
 
+/** Six more tags on the seed's ideas (fourteen in use), for capture's tag line at an event (decision 0102). */
+async function manyTags(page: Page) {
+  const extra = ["Garden", "Bathroom", "Toys", "Spares", "Cosplay", "Car"];
+  await page.route(/\/api\/items\?stage=idea/, async (route) => {
+    const response = await route.fetch();
+    const json = (await response.json()) as { items: Array<{ tags?: string[] }> };
+    const items = json.items.map((item, index) =>
+      index >= 8 && index < 8 + extra.length * 2
+        ? { ...item, tags: [...(item.tags ?? []), extra[(index - 8) % extra.length] as string] }
+        : item,
+    );
+    await route.fulfill({ response, json: { ...json, items } });
+  });
+}
+
 /** Ideas remember their tag filter on the device: the next shot starts without it. */
 async function forgetTagFilter(page: Page) {
   await page.evaluate(() => localStorage.removeItem("spaghetti:ideas-tag-filter"));
@@ -4519,6 +4534,61 @@ export const shots: Shot[] = [
       await page.waitForTimeout(400);
     },
     cleanup: async (page) => {
+      await page.evaluate(() => {
+        localStorage.removeItem("spaghetti:capture-tags");
+        localStorage.removeItem("spaghetti:capture-draft");
+      });
+    },
+  },
+  {
+    // Capture's tag line at an event, with fourteen tags in use (decision 0102): the five used most lately, then
+    // "N more", which opens the rest in place. The seed's ideas get six more tags here.
+    name: "capture-tag-many",
+    path: "/ideas",
+    width: 390,
+    why: "the sheet with a keyboard's room is the phone's",
+    prepare: async (page) => {
+      await manyTags(page);
+      await page.reload();
+      await page.getByRole("button", { name: "New idea" }).first().click();
+      const sheet = page.getByRole("dialog");
+      await sheet.waitFor();
+      await sheet.getByRole("textbox", { name: "Note" }).fill("Lanyard clip that doesn't spin");
+      await page.waitForTimeout(700);
+      await sheet.getByRole("button", { name: "Tag", exact: true }).click();
+      await sheet.getByRole("group", { name: "Tags in use" }).waitFor();
+      await page.waitForTimeout(400);
+    },
+    cleanup: async (page) => {
+      await page.unroute(/\/api\/items\?stage=idea/);
+      await page.evaluate(() => {
+        localStorage.removeItem("spaghetti:capture-tags");
+        localStorage.removeItem("spaghetti:capture-draft");
+      });
+    },
+  },
+  {
+    // The same, with "N more" tapped: every tag in use, in place, the field still open.
+    name: "capture-tag-many-open",
+    path: "/ideas",
+    width: 390,
+    why: "the sheet with a keyboard's room is the phone's",
+    prepare: async (page) => {
+      await manyTags(page);
+      await page.reload();
+      await page.getByRole("button", { name: "New idea" }).first().click();
+      const sheet = page.getByRole("dialog");
+      await sheet.waitFor();
+      await sheet.getByRole("textbox", { name: "Note" }).fill("Lanyard clip that doesn't spin");
+      await page.waitForTimeout(700);
+      await sheet.getByRole("button", { name: "Tag", exact: true }).click();
+      await sheet.getByRole("group", { name: "Tags in use" }).waitFor();
+      const more = sheet.getByRole("button", { name: /^\d+ more$/ });
+      if (await more.count()) await more.click();
+      await page.waitForTimeout(400);
+    },
+    cleanup: async (page) => {
+      await page.unroute(/\/api\/items\?stage=idea/);
       await page.evaluate(() => {
         localStorage.removeItem("spaghetti:capture-tags");
         localStorage.removeItem("spaghetti:capture-draft");

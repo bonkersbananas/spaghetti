@@ -2,7 +2,7 @@ import { tagOffers } from "@shared/idea-tag-edits";
 import { cleanTag, MAX_TAG_LENGTH, type TagUse, tagKey } from "@shared/idea-tags";
 import { useEffect, useId, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
-import { ToggleChip } from "./Chip";
+import { collapseChips, MoreChip, ToggleChip } from "./Chip";
 import { ChipRow } from "./FilterChips";
 import { Hash } from "./Hash";
 
@@ -28,6 +28,12 @@ interface TagFieldProps {
   onAdd: (tag: string) => void;
   /** It is done: Escape, or the focus left it. */
   onClose: () => void;
+  /**
+   * With nothing typed, offer only the first this many of `uses` and "N more" after them, which shows the rest in place
+   * (capture, whose `uses` are the most recently used first: every tag in use filled half a phone's sheet). Unset, the
+   * eight most used.
+   */
+  fold?: number;
   className?: string;
 }
 
@@ -36,7 +42,7 @@ interface TagFieldProps {
  * as chips, those that match what is typed first. A chip adds its tag in one tap and the line closes; Enter adds what is
  * typed and leaves the line open for another; Escape closes it, and leaving it adds what is typed and closes it. Loaded when it opens.
  */
-export default function TagField({ uses, own, onAdd, onClose, className }: TagFieldProps) {
+export default function TagField({ uses, own, onAdd, onClose, fold, className }: TagFieldProps) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
   const [typed, setTyped] = useState("");
@@ -44,7 +50,12 @@ export default function TagField({ uses, own, onAdd, onClose, className }: TagFi
   // The limit is said before it bites: the field stops at it, so the last few characters show how many are left.
   const length = [...cleanTag(typed)].length;
   const nearLimit = length >= MAX_TAG_LENGTH - 6;
-  const offers = tagOffers(uses, typed, own);
+  const [unfolded, setUnfolded] = useState(false);
+  const folds = fold !== undefined && !tagKey(typed);
+  const matches = tagOffers(uses, typed, own, folds ? Number.POSITIVE_INFINITY : undefined);
+  const { shown: offers, hidden } = folds
+    ? collapseChips(matches, { visible: fold, picked: () => false, expanded: unfolded })
+    : { shown: matches, hidden: 0 };
   useEffect(() => {
     input.current?.focus({ preventScroll: true });
   }, []);
@@ -111,6 +122,17 @@ export default function TagField({ uses, own, onAdd, onClose, className }: TagFi
               {use.label}
             </ToggleChip>
           ))}
+          {hidden > 0 && (
+            <MoreChip
+              hidden={hidden}
+              // Keeps the focus in the line, as a chip's tap does: "N more" is part of picking, not leaving it.
+              onPointerDown={(event) => event.preventDefault()}
+              onClick={() => {
+                setUnfolded(true);
+                input.current?.focus({ preventScroll: true });
+              }}
+            />
+          )}
         </ChipRow>
       )}
     </div>

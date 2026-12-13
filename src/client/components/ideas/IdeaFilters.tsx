@@ -48,13 +48,13 @@ interface IdeaFiltersProps {
   uses: readonly TagUse[];
   tag: TagFilter | null;
   onTag: (filter: TagFilter | null) => void;
-  /** The tag on when the page opened: it leads the row. */
+  /** The tag on when the page opened: it leads the tags. */
   lead: string | null;
 }
 
 /**
- * Ideas' filter row (decision 0100, amending 0092): "Has a model" and "Needs designing", then the tags the inbox uses,
- * most used first, the first five and "N more". A tag's tap shows only its ideas, a second tap shows everything again;
+ * Ideas' filter row (decision 0100, amending 0092): the tags the inbox uses, most used first (the one on when the page
+ * opened leading), the first five and "N more", then "Has a model" and "Needs designing". A tag's tap shows only its ideas, a second tap shows everything again;
  * "all but" is offered in words by the `TagNote` under the row once a tag is on.
  */
 export function IdeaFilters({ modelCount, has, needs, model, onModel, uses, tag, onTag, lead }: IdeaFiltersProps) {
@@ -65,8 +65,6 @@ export function IdeaFilters({ modelCount, has, needs, model, onModel, uses, tag,
     picked: (use) => use.key === tag?.key,
     expanded,
   });
-  const leading = lead ? shown.filter((use) => use.key === lead) : [];
-  const rest = shown.filter((use) => use.key !== lead || !leading.length);
   const chip = (use: TagUse) => (
     <TagFilterChip
       key={use.key}
@@ -87,8 +85,10 @@ export function IdeaFilters({ modelCount, has, needs, model, onModel, uses, tag,
   return (
     // No padding of its own from md, where the row sits on the heading's baseline as the old group did.
     <ChipRow label="Filter ideas" className="min-w-0 flex-1 md:py-0">
-      {leading.map(chip)}
-      {leading.length > 0 && <ChipDivider />}
+      {/* The tags lead: on a phone the row scrolls, and the model chips are two of a kind people find past them. */}
+      {shown.map(chip)}
+      {hidden > 0 && <MoreChip hidden={hidden} onClick={() => setExpanded(true)} />}
+      {modelCount > 0 && shown.length > 0 && <ChipDivider />}
       {modelCount > 0 && (
         <>
           <ToggleChip
@@ -107,9 +107,6 @@ export function IdeaFilters({ modelCount, has, needs, model, onModel, uses, tag,
           </ToggleChip>
         </>
       )}
-      {modelCount > 0 && rest.length > 0 && <ChipDivider />}
-      {rest.map(chip)}
-      {hidden > 0 && <MoreChip hidden={hidden} onClick={() => setExpanded(true)} />}
     </ChipRow>
   );
 }
