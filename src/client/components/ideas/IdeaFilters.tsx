@@ -3,6 +3,7 @@ import { useState } from "react";
 import { collapseChips, MoreChip, ToggleChip } from "@/components/ui/Chip";
 import { ChipDivider, ChipRow } from "@/components/ui/FilterChips";
 import { TagFilterChip } from "@/components/ui/TagFilter";
+import { cn } from "@/lib/cn";
 import { scrollBehavior } from "@/lib/motion";
 
 /** How many tags the row shows before "N more": a long list never pushes the inbox down (decision 0100). */
@@ -92,6 +93,8 @@ export function IdeaFilters({ modelCount, has, needs, model, onModel, uses, tag,
       {modelCount > 0 && (
         <>
           <ToggleChip
+            // From md the row wraps with no hairline: the model chips go to its end, so "N more" ends the tags.
+            className={cn(shown.length > 0 && "md:ml-auto")}
             selected={model === "model"}
             count={has}
             onClick={() => onModel(model === "model" ? null : "model")}

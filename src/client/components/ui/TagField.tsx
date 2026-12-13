@@ -29,13 +29,16 @@ interface TagFieldProps {
   /** It is done: Escape, or the focus left it. */
   onClose: () => void;
   /**
-   * With nothing typed, offer only the first this many of `uses` and "N more" after them, which shows the rest in place
-   * (capture, whose `uses` are the most recently used first: every tag in use filled half a phone's sheet). Unset, the
-   * eight most used.
+   * With nothing typed, offer only the first this many of `uses` and "N more" after them, which shows the rest in place,
+   * alphabetically, with no counts (capture, whose `uses` are the most recently used first: every tag in use filled half
+   * a phone's sheet); "N more" only when it hides four or more. Unset, the eight most used, with counts.
    */
   fold?: number;
   className?: string;
 }
+
+/** "N more" hides at least this many: fewer show in full. */
+const MIN_FOLDED = 4;
 
 /**
  * Adding a tag (decision 0100): a quiet line that reads like the "for" line ("tag ___"), with the tags in use under it
@@ -53,9 +56,15 @@ export default function TagField({ uses, own, onAdd, onClose, fold, className }:
   const [unfolded, setUnfolded] = useState(false);
   const folds = fold !== undefined && !tagKey(typed);
   const matches = tagOffers(uses, typed, own, folds ? Number.POSITIVE_INFINITY : undefined);
-  const { shown: offers, hidden } = folds
-    ? collapseChips(matches, { visible: fold, picked: () => false, expanded: unfolded })
-    : { shown: matches, hidden: 0 };
+  // A fold is worth its tap only when it hides four or more: up to `fold + 3` show in full. Past the first few, which are
+  // in the order given (the most recent), the rest are alphabetical: no ranking to read into them.
+  const worthFolding = folds && matches.length - fold >= MIN_FOLDED;
+  const ordered = folds
+    ? [...matches.slice(0, fold), ...matches.slice(fold).sort((a, b) => a.label.localeCompare(b.label, "en"))]
+    : matches;
+  const { shown: offers, hidden } = worthFolding
+    ? collapseChips(ordered, { visible: fold, picked: () => false, expanded: unfolded })
+    : { shown: ordered, hidden: 0 };
   useEffect(() => {
     input.current?.focus({ preventScroll: true });
   }, []);
@@ -111,7 +120,8 @@ export default function TagField({ uses, own, onAdd, onClose, fold, className }:
           {offers.map((use) => (
             <ToggleChip
               key={use.key}
-              count={use.count}
+              // Folded (capture's recent first) the counts would read as a shuffled ranking: none.
+              count={fold === undefined ? use.count : undefined}
               onPointerDown={(event) => event.preventDefault()}
               onClick={() => {
                 onAdd(use.label);

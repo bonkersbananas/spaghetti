@@ -72,7 +72,7 @@ export function TagsSection() {
     <Section
       id="tags"
       title="Tags"
-      note="Short words people give an idea, only if they want to (40C3, Gifts, Kitchen), to narrow the inbox by. On an idea the tags are a line of TagChips above the title's chips: facts, soft pills after a faint #, the cross takes one off with no undo. TagButton is the quiet way to add one (no ring: the dashed ring is for offers to take); it opens TagField, a line like the “for” line with the tags in use under it (in capture the five used most lately, then “N more” that shows the rest in place). A TagOffer is a suggested tag (decision 0101): the dashed offer “+ 40C3” before it, one tap takes it, the cross dismisses it for good; Claude's carries its sparkle, and the tooltip says where each came from. On Ideas the TagFilterChips lead the filter row, most used first, with a divider before “Has a model” (decision 0102): a tap shows only its ideas (the ink pill), a second tap shows everything; the FilterNote under the row says what is hidden and offers the other way, “all but”, in words."
+      note="Short words people give an idea, only if they want to (40C3, Gifts, Kitchen), to narrow the inbox by. On an idea the tags are a line of TagChips above the title's chips: facts, soft pills after a faint #, the cross takes one off with no undo. TagButton is the quiet way to add one (no ring: the dashed ring is for offers to take); it opens TagField, a line like the “for” line with the tags in use under it (in capture the five used most lately, without counts, then “N more” that shows the rest in place, alphabetically, when it hides four or more). A TagOffer is a suggested tag (decision 0101): the dashed offer “+ 40C3” before it, one tap takes it, the cross dismisses it for good; Claude's carries its sparkle, and the tooltip says where each came from. On Ideas the TagFilterChips lead the filter row, most used first, with a divider before “Has a model” (decision 0102): a tap shows only its ideas (the ink pill), a second tap shows everything; the FilterNote under the row says what is hidden and offers the other way, “all but”, in words."
     >
       <div className="grid grid-cols-1 gap-8 md:grid-cols-2">
         <Panel className="flex flex-col gap-3">
@@ -104,7 +104,7 @@ export function TagsSection() {
               onClose={() => setAdding(false)}
             />
           )}
-          <Label>In capture: the five used most lately, the rest in place behind “N more”</Label>
+          <Label>In capture: the five used most lately, the rest (A–Z) in place behind “N more”</Label>
           <CaptureFold />
           <Label>Suggested (words, burst, Claude)</Label>
           <div className="flex flex-wrap items-center gap-1.5">

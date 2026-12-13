@@ -6,7 +6,6 @@ import { Button } from "@/components/ui/Button";
 import { Card, PhotoDots } from "@/components/ui/Card";
 import { Chip } from "@/components/ui/Chip";
 import { ClaudeLine } from "@/components/ui/ClaudeLine";
-import { DayLine } from "@/components/ui/DayLine";
 import { FoldButton } from "@/components/ui/FoldButton";
 import { FootButton } from "@/components/ui/FootButton";
 import * as Icons from "@/components/ui/icons";
@@ -350,14 +349,13 @@ export function CardSection() {
       </div>
       <div className="mt-10">
         <Label>
-          This week's cards by day (Ideas, decision 0102): once this week's full cards span two days or more, a quiet
-          `DayLine` ("Today", "Yesterday", "Saturday", by Stockholm's calendar) heads each day's run of cards and spans
-          the grid's columns. A label in the small faint face, sentence case so it never reads as a group's overline; no
-          rule, nothing sticky
+          This week's cards by day (Ideas, decision 0102): in a busy week (nine cards or more, over two days or more)
+          each day's cards sit under its name in the overline the older groups use (`Section size="overline"`), so Today
+          · Yesterday · Monday · Last week read as one timeline; the cards of an earlier day say their time of day,
+          today's how long ago. A quiet week has no day names
         </Label>
-        <div className="flex flex-col gap-6 md:gap-8">
-          <div className="flex flex-col gap-2.5 md:gap-3">
-            <DayLine as="h3">Today</DayLine>
+        <div className="flex flex-col gap-8 md:gap-10">
+          <GroupSection id="styleguide-day-today" as="h3" size="overline" title="Today">
             <div className="grid grid-cols-2 items-start gap-3 md:grid-cols-4 md:gap-5">
               <Card
                 photo={{ src: vasePhoto, alt: "A gold silk-PLA vase" }}
@@ -368,19 +366,18 @@ export function CardSection() {
               />
               <Card note="Cable clip for the desk leg" meta="3 h ago" person={people[1]} aspect="portrait" />
             </div>
-          </div>
-          <div className="flex flex-col gap-2.5 md:gap-3">
-            <DayLine as="h3">Saturday</DayLine>
+          </GroupSection>
+          <GroupSection id="styleguide-day-saturday" as="h3" size="overline" title="Saturday">
             <div className="grid grid-cols-2 items-start gap-3 md:grid-cols-4 md:gap-5">
               <Card
                 photo={{ src: dragonPhoto, alt: "A red articulated dragon on the print bed" }}
                 title="Articulated dragon"
-                meta="2 days ago"
+                meta="9:14 PM"
                 person={people[0]}
                 aspect="portrait"
               />
             </div>
-          </div>
+          </GroupSection>
         </div>
       </div>
       <div className="mt-10">

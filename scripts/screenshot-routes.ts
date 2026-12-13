@@ -4098,9 +4098,31 @@ export const shots: Shot[] = [
   },
   { name: "ideas-full", path: "/ideas", fullPage: true },
   {
-    // This week's cards over three days (decision 0102): "Today", "Yesterday" and "Monday" over their runs of cards.
-    // The seed's third idea of today is moved to yesterday.
-    name: "ideas-week-days",
+    // A quiet week over three days (decision 0102): five cards, no day names (each card's time says when). The seed's
+    // third idea of today is moved to yesterday.
+    name: "ideas-week-quiet",
+    path: "/ideas",
+    fullPage: true,
+    prepare: async (page) => {
+      await page.route(/\/api\/items\?stage=idea/, async (route) => {
+        const response = await route.fetch();
+        const json = (await response.json()) as { items: Array<{ createdAt: number; upNext: number | null }> };
+        const moved = json.items.filter((item) => item.upNext === null)[2];
+        const items = json.items.map((item) =>
+          item === moved ? { ...item, createdAt: item.createdAt - 24 * 3_600_000 } : item,
+        );
+        await route.fulfill({ response, json: { ...json, items } });
+      });
+      await page.reload();
+      await page.locator('button[aria-label^="Options for"]').first().waitFor();
+      await page.waitForTimeout(800);
+    },
+    cleanup: unmockToday,
+  },
+  {
+    // A busy week (decision 0102): eleven cards over three days, as at an event, each day under its overline. The
+    // seed's ideas after today's two are moved to yesterday (three) and Monday (six).
+    name: "ideas-week-busy",
     path: "/ideas",
     fullPage: true,
     prepare: async (page) => {
@@ -4108,15 +4130,17 @@ export const shots: Shot[] = [
         const response = await route.fetch();
         const json = (await response.json()) as { items: Array<{ createdAt: number; upNext: number | null }> };
         const rest = json.items.filter((item) => item.upNext === null);
-        const moved = rest[2];
-        const items = json.items.map((item) =>
-          item === moved ? { ...item, createdAt: item.createdAt - 24 * 3_600_000 } : item,
-        );
+        const HOUR = 3_600_000;
+        const at = new Map<object, number>();
+        rest.forEach((item, index) => {
+          if (index >= 2 && index < 5) at.set(item, SEED_NOW - 22 * HOUR - index * 37 * 60_000);
+          else if (index >= 5 && index < 11) at.set(item, SEED_NOW - 45 * HOUR - index * 41 * 60_000);
+        });
+        const items = json.items.map((item) => (at.has(item) ? { ...item, createdAt: at.get(item) as number } : item));
         await route.fulfill({ response, json: { ...json, items } });
       });
       await page.reload();
-      // Main has no day lines: wait for the cards instead.
-      await page.locator('button[aria-label^="Options for"]').first().waitFor();
+      await page.getByRole("heading", { name: "Yesterday" }).waitFor();
       await page.waitForTimeout(800);
     },
     cleanup: unmockToday,

@@ -26,6 +26,11 @@ export function relativeTime(time: number, now = Date.now()): string {
   }).format(date);
 }
 
+/** "9:14 PM": a time of day, written like every other in the app (the Journal's, a print's "Done around"). */
+export function clockTime(time: number): string {
+  return dateFormat({ hour: "numeric", minute: "2-digit" }).format(time);
+}
+
 /** relativeTime for the middle of a sentence: "started yesterday", "done 12 Oct". */
 export function inlineTime(time: number, now = Date.now()): string {
   const text = relativeTime(time, now);
