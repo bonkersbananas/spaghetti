@@ -4098,6 +4098,31 @@ export const shots: Shot[] = [
   },
   { name: "ideas-full", path: "/ideas", fullPage: true },
   {
+    // This week's cards over three days (decision 0102): "Today", "Yesterday" and "Monday" over their runs of cards.
+    // The seed's third idea of today is moved to yesterday.
+    name: "ideas-week-days",
+    path: "/ideas",
+    fullPage: true,
+    prepare: async (page) => {
+      await page.route(/\/api\/items\?stage=idea/, async (route) => {
+        const response = await route.fetch();
+        const json = (await response.json()) as { items: Array<{ createdAt: number; upNext: number | null }> };
+        const rest = json.items.filter((item) => item.upNext === null);
+        const moved = rest[2];
+        const items = json.items.map((item) =>
+          item === moved ? { ...item, createdAt: item.createdAt - 24 * 3_600_000 } : item,
+        );
+        await route.fulfill({ response, json: { ...json, items } });
+      });
+      await page.reload();
+      // Main has no day lines: wait for the cards instead.
+      await page.locator('button[aria-label^="Options for"]').first().waitFor();
+      await page.waitForTimeout(800);
+    },
+    cleanup: unmockToday,
+  },
+
+  {
     // A photo saved without a title, a few seconds later: Claude's title in its card (decision 0070).
     name: "ideas-named-by-claude",
     path: "/ideas",
