@@ -233,7 +233,10 @@ export function Card({
               "text-body text-ink font-semibold break-words",
               // Notes standing in for a title read as text, not as a heading, and get a third line
               // so they aren't cut off mid-thought. Real titles stay at two.
-              title ? (longName ? "line-clamp-3" : "line-clamp-2") : "line-clamp-3 font-sans font-medium",
+              // A title is in the display face at any heading level (an h4 under Ideas' day lines has no face of its own).
+              title
+                ? cn("font-display text-balance", longName ? "line-clamp-3" : "line-clamp-2")
+                : "line-clamp-3 font-sans font-medium",
               standIn && "text-ink-faint font-sans font-medium",
               title && !standIn && untitled && "sg-arrive",
             )}

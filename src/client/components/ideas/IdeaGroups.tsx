@@ -19,6 +19,8 @@ import { useIsDesktop, useMediaQuery } from "@/lib/use-media-query";
  * fit six); a heading wider than its tiles may run on into that empty column and no further.
  */
 export const MOST_SMALL = 3;
+/** This week's cards say their days only from this many (and over two days or more): an event's evenings, not a quiet week. */
+export const BUSY_WEEK = 9;
 const isSmall = (tiles: number) => tiles <= MOST_SMALL;
 const subColumns = { 1: "md:grid-cols-1", 2: "md:grid-cols-2", 3: "md:grid-cols-3" } as const;
 /** Tiles shown before the fold: three rows on a phone (three across), two on a laptop (six across). */
@@ -93,6 +95,11 @@ export function IdeaGroups({ items, person, via, menuFor, landed, section, filte
   );
   const byId = new Map(items.map((item) => [item.id, item]));
   const cards = grouped.cards.flatMap(({ id }) => byId.get(id) ?? []);
+  // Three evenings at an event make fifty cards: a busy week (BUSY_WEEK cards or more, over two days or more) says
+  // each day's name over its cards, in the overline the older groups use. A quiet week needs none: each card's time
+  // already says when.
+  const days = grouped.days.length > 1 && cards.length >= BUSY_WEEK ? grouped.days : [];
+  const today = ideaDay(now ?? Date.now());
 
   // A card's menu put an idea back in the inbox (U on an Up next card): if it lands in a fold, the fold opens for it.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only a new `reveal` asks.
@@ -137,7 +144,8 @@ export function IdeaGroups({ items, person, via, menuFor, landed, section, filte
     };
   }, [key, returning]);
 
-  const cardLevel = section;
+  // Under day lines the cards' titles go one level down, as tiles go under their group's heading.
+  const cardLevel = (days.length ? section + 1 : section) as 2 | 3 | 4;
   const tileLevel = (section + 1) as 3 | 4;
   // Runs of small groups share rows from md (decision 0098: IdeaGroups' `isSmall`); a big group is a block of its own.
   const blocks = grouped.groups.reduce<Array<Array<{ group: (typeof grouped.groups)[number]; index: number }>>>(
@@ -216,6 +224,28 @@ export function IdeaGroups({ items, person, via, menuFor, landed, section, filte
       </Section>
     );
   };
+  const drawCards = (list: ItemView[], clock = false) => (
+    <ul
+      data-picks
+      aria-label="Ideas"
+      className="relative grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-5 xl:grid-cols-4"
+    >
+      <Reflow key={filterKey}>
+        {list.map((item) => (
+          <IdeaCard
+            key={item.id}
+            item={item}
+            person={person(item)}
+            via={via(item)}
+            landing={landed(item)}
+            headingLevel={cardLevel}
+            menu={menuFor(item)}
+            clock={clock}
+          />
+        ))}
+      </Reflow>
+    </ul>
+  );
   return (
     <div
       ref={root}
@@ -226,27 +256,27 @@ export function IdeaGroups({ items, person, via, menuFor, landed, section, filte
         if (id) openedFrom.set(key, id);
       }}
     >
-      {cards.length > 0 && (
-        <ul
-          data-picks
-          aria-label="Ideas"
-          className="relative grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-5 xl:grid-cols-4"
-        >
-          <Reflow key={filterKey}>
-            {cards.map((item) => (
-              <IdeaCard
-                key={item.id}
-                item={item}
-                person={person(item)}
-                via={via(item)}
-                landing={landed(item)}
-                headingLevel={cardLevel}
-                menu={menuFor(item)}
-              />
-            ))}
-          </Reflow>
-        </ul>
-      )}
+      {days.length > 0
+        ? days.map((day, index) => {
+            const dayCards = day.cards.flatMap(({ id }) => byId.get(id) ?? []);
+            return (
+              dayCards.length > 0 && (
+                <Section
+                  key={day.key}
+                  id={`day-${day.key}`}
+                  as={`h${section}`}
+                  size="overline"
+                  title={day.label}
+                  // On a laptop the first day's name sits clearly under the filters, not between them and its cards.
+                  className={cn(index === 0 && "md:mt-4")}
+                >
+                  {/* The day is said above: an earlier day's cards say their time of day, today's how long ago. */}
+                  {drawCards(dayCards, day.key !== today)}
+                </Section>
+              )
+            );
+          })
+        : cards.length > 0 && drawCards(cards)}
       {blocks.map((block) =>
         block.length === 1 && !isSmall(block[0]?.group.tiles.length ?? 0) ? (
           block[0] && drawGroup(block[0].group, block[0].index)

@@ -2,7 +2,7 @@ import { tagOffers } from "@shared/idea-tag-edits";
 import { cleanTag, MAX_TAG_LENGTH, type TagUse, tagKey } from "@shared/idea-tags";
 import { useEffect, useId, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
-import { ToggleChip } from "./Chip";
+import { collapseChips, MoreChip, ToggleChip } from "./Chip";
 import { ChipRow } from "./FilterChips";
 import { Hash } from "./Hash";
 
@@ -28,15 +28,24 @@ interface TagFieldProps {
   onAdd: (tag: string) => void;
   /** It is done: Escape, or the focus left it. */
   onClose: () => void;
+  /**
+   * With nothing typed, offer only the first this many of `uses` and "N more" after them, which shows the rest in place,
+   * alphabetically, with no counts (capture, whose `uses` are the most recently used first: every tag in use filled half
+   * a phone's sheet); "N more" only when it hides four or more. Unset, the eight most used, with counts.
+   */
+  fold?: number;
   className?: string;
 }
+
+/** "N more" hides at least this many: fewer show in full. */
+const MIN_FOLDED = 4;
 
 /**
  * Adding a tag (decision 0100): a quiet line that reads like the "for" line ("tag ___"), with the tags in use under it
  * as chips, those that match what is typed first. A chip adds its tag in one tap and the line closes; Enter adds what is
  * typed and leaves the line open for another; Escape closes it, and leaving it adds what is typed and closes it. Loaded when it opens.
  */
-export default function TagField({ uses, own, onAdd, onClose, className }: TagFieldProps) {
+export default function TagField({ uses, own, onAdd, onClose, fold, className }: TagFieldProps) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
   const [typed, setTyped] = useState("");
@@ -44,7 +53,18 @@ export default function TagField({ uses, own, onAdd, onClose, className }: TagFi
   // The limit is said before it bites: the field stops at it, so the last few characters show how many are left.
   const length = [...cleanTag(typed)].length;
   const nearLimit = length >= MAX_TAG_LENGTH - 6;
-  const offers = tagOffers(uses, typed, own);
+  const [unfolded, setUnfolded] = useState(false);
+  const folds = fold !== undefined && !tagKey(typed);
+  const matches = tagOffers(uses, typed, own, folds ? Number.POSITIVE_INFINITY : undefined);
+  // A fold is worth its tap only when it hides four or more: up to `fold + 3` show in full. Past the first few, which are
+  // in the order given (the most recent), the rest are alphabetical: no ranking to read into them.
+  const worthFolding = folds && matches.length - fold >= MIN_FOLDED;
+  const ordered = folds
+    ? [...matches.slice(0, fold), ...matches.slice(fold).sort((a, b) => a.label.localeCompare(b.label, "en"))]
+    : matches;
+  const { shown: offers, hidden } = worthFolding
+    ? collapseChips(ordered, { visible: fold, picked: () => false, expanded: unfolded })
+    : { shown: ordered, hidden: 0 };
   useEffect(() => {
     input.current?.focus({ preventScroll: true });
   }, []);
@@ -100,7 +120,8 @@ export default function TagField({ uses, own, onAdd, onClose, className }: TagFi
           {offers.map((use) => (
             <ToggleChip
               key={use.key}
-              count={use.count}
+              // Folded (capture's recent first) the counts would read as a shuffled ranking: none.
+              count={fold === undefined ? use.count : undefined}
               onPointerDown={(event) => event.preventDefault()}
               onClick={() => {
                 onAdd(use.label);
@@ -111,6 +132,17 @@ export default function TagField({ uses, own, onAdd, onClose, className }: TagFi
               {use.label}
             </ToggleChip>
           ))}
+          {hidden > 0 && (
+            <MoreChip
+              hidden={hidden}
+              // Keeps the focus in the line, as a chip's tap does: "N more" is part of picking, not leaving it.
+              onPointerDown={(event) => event.preventDefault()}
+              onClick={() => {
+                setUnfolded(true);
+                input.current?.focus({ preventScroll: true });
+              }}
+            />
+          )}
         </ChipRow>
       )}
     </div>

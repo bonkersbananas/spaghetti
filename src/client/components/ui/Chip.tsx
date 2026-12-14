@@ -1,4 +1,4 @@
-import type { ComponentPropsWithRef, ReactNode } from "react";
+import type { ComponentPropsWithRef, PointerEvent, ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import type { Icon } from "./icons";
 
@@ -167,11 +167,21 @@ export function collapseChips<T>(
  * "4 more": opens what `collapseChips` left out. A control, not one more choice: words and a caret with no pill, so
  * it never reads as a tag.
  */
-export function MoreChip({ hidden, onClick }: { hidden: number; onClick: () => void }) {
+export function MoreChip({
+  hidden,
+  onClick,
+  onPointerDown,
+}: {
+  hidden: number;
+  onClick: () => void;
+  /** A field's line that it belongs to keeps the focus (`TagField`'s offers). */
+  onPointerDown?: (event: PointerEvent<HTMLButtonElement>) => void;
+}) {
   return (
     <button
       type="button"
       onClick={onClick}
+      onPointerDown={onPointerDown}
       className="pressable focus-ring touch-target text-small text-ink-soft hover:text-ink rounded-pill relative inline-flex h-9 shrink-0 items-center gap-1 px-2 font-semibold md:h-8"
     >
       {hidden} more

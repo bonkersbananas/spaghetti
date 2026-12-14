@@ -349,6 +349,39 @@ export function CardSection() {
       </div>
       <div className="mt-10">
         <Label>
+          This week's cards by day (Ideas, decision 0102): in a busy week (nine cards or more, over two days or more)
+          each day's cards sit under its name in the overline the older groups use (`Section size="overline"`), so Today
+          · Yesterday · Monday · Last week read as one timeline; the cards of an earlier day say their time of day,
+          today's how long ago. A quiet week has no day names
+        </Label>
+        <div className="flex flex-col gap-8 md:gap-10">
+          <GroupSection id="styleguide-day-today" as="h3" size="overline" title="Today">
+            <div className="grid grid-cols-2 items-start gap-3 md:grid-cols-4 md:gap-5">
+              <Card
+                photo={{ src: vasePhoto, alt: "A gold silk-PLA vase" }}
+                title="Spiral vase"
+                meta="1 h ago"
+                person={people[0]}
+                aspect="portrait"
+              />
+              <Card note="Cable clip for the desk leg" meta="3 h ago" person={people[1]} aspect="portrait" />
+            </div>
+          </GroupSection>
+          <GroupSection id="styleguide-day-saturday" as="h3" size="overline" title="Saturday">
+            <div className="grid grid-cols-2 items-start gap-3 md:grid-cols-4 md:gap-5">
+              <Card
+                photo={{ src: dragonPhoto, alt: "A red articulated dragon on the print bed" }}
+                title="Articulated dragon"
+                meta="9:14 PM"
+                person={people[0]}
+                aspect="portrait"
+              />
+            </div>
+          </GroupSection>
+        </div>
+      </div>
+      <div className="mt-10">
+        <Label>
           An inbox time group (Ideas, decision 0092): the newest ideas are full cards with no heading; the rest are
           square tiles (`MiniCard fill tile`, name in `tile-name`) under a `Section as="h3" size="overline"` with its
           count, three across on a phone and up to six from md. A note-only tile is the note's own words filling its
