@@ -18,9 +18,19 @@ export interface IdeaGroup<T> {
   tiles: T[];
 }
 
+/** One Stockholm day of this week's cards: "Today", "Yesterday", "Saturday". */
+export interface IdeaDay<T> {
+  /** The calendar day, "2026-12-12": stable across renders and filters. */
+  key: string;
+  label: string;
+  cards: T[];
+}
+
 export interface IdeaGroups<T> {
   /** The newest ideas, as full cards: no heading. */
   cards: T[];
+  /** The same cards by the day they came in, newest first: the page says the day once they span two or more. */
+  days: Array<IdeaDay<T>>;
   /** Everything else, by when it came in; a group with no tiles isn't there. */
   groups: Array<IdeaGroup<T>>;
 }
@@ -51,10 +61,20 @@ export function groupIdeas<T extends { createdAt: number }>(items: T[], now: num
   const year = zonedParts(now).year;
   const cardsFrom = Math.min(startOfDaysAgo(now, CARD_DAYS - 1), startOfZonedDay(thisMonday));
   const cards: T[] = [];
+  const days: Array<IdeaDay<T>> = [];
   const groups: Array<IdeaGroup<T>> = [];
+  const today = ideaDay(now);
+  const yesterday = ideaDay(startOfDaysAgo(now, 1));
   for (const item of items) {
     if (item.createdAt >= cardsFrom) {
       cards.push(item);
+      const key = ideaDay(item.createdAt);
+      let day = days[days.length - 1];
+      if (!day || day.key !== key) {
+        day = { key, label: dayWord(key, today, yesterday), cards: [] };
+        days.push(day);
+      }
+      day.cards.push(item);
       continue;
     }
     const monday = mondayOf(item.createdAt);
@@ -77,5 +97,16 @@ export function groupIdeas<T extends { createdAt: number }>(items: T[], now: num
     }
     group.tiles.push(item);
   }
-  return { cards, groups };
+  return { cards, days, groups };
+}
+
+/**
+ * The app's day words for a day of this week's cards: "Today", "Yesterday", else the weekday ("Saturday"); cards go
+ * back at most a week, so a weekday is never ambiguous.
+ */
+function dayWord(day: string, today: string, yesterday: string): string {
+  if (day === today) return "Today";
+  if (day === yesterday) return "Yesterday";
+  const [y = 0, m = 1, d = 1] = day.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d, 12)).toLocaleString("en-US", { timeZone: "UTC", weekday: "long" });
 }

@@ -1,6 +1,6 @@
 import type { AttemptFile, Person } from "@shared/api";
 import { modelOf } from "@shared/model-mark";
-import { relativeTime } from "@shared/time";
+import { clockTime, relativeTime } from "@shared/time";
 import { m } from "motion/react";
 import { lazy, type Ref, Suspense, useState } from "react";
 import { Card, coverPhoto } from "@/components/ui/Card";
@@ -100,9 +100,11 @@ interface IdeaCardProps {
   headingLevel?: 2 | 3 | 4;
   /** Lets the list measure the card when it leaves (see Reflow). */
   ref?: Ref<HTMLLIElement>;
+  /** Under a day line that already says the day: the time of day ("9:14 PM") instead of "Yesterday". */
+  clock?: boolean;
 }
 
-export function IdeaCard({ item, person, via, landing, menu, headingLevel = 2, ref }: IdeaCardProps) {
+export function IdeaCard({ item, person, via, landing, menu, headingLevel = 2, ref, clock }: IdeaCardProps) {
   // Its cover by the one rule (lib/previews.ts coverOf): the first photo, else the newest plate picture, else the note.
   const cover = coverOf(item);
   const upload = useUploadState(item);
@@ -159,7 +161,7 @@ export function IdeaCard({ item, person, via, landing, menu, headingLevel = 2, r
           mark={model ? <ModelMark mark={model} /> : undefined}
           sub={forLine(item.forWhom) ? <ForLine text={forLine(item.forWhom) as string} /> : undefined}
           reactions={<ReactionGlance reactions={item.reactions} />}
-          meta={relativeTime(item.createdAt)}
+          meta={clock ? clockTime(item.createdAt) : relativeTime(item.createdAt)}
           person={person}
           via={via}
           className="h-full"

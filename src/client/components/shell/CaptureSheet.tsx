@@ -1,6 +1,5 @@
 import type { Outcome } from "@shared/attempts";
-import { withoutTag, withTag } from "@shared/idea-tag-edits";
-import { tagUses } from "@shared/idea-tags";
+import { recentTagUses, withoutTag, withTag } from "@shared/idea-tag-edits";
 import { itemName } from "@shared/item-name";
 import { suggestTags } from "@shared/tag-suggest";
 import { useQuery } from "@tanstack/react-query";
@@ -527,6 +526,9 @@ function CaptureTags({
   );
 }
 
+/** Tags offered before "N more" in capture: the ones used most lately. */
+const CAPTURE_TAGS = 5;
+
 function CaptureTagField({
   tags,
   onAdd,
@@ -541,5 +543,14 @@ function CaptureTagField({
   const field = tagField.use();
   if (!field) return null;
   const TagField = field.default;
-  return <TagField uses={tagUses([...ideas, ...builds])} own={tags} onAdd={onAdd} onClose={onClose} />;
+  // The few tags used most lately, then "N more": every tag in use filled half the sheet on a phone.
+  return (
+    <TagField
+      uses={recentTagUses([...ideas, ...builds])}
+      own={tags}
+      onAdd={onAdd}
+      onClose={onClose}
+      fold={CAPTURE_TAGS}
+    />
+  );
 }

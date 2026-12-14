@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { tagOffers, withoutTag, withTag } from "../../src/shared/idea-tag-edits.ts";
+import { recentTagUses, tagOffers, withoutTag, withTag } from "../../src/shared/idea-tag-edits.ts";
 import { cleanTag, filterByTag, MAX_TAG_LENGTH, tagKey, tagUses, tagUsesAmong } from "../../src/shared/idea-tags.ts";
 
 describe("idea tags", () => {
@@ -60,5 +60,22 @@ describe("idea tags", () => {
     const uses = tagUses([{ tags: ["40C3", "Gifts", "Gift wrap", "Regifting"] }, { tags: ["Gifts"] }]);
     expect(tagOffers(uses, "gif").map((use) => use.label)).toEqual(["Gifts", "Gift wrap", "Regifting"]);
     expect(tagOffers(uses, "", ["gifts"]).map((use) => use.label)).toEqual(["40C3", "Gift wrap", "Regifting"]);
+  });
+
+  it("orders the tags in use by the newest idea that carries each, then most used", () => {
+    const uses = recentTagUses([
+      { createdAt: 1, tags: ["40C3"] },
+      { createdAt: 2, tags: ["40C3"] },
+      { createdAt: 3, tags: ["Gifts"] },
+      { createdAt: 5, tags: ["Kitchen", "Desk"] },
+      { createdAt: 4, tags: ["Kitchen"] },
+      { createdAt: 6 },
+    ]);
+    expect(uses.map((use) => [use.label, use.count])).toEqual([
+      ["Kitchen", 2],
+      ["Desk", 1],
+      ["Gifts", 1],
+      ["40C3", 2],
+    ]);
   });
 });

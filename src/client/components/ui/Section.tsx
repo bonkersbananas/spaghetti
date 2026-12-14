@@ -73,7 +73,7 @@ export function Section({
               )}
             >
               {heading}
-              <div className={cn("flex items-baseline", asideAfter ? "min-w-0" : "shrink-0")}>{aside}</div>
+              <div className={cn("flex items-baseline", asideAfter ? "min-w-0 md:flex-1" : "shrink-0")}>{aside}</div>
             </div>
           ) : (
             heading
