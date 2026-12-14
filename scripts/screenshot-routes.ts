@@ -10004,6 +10004,58 @@ export const shots: Shot[] = [
   // ... a print that stopped and waits to hear how it went, on the build, in the builds list and the journal ...
   { name: "build-off-bed", path: `/builds/${SEED_BUILD_IDS.drawerDivider}`, fullPage: true },
   {
+    // The first screen of a build whose print is off the bed and waiting (decision 0103): the action bar asks "How did
+    // it go?" within thumb reach, while the card with its three outcomes is further down.
+    name: "build-off-bed-bar",
+    path: `/builds/${SEED_BUILD_IDS.drawerDivider}`,
+    width: 390,
+    why: "the action bar is the phone's",
+    prepare: async (page) => {
+      await page.getByRole("textbox", { name: "Title" }).waitFor();
+      await page.waitForTimeout(800);
+    },
+  },
+  {
+    // The same build scrolled to its card (decision 0103): the card's three outcomes ask, and the bar has stepped aside.
+    name: "build-off-bed-card",
+    path: `/builds/${SEED_BUILD_IDS.drawerDivider}`,
+    width: 390,
+    why: "the action bar is the phone's",
+    prepare: async (page) => {
+      const outcomes = page.getByRole("radiogroup", { name: "How did it go?" });
+      await outcomes.waitFor();
+      await outcomes.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" as ScrollBehavior }));
+      await page.waitForTimeout(800);
+    },
+  },
+  {
+    // An eight-attempt build's trail with attempt 6 open (decision 0103): its select ring clear of the rounds beside
+    // it, at 36 px on a laptop.
+    name: "build-eight-attempts-so-far-picked",
+    path: "/builds",
+    selector: "section:has(#build-summary)",
+    prepare: async (page) => {
+      await fourAttemptBuild(page, true);
+      const summary = page.locator("section:has(#build-summary)");
+      await summary.getByRole("button", { name: /^Attempt 6:/ }).click();
+      await page.waitForTimeout(900);
+    },
+    cleanup: removeModelItems,
+  },
+  {
+    // A build of eight attempts (fourAttemptBuild's long shape): "So far" with its trail of numbered photo rounds, on a
+    // laptop too (decision 0103).
+    name: "build-eight-attempts-so-far",
+    path: "/builds",
+    selector: "section:has(#build-summary)",
+    prepare: async (page) => {
+      await fourAttemptBuild(page, true);
+      await page.getByRole("heading", { name: /^So far/ }).waitFor();
+      await page.waitForTimeout(800);
+    },
+    cleanup: removeModelItems,
+  },
+  {
     name: "build-off-bed-sheet",
     path: `/builds/${SEED_BUILD_IDS.drawerDivider}`,
     prepare: async (page) => {

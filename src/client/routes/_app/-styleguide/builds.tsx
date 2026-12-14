@@ -360,7 +360,8 @@ export function BuildsSection() {
             <OutcomeStrip attempts={longStrip} />
           </div>
           <Label>
-            Attempt trail: the strip as a control on the build page (photos and captions on phones, dots on desktop)
+            Attempt trail: the strip as a control on the build page (numbered photo rounds: 48 px on phones, 36 px on
+            desktop)
           </Label>
           <div className="flex flex-col gap-5">
             <TrailSpecimen attempts={[...sampleStrip]} />

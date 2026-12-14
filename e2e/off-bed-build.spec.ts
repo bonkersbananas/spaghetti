@@ -72,3 +72,44 @@ for (const [withLink, staleFinish] of [
     await expect(page.getByRole("button", { name: "Attempt 2: off the bed" }).first()).toBeVisible();
   });
 }
+
+// A print off the bed and waiting: on a phone the action bar asks too (decision 0103), opening the same answer sheet as
+// while it prints, and steps aside while the card's own outcomes are on screen: one question at a time.
+test("@phone a phone's action bar asks how a print off the bed went, and steps aside for the card's outcomes", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "the action bar is the phone's");
+  const headers = { Origin: origin(page) };
+  const itemId = crypto.randomUUID();
+  const attempt = crypto.randomUUID();
+  // A long plan, so the card is well below the first screen.
+  const note = Array.from({ length: 40 }, (_, line) => `Line ${line + 1} of the plan for this build.`).join("\n");
+  await page.request.post("/api/items", {
+    headers,
+    data: { id: itemId, title: "Cable comb", note, stage: "building" },
+  });
+  await page.request.post(`/api/items/${itemId}/attempts`, {
+    headers,
+    data: { id: attempt, printedAt: Date.now() - 90 * 60_000 },
+  });
+  await page.request.patch(`/api/attempts/${attempt}`, { headers, data: { endedAt: Date.now() - 10 * 60_000 } });
+  await page.goto(`/builds/${itemId}`);
+
+  const ask = page.locator("[data-action-bar]").getByRole("button", { name: "How did it go?" });
+  await expect(ask).toBeVisible();
+  // At the card its outcomes ask, and the bar makes way.
+  const outcomes = page.getByRole("radiogroup", { name: "How did it go?" });
+  await outcomes.scrollIntoViewIfNeeded();
+  await expect(outcomes.getByRole("radio", { name: "Worked" })).toBeVisible();
+  await expect(ask).toHaveCount(0);
+  // Back at the top the bar asks again, and answers the same print.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(ask).toBeVisible();
+  await ask.click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByRole("radio", { name: "Worked" }).click();
+  await sheet.getByRole("button", { name: /^(Done|Finish attempt)$/ }).click();
+  await expect(sheet).toBeHidden();
+  await expect(page.locator("[data-action-bar]").getByRole("button", { name: "How did it go?" })).toHaveCount(0);
+});
