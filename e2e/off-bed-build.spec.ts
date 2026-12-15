@@ -113,3 +113,103 @@ test("@phone a phone's action bar asks how a print off the bed went, and steps a
   await expect(sheet).toBeHidden();
   await expect(page.locator("[data-action-bar]").getByRole("button", { name: "How did it go?" })).toHaveCount(0);
 });
+
+// A reprint starts while the first print still waits for its answer: the phone's bar asks about the print that came off
+// the bed (the card of the other one is still printing), and steps aside for that card's outcomes, never both at once.
+test("@phone with a print waiting and a newer one printing, the bar asks about the waiting one and steps aside for its card", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "the action bar is the phone's");
+  const headers = { Origin: origin(page) };
+  const itemId = crypto.randomUUID();
+  const waiting = crypto.randomUUID();
+  const reprint = crypto.randomUUID();
+  const note = Array.from({ length: 40 }, (_, line) => `Line ${line + 1} of the plan for this build.`).join("\n");
+  await page.request.post("/api/items", {
+    headers,
+    data: { id: itemId, title: "Cable comb", note, stage: "building" },
+  });
+  await page.request.post(`/api/items/${itemId}/attempts`, {
+    headers,
+    data: { id: waiting, printedAt: Date.now() - 90 * 60_000 },
+  });
+  await page.request.patch(`/api/attempts/${waiting}`, { headers, data: { endedAt: Date.now() - 40 * 60_000 } });
+  await page.request.post(`/api/items/${itemId}/attempts`, {
+    headers,
+    data: { id: reprint, printedAt: Date.now() - 5 * 60_000, settings: { estimatedMinutes: 60 } },
+  });
+  await page.goto(`/builds/${itemId}`);
+
+  const ask = page.locator("[data-action-bar]").getByRole("button", { name: "How did it go?" });
+  await expect(ask).toBeVisible();
+  // The waiting print's card asks with its outcomes: the bar makes way, though the newest attempt is still printing.
+  const outcomes = page.getByRole("radiogroup", { name: "How did it go?" });
+  await outcomes.scrollIntoViewIfNeeded();
+  await expect(outcomes.getByRole("radio", { name: "Worked" })).toBeVisible();
+  await expect(ask).toHaveCount(0);
+  // From the top the bar says which print it asks about, and opens the sheet on that one, not the one printing.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(ask).toBeVisible();
+  await expect(page.locator("[data-action-bar]").getByText("Attempt 1 · off the bed")).toBeVisible();
+  await ask.click();
+  await expect(page.getByRole("dialog", { name: /attempt 1$/i })).toBeVisible();
+});
+
+// The bar steps aside only once the outcomes are whole between the phone's bars: with the picker half under the tab
+// bar or under the top bar the bar stays (there is something to tap), and its room stays when it goes (no jump).
+test("@phone the bar stays while the outcomes are partly under a bar, and leaves its room when it steps aside", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "the action bar is the phone's");
+  const headers = { Origin: origin(page) };
+  const itemId = crypto.randomUUID();
+  const attempt = crypto.randomUUID();
+  const note = Array.from(
+    { length: 40 },
+    (_, line) =>
+      `Line ${line + 1} of the plan for this build, with enough words to wrap onto a second line on a phone.`,
+  ).join("\n");
+  await page.request.post("/api/items", {
+    headers,
+    data: { id: itemId, title: "Cable comb", note, stage: "building" },
+  });
+  // Earlier answered attempts under it (compact rows), so the page runs on past the card and it can reach the top.
+  for (let n = 0; n < 14; n++)
+    await page.request.post(`/api/items/${itemId}/attempts`, {
+      headers,
+      data: { id: crypto.randomUUID(), outcome: "success", printedAt: Date.now() - (30 + n) * 3_600_000 },
+    });
+  await page.request.post(`/api/items/${itemId}/attempts`, {
+    headers,
+    data: { id: attempt, printedAt: Date.now() - 90 * 60_000 },
+  });
+  await page.request.patch(`/api/attempts/${attempt}`, { headers, data: { endedAt: Date.now() - 10 * 60_000 } });
+  // A short phone (landscape-ish), so the page can scroll the card right up to the top bar.
+  await page.setViewportSize({ width: 390, height: 480 });
+  await page.goto(`/builds/${itemId}`);
+
+  const ask = page.locator("[data-action-bar]").getByRole("button", { name: "How did it go?" });
+  const outcomes = page.getByRole("radiogroup", { name: "How did it go?" });
+  await expect(ask).toBeVisible();
+  const pickerTop = await outcomes.evaluate((node) => node.getBoundingClientRect().top + window.scrollY);
+  const height = () => page.evaluate(() => document.documentElement.scrollHeight);
+  const scrollTo = async (y: number) => {
+    await page.evaluate((to) => window.scrollTo(0, to), y);
+    await page.waitForTimeout(300);
+  };
+  const viewport = 480;
+  const settled = await height();
+  // Scrolling down: the picker has just come into view under the tab bar and the tray: the bar stays.
+  await scrollTo(pickerTop - (viewport - 110));
+  await expect(ask).toBeVisible();
+  // Whole between the bars: the bar steps aside, and the page doesn't change height.
+  await scrollTo(pickerTop - 150);
+  await expect(ask).toHaveCount(0);
+  await expect(outcomes.getByRole("radio", { name: "Worked" })).toBeVisible();
+  expect(await height()).toBe(settled);
+  // Scrolling up: under the top bar, the picker is out of reach and the bar is back.
+  await scrollTo(pickerTop - 30);
+  await expect(ask).toBeVisible();
+});

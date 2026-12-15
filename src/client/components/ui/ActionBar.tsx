@@ -18,6 +18,8 @@ interface ActionBarProps {
    * one surface and no line of text ever reads through or beside the buttons.
    */
   surface?: "page" | "tray";
+  /** The bar steps aside (what it asks is on screen already) but keeps its room, so the page below doesn't jump. */
+  away?: boolean;
   className?: string;
 }
 
@@ -26,9 +28,10 @@ interface ActionBarProps {
  * a build), so content scrolling under it never shows through a quiet button. Hidden on desktop, where the action
  * lives in the page. It keeps room for itself at the end of the page, and toasts move up above it while it shows.
  */
-export function ActionBar({ children, surface = "page", className }: ActionBarProps) {
+export function ActionBar({ children, surface = "page", away = false, className }: ActionBarProps) {
   const tray = surface === "tray";
   useEffect(() => {
+    if (away) return;
     const root = document.documentElement;
     // The tray is taller by the room above its button (pt-5, not pt-3): toasts move up by that much more.
     root.style.setProperty("--sg-actionbar-offset", tray ? TRAY_HEIGHT : "var(--sg-actionbar-height)");
@@ -39,22 +42,24 @@ export function ActionBar({ children, surface = "page", className }: ActionBarPr
       if (tray) trays -= 1;
       root.toggleAttribute("data-action-tray", trays > 0);
     };
-  }, [tray]);
+  }, [tray, away]);
   return (
     <>
       <div aria-hidden className="h-actionbar md:hidden" style={tray ? { height: TRAY_HEIGHT } : undefined} />
-      <div
-        data-action-bar={surface}
-        className={cn(
-          "bottom-tabbar fixed inset-x-0 z-20 px-5 pb-3 md:hidden",
-          tray
-            ? "bg-cream shadow-bar rounded-t-lg pt-5"
-            : "bg-paper before:from-paper pt-3 before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-6 before:bg-linear-to-t before:to-transparent",
-          className,
-        )}
-      >
-        <div className="mx-auto flex max-w-lg items-center gap-3">{children}</div>
-      </div>
+      {!away && (
+        <div
+          data-action-bar={surface}
+          className={cn(
+            "bottom-tabbar fixed inset-x-0 z-20 px-5 pb-3 md:hidden",
+            tray
+              ? "bg-cream shadow-bar rounded-t-lg pt-5"
+              : "bg-paper before:from-paper pt-3 before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-6 before:bg-linear-to-t before:to-transparent",
+            className,
+          )}
+        >
+          <div className="mx-auto flex max-w-lg items-center gap-3">{children}</div>
+        </div>
+      )}
     </>
   );
 }

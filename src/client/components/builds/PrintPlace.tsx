@@ -6,12 +6,15 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { AskLine, AskName } from "@/components/ui/AskLine";
 import { Button } from "@/components/ui/Button";
-import { MoveIntoIcon, PrinterIcon, SearchIcon, SparkleIcon } from "@/components/ui/icons";
+import { CoverPicture } from "@/components/ui/CoverPicture";
+import { BuildsIcon, MoveIntoIcon, PrinterIcon, SearchIcon, SparkleIcon } from "@/components/ui/icons";
 import { KeepNames, KeptName } from "@/components/ui/KeepNames";
 import { MetaList } from "@/components/ui/MetaList";
 import { WhyLine } from "@/components/ui/WhyLine";
+import { cn } from "@/lib/cn";
 import { handOffFocus } from "@/lib/focus-handoff";
 import { type AttemptView, type ItemView, useBuilds, useIdeas } from "@/lib/items";
+import { type Cover, coverOf } from "@/lib/previews";
 import { suggestionsQuery, useMoveAttempt } from "@/lib/print-moves";
 import { peopleQuery } from "@/lib/queries";
 import { useReadOnly } from "@/lib/read-only";
@@ -160,6 +163,28 @@ function WhichBuild({ item, attempt, onMore, follow, readOnly, glyph, brief }: W
   const shared = first && second ? sharedWords([first, second]) : null;
   const offered = first ? (shared && second ? [first, second] : [first]) : [];
   const why = shared ?? rowWords(first?.reasons ?? []);
+  // Two builds with one title (a print named alike twice) can't be told apart by it: each button shows the build's
+  // cover and a fact that doesn't need the clock ("3 tries · 20 min ago"). When both read the same (printed the same
+  // minute, or neither ever printed) the later-started one says "newer" and the other "older".
+  const sameTitle =
+    !!first &&
+    !!second &&
+    offered.length === 2 &&
+    itemName(first.build, "build").trim().toLowerCase() === itemName(second.build, "build").trim().toLowerCase();
+  const facts = (build: ItemView): [string, string] => {
+    const tries = build.attempts.length;
+    const last = build.attempts.reduce((newest, one) => Math.max(newest, one.printedAt ?? 0), 0);
+    const count = tries === 0 ? "No tries yet" : `${tries} ${tries === 1 ? "try" : "tries"}`;
+    return [count, last ? inlineTime(last) : `started ${inlineTime(build.createdAt)}`];
+  };
+  const tells = new Map<string, readonly [string, string]>();
+  if (sameTitle && first && second) {
+    const [a, b] = [facts(first.build), facts(second.build)];
+    const alike = a[0] === b[0] && a[1] === b[1];
+    const newerFirst = first.build.createdAt >= second.build.createdAt;
+    tells.set(first.build.id, alike ? [a[0], `${a[1]} · ${newerFirst ? "newer" : "older"}`] : a);
+    tells.set(second.build.id, alike ? [b[0], `${b[1]} · ${newerFirst ? "older" : "newer"}`] : b);
+  }
   // The printer's build is named after the job until someone renames it: then the card's title says the name already.
   const printName = attempt.print?.name ?? null;
   const title = item.title?.trim().toLowerCase();
@@ -175,13 +200,21 @@ function WhichBuild({ item, attempt, onMore, follow, readOnly, glyph, brief }: W
         id: build.id,
         title: itemName(build, build.stage === "idea" ? "idea" : "build"),
         idea: build.stage === "idea",
+        tell: tells.get(build.id),
+        cover: coverOf(build),
         onPick: () => {
           const held = document.activeElement;
           moves.move({ item: build });
           handOffFocus(held);
         },
       }))}
-      why={why}
+      why={
+        sameTitle
+          ? first?.build.stage !== "idea" && second?.build.stage !== "idea"
+            ? "Two builds have this name."
+            : "Two of yours have this name."
+          : why
+      }
       byClaude={!shared && first?.reasons[0]?.kind === "claude"}
       names={offered.flatMap((one) => namesIn(one.reasons))}
       onMore={() => onMore(offered.map((one) => one.build.id))}
@@ -199,7 +232,15 @@ function WhichBuild({ item, attempt, onMore, follow, readOnly, glyph, brief }: W
 
 interface WhichBuildLineProps {
   /** The builds it asks about: the matcher's first, or its first two when they are as likely as each other. */
-  guesses?: ReadonlyArray<{ id: string; title: string; idea?: boolean; onPick: () => void }>;
+  guesses?: ReadonlyArray<{
+    id: string;
+    title: string;
+    idea?: boolean;
+    /** Says which one, when both guesses have the same title ("3 tries · 20 min ago"): beside its cover on the button. */
+    tell?: readonly [string, string];
+    cover?: Cover;
+    onPick: () => void;
+  }>;
   /** Why: the one guess's reason ("Same file: planter-v2"), or what two share ("Both print planter-v2."). */
   why?: string;
   /** File names in `why`, each kept whole. */
@@ -264,6 +305,8 @@ export function WhichBuildLine({
     );
   }
   const ideaWord = guesses.length === 1 && first.idea ? "An idea" : null;
+  // Both guesses told apart by a fact: they share one name.
+  const same = !!second && !!first.tell && !!second.tell;
   return (
     <AskLine
       icon={icon}
@@ -286,19 +329,51 @@ export function WhichBuildLine({
       actions={
         <>
           {second ? (
-            // Each named, one tap each; a long name is cut, the question above says it whole.
-            guesses.map((guess) => (
-              <Button
-                key={guess.id}
-                variant="secondary"
-                size="sm"
-                disabled={disabled}
-                onClick={guess.onPick}
-                className="max-w-56"
-              >
-                <span className="min-w-0 truncate">{guess.title}</span>
-              </Button>
-            ))
+            // Each named, one tap each; a long name is cut, the question above says it whole. With one title for both,
+            // a phone puts the pair on a row of their own (two equal columns) and "Another build" under it.
+            <div
+              className={
+                same
+                  ? "min-w-0 gap-1.5 max-md:grid max-md:w-full max-md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:contents"
+                  : "contents"
+              }
+            >
+              {guesses.map((guess) => (
+                <Button
+                  key={guess.id}
+                  variant="secondary"
+                  size="sm"
+                  disabled={disabled}
+                  onClick={guess.onPick}
+                  className="max-w-56 max-md:h-auto max-md:max-w-none max-md:py-1.5"
+                >
+                  {guess.tell && guess.cover && (
+                    <CoverPicture
+                      small
+                      cover={guess.cover}
+                      glyph={<BuildsIcon size={14} aria-hidden />}
+                      inset="p-0"
+                      className="-ml-1 size-6 shrink-0 rounded-sm"
+                    />
+                  )}
+                  {guess.tell ? (
+                    <>
+                      {/* On a phone the two facts sit on two lines (a half-width button would cut them), on a laptop on one. */}
+                      <span className="flex min-w-0 flex-col items-start text-left max-md:leading-tight md:flex-row md:gap-1">
+                        <span className="max-w-full truncate">{guess.tell[0]}</span>
+                        <span aria-hidden className="max-md:hidden">
+                          ·
+                        </span>
+                        <span className="max-w-full truncate">{guess.tell[1]}</span>
+                      </span>
+                      <span className="sr-only">{guess.title}</span>
+                    </>
+                  ) : (
+                    <span className="min-w-0 truncate">{guess.title}</span>
+                  )}
+                </Button>
+              ))}
+            </div>
           ) : (
             <Button variant="secondary" size="sm" disabled={disabled} onClick={first.onPick}>
               Yes
@@ -308,14 +383,22 @@ export function WhichBuildLine({
         </>
       }
     >
-      Is this <AskName>{first.title}</AskName>
-      {second && (
+      {same ? (
         <>
-          {" "}
-          or <AskName>{second.title}</AskName>
+          Which <AskName>{first.title}</AskName> is this?
+        </>
+      ) : (
+        <>
+          Is this <AskName>{first.title}</AskName>
+          {second && (
+            <>
+              {" "}
+              or <AskName>{second.title}</AskName>
+            </>
+          )}
+          ?
         </>
       )}
-      ?
     </AskLine>
   );
 }

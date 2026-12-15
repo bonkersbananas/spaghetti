@@ -59,7 +59,7 @@ export function ToAnswerRow({ prints, className }: ToAnswerRowProps) {
         {shown.map(({ attempt, cover }, index) => (
           <span
             key={attempt.id}
-            className={cn("relative shrink-0", index > 0 && "-ml-4")}
+            className={cn("bg-cream relative shrink-0 rounded-md", index > 0 && "-ml-4")}
             style={{ zIndex: STACK - index }}
           >
             <CoverPicture

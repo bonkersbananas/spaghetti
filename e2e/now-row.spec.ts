@@ -122,6 +122,8 @@ test("in the sideways row a card shorter than its neighbours keeps no band of no
           gap: times && last ? Math.round(times.getBoundingClientRect().top - last.getBoundingClientRect().bottom) : -1,
           picture: picture ? Math.round(picture.getBoundingClientRect().height) : 0,
           width: picture ? Math.round(picture.getBoundingClientRect().width) : 0,
+          // How far the picture runs past its card's edge: a stretched picture's frame must not widen the column.
+          overflow: picture ? Math.round(picture.getBoundingClientRect().right - box.right) : 0,
         };
       }),
     );
@@ -130,6 +132,7 @@ test("in the sideways row a card shorter than its neighbours keeps no band of no
   await expect.poll(async () => new Set((await measure()).map((one) => one.height)).size).toBe(1);
   const metrics = await measure();
   for (const one of metrics) expect(one.gap, JSON.stringify(metrics)).toBeLessThan(24);
+  for (const one of metrics) expect(one.overflow, JSON.stringify(metrics)).toBeLessThanOrEqual(0);
   const pictures = metrics.map((one) => one.picture).sort((a, b) => a - b);
   for (const one of metrics) expect(one.picture).toBeGreaterThanOrEqual(Math.round(one.width / 2) - 1);
   expect(pictures.at(-1) ?? 0).toBeGreaterThan(pictures[0] ?? 0);
