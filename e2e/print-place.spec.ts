@@ -354,7 +354,7 @@ test("an answered print still asks on Today and the Journal: two as likely are b
   await expect(page.getByRole("region", { name: "Is this Herb planter or Balcony planters?" })).toBeVisible();
 });
 
-test("two builds with one title are told apart by when they last printed, never by two cut-off names", {
+test("two builds with one title are asked once, each button showing its cover and tries and when it last printed", {
   tag: "@phone",
 }, async ({ page }) => {
   // A name printed twice made two builds with one title (Monday's "Mystic Fox"): both keep the file, as likely as each other.
@@ -372,12 +372,13 @@ test("two builds with one title are told apart by when they last printed, never 
 
   await page.goto(`/builds/${ownId}`);
   const question = page.locator(`[data-attempt-id="${attemptId}"]`).getByRole("region", {
-    name: "Is this Herb planter or Herb planter?",
+    name: "Which Herb planter is this?",
   });
   await expect(question).toBeVisible();
-  // The buttons say which is which, and each is whole.
-  const earlier = question.getByRole("button", { name: "Printed 5 h ago" });
-  const later = question.getByRole("button", { name: "Printed 40 min ago" });
+  await expect(question.getByText("Two builds have this name.")).toBeVisible();
+  // The buttons say which is which by a fact and the cover (the name stays in their accessible names).
+  const earlier = question.getByRole("button", { name: /^1 try 5 h ago Herb planter$/ });
+  const later = question.getByRole("button", { name: /^1 try 40 min ago Herb planter$/ });
   await expect(earlier).toBeVisible();
   await expect(later).toBeVisible();
   await later.click();
