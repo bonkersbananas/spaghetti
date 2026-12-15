@@ -10,3 +10,7 @@ Status: Accepted (Sunday Dec 13, 2026; xixa picked these from the autopilot's of
 **Why:** on a phone, a build whose print came off the bed had no bottom bar, and its card was about four screens down on a long build, so answering meant scrolling to find it. Both ways now ask the same question, and the bar is where the thumb is. On a laptop the icon dots said little next to the story's photos, while the phone's rounds show which print was which at a glance.
 
 **Consequences:** two controls can answer one print on a phone while it waits, but never at once: the bar steps aside while the card's outcomes show. The desktop trail folds after seven attempts instead of ten.
+
+## Amendment (Tuesday Dec 15, 2026: the evening walk)
+
+With a print off the bed waiting and a newer one already printing in the same build (a reprint started while the first waited), the bar asks about the print that came off the bed (its sheet walks the rest), and steps aside while that print's card shows its outcomes, as for any print off the bed.
