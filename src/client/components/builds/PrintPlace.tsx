@@ -1,7 +1,7 @@
 import type { AttemptMoved } from "@shared/api";
 import { asksWhichBuild } from "@shared/attempts";
 import { filedWords, namesIn, readableTitle, rowWords, sharedWords } from "@shared/print-match";
-import { inlineTime, relativeTime } from "@shared/time";
+import { inlineTime } from "@shared/time";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { AskLine, AskName } from "@/components/ui/AskLine";
@@ -168,9 +168,7 @@ function WhichBuild({ item, attempt, onMore, follow, readOnly, glyph, brief }: W
     itemName(first.build, "build").trim() === itemName(second.build, "build").trim();
   const printedWhen = (build: ItemView) => {
     const last = build.attempts.reduce((newest, one) => Math.max(newest, one.printedAt ?? 0), 0);
-    return last
-      ? `Printed ${relativeTime(last).toLowerCase()}`
-      : `Started ${relativeTime(build.createdAt).toLowerCase()}`;
+    return last ? `Printed ${inlineTime(last)}` : `Started ${inlineTime(build.createdAt)}`;
   };
   // The printer's build is named after the job until someone renames it: then the card's title says the name already.
   const printName = attempt.print?.name ?? null;
