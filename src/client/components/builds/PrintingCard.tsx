@@ -261,7 +261,9 @@ export function PrintingCard({
           className={cn(
             "relative overflow-hidden rounded-md md:col-span-2 md:row-span-2 md:h-auto md:w-full md:self-stretch",
             // A picture with a fixed ratio would sit at the top of a taller row: it is told to fill it.
-            inRow && "max-md:self-stretch",
+            // (A picture with a ratio is not stretched across: its width follows its stretched height, so it is told
+            // the card's width as well, or a taller neighbour makes it wider than the card.)
+            inRow && "max-md:w-full max-md:self-stretch",
             // A big card with only a note keeps a shorter strip on phones: a 4:3 index card would only push the
             // print's state down; the slicer's plate picture (a render, not the result) gets a calmer 16:9.
             compact

@@ -113,3 +113,44 @@ test("@phone a phone's action bar asks how a print off the bed went, and steps a
   await expect(sheet).toBeHidden();
   await expect(page.locator("[data-action-bar]").getByRole("button", { name: "How did it go?" })).toHaveCount(0);
 });
+
+// A reprint starts while the first print still waits for its answer: the phone's bar asks about the print that came off
+// the bed (the card of the other one is still printing), and steps aside for that card's outcomes, never both at once.
+test("@phone with a print waiting and a newer one printing, the bar asks about the waiting one and steps aside for its card", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "the action bar is the phone's");
+  const headers = { Origin: origin(page) };
+  const itemId = crypto.randomUUID();
+  const waiting = crypto.randomUUID();
+  const reprint = crypto.randomUUID();
+  const note = Array.from({ length: 40 }, (_, line) => `Line ${line + 1} of the plan for this build.`).join("\n");
+  await page.request.post("/api/items", {
+    headers,
+    data: { id: itemId, title: "Cable comb", note, stage: "building" },
+  });
+  await page.request.post(`/api/items/${itemId}/attempts`, {
+    headers,
+    data: { id: waiting, printedAt: Date.now() - 90 * 60_000 },
+  });
+  await page.request.patch(`/api/attempts/${waiting}`, { headers, data: { endedAt: Date.now() - 40 * 60_000 } });
+  await page.request.post(`/api/items/${itemId}/attempts`, {
+    headers,
+    data: { id: reprint, printedAt: Date.now() - 5 * 60_000, settings: { estimatedMinutes: 60 } },
+  });
+  await page.goto(`/builds/${itemId}`);
+
+  const ask = page.locator("[data-action-bar]").getByRole("button", { name: "How did it go?" });
+  await expect(ask).toBeVisible();
+  // The waiting print's card asks with its outcomes: the bar makes way, though the newest attempt is still printing.
+  const outcomes = page.getByRole("radiogroup", { name: "How did it go?" });
+  await outcomes.scrollIntoViewIfNeeded();
+  await expect(outcomes.getByRole("radio", { name: "Worked" })).toBeVisible();
+  await expect(ask).toHaveCount(0);
+  // From the top the bar opens the sheet on the print that came off the bed, not the one printing.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(ask).toBeVisible();
+  await ask.click();
+  await expect(page.getByRole("dialog", { name: /attempt 1$/i })).toBeVisible();
+});

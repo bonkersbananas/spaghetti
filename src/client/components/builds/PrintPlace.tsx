@@ -1,7 +1,7 @@
 import type { AttemptMoved } from "@shared/api";
 import { asksWhichBuild } from "@shared/attempts";
 import { filedWords, namesIn, readableTitle, rowWords, sharedWords } from "@shared/print-match";
-import { inlineTime } from "@shared/time";
+import { inlineTime, relativeTime } from "@shared/time";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { AskLine, AskName } from "@/components/ui/AskLine";
@@ -160,6 +160,18 @@ function WhichBuild({ item, attempt, onMore, follow, readOnly, glyph, brief }: W
   const shared = first && second ? sharedWords([first, second]) : null;
   const offered = first ? (shared && second ? [first, second] : [first]) : [];
   const why = shared ?? rowWords(first?.reasons ?? []);
+  // Two builds with one title (a print named alike twice) can't be told apart by it: each button says when it last printed.
+  const sameTitle =
+    !!first &&
+    !!second &&
+    offered.length === 2 &&
+    itemName(first.build, "build").trim() === itemName(second.build, "build").trim();
+  const printedWhen = (build: ItemView) => {
+    const last = build.attempts.reduce((newest, one) => Math.max(newest, one.printedAt ?? 0), 0);
+    return last
+      ? `Printed ${relativeTime(last).toLowerCase()}`
+      : `Started ${relativeTime(build.createdAt).toLowerCase()}`;
+  };
   // The printer's build is named after the job until someone renames it: then the card's title says the name already.
   const printName = attempt.print?.name ?? null;
   const title = item.title?.trim().toLowerCase();
@@ -175,6 +187,7 @@ function WhichBuild({ item, attempt, onMore, follow, readOnly, glyph, brief }: W
         id: build.id,
         title: itemName(build, build.stage === "idea" ? "idea" : "build"),
         idea: build.stage === "idea",
+        tell: sameTitle ? printedWhen(build) : undefined,
         onPick: () => {
           const held = document.activeElement;
           moves.move({ item: build });
@@ -199,7 +212,14 @@ function WhichBuild({ item, attempt, onMore, follow, readOnly, glyph, brief }: W
 
 interface WhichBuildLineProps {
   /** The builds it asks about: the matcher's first, or its first two when they are as likely as each other. */
-  guesses?: ReadonlyArray<{ id: string; title: string; idea?: boolean; onPick: () => void }>;
+  guesses?: ReadonlyArray<{
+    id: string;
+    title: string;
+    idea?: boolean;
+    /** Says which one, when both guesses have the same title ("Printed yesterday"): the button's label. */
+    tell?: string;
+    onPick: () => void;
+  }>;
   /** Why: the one guess's reason ("Same file: planter-v2"), or what two share ("Both print planter-v2."). */
   why?: string;
   /** File names in `why`, each kept whole. */
@@ -296,7 +316,7 @@ export function WhichBuildLine({
                 onClick={guess.onPick}
                 className="max-w-56"
               >
-                <span className="min-w-0 truncate">{guess.title}</span>
+                <span className="min-w-0 truncate">{guess.tell ?? guess.title}</span>
               </Button>
             ))
           ) : (

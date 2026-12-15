@@ -354,6 +354,37 @@ test("an answered print still asks on Today and the Journal: two as likely are b
   await expect(page.getByRole("region", { name: "Is this Herb planter or Balcony planters?" })).toBeVisible();
 });
 
+test("two builds with one title are told apart by when they last printed, never by two cut-off names", {
+  tag: "@phone",
+}, async ({ page }) => {
+  // A name printed twice made two builds with one title (Monday's "Mystic Fox"): both keep the file, as likely as each other.
+  const older = await buildKeeping(page, "Herb planter", "planter-v2.gcode.3mf", { startedAgo: 2 * DAYS });
+  const newer = await buildKeeping(page, "Herb planter", "planter-v2.gcode.3mf");
+  for (const [id, ago] of [
+    [older, 5 * 60 * 60_000],
+    [newer, 40 * 60_000],
+  ] as const)
+    await page.request.post(`/api/items/${id}/attempts`, {
+      headers: { Origin: origin(page) },
+      data: { id: crypto.randomUUID(), printedAt: Date.now() - ago },
+    });
+  const { ownId, attemptId } = await bridgeFiles(page, "planter-v2(2)");
+
+  await page.goto(`/builds/${ownId}`);
+  const question = page.locator(`[data-attempt-id="${attemptId}"]`).getByRole("region", {
+    name: "Is this Herb planter or Herb planter?",
+  });
+  await expect(question).toBeVisible();
+  // The buttons say which is which, and each is whole.
+  const earlier = question.getByRole("button", { name: "Printed 5 h ago" });
+  const later = question.getByRole("button", { name: "Printed 40 min ago" });
+  await expect(earlier).toBeVisible();
+  await expect(later).toBeVisible();
+  await later.click();
+  await expect(page.getByText("Moved to Herb planter")).toBeVisible();
+  await expect.poll(() => homeOf(page, attemptId, [newer, older, ownId])).toEqual({ itemId: newer, asking: false });
+});
+
 test("the Journal's row for a print still asking shows the same line under its card, and Yes files it", async ({
   page,
   isMobile,

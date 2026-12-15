@@ -266,6 +266,9 @@ function Build({ item }: { item: ItemView }) {
   // The story, newest first.
   const story = [...item.attempts].reverse();
   const printing = story.find((attempt) => attempt.outcome === null);
+  // A print off the bed waiting for its answer, even when a newer one is printing already (a reprint started while
+  // it waited): its card asks on the page, and the phone's bar asks about it first.
+  const offTheBedWaiting = story.find((attempt) => attempt.outcome === null && isOffTheBed(attempt));
   const [sheet, setSheet] = useState<{
     open: boolean;
     attemptId: string | null;
@@ -317,10 +320,7 @@ function Build({ item }: { item: ItemView }) {
   const filePicker = useItemFilePicker(item, item.files ?? []);
   const primary = () => openSheet(printing?.id ?? null);
   // The card of a print off the bed asks with its own outcomes: while they are on screen the phone's bar steps aside.
-  const offBedPickerShown = useSelectorInView(
-    "[data-off-bed-picker]",
-    bodyShown && !isDesktop && !!printing && isOffTheBed(printing),
-  );
+  const offBedPickerShown = useSelectorInView("[data-off-bed-picker]", bodyShown && !isDesktop && !!offTheBedWaiting);
   // The phone's "How did it go?" opens the answer sheet that walks the prints waiting (decision 0086); the rest of the page keeps its own.
   const answerHere = useAnswerHere();
   const [selected, setSelected] = useState<string | null>(linkedAttempt ?? null);
@@ -1152,7 +1152,7 @@ function Build({ item }: { item: ItemView }) {
                 size="lg"
                 icon={printing ? undefined : PlusIcon}
                 fullWidth
-                onClick={printing ? () => answerHere(printing.id, null, item.id) : primary}
+                onClick={printing ? () => answerHere((offTheBedWaiting ?? printing).id, null, item.id) : primary}
               >
                 {printing ? "How did it go?" : "Log attempt"}
               </Button>
