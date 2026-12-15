@@ -106,12 +106,28 @@ test("@phone every idea from this week is a card, however many, with no 'Earlier
   const now = Date.now();
   // This week's Monday, 12:00 Stockholm, is this week whatever day it is; ten more today.
   const monday = startOfZonedDay(mondayOf(now)) + 12 * 3_600_000;
+  const mondaysIdea = Math.min(monday, now - 60_000);
   await seed(page, [
-    { title: "Monday's idea", createdAt: Math.min(monday, now - 60_000) },
+    { title: "Monday's idea", createdAt: mondaysIdea },
     ...Array.from({ length: 10 }, (_, n) => ({ title: `Today ${n}`, createdAt: now - (n + 1) * 60_000 })),
   ]);
   await page.reload();
-  await expect(inbox(page).getByRole("link", { name: /Monday's idea/ })).toContainText("ago");
+  // A card from today says how long ago; one from an earlier day of a busy week sits under its day's name (decision
+  // 0102) and says its time of day ("11:00 AM"): which it is depends on the weekday the suite runs on.
+  const card = inbox(page).getByRole("link", { name: /Monday's idea/ });
+  const dayOf = (time: number) => {
+    const { year, month, day } = zonedParts(time);
+    return `${year}-${month}-${day}`;
+  };
+  if (dayOf(mondaysIdea) === dayOf(now)) await expect(card).toContainText("ago");
+  else {
+    await expect(card).toContainText(/\d{1,2}:\d{2}\s?[AP]M/);
+    await expect(card).not.toContainText("ago");
+    // Under its day's name: "Yesterday" on a Tuesday, "Monday" after that.
+    await expect(
+      page.getByRole("region", { name: /^(Yesterday|Monday)/ }).getByRole("link", { name: /Monday's idea/ }),
+    ).toBeVisible();
+  }
   await expect(inbox(page).getByRole("link")).toHaveCount(11);
   await expect(page.getByRole("heading", { name: /this week/i })).toHaveCount(0);
 });
