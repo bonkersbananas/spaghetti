@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import { CONTENT_ID, focusContent } from "./focus-content";
 import { heldFrom, keyboardProxy } from "./keyboard-proxy";
 
 /** What the palette was opened from, for the real palette that takes over from its frame while open (see `inherit`). */
@@ -51,15 +52,25 @@ export function useReturnFocus(open: boolean, inherit = false) {
     // Another sheet opened as this one closed (an action that opens the next step): leave focus there.
     if (document.activeElement?.closest("[role=dialog]")) return;
     event.preventDefault();
-    target.focus({ preventScroll: true });
+    focusBack(target);
     // Something unmounting with the dialog (the palette's frame being swapped for the real one) can take focus
     // away again a moment later: if nothing has it by then, it goes back.
     setTimeout(() => {
       if ((!document.activeElement || document.activeElement === document.body) && target.isConnected) {
-        target.focus({ preventScroll: true });
+        focusBack(target);
       }
     }, 60);
   };
+}
+
+/**
+ * The page's content takes focus only while it is asked (`focusContent` sets its tabindex for the moment and drops it
+ * on blur), so a plain focus() on it does nothing once it has lost focus: a sheet opened from the keyboard right
+ * after a page move left focus on the body when it closed.
+ */
+function focusBack(target: HTMLElement) {
+  if (target.id === CONTENT_ID) focusContent();
+  else target.focus({ preventScroll: true });
 }
 
 const FOCUSABLE =

@@ -140,7 +140,7 @@ function PhoneSheet({
               <div className="min-w-0 flex-1">
                 <Drawer.Title
                   className={cn(
-                    "font-display text-title text-ink line-clamp-2 font-semibold break-words",
+                    "font-display text-title text-ink line-clamp-3 font-semibold break-words",
                     !!lead && "sr-only",
                   )}
                 >
@@ -271,7 +271,7 @@ function DesktopSheet({
               <div className="min-w-0 flex-1">
                 <Dialog.Title
                   className={cn(
-                    "font-display text-title text-ink line-clamp-2 font-semibold break-words",
+                    "font-display text-title text-ink line-clamp-3 font-semibold break-words",
                     !!lead && "sr-only",
                   )}
                 >

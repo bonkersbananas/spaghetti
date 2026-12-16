@@ -161,3 +161,23 @@ test("the sidebar link of the page you're on still shows a focus ring", async ({
   // The ring is a 4 px spread shadow; the current link's own soft shadow must not replace it.
   await expect.poll(() => current.evaluate((link) => getComputedStyle(link).boxShadow)).toContain("0px 0px 0px 4px");
 });
+
+test("a capture saved from the keyboard gives focus back to the page it was opened over", async ({ page }) => {
+  await create(page, "Opened over");
+  await page.goto("/ideas");
+  await expect(page.getByRole("list", { name: "Ideas" }).getByRole("link").first()).toBeVisible();
+  await page.waitForTimeout(500);
+  await page.keyboard.press("j");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/ideas\/[0-9a-f-]+$/);
+  await expect(page.locator("main")).toBeFocused();
+
+  // The page took focus only for a moment (no tabindex to come back to): the sheet closing must ask again.
+  await page.keyboard.press("c");
+  const note = page.getByRole("dialog").getByRole("textbox", { name: "Note" });
+  await expect(note).toBeFocused();
+  await note.fill("Saved from the keyboard");
+  await page.keyboard.press("Control+Enter");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator("main")).toBeFocused();
+});
