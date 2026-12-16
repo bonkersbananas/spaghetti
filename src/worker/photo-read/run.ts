@@ -206,7 +206,11 @@ export async function runRead(
   );
   const { outcome: runOutcome, ...detail } = answer.diagnosis;
   const record = { runOutcome, detail: JSON.stringify(detail) };
-  if (!answer.ok) return settle(db, row, { status: answer.unsure ? "unsure" : "failed", ...record });
+  if (!answer.ok) {
+    // An unsure read keeps what Claude saw, in the database only: toApiPhotoRead never carries an unsure row.
+    const reason = answer.unsure ? answer.reason?.trim() || null : null;
+    return settle(db, row, { status: answer.unsure ? "unsure" : "failed", reason, ...record });
+  }
 
   // The suggestion makes sense as a whole: a failure has no success notes, a success no failure tags.
   const { read } = answer;

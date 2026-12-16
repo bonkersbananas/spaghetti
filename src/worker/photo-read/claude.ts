@@ -65,8 +65,8 @@ export interface ReadDiagnosis {
 
 export type ReadResult =
   | { ok: true; read: ClaudeRead; diagnosis: ReadDiagnosis }
-  /** `unsure`: Claude answered that it can't tell (nothing is suggested); otherwise the call didn't work. */
-  | { ok: false; unsure: boolean; diagnosis: ReadDiagnosis };
+  /** `unsure`: Claude answered that it can't tell (nothing is suggested; its `reason` is kept for us, never shown); otherwise the call didn't work. */
+  | { ok: false; unsure: boolean; reason?: string | null; diagnosis: ReadDiagnosis };
 
 /** Base64 of some bytes, in slices: a spread of a whole photo would overflow the call stack. */
 export function toBase64(bytes: Uint8Array): string {
@@ -151,7 +151,14 @@ export async function askClaudeAboutPhoto(
       const badFields = [...new Set(parsed.error.issues.map((issue) => issue.path.join(".") || "(root)"))];
       return done({ ok: false, unsure: false, diagnosis: { outcome: "bad_shape", stopReason, badFields } });
     }
-    if (!parsed.data.outcome) return done({ ok: false, unsure: true, diagnosis: { outcome: "unsure", stopReason } });
+    if (!parsed.data.outcome) {
+      return done({
+        ok: false,
+        unsure: true,
+        reason: parsed.data.reason,
+        diagnosis: { outcome: "unsure", stopReason },
+      });
+    }
     return done({ ok: true, read: parsed.data, diagnosis: { outcome: "read", stopReason } });
   } catch (error) {
     if (error instanceof Anthropic.APIConnectionTimeoutError) {
