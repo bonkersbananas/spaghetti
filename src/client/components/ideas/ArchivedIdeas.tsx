@@ -15,7 +15,7 @@ import { coverOf } from "@/lib/previews";
 
 /**
  * The ideas put away (decision 0094), opened from the foot of the inbox: quiet rows of the same form as Started's, one
- * column on a phone and two or three from md, newest archived first. Not a second inbox: no cards, groups or filters.
+ * column on a phone and two from md, newest archived first. Not a second inbox: no cards, groups or filters.
  */
 export default function ArchivedIdeas() {
   const { items } = useArchivedIdeas();
