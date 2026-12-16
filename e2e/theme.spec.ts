@@ -61,3 +61,27 @@ test("opens in the remembered theme without a flash of the other one", async ({ 
   expect(html).toBe("rgb(27, 23, 20)");
   expect(background === "rgba(0, 0, 0, 0)" || background === html).toBe(true);
 });
+
+test("a segmented control's Tab stop is its checked option, also when its menu opens by keyboard; arrows still move and choose", async ({
+  page,
+  isMobile,
+}) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await signIn(page);
+  const opener = page.getByRole("button", { name: isMobile ? "Account" : "Account menu" });
+  await opener.focus();
+  await page.keyboard.press("Enter");
+  const panel = page.getByRole("dialog", { name: isMobile ? "The kitchen" : "Account" });
+  const system = panel.getByRole("radio", { name: "System" });
+  await expect(system).toBeChecked();
+  // The menu puts focus on its first Tab stop: System is the group's, being the checked one (not Light, first).
+  await expect(system).toBeFocused();
+  // Arrows move and choose.
+  await page.keyboard.press("ArrowLeft");
+  await expect(panel.getByRole("radio", { name: "Dark" })).toBeChecked();
+  await expect(panel.getByRole("radio", { name: "Dark" })).toBeFocused();
+  await expect.poll(() => theme(page)).toBe("dark");
+  await page.keyboard.press("ArrowLeft");
+  await expect(panel.getByRole("radio", { name: "Light" })).toBeChecked();
+  await expect.poll(() => theme(page)).toBe("light");
+});

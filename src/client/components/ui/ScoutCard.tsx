@@ -44,7 +44,9 @@ export function ScoutCard({
   className,
 }: ScoutCardProps) {
   return (
-    <article className={cn("bg-cream shadow-soft @container flex h-full flex-col rounded-lg p-1.5", className)}>
+    <article
+      className={cn("bg-cream shadow-soft @container relative flex h-full flex-col rounded-lg p-1.5", className)}
+    >
       <div
         className={cn(
           "duration-base relative block aspect-4/3 w-full overflow-hidden rounded-md transition-opacity",
@@ -68,7 +70,9 @@ export function ScoutCard({
             href={url}
             target="_blank"
             rel="noopener noreferrer"
-            className="focus-ring decoration-ink/30 rounded-xs underline-offset-2 hover:underline"
+            // On touch screens the link spreads over the whole card (the card is its positioned ancestor, and the title's
+            // clipping doesn't reach it), so the picture and the title are one 44 px+ target; the answers sit above it.
+            className="focus-ring decoration-ink/30 rounded-xs underline-offset-2 hover:underline pointer-coarse:after:absolute pointer-coarse:after:inset-0 pointer-coarse:after:content-['']"
           >
             {title}
             <ExternalIcon size={14} weight="bold" aria-hidden className="text-ink-faint mb-0.5 ml-1 inline" />
@@ -77,7 +81,7 @@ export function ScoutCard({
         </h3>
         <p className="font-display text-small @xs:text-body text-ink-soft text-pretty">{why}</p>
       </div>
-      <div className="flex items-center gap-1 px-0.5 pt-1 pb-0.5">
+      <div className="relative flex items-center gap-1 px-0.5 pt-1 pb-0.5">
         {state === "suggested" ? (
           <>
             <Button

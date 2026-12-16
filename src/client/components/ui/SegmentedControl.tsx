@@ -47,6 +47,7 @@ export function SegmentedControl<T extends string>({
   className,
 }: SegmentedControlProps<T>) {
   const name = useId();
+  const anyChecked = options.some((option) => option.value === value);
   return (
     <fieldset className={cn("flex min-w-0 flex-col gap-2", className)}>
       <legend className={labelHidden ? "sr-only" : "text-small text-ink-faint mb-2 font-medium"}>{label}</legend>
@@ -80,6 +81,8 @@ export function SegmentedControl<T extends string>({
                 name={name}
                 value={optionValue}
                 checked={selected}
+                // The group's one Tab stop is its checked option (arrows move within); with none checked (or a value no option has), every one is.
+                tabIndex={anyChecked && !selected ? -1 : undefined}
                 onChange={() => onChange(optionValue)}
                 className="absolute inset-0 cursor-pointer opacity-0"
               />

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { mondayOf } from "../src/shared/week.ts";
-import { clearIdeas, signIn } from "./helpers";
+import { clearIdeas, signIn, smallTargets } from "./helpers";
 
 // The stand-in Claude scouts only for a notebook that mentions "scout" (scripts/lib/fake-claude.ts), so other specs
 // sharing this database find Today as they left it. Its answer: three models and a dead link, which is dropped.
@@ -96,5 +96,19 @@ test("phones: the Journal's Now block has one row for the picks, leading to the 
     .filter({ hasText: "Drawer divider set" })
     .getByRole("button", { name: "Keep" })
     .click();
+  await expect(page.getByRole("link", { name: "Kept as an idea" })).toBeVisible();
+});
+
+test("phones: a scout card's title link has a 44 px target, and Keep still works over it", {
+  tag: "@phone",
+}, async ({ page, isMobile }) => {
+  test.skip(!isMobile, "Touch targets are a phone's.");
+  await page.goto(`/week/${mondayOf(Date.now())}`);
+  const block = page.getByRole("region", { name: "This week's three" });
+  await expect(block.getByRole("heading", { level: 3 })).toHaveCount(3);
+  await page.waitForTimeout(400);
+  expect(await smallTargets(page, "section:has(#week-scout)")).toEqual([]);
+  const card = block.getByRole("article").filter({ hasText: "Drawer divider set" });
+  await card.getByRole("button", { name: "Keep" }).click();
   await expect(page.getByRole("link", { name: "Kept as an idea" })).toBeVisible();
 });
