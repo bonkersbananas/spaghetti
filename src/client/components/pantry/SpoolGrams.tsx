@@ -38,8 +38,14 @@ export function GramsHero({
           Left on the spool
         </span>
         <span className="text-display text-ink tabular leading-none">
-          <span className="text-small text-ink-faint mr-1.5 font-sans font-medium">about</span>
-          {gramsText(gramsLeft)}
+          {gramsLeft > 0 ? (
+            <>
+              <span className="text-small text-ink-faint mr-1.5 font-sans font-medium">about</span>
+              {gramsText(gramsLeft)}
+            </>
+          ) : (
+            "Empty"
+          )}
         </span>
         <div className="mt-1 flex flex-wrap items-center gap-x-3">
           <RemainingMeter remaining={spool.remaining} showLabel />

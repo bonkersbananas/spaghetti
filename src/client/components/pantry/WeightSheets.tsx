@@ -92,9 +92,13 @@ export function WeighSheet({
           onChange={setOnScale}
           hint={
             left !== null
-              ? `About ${gramsText(left)} of filament left.`
+              ? left <= 0
+                ? "Nothing left."
+                : `About ${gramsText(left)} of filament left.`
               : spool.gramsLeft !== null
-                ? `Now about ${gramsText(spool.gramsLeft)} left.`
+                ? spool.gramsLeft <= 0
+                  ? "Now empty."
+                  : `Now about ${gramsText(spool.gramsLeft)} left.`
                 : "Spool and filament together."
           }
         />

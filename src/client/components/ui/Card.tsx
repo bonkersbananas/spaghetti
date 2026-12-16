@@ -235,7 +235,10 @@ export function Card({
               // so they aren't cut off mid-thought. Real titles stay at two.
               // A title is in the display face at any heading level (an h4 under Ideas' day lines has no face of its own).
               title
-                ? cn("font-display text-balance", longName ? "line-clamp-3" : "line-clamp-2")
+                ? cn(
+                    "font-display text-balance",
+                    longName || title.length > LONG_CARD_TITLE ? "line-clamp-3" : "line-clamp-2",
+                  )
                 : "line-clamp-3 font-sans font-medium",
               standIn && "text-ink-faint font-sans font-medium",
               title && !standIn && untitled && "sg-arrive",
@@ -305,6 +308,8 @@ export function Card({
 
 /** Up to this many dots; more photos slide the row along under a window this wide. */
 const MAX_DOTS = 5;
+/** A title longer than this (MakerWorld's run to 100 characters) gets a third line, so it ends on a whole word. */
+const LONG_CARD_TITLE = 48;
 /** A dot and the gap after it (px): `size-1.5` and `gap-1`. */
 const DOT_STEP = 10;
 /** The one showing is a short bar (`w-3.5`): this much wider than a dot. */

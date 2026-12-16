@@ -69,7 +69,7 @@ export function Section({
                 "flex",
                 asideAfter
                   ? "flex-col gap-0.5 md:flex-row md:flex-wrap md:items-baseline md:gap-x-5"
-                  : "flex-wrap items-baseline justify-between gap-x-3 gap-y-1",
+                  : "flex-wrap items-baseline justify-between gap-x-3 gap-y-2",
               )}
             >
               {heading}

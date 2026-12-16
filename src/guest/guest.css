@@ -1279,6 +1279,14 @@ html:has(.gp-lightbox:target) {
   white-space: nowrap;
 }
 
+/* A model's long name wraps (MakerWorld's run to 100 characters), at its separators (`breakable`), so it is never cut. */
+.gp-file-lead--name,
+.gp-file-name {
+  overflow: visible;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
 .gp-file-name {
   font-size: var(--sg-text-small);
   line-height: var(--sg-text-small-lh);

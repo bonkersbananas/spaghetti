@@ -203,7 +203,7 @@ describe("a shared thing's models", () => {
     expect(html).toContain(`/s/${made.token}/files/${fileId}/toolpaths`);
     // The whole card opens the 3D view: a button with the card's own first lines, named by them.
     expect(html).toMatch(
-      /<button type="button" class="gp-open" data-view3d="[^"]+" aria-haspopup="dialog">.*fusilli-knob\.stl.*, in 3D<\/span><\/button>/,
+      /<button type="button" class="gp-open" data-view3d="[^"]+" aria-haspopup="dialog">.*fusilli-(?:<wbr\/>)?knob\.stl.*, in 3D<\/span><\/button>/,
     );
     expect(html).not.toContain("/api/");
     expect(html).not.toMatch(/\bdownload\b/i);
