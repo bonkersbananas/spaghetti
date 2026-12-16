@@ -231,7 +231,9 @@ function Rates({ title, id, rows, link }: { title: string; id: string; rows: Rat
                 <Link
                   to="/journal"
                   search={{ material: row.label }}
-                  className="focus-ring touch-target relative rounded-sm hover:underline"
+                  // On touch screens the link spreads over its whole row, a little past it (the row is the positioned
+                  // ancestor, so the name's truncation doesn't clip it): the name, the bar and the figure are one 44 px tap.
+                  className="focus-ring rounded-sm hover:underline pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-1.5 pointer-coarse:after:content-['']"
                 >
                   {row.label}
                 </Link>

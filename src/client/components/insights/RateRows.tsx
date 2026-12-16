@@ -19,7 +19,7 @@ export function RateRows({ rows, label, className }: RateRowsProps) {
   return (
     <ul className={cn("m-0 flex list-none flex-col gap-3.5 p-0", className)}>
       {rows.map((row) => (
-        <li key={row.label} className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+        <li key={row.label} className="relative flex flex-wrap items-baseline gap-x-4 gap-y-1">
           <span className="text-body text-ink max-w-full grow truncate font-semibold">
             {label ? label(row) : row.label}
           </span>

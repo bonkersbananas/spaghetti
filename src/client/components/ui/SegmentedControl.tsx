@@ -80,6 +80,8 @@ export function SegmentedControl<T extends string>({
                 name={name}
                 value={optionValue}
                 checked={selected}
+                // The group's one Tab stop is its checked option (arrows move within); with none checked, every one is.
+                tabIndex={value === null || selected ? undefined : -1}
                 onChange={() => onChange(optionValue)}
                 className="absolute inset-0 cursor-pointer opacity-0"
               />

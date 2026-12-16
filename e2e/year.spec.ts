@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { SEED_PASSWORD, SEED_USERS } from "../scripts/lib/local-app.ts";
-import { clearIdeas } from "./helpers";
+import { clearIdeas, signIn as signInAnywhere, smallTargets } from "./helpers";
 
 const user = SEED_USERS[0];
 
@@ -109,3 +109,46 @@ for (const width of [390, 360]) {
     expect(wider).toBeLessThanOrEqual(0);
   });
 }
+
+test("phones: a material row on the year is one 44 px tap, not just the name", { tag: "@phone" }, async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "Touch targets are a phone's.");
+  await signInAnywhere(page);
+  await page.route(/\/api\/insights\?/, async (route) => {
+    const { insights } = await (await route.fetch()).json();
+    await route.fulfill({
+      json: {
+        insights: {
+          ...insights,
+          prints: 30,
+          outcomes: { success: 20, partial: 6, failed: 4 },
+          byMaterial: [
+            { label: "PLA", total: 20, worked: 18, percent: 90 },
+            { label: "PETG", total: 10, worked: 5, percent: 50 },
+          ],
+        },
+      },
+    });
+  });
+  await page.goto("/year");
+  const section = page.locator("section:has(#by-material)");
+  await expect(section.getByRole("link", { name: "PETG" })).toBeVisible();
+  await page.waitForTimeout(400);
+  expect(await smallTargets(page, "section:has(#by-material)")).toEqual([]);
+  // The hit area is really there (a name's truncation clipped it to the name's own height): a point 20 px above and
+  // below the row's middle, and out at the row's far end, all land on the link.
+  const hits = await section.getByRole("link", { name: "PETG" }).evaluate((link) => {
+    const box = link.getBoundingClientRect();
+    const row = (link.closest("li") as HTMLElement).getBoundingClientRect();
+    const middle = row.top + row.height / 2;
+    const points: [number, number][] = [
+      [box.left + 5, middle - 20],
+      [box.left + 5, middle + 20],
+      [box.left + 200, middle],
+    ];
+    return points.map(([x, y]) => document.elementFromPoint(x, y)?.closest("a") === link);
+  });
+  expect(hits).toEqual([true, true, true]);
+});
