@@ -516,16 +516,15 @@ test("closing a sheet puts focus back on what opened it", async ({ page, isMobil
   ).toBeFocused();
 });
 
-test("the styleguide fits a phone's width, so it doesn't widen the layout viewport", { tag: "@phone" }, async ({
+test("the styleguide fits the window's width, so it doesn't widen the layout viewport", { tag: "@phone" }, async ({
   page,
-  isMobile,
 }) => {
-  test.skip(!isMobile, "phone only");
   await signIn(page);
   await page.goto("/styleguide");
   await expect(page.getByRole("heading", { level: 1, name: "Styleguide" })).toBeVisible();
   // Sideways overflow (a panel wider than the screen) makes iOS and Chrome lay the page out wider than the phone,
-  // and sheets opened afterwards move under taps.
+  // and sheets opened afterwards move under taps; on a laptop it is a scrollbar under the page, which a card in a
+  // narrow column (the notification offer's picture, "Back to the last slice") once caused.
   const wide = await page.evaluate(() => document.documentElement.scrollWidth);
   expect(wide).toBeLessThanOrEqual(page.viewportSize()?.width ?? 0);
 });

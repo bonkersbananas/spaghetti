@@ -395,7 +395,9 @@ export function ModelStatus({
       <div className="flex w-full min-w-0 flex-col gap-2 empty:hidden">
         <div className="flex flex-wrap items-center gap-2 empty:hidden">{primary}</div>
         {detail}
-        <div className="flex items-center gap-1 empty:hidden">
+        {/* Wraps: a narrow column (the idea page's at 1280) puts "Back to the last slice" under the settings row
+            instead of past the card's edge. */}
+        <div className="flex flex-wrap items-center gap-x-1 empty:hidden">
           {settings}
           {aside}
         </div>

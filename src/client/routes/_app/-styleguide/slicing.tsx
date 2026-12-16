@@ -392,7 +392,7 @@ export function SlicingSection() {
       note="Models Spaghetti slices in the browser, and how people set them up: a few big choices that say what they do, the rest under More (decision 0047)."
     >
       <div className="grid gap-10 lg:grid-cols-2">
-        <div className="flex min-w-0 flex-col gap-4">
+        <div id="model-status" className="flex min-w-0 flex-col gap-4">
           <Label>
             Plate picker, outside a sheet: a project's plates as pictures of what sits on each, drawn at one scale, with
             height and (sliced) time and grams; on a phone one line that opens a sheet of large tiles
