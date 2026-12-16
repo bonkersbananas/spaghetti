@@ -235,15 +235,17 @@ function Setup({ initial }: { initial: PrinterSetup }) {
         </fieldset>
       </div>
 
-      {/* From 1280 the right column is what needs you: Upkeep, then what is low (the left holds the machine and its
-          bays), so the columns end near each other. Below 1280 it is one column: what is low sits under the bays. */}
+      {/* From 1280 the right column is what needs you: what is low, then Upkeep (the left holds the machine and its
+          bays), so the columns end near each other. Below 1280 it is one column with the same order, what is low
+          under the bays. Never reordered with CSS `order`: Tab follows the page's order, so Upkeep first on screen
+          and last in the DOM sent the keyboard past it into the list below. */}
       <div className="flex flex-col gap-12 max-xl:contents md:gap-16">
-        <div className="empty:hidden xl:order-2">
+        <div className="empty:hidden">
           <Suspense fallback={null}>
             <LowUnderBays />
           </Suspense>
         </div>
-        <div className="xl:order-1">
+        <div>
           {idle ? (
             <Suspense fallback={<UpkeepSkeleton />}>
               <Upkeep />

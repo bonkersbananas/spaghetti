@@ -52,19 +52,6 @@ export function NotificationSection() {
           </Button>
           <NotificationsSheet open={open} onOpenChange={setOpen} />
         </Panel>
-        <Panel className="flex flex-col gap-3">
-          <Label>Offer to turn notifications on</Label>
-          <p className="text-small text-ink-faint">
-            Once, last in Today (on a phone, with the notices of the Journal's Now block), for a person with no push on
-            any device where this one can subscribe. "Not now" is for good.
-          </p>
-          <NotificationOffer onTurnOn={() => undefined} onDismiss={() => undefined} />
-          <p className="text-small text-ink-faint">
-            On the phone's Journal it is one quiet line among Now's notices, as tall as the comment and upkeep lines
-            beside it: the close is "Not now".
-          </p>
-          <NotificationOffer layout="line" onTurnOn={() => undefined} onDismiss={() => undefined} />
-        </Panel>
         <Panel className="flex flex-col gap-4">
           <Label>Notification preview</Label>
           <p className="text-small text-ink-faint">
@@ -80,6 +67,24 @@ export function NotificationSection() {
               <p className="text-small text-ink-faint px-0.5">{answerHint(platform)}</p>
             </div>
           ))}
+        </Panel>
+        {/* Its picture is 17 rem wide: in half a column it ran past the page's edge, so it takes the whole row. */}
+        <Panel className="flex flex-col gap-3 md:col-span-2">
+          <Label>Offer to turn notifications on</Label>
+          <p className="text-small text-ink-faint max-w-content">
+            Once, last in Today (on a phone, with the notices of the Journal's Now block), for a person with no push on
+            any device where this one can subscribe. "Not now" is for good.
+          </p>
+          <div className="max-w-content">
+            <NotificationOffer onTurnOn={() => undefined} onDismiss={() => undefined} />
+          </div>
+          <p className="text-small text-ink-faint max-w-content">
+            On the phone's Journal it is one quiet line among Now's notices, as tall as the comment and upkeep lines
+            beside it: the close is "Not now".
+          </p>
+          <div className="max-w-content">
+            <NotificationOffer layout="line" onTurnOn={() => undefined} onDismiss={() => undefined} />
+          </div>
         </Panel>
       </div>
     </Section>

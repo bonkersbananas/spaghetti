@@ -124,7 +124,7 @@ export function SpoolColourField({ value, onChange, className }: SpoolColourFiel
               title={color.name}
               onClick={() => setSlot(color.hex, true)}
               className={cn(
-                "pressable focus-ring shadow-well size-9 rounded-full md:size-8",
+                "pressable focus-ring touch-target shadow-well relative size-9 rounded-full md:size-8",
                 selected ? "ring-ink ring-offset-lifted ring-2 ring-offset-2" : "ring-ink/15 ring-1 ring-inset",
               )}
               style={{ backgroundColor: color.hex }} // design-lint-ignore: a filament's color is data

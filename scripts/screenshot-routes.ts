@@ -9195,6 +9195,44 @@ export const shots: Shot[] = [
   },
   { name: "twists", path: "/twists", fullPage: true },
   {
+    // An archived idea with a long name: the row shows two lines of it, not one cut off (the sheet on a phone, the foot
+    // of the inbox on a laptop).
+    name: "ideas-archived-long",
+    path: "/ideas",
+    prepare: async (page) => {
+      const headers = { Origin: new URL(page.url()).origin };
+      const id = crypto.randomUUID();
+      const title = "Modern Scraper for Bambu Lab P1S / P2S / X1C / X2D with a very long wide name that keeps going";
+      await page.request.post("/api/items", { headers, data: { id, title, note: "to put away" } });
+      await page.request.patch(`/api/items/${id}`, { headers, data: { archived: true } });
+      await page.reload();
+      await page
+        .getByText(/^Archived/)
+        .first()
+        .click();
+      await page
+        .getByText(/^Modern Scraper/)
+        .last()
+        .waitFor();
+      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    },
+  },
+  {
+    // A twist with only a name: its index card says the name once, large, and no title repeats it under the face.
+    name: "twists-name-only",
+    path: "/twists",
+    fullPage: true,
+    prepare: async (page) => {
+      const headers = { Origin: new URL(page.url()).origin };
+      await page.request.post("/api/twists", {
+        headers,
+        data: { id: crypto.randomUUID(), name: "Hose clip, a size up" },
+      });
+      await page.reload();
+      await page.getByRole("link", { name: /Hose clip/ }).waitFor();
+    },
+  },
+  {
     name: "twist",
     path: `/twists/${SEED_TWIST_IDS.bins}`,
     fullPage: true,

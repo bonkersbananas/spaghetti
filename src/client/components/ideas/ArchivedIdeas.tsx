@@ -15,7 +15,7 @@ import { coverOf } from "@/lib/previews";
 
 /**
  * The ideas put away (decision 0094), opened from the foot of the inbox: quiet rows of the same form as Started's, one
- * column on a phone and two or three from md, newest archived first. Not a second inbox: no cards, groups or filters.
+ * column on a phone and two from md, newest archived first. Not a second inbox: no cards, groups or filters.
  */
 export default function ArchivedIdeas() {
   const { items } = useArchivedIdeas();
@@ -23,9 +23,9 @@ export default function ArchivedIdeas() {
   return (
     <section aria-label="Archived ideas" className="mt-1 mb-4">
       <p className="text-small text-ink-faint mb-2">Put away, not gone. Search still finds them.</p>
-      <ul data-picks aria-label="Archived" className="flex flex-col md:grid md:grid-cols-2 md:gap-x-8 xl:grid-cols-3">
+      <ul data-picks aria-label="Archived" className="flex flex-col md:grid md:grid-cols-2 md:gap-x-8">
         {items.map((item) => (
-          <li key={item.id} className="flex items-center gap-1">
+          <li key={item.id} className="flex items-start gap-1">
             <Row item={item} />
             <BringBack item={item} />
           </li>
@@ -50,7 +50,7 @@ export function ArchivedSheet({ open, onOpenChange }: { open: boolean; onOpenCha
     >
       <ul data-picks aria-label="Archived" className="flex flex-col pb-2">
         {items.map((item) => (
-          <li key={item.id} className="flex items-center gap-1">
+          <li key={item.id} className="flex items-start gap-1">
             <Row item={item} />
             <BringBack item={item} />
           </li>
@@ -67,7 +67,7 @@ function Row({ item }: { item: ItemView }) {
     <Link
       to="/ideas/$ideaId"
       params={{ ideaId: item.id }}
-      className="pressable focus-ring hover:bg-ink/4 -mx-1.5 flex min-w-0 flex-1 items-center gap-3.5 rounded-lg p-1.5"
+      className="pressable focus-ring hover:bg-ink/4 -mx-1.5 flex min-w-0 flex-1 items-start gap-3.5 rounded-lg p-1.5"
     >
       {picture ? (
         <Photo
@@ -82,7 +82,10 @@ function Row({ item }: { item: ItemView }) {
       )}
       <span className="flex min-w-0 flex-1 flex-col">
         <span
-          className={cn("text-body truncate", name.titled ? "text-ink font-semibold" : "text-ink-soft font-medium")}
+          className={cn(
+            "text-body line-clamp-2 break-words",
+            name.titled ? "text-ink font-semibold" : "text-ink-soft font-medium",
+          )}
         >
           {name.text}
         </span>
@@ -102,7 +105,7 @@ function BringBack({ item }: { item: ItemView }) {
         handOffFocus(event.currentTarget, event.currentTarget.closest("ul"), "button");
         bringBackIdea(queryClient, item);
       }}
-      className="pressable focus-ring touch-target text-small text-ink-soft hover:text-ink relative shrink-0 rounded-md px-2 py-2 font-semibold"
+      className="pressable focus-ring touch-target text-small text-ink-soft hover:text-ink relative mt-1.5 shrink-0 rounded-md px-2 py-1 font-semibold"
     >
       Bring back
     </button>
