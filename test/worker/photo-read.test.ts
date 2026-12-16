@@ -125,6 +125,22 @@ describe("reading a print from its photo", () => {
     expect((await getAttempt(itemId, attemptId))?.photoRead).toBeNull();
   });
 
+  it("keeps Claude's reason for an unsure read, trimmed, and null when empty, out of the API", async () => {
+    stubClaude({ json: { outcome: null, failureTags: [], successNotes: [], reason: "  The plate looks empty.  " } });
+    const one = await startPrint();
+    await uploadPhoto(one.itemId, uuid(), cookie, { attemptId: one.attemptId });
+    await vi.waitFor(async () =>
+      expect(await rows()).toMatchObject([{ status: "unsure", reason: "The plate looks empty." }]),
+    );
+    expect((await getAttempt(one.itemId, one.attemptId))?.photoRead).toBeNull();
+
+    await env.DB.prepare("DELETE FROM photo_reads").run();
+    stubClaude({ json: { outcome: null, failureTags: [], successNotes: [], reason: "   " } });
+    const two = await startPrint();
+    await uploadPhoto(two.itemId, uuid(), cookie, { attemptId: two.attemptId });
+    await vi.waitFor(async () => expect(await rows()).toMatchObject([{ status: "unsure", reason: null }]));
+  });
+
   it("suggests nothing after a refusal or a failed call, and records why", async () => {
     stubClaude({ stopReason: "refusal" });
     const one = await startPrint();
