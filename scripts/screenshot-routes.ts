@@ -9498,8 +9498,6 @@ export const shots: Shot[] = [
     },
   },
   { name: "styleguide-controls", path: "/styleguide", selector: "#controls" },
-  // The model card's states in a narrow column: a failed slice's "Back to the last slice" stays inside the card.
-  { name: "styleguide-model-status", path: "/styleguide", selector: "#model-status" },
   { name: "styleguide-layer-slider", path: "/styleguide", selector: "#layer-slider" },
   { name: "styleguide-buttons", path: "/styleguide", selector: "#buttons" },
   { name: "styleguide-sharing", path: "/styleguide", selector: "#sharing" },
