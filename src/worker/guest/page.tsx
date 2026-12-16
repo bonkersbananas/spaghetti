@@ -398,6 +398,31 @@ function Cautions({ cautions }: { cautions: string[] }) {
 }
 
 /**
+ * A file's name with a place to break after each "_", "-" and ".", so a long name wraps between its words, not
+ * mid-word (the app's `breakable`, SlicerFile.tsx). Not after a "." that only leads into the extensions.
+ */
+function breakable(name: string) {
+  const parts: string[] = [];
+  let from = 0;
+  for (let at = 0; at < name.length; at++) {
+    const mark = name[at];
+    if (mark !== "_" && mark !== "-" && mark !== ".") continue;
+    if (mark === "." && /^[a-z0-9]{1,5}(\.[a-z0-9]{1,5})*$/i.test(name.slice(at + 1))) continue;
+    if (at + 1 < name.length) {
+      parts.push(name.slice(from, at + 1));
+      from = at + 1;
+    }
+  }
+  parts.push(name.slice(from));
+  return parts.map((part, index) => (
+    <>
+      {index > 0 && <wbr />}
+      {part}
+    </>
+  ));
+}
+
+/**
  * A model or slicer file as the app's card shows it, read-only: the plate, what the print takes ("About 1 h 26 min ·
  * 13.2 g") over the file's name and its size, its cautions, what it is sliced with in the settings row's words, and
  * its filaments, each with its colour. The whole card opens the 3D view. No download, no "Open in Bambu Studio".
@@ -408,10 +433,10 @@ function FileCard({ token, file }: { token: string; file: GuestFile }) {
       <>
         <Pieces pieces={file.lead} class="gp-file-lead" inline />
         <span class="gp-sr">, </span>
-        <span class="gp-file-name">{file.name}</span>
+        <span class="gp-file-name">{breakable(file.name)}</span>
       </>
     ) : (
-      <span class="gp-file-lead gp-file-lead--name">{file.name}</span>
+      <span class="gp-file-lead gp-file-lead--name">{breakable(file.name)}</span>
     );
   return (
     <li class={`gp-file ${file.view ? "gp-file--3d" : ""}`}>

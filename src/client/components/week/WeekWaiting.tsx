@@ -24,7 +24,8 @@ export function WeekWaiting({ waiting, covers }: { waiting: Waiting; covers: Rec
   const [oneIdea] = waiting.upNext;
   const [oneBuild] = waiting.failedLast;
   const [oneSpool] = waiting.low;
-  const left = (grams: number | null) => (grams !== null ? `, about ${gramsText(Math.max(0, grams))} left` : "");
+  const left = (grams: number | null) =>
+    grams === null ? "" : grams <= 0 ? ", empty" : `, about ${gramsText(grams)} left`;
   const spoolLink = ({ className, children }: { className: string; children: React.ReactNode }, id: string) => (
     <Link to="/pantry/$spoolId" params={{ spoolId: id }} className={className}>
       {children}

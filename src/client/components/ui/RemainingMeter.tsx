@@ -31,7 +31,9 @@ export function RemainingMeter({
   className?: string;
 }) {
   const word = REMAINING_LABELS[remaining];
-  const grams = gramsLeft === null || gramsLeft === undefined ? null : `about ${gramsText(gramsLeft)}`;
+  // An empty spool says "Empty", not "about 0 g".
+  const grams =
+    gramsLeft === null || gramsLeft === undefined || gramsLeft <= 0 ? null : `about ${gramsText(gramsLeft)}`;
   return (
     <span
       className={cn(

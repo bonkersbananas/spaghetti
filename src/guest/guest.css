@@ -1279,15 +1279,12 @@ html:has(.gp-lightbox:target) {
   white-space: nowrap;
 }
 
-/* A model's long name wraps (MakerWorld's run to 100 characters), so its ".stl" is never what the line cuts. */
+/* A model's long name wraps (MakerWorld's run to 100 characters), at its separators (`breakable`), so it is never cut. */
 .gp-file-lead--name,
 .gp-file-name {
-  display: -webkit-box;
+  overflow: visible;
   overflow-wrap: anywhere;
   white-space: normal;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
 }
 
 .gp-file-name {
