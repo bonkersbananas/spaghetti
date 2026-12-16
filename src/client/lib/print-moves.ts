@@ -4,7 +4,7 @@
  * caches change at once; the server follows, and a failure puts everything back. One toast undoes a move.
  */
 import type { Item, MoveAttemptResponse, PrintSuggestionsResponse } from "@shared/api";
-import { type MatchReason, namesIn, printKey, readableTitle, rowWords, sharedWords } from "@shared/print-match";
+import { type MatchReason, namesIn, readableTitle, rowWords, sharedWords } from "@shared/print-match";
 import { inlineTime } from "@shared/time";
 import { type QueryClient, queryOptions, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -34,27 +34,10 @@ function apart(build: ItemView): string {
 }
 
 /**
- * Whether a print's name is the build's own title as `printKey` compares (case, separators and a copy's number aside),
- * though the matcher only found "words" in common: its "much like" would read wrong for the most common print there
- * is, the same model again. The matcher is left as it is; the screens say it plainly.
- */
-export function hasBuildsName(
-  reasons: readonly MatchReason[],
-  printName: string | null | undefined,
-  title: string | null,
-) {
-  const key = printKey(printName);
-  return reasons[0]?.kind === "words" && key !== "" && key === printKey(title);
-}
-
-/**
  * The guesses for a print, as they read: what they all have in common said once ("Both print planter-v2."), and for
  * each a line of what sets it apart; when their reasons differ, each line is its own reason ("Same file: ring").
  */
-export function offerLines(
-  offers: ReadonlyArray<{ build: ItemView; reasons: MatchReason[] }>,
-  printName?: string | null,
-): {
+export function offerLines(offers: ReadonlyArray<{ build: ItemView; reasons: MatchReason[] }>): {
   shared: string | null;
   /** They all lead with the same file, so its plate would be the same picture on every row. */
   sameFile: boolean;
@@ -66,9 +49,7 @@ export function offerLines(
   return {
     shared,
     sameFile: !!shared && offers.every((offer) => fileFirst(offer.reasons)),
-    lines: offers.map(({ build, reasons }) =>
-      shared ? apart(build) : hasBuildsName(reasons, printName, build.title) ? "Same name" : rowWords(reasons),
-    ),
+    lines: offers.map(({ build, reasons }) => (shared ? apart(build) : rowWords(reasons))),
     names: offers.flatMap(({ reasons }) => namesIn(reasons)),
   };
 }

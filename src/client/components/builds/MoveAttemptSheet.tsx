@@ -141,7 +141,7 @@ export function MoveAttemptSheet({ open, onOpenChange, item, attempt, notThis, f
       className={isDesktop ? "mb-4" : "flex-1"}
     />
   );
-  const { shared, sameFile, lines, names } = offerLines(suggested, attempt.print?.name);
+  const { shared, sameFile, lines, names } = offerLines(suggested);
   const pictures = picturesApart(
     suggested.map((one) => one.build),
     sameFile,
