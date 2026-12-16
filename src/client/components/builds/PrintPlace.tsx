@@ -1,4 +1,4 @@
-import type { AttemptMoved } from "@shared/api";
+import type { AttemptMoved, AttemptPrint } from "@shared/api";
 import { asksWhichBuild } from "@shared/attempts";
 import { filedWords, namesIn, readableTitle, rowWords, sharedWords } from "@shared/print-match";
 import { inlineTime } from "@shared/time";
@@ -15,7 +15,7 @@ import { cn } from "@/lib/cn";
 import { handOffFocus } from "@/lib/focus-handoff";
 import { type AttemptView, type ItemView, useBuilds, useIdeas } from "@/lib/items";
 import { type Cover, coverOf } from "@/lib/previews";
-import { suggestionsQuery, useMoveAttempt } from "@/lib/print-moves";
+import { hasBuildsName, suggestionsQuery, useMoveAttempt } from "@/lib/print-moves";
 import { peopleQuery } from "@/lib/queries";
 import { useReadOnly } from "@/lib/read-only";
 import { itemName } from "@/lib/recent";
@@ -90,7 +90,7 @@ export default function PrintPlace({ item, attempt, where, follow, brief = false
         icon={PrinterIcon}
         action={readOnly ? undefined : { label: "Not this build?", onClick: () => openSheet([]) }}
       >
-        <KeepNames text={filedWords(print.reasons)} names={namesIn(print.reasons)} />
+        <KeepNames text={filedText(print, item.title)} names={namesIn(print.reasons)} />
       </WhyLine>
     );
   } else if (where === "entry" && attempt.moved) {
@@ -112,6 +112,13 @@ export default function PrintPlace({ item, attempt, where, follow, brief = false
       )}
     </div>
   );
+}
+
+/** Why a print was filed here: a name that is the build's own is said plainly (`hasBuildsName`). */
+function filedText(print: AttemptPrint, title: string | null) {
+  return hasBuildsName(print.reasons, print.name, title)
+    ? "Filed here: it has this build's name."
+    : filedWords(print.reasons);
 }
 
 /** "Moved here from UOBF-fit-test-ring(2) by you, 2 min ago". */
@@ -162,7 +169,11 @@ function WhichBuild({ item, attempt, onMore, follow, readOnly, glyph, brief }: W
   // line can say it once, true of both: "Both print planter-v2."
   const shared = first && second ? sharedWords([first, second]) : null;
   const offered = first ? (shared && second ? [first, second] : [first]) : [];
-  const why = shared ?? rowWords(first?.reasons ?? []);
+  const why =
+    shared ??
+    (first && hasBuildsName(first.reasons, attempt.print?.name, first.build.title)
+      ? "Same name"
+      : rowWords(first?.reasons ?? []));
   // Two builds with one title (a print named alike twice) can't be told apart by it: each button shows the build's
   // cover and a fact that doesn't need the clock ("3 tries · 20 min ago"). When both read the same (printed the same
   // minute, or neither ever printed) the later-started one says "newer" and the other "older".
