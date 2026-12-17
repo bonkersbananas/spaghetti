@@ -1,5 +1,6 @@
 import type { Recipe } from "@shared/api";
 import { asksWhichBuild, creditedTo, isOutcome, type Outcome, tagLabel } from "@shared/attempts";
+import { attemptPhoto } from "@shared/cover";
 import { beganAsIdea } from "@shared/deleted";
 import { MAX_NOTE } from "@shared/item-words";
 import { modelOf } from "@shared/model-mark";
@@ -19,7 +20,6 @@ import { BuildTitleLine } from "@/components/builds/BuildTitleLine";
 import { type ComparePair, CompareSheet } from "@/components/builds/CompareSheet";
 import { moveAttemptSheet, warmMoveAttemptSheet } from "@/components/builds/move-attempt-sheet-load";
 import { OpenOnlyFile, onlyOpenable } from "@/components/builds/OpenInStudio";
-import { outcomeIcons, outcomeTones } from "@/components/builds/Outcome";
 import { AddPartsButton, PartsSection } from "@/components/builds/parts/PartsSection";
 import { SettingsLine } from "@/components/builds/SettingsLine";
 import { filamentLabel, summarizeSettings } from "@/components/builds/settings";
@@ -247,7 +247,11 @@ function Build({ item }: { item: ItemView }) {
   const plate = cover.kind === "plate" ? cover.file : undefined;
   const [editingParts, setEditingParts] = useState(false);
   // The photo the page leads with: an attempt card that has it doesn't show it large again (AttemptEntry's heroId).
-  const leadPhotoId = (hero ?? gallery[0])?.id;
+  // While a print is on the bed (or off it, waiting for its answer) its own newest photo, the printer's camera frame,
+  // leads: it arrives on an open page as the large picture, not as one more thumbnail (decision 0088, amended).
+  const onTheBed = item.attempts.findLast((attempt) => attempt.outcome === null);
+  const bedPhoto = onTheBed ? attemptPhoto(item.photos, onTheBed.id) : undefined;
+  const leadPhotoId = (bedPhoto ?? hero ?? gallery[0])?.id;
   // A photo picked in the strip stays shown until the lead itself changes (Finish build picks the final print, an
   // answer brings a better photo): then the page leads with the new one, as a reload would.
   const [picked, setPicked] = useState<{ id: string; lead: string | undefined } | null>(null);
@@ -256,8 +260,6 @@ function Build({ item }: { item: ItemView }) {
     0,
     gallery.findIndex((photo) => photo.id === photoId),
   );
-  const shownPhoto = gallery[photoIndex];
-  const shownAttempt = shownPhoto?.attemptId ? item.attempts.find((a) => a.id === shownPhoto.attemptId) : undefined;
   const selectPhoto = (index: number) => {
     const photo = gallery[Math.max(0, Math.min(gallery.length - 1, index))];
     if (photo) setPicked({ id: photo.id, lead: leadPhotoId });
@@ -762,18 +764,6 @@ function Build({ item }: { item: ItemView }) {
                     largeTitle={itemName(item, "build")}
                     withStrip
                   />
-                  {shownAttempt && !(item.stage === "done" && shownPhoto?.id === hero?.id) && (
-                    // Whose photo it is, where "Final print" sits: the attempt's name with how it went (and the printer's mark when it took the print).
-                    <Chip
-                      tone={isOutcome(shownAttempt.outcome) ? outcomeTones[shownAttempt.outcome] : "neutral"}
-                      icon={isOutcome(shownAttempt.outcome) ? outcomeIcons[shownAttempt.outcome] : undefined}
-                      onPhoto
-                      className="shadow-soft absolute top-3 left-3"
-                    >
-                      {shownAttempt.fromPrinter && <PrinterMark size="xs" decorative />}
-                      Attempt {shownAttempt.number}
-                    </Chip>
-                  )}
                   {item.stage === "done" && hero && gallery[photoIndex]?.id === hero.id && (
                     <Chip tone="basil" icon={FinishIcon} className="shadow-soft absolute top-3 left-3">
                       Final print

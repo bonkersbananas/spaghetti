@@ -176,7 +176,7 @@ export function PrintingCard({
   const showUnread = unread > 0;
   // Its name is right beside the picture, in Fraunces: a build with only a name shows the glyph, not its name twice.
   // So does a compact card's small square on a phone, too small for words (from md it is the full row).
-  const glyph = cover.kind === "note" ? <BuildsIcon size={square ? 28 : lead ? 44 : 36} /> : undefined;
+  const glyph = cover.kind === "note" ? <BuildsIcon size={square ? 28 : lead ? (inRow ? 44 : 28) : 36} /> : undefined;
   const name = itemName(item);
   const partsLabel = attemptPartsLabel(attempt, item.parts);
   const filaments = attempt.settings.filaments ?? [];
@@ -266,13 +266,17 @@ export function PrintingCard({
             inRow && "max-md:w-full max-md:self-stretch",
             // A big card with only a note keeps a shorter strip on phones: a 4:3 index card would only push the
             // print's state down; the slicer's plate picture (a render, not the result) gets a calmer 16:9.
-            compact
-              ? layout.picture
-              : cover.kind === "note"
-                ? "aspect-5/2"
-                : cover.kind === "plate"
-                  ? "aspect-video"
-                  : layout.picture,
+            // A print with no frame, plate render or photo yet keeps only a short band (picture first is not a large
+            // blank), except in Now's sideways row, whose cards share one height.
+            lead && !inRow && cover.kind === "note"
+              ? "aspect-5/1 max-md:min-h-14"
+              : compact || lead
+                ? layout.picture
+                : cover.kind === "note"
+                  ? "aspect-5/2"
+                  : cover.kind === "plate"
+                    ? "aspect-video"
+                    : layout.picture,
             wide.picture,
             // The line of words the card's own photo button used to add is gone: keep the picture as large.
             offBed && desktop === "row" && "md:min-h-60",
@@ -318,15 +322,16 @@ export function PrintingCard({
               )}
             />
           )}
-          {/* An answered print in the row (asking which build) says its answer on its picture, as a Journal card does,
-              so its words under it are only the question. */}
+          {/* One rule for the chip on the picture: it says only what the line under it doesn't. An answered print says its
+              answer here (the words under it are only the question); a print off the bed says "Off the bed at 7:04 AM"
+              below, so no chip, except in Now's row, whose line is only the time ("7:04 AM · how did it go?"). */}
           {answered && lead && (
             <OutcomeChip
               outcome={attempt.outcome}
               className="shadow-soft pointer-events-none absolute bottom-2 left-2 z-20 md:hidden"
             />
           )}
-          {offBed && lead && (
+          {offBed && lead && inRow && (
             <OutcomeChip
               outcome={null}
               offTheBed
@@ -363,48 +368,33 @@ export function PrintingCard({
             >
               {name.text}
             </h3>
-            {attempt.fromPrinter ? (
-              // The printer's, not whoever paired the bridge; a tap says who started it (decision 0076).
-              <span className="text-small mt-1.5 flex min-h-6 shrink-0 items-center">
-                <Suspense fallback={null}>
-                  <PrinterBy
-                    attempt={attempt}
-                    person={person}
-                    itemId={item.id}
-                    readOnly={readOnly}
-                    className="pointer-events-auto z-10"
-                  />
-                </Suspense>
+            {!attempt.fromPrinter && person && (
+              <span className="mt-1.5 flex shrink-0 items-center gap-2">
+                <ViaText name={via} person={person?.name} className="hidden md:inline" />
+                <Avatar person={person} size="xs" via={via} />
               </span>
-            ) : (
-              person && (
-                <span className="mt-1.5 flex shrink-0 items-center gap-2">
-                  <ViaText name={via} person={person?.name} className="hidden md:inline" />
-                  <Avatar person={person} size="xs" via={via} />
-                </span>
-              )
             )}
           </div>
-          <div
-            className={cn(
-              "text-small text-ink-faint flex min-w-0 flex-col gap-0.5",
-              // In Now's row the attempt and the spools share one line too (beside the small square, so the name
-              // keeps its two lines and the card its height).
-              (lead || inRow) && "max-md:flex-row max-md:items-center max-md:gap-x-2",
-            )}
-          >
-            <MetaList className={cn(inRow && "max-md:shrink-0")}>
-              <span className="whitespace-nowrap">Attempt {attempt.number}</span>
-              {partsLabel && <span>{partsLabel}</span>}
-            </MetaList>
-            {/* One line for the spools, however many: the first named, "+1" for the rest, so every card has the same rhythm. */}
-            {(lead || inRow) && filaments.length > 0 && (
-              <span aria-hidden className="md:hidden">
-                ·
-              </span>
-            )}
+          {/* The attempt, the spools and (for the printer's own prints) "From the printer" on one wrapping line: the
+              title keeps the whole row beside the picture, and the mark follows its words. */}
+          <MetaList className="text-small text-ink-faint">
+            <span className="whitespace-nowrap">Attempt {attempt.number}</span>
+            {partsLabel && <span>{partsLabel}</span>}
             {filaments.length > 0 && <FilamentGlance filaments={filaments} />}
-          </div>
+            {attempt.fromPrinter && (
+              // The printer's, not whoever paired the bridge; a tap says who started it (decision 0076).
+              <Suspense fallback={<span aria-hidden className="inline-block min-h-6 w-24" />}>
+                <PrinterBy
+                  attempt={attempt}
+                  person={person}
+                  itemId={item.id}
+                  readOnly={readOnly}
+                  words="always"
+                  className="pointer-events-auto z-10"
+                />
+              </Suspense>
+            )}
+          </MetaList>
           {placed && (
             <Suspense fallback={null}>
               <PrintPlace item={item} attempt={attempt} where="card" className="pointer-events-auto relative z-10" />
@@ -442,15 +432,15 @@ export function PrintingCard({
               flat
               brief={inRow && !!lead}
               reasonHidden={inRow}
-              pinned={desktop === "wide" || desktop === "stack"}
               // Offline a saved build can't be changed (decision 0005), as in the attempt sheet: no photo then.
               snap={readOnly ? undefined : snapButton}
               className={cn(
                 "pointer-events-auto",
-                // A grid card (`pinned`) takes the room itself: its answer row is the foot, the rest above it.
+                // The answer row follows the card's words, whatever its height: a card stretched to a taller neighbour
+                // keeps its spare room at the foot, not between the question and the buttons (grid cards).
                 desktop === "row" && "md:mt-auto",
                 desktop === "half" && "md:mt-3 lg:mt-auto",
-                (desktop === "wide" || desktop === "stack") && "md:mt-3 lg:mt-0 lg:flex-1",
+                (desktop === "wide" || desktop === "stack") && "md:mt-3 lg:mt-0",
                 inRow && "max-md:mt-auto",
               )}
             />
@@ -467,14 +457,14 @@ export function PrintingCard({
                 <div
                   className={cn(
                     "flex items-center justify-between gap-3 md:flex-wrap md:gap-y-2",
-                    compact && "max-md:flex-wrap max-md:gap-y-2",
+                    compact && !lead && "max-md:flex-wrap max-md:gap-y-2",
                   )}
                 >
                   <p
                     className={cn(
                       "text-small tabular min-w-0 flex-1 md:basis-full",
                       // A compact card is narrow: the time left reads whole on its own line, the buttons under it.
-                      compact && "max-md:basis-full",
+                      compact && !lead && "max-md:basis-full",
                       progress.state === "due" ? "text-semolina-ink font-semibold" : "text-ink-soft",
                     )}
                   >
@@ -494,7 +484,7 @@ export function PrintingCard({
                   <div
                     className={cn(
                       "pointer-events-auto flex shrink-0 items-center gap-1.5 md:ml-auto",
-                      compact && "max-md:ml-auto",
+                      compact && !lead && "max-md:ml-auto",
                     )}
                   >
                     {!readOnly && snapButton}
@@ -574,6 +564,9 @@ export function BedCards({ prints, people, via, spread = false, unread, classNam
         : "stack";
   const cardProps = (item: ItemView, attempt: AttemptView) => ({
     compact,
+    // The picture leads on a phone, whatever the count (one layout for the print on the bed, as in the Journal's Now):
+    // wide for one print, shorter for several so they share the screen.
+    lead: compact ? ("short" as const) : ("wide" as const),
     desktop,
     unread: unread?.(item.id),
     item,

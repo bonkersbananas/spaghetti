@@ -1877,7 +1877,7 @@ async function fourAttemptBuild(page: Page, earlier: boolean | "worked" = false)
  * `unframed` the second is on the bed now with no frame yet, and the first keeps its photo.
  * Photos are copied through the API from the seed's, so the seed stays as it is.
  */
-async function coverRuleBuild(page: Page, mode: "worked" | "waiting" | "moved" | "unframed" = "worked") {
+async function coverRuleBuild(page: Page, mode: "worked" | "waiting" | "printing" | "moved" | "unframed" = "worked") {
   const headers = { Origin: new URL(page.url()).origin };
   const id = crypto.randomUUID();
   // The printer's own build the print starts in, for "moved": the print is moved into Gear clip after.
@@ -1931,7 +1931,7 @@ async function coverRuleBuild(page: Page, mode: "worked" | "waiting" | "moved" |
     filedIn,
     mode === "worked"
       ? { outcome: "success", printedAt: SEED_NOW - 6 * HOUR, note: "Clean all the way up.", settings }
-      : mode === "unframed"
+      : mode === "unframed" || mode === "printing"
         ? { printedAt: SEED_NOW - 10 * 60_000, settings }
         : { printedAt: SEED_NOW - 2 * HOUR, endedAt: SEED_NOW - 20 * 60_000, settings },
   ]);
@@ -1941,6 +1941,14 @@ async function coverRuleBuild(page: Page, mode: "worked" | "waiting" | "moved" |
       data: { id: attemptId, ...data },
     });
     if (!created.ok()) throw new Error(`Adding an attempt to the cover-rule build failed: ${created.status()}`);
+  }
+  // The create route keeps no end time: the printer says a print stopped by PATCH, as the bridge does.
+  if (mode === "waiting" || mode === "moved") {
+    const ended = await page.request.patch(`/api/attempts/${second}`, {
+      headers,
+      data: { endedAt: SEED_NOW - 20 * 60_000 },
+    });
+    if (!ended.ok()) throw new Error(`Ending the cover-rule print failed: ${ended.status()}`);
   }
   if (made[0] && (mode === "worked" || mode === "unframed")) await copy(made[0], id, first);
   const frame = made[1] ?? made[0];
@@ -5302,6 +5310,43 @@ export const shots: Shot[] = [
     cleanup: unmockToday,
   },
   {
+    // Prints to answer at 1440 with one card taller than the others (a MakerWorld-length name): each card's answer bar
+    // follows its own words, and the shorter cards keep their spare room at the foot.
+    name: "builds-several-waiting-tall",
+    path: "/builds",
+    prepare: async (page) => {
+      await page.route(/\/api\/items\?stage=building/, async (route) => {
+        const response = await route.fetch();
+        const json = (await response.json()) as {
+          items: Array<{
+            title?: string | null;
+            attempts?: Array<{ outcome: string | null; endedAt?: number | null }>;
+          }>;
+        };
+        let longer = false;
+        for (const item of json.items) {
+          for (const attempt of item.attempts ?? [])
+            if (attempt.outcome === null && !attempt.endedAt) {
+              attempt.endedAt = Date.now() - 10 * 60_000;
+              if (!longer) {
+                longer = true;
+                item.title =
+                  "Ultimate Modular Desk Organizer System with Pen Holders, Phone Stand, Cable Management and Drawer";
+              }
+            }
+        }
+        await route.fulfill({ response, json });
+      });
+      await page.reload({ waitUntil: "networkidle" });
+      await page
+        .getByText(/^(On the bed|\d+ prints? to answer|Prints to answer)/)
+        .first()
+        .waitFor();
+      await page.waitForTimeout(600);
+    },
+    cleanup: unmockToday,
+  },
+  {
     // A phone's evening: one print still printing (its compact card), five off the bed in one row.
     name: "builds-bed-printing-five-waiting",
     path: "/builds",
@@ -5724,6 +5769,30 @@ export const shots: Shot[] = [
       await page.getByRole("heading", { name: /^(Printing now|The bed is clear)$/ }).waitFor();
     },
     beforeShot: gearClipCardInView,
+    cleanup: removeModelItems,
+  },
+  // An open build page leads with the printer's camera frame of the print on the bed (decision 0088, amended), not the
+  // idea's own photo: while it prints, and while it is off the bed waiting for its answer.
+  {
+    name: "build-hero-print-frame-printing",
+    path: "/today",
+    prepare: async (page) => {
+      await coverRuleBuild(page, "printing");
+      await page.goto(`/builds/${modelItems[modelItems.length - 1]}`);
+      await page.getByText("Gear clip").first().waitFor();
+      await page.waitForTimeout(1500);
+    },
+    cleanup: removeModelItems,
+  },
+  {
+    name: "build-hero-print-frame-off-bed",
+    path: "/today",
+    prepare: async (page) => {
+      await coverRuleBuild(page, "waiting");
+      await page.goto(`/builds/${modelItems[modelItems.length - 1]}`);
+      await page.getByText("Gear clip").first().waitFor();
+      await page.waitForTimeout(1500);
+    },
     cleanup: removeModelItems,
   },
   // A print on the bed with no frame of its own yet shows nothing of an earlier attempt's.

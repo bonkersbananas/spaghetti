@@ -106,3 +106,36 @@ test("a print with no frame of its own shows no other attempt's photo", async ({
   await expect(card.getByText("Printing", { exact: false }).first()).toBeVisible();
   await expect(card.locator(`img[src*="${earlierFrame}"]`)).toHaveCount(0);
 });
+
+test("an open build page leads with the frame of the print that starts", async ({ page }) => {
+  const headers = { Origin: origin(page) };
+  const id = crypto.randomUUID();
+  const attemptId = crypto.randomUUID();
+  const ownPhoto = crypto.randomUUID();
+  const framePhoto = crypto.randomUUID();
+  const title = `Latch ${id.slice(0, 8)}`;
+  expect((await page.request.post("/api/items", { headers, data: { id, title, stage: "building" } })).ok()).toBe(true);
+  await addPhoto(page, id, ownPhoto, "tugboat.jpg");
+  await page.goto(`/builds/${id}`);
+  const carousel = page.getByRole("region", { name: "Photos" });
+  await expect(carousel.locator(`img[src*="${ownPhoto}"]`).first()).toBeAttached();
+
+  // Let the change feed start (it loads on idle and its first answer only learns where the feed ends).
+  await page.waitForTimeout(2500);
+  // The print starts and the printer's camera frame arrives while the page is open: it becomes the large picture.
+  expect(
+    (
+      await page.request.post(`/api/items/${id}/attempts`, { headers, data: { id: attemptId, printedAt: Date.now() } })
+    ).ok(),
+  ).toBe(true);
+  await addPhoto(page, id, framePhoto, "model-1.jpg", attemptId);
+  // No reload: the change feed brings it in (a window focus asks at once; the first answer only learns the feed's end,
+  // so ask again until the frame is on the page).
+  await expect(async () => {
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(carousel.locator(`img[src*="${framePhoto}"]`).first()).toBeAttached({ timeout: 1500 });
+  }).toPass({ timeout: 30_000 });
+  // The strip's picked thumbnail is the one the large picture shows: the print's frame, not the build's first photo.
+  const picked = page.locator("[aria-current='true']").filter({ has: page.locator(`img[src*="${framePhoto}"]`) });
+  await expect(picked).toHaveCount(1);
+});

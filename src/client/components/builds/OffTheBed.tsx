@@ -39,11 +39,6 @@ interface OffTheBedProps {
   reasonHidden?: boolean;
   /** The keys that open the attempt's sheet from the page ("A" on a build), shown after the question on desktop. */
   shortcut?: string[];
-  /**
-   * A card in a grid of cards (Builds, from `lg`): the three outcomes sit last, at the foot of the card, with Claude's
-   * suggestion on its own line under them, as on phones, so the answer rows of cards side by side line up whatever the lines above.
-   */
-  pinned?: boolean;
   /** The outcomes as one flat row (`OutcomePicker`'s `flat`), for a card that is itself the raised surface. */
   flat?: boolean;
   className?: string;
@@ -66,7 +61,6 @@ export function OffTheBed({
   brief = false,
   reasonHidden = false,
   shortcut,
-  pinned = false,
   flat = false,
   className,
 }: OffTheBedProps) {
@@ -146,7 +140,7 @@ export function OffTheBed({
       </div>
       {onPick && (
         // data-off-bed-picker: the build page's action bar steps aside while this is on screen (decision 0103).
-        <div data-off-bed-picker="" className={cn(pinned && "flex flex-col gap-2.5 lg:order-last lg:mt-auto")}>
+        <div data-off-bed-picker="">
           <OutcomePicker
             value={picked}
             onChange={(outcome) => {
@@ -156,22 +150,9 @@ export function OffTheBed({
             flat={flat}
             suggested={photoRead?.outcome ?? null}
           />
-          {/* A grid card: Claude's line sits under the buttons, in room kept for two lines on every card, so the rows line up. */}
-          {pinned && (
-            <div className="max-lg:empty:hidden lg:min-h-10">
-              {photoRead && (
-                <PhotoReadNote
-                  read={photoRead}
-                  withTags={withTags}
-                  clamp
-                  className={cn(reasonHidden && "max-md:hidden")}
-                />
-              )}
-            </div>
-          )}
         </div>
       )}
-      {!pinned && photoRead && (
+      {photoRead && (
         <PhotoReadNote read={photoRead} withTags={withTags} className={cn(reasonHidden && "max-md:hidden")} />
       )}
     </div>
