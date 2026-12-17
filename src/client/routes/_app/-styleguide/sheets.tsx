@@ -138,7 +138,7 @@ export function SheetSection() {
         <Panel className="max-w-md">
           <Label>
             Pick rows (a list to choose from in a sheet: a picture or a glyph tile, status in its own ink, quiet for
-            what is rarely the answer)
+            what is rarely the answer; a long name takes two lines, so its state shows under it)
           </Label>
           <PickRow glyph={{ icon: Icons.BuildsIcon }} title="Towel hook" meta="2 attempts" onSelect={() => undefined} />
           <PickRow
@@ -153,6 +153,18 @@ export function SheetSection() {
             glyph={{ icon: Icons.BuildsIcon }}
             title="Cable comb"
             meta="Done · Sep 27"
+            onSelect={() => undefined}
+          />
+          <PickRow
+            glyph={{ icon: Icons.BuildsIcon }}
+            title="Ultimate Modular Desk Organizer System with Pen Holders, Phone Stand and Drawer"
+            meta={<span className="text-semolina-ink font-semibold">On the bed · 59 min left</span>}
+            onSelect={() => undefined}
+          />
+          <PickRow
+            glyph={{ icon: Icons.BuildsIcon }}
+            title="Ultimate Modular Desk Organizer System with Pen Holders, Phone Stand and Drawer"
+            meta={<span className="text-tomato-ink font-semibold">Spaghetti</span>}
             onSelect={() => undefined}
           />
         </Panel>

@@ -3,7 +3,7 @@ import { cn } from "@/lib/cn";
 import { type Icon, LoadingIcon } from "./icons";
 import { Kbd } from "./Kbd";
 
-export type ButtonVariant = "primary" | "secondary" | "quiet" | "danger" | "floating";
+export type ButtonVariant = "primary" | "secondary" | "quiet" | "quietDanger" | "danger" | "floating";
 export type ButtonSize = "sm" | "md" | "lg";
 
 const variants: Record<ButtonVariant, string> = {
@@ -11,6 +11,8 @@ const variants: Record<ButtonVariant, string> = {
     "press-tomato bg-tomato text-on-accent shadow-soft hover:bg-tomato-strong disabled:bg-ink-ghost disabled:shadow-none",
   secondary: "bg-cream text-ink shadow-key hover:shadow-key-hover disabled:text-ink-ghost",
   quiet: "bg-transparent text-ink-soft hover:bg-ink/5 hover:text-ink disabled:text-ink-ghost",
+  // A destructive action that sits beside a main one (the bridge's Disconnect): no fill until it is hovered.
+  quietDanger: "bg-transparent text-tomato-ink hover:bg-tomato-soft disabled:text-ink-ghost",
   // The pill that floats over a list on a phone, in the ActionBar ("Pick ideas", "New twist"): a lifted surface
   // on `shadow-float`, so it doesn't read as another row. Pill-shaped whatever the size.
   floating: "bg-lifted text-ink shadow-float hover:shadow-raised disabled:text-ink-ghost",

@@ -12,6 +12,7 @@ import { PageHeader } from "@/components/shell/PageHeader";
 import { IconButton } from "@/components/ui/Button";
 import { ToggleChip } from "@/components/ui/Chip";
 import { Disclosure } from "@/components/ui/Disclosure";
+import { Fact, FactList } from "@/components/ui/FactList";
 import { HardenedIcon, InfoIcon, MinusIcon, PantryIcon, PlusIcon } from "@/components/ui/icons";
 import { MetaList } from "@/components/ui/MetaList";
 import { SaveStatus } from "@/components/ui/SaveStatus";
@@ -178,19 +179,22 @@ function Setup({ initial }: { initial: PrinterSetup }) {
               </span>
               <SaveStatus state={saveState} />
             </div>
-            {/* The machine's fixed numbers: one wrapped line of facts, not a block of icons. */}
-            <MetaList className="text-small text-ink-soft tabular">
-              <span>
+            {/* The machine's fixed numbers: label and value rows, the values starting in one place. */}
+            <FactList>
+              <Fact label="Build volume">
                 {X2D.buildVolume.x} × {X2D.buildVolume.y} × {X2D.buildVolume.z} mm
-              </span>
-              <span>
-                about {X2D.dualBuildVolume.x} × {X2D.dualBuildVolume.y} × {X2D.dualBuildVolume.z} mm with both nozzles
-              </span>
-              <span>
-                {X2D.maxNozzleTemperature} °C nozzle, {X2D.maxBedTemperature} °C bed
-              </span>
-              <span>{X2D.maxChamberTemperature} °C chamber</span>
-            </MetaList>
+              </Fact>
+              <Fact label="Both nozzles">
+                about {X2D.dualBuildVolume.x} × {X2D.dualBuildVolume.y} × {X2D.dualBuildVolume.z} mm
+              </Fact>
+              <Fact label="Max heat">
+                <MetaList>
+                  <span>nozzle {X2D.maxNozzleTemperature} °C</span>
+                  <span>bed {X2D.maxBedTemperature} °C</span>
+                  <span>chamber {X2D.maxChamberTemperature} °C</span>
+                </MetaList>
+              </Fact>
+            </FactList>
             <BridgeCard />
           </div>
         </PrinterSection>

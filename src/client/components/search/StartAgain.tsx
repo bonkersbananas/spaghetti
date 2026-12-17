@@ -32,9 +32,11 @@ export function StartAgain({
   const title = hit.item.title?.trim() || "this build";
   return (
     <Button
-      variant="secondary"
+      variant="quiet"
       size="sm"
       icon={PlayIcon}
+      // A quiet text button: thirty results are not a table of actions. Its words line up with the result's on a phone.
+      className="max-md:-ml-3"
       disabled={!me}
       // Named by its words first, so voice control finds it by what it shows.
       aria-label={`${children}, from the settings of ${title}, attempt ${hit.number}`}
