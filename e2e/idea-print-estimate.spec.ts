@@ -31,7 +31,7 @@ async function ideaWithFile(page: import("@playwright/test").Page, title: string
   return id;
 }
 
-test("the card says how long it prints, 'from' the shortest when its files differ, else when it was added", async ({
+test("the card says how long it prints, 'est. …+' (the shortest) when its files differ, else when it was added", async ({
   page,
 }) => {
   await page.goto("/ideas");
@@ -46,9 +46,9 @@ test("the card says how long it prints, 'from' the shortest when its files diffe
   await page.reload();
   const card = (title: string) => page.locator("li", { hasText: `${title} ${stamp}` }).first();
   await expect(card("Lamp base").getByText("Prints in about 4 h")).toBeAttached();
-  await expect(card("Lamp base").getByText("4 h", { exact: true })).toBeVisible();
+  await expect(card("Lamp base").getByText("est. 4 h", { exact: true })).toBeVisible();
   await expect(card("Comb set").getByText("Prints in 1 h 10 min or more")).toBeAttached();
-  await expect(card("Comb set").getByText("from 1 h 10 min")).toBeVisible();
+  await expect(card("Comb set").getByText("est. 1 h+")).toBeVisible();
   // No estimate: the time it was added, as before.
   await expect(card("Saucer")).toBeVisible();
   await expect(card("Saucer").getByText(/Prints in/)).toHaveCount(0);

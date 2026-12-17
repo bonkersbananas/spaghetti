@@ -1598,6 +1598,41 @@ async function removeNamedIdeas(page: Page) {
 /** The ideas and builds the model shots make (removed again by their cleanup, so later shots' lists don't show them). */
 const modelItems: string[] = [];
 
+/** Three ideas for the estimate shots: one file (4 h), two that differ, none; the first two in Up next on request. */
+async function ideasWithEstimates(page: Page, upNext: boolean) {
+  const headers = { Origin: new URL(page.url()).origin };
+  const make = async (title: string, estimates: number[]) => {
+    const id = crypto.randomUUID();
+    modelItems.push(id);
+    await page.request.post("/api/items", {
+      headers,
+      data: { id, title, stage: "idea", note: "", createdAt: SEED_NOW - 40 * 60_000 },
+    });
+    let number = 0;
+    for (const estimatedMinutes of estimates) {
+      number += 1;
+      const name = `${title.toLowerCase().replace(/\W+/g, "-")}-${number}.3mf`;
+      await page.request.put(`/api/items/${id}/files/${crypto.randomUUID()}`, {
+        headers,
+        multipart: {
+          name,
+          size: "4",
+          plate: "1",
+          plateCount: "1",
+          prefill: JSON.stringify({ estimatedMinutes, weightGrams: 40 }),
+          file: { name, mimeType: "application/octet-stream", buffer: Buffer.from([0x50, 0x4b, 3, 4]) },
+        },
+      });
+    }
+    if (upNext && estimates.length) await page.request.patch(`/api/items/${id}`, { headers, data: { upNext: true } });
+  };
+  await make("Desk lamp base", [215]);
+  await make("Cable comb set", [190, 70]);
+  await make("Plant saucer", []);
+  await page.reload({ waitUntil: "networkidle" });
+  await page.getByText("Desk lamp base").first().waitFor();
+}
+
 async function removeModelItems(page: Page) {
   const headers = { Origin: new URL(page.url()).origin };
   for (const id of modelItems.splice(0)) await page.request.delete(`/api/items/${id}`, { headers });
@@ -3889,40 +3924,11 @@ export const shots: Shot[] = [
   },
   {
     // Ideas that know how long they print: the card's line says it beside a small clock, instead of when it was added
-    // (one file: its estimate; two that differ: "from" the shorter; no file: the added time, as before).
+    // (one file: its estimate; two that differ: "est. 1 h+", the shortest; no file: the added time, as before).
     name: "ideas-print-estimate",
     path: "/ideas",
     prepare: async (page) => {
-      const headers = { Origin: new URL(page.url()).origin };
-      const make = async (title: string, estimates: number[]) => {
-        const id = crypto.randomUUID();
-        modelItems.push(id);
-        await page.request.post("/api/items", {
-          headers,
-          data: { id, title, stage: "idea", note: "", createdAt: SEED_NOW - 40 * 60_000 },
-        });
-        let number = 0;
-        for (const estimatedMinutes of estimates) {
-          number += 1;
-          const name = `${title.toLowerCase().replace(/\W+/g, "-")}-${number}.3mf`;
-          await page.request.put(`/api/items/${id}/files/${crypto.randomUUID()}`, {
-            headers,
-            multipart: {
-              name,
-              size: "4",
-              plate: "1",
-              plateCount: "1",
-              prefill: JSON.stringify({ estimatedMinutes, weightGrams: 40 }),
-              file: { name, mimeType: "application/octet-stream", buffer: Buffer.from([0x50, 0x4b, 3, 4]) },
-            },
-          });
-        }
-      };
-      await make("Desk lamp base", [240]);
-      await make("Cable comb set", [190, 70]);
-      await make("Plant saucer", []);
-      await page.reload({ waitUntil: "networkidle" });
-      await page.getByText("Desk lamp base").first().waitFor();
+      await ideasWithEstimates(page, false);
       // The three cards' meta lines in view, whatever the width (a grid card is tall).
       await page
         .locator("li", { hasText: "Cable comb set" })
@@ -3931,6 +3937,17 @@ export const shots: Shot[] = [
           const box = node.getBoundingClientRect();
           window.scrollTo({ top: window.scrollY + box.bottom - window.innerHeight / 2, behavior: "instant" });
         });
+      await page.waitForTimeout(800);
+    },
+    cleanup: removeModelItems,
+  },
+  {
+    // The same two in Up next's strip, above the cards.
+    name: "ideas-print-estimate-up-next",
+    path: "/ideas",
+    prepare: async (page) => {
+      await ideasWithEstimates(page, true);
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
       await page.waitForTimeout(800);
     },
     cleanup: removeModelItems,
