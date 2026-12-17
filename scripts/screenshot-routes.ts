@@ -1907,6 +1907,14 @@ async function coverRuleBuild(page: Page, mode: "worked" | "waiting" | "printing
     });
     if (!created.ok()) throw new Error(`Adding an attempt to the cover-rule build failed: ${created.status()}`);
   }
+  // The create route keeps no end time: the printer says a print stopped by PATCH, as the bridge does.
+  if (mode === "waiting" || mode === "moved") {
+    const ended = await page.request.patch(`/api/attempts/${second}`, {
+      headers,
+      data: { endedAt: SEED_NOW - 20 * 60_000 },
+    });
+    if (!ended.ok()) throw new Error(`Ending the cover-rule print failed: ${ended.status()}`);
+  }
   if (made[0] && (mode === "worked" || mode === "unframed")) await copy(made[0], id, first);
   const frame = made[1] ?? made[0];
   if (frame && mode !== "unframed") await copy(frame, filedIn, second);

@@ -767,18 +767,6 @@ function Build({ item }: { item: ItemView }) {
                     largeTitle={itemName(item, "build")}
                     withStrip
                   />
-                  {shownAttempt && !(item.stage === "done" && shownPhoto?.id === hero?.id) && (
-                    // Whose photo it is, where "Final print" sits: the attempt's name with how it went (and the printer's mark when it took the print).
-                    <Chip
-                      tone={isOutcome(shownAttempt.outcome) ? outcomeTones[shownAttempt.outcome] : "neutral"}
-                      icon={isOutcome(shownAttempt.outcome) ? outcomeIcons[shownAttempt.outcome] : undefined}
-                      onPhoto
-                      className="shadow-soft absolute top-3 left-3"
-                    >
-                      {shownAttempt.fromPrinter && <PrinterMark size="xs" decorative />}
-                      Attempt {shownAttempt.number}
-                    </Chip>
-                  )}
                   {item.stage === "done" && hero && gallery[photoIndex]?.id === hero.id && (
                     <Chip tone="basil" icon={FinishIcon} className="shadow-soft absolute top-3 left-3">
                       Final print

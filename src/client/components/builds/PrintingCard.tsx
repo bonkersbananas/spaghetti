@@ -176,7 +176,7 @@ export function PrintingCard({
   const showUnread = unread > 0;
   // Its name is right beside the picture, in Fraunces: a build with only a name shows the glyph, not its name twice.
   // So does a compact card's small square on a phone, too small for words (from md it is the full row).
-  const glyph = cover.kind === "note" ? <BuildsIcon size={square ? 28 : lead ? 44 : 36} /> : undefined;
+  const glyph = cover.kind === "note" ? <BuildsIcon size={square ? 28 : lead ? (inRow ? 44 : 28) : 36} /> : undefined;
   const name = itemName(item);
   const partsLabel = attemptPartsLabel(attempt, item.parts);
   const filaments = attempt.settings.filaments ?? [];
@@ -266,13 +266,17 @@ export function PrintingCard({
             inRow && "max-md:w-full max-md:self-stretch",
             // A big card with only a note keeps a shorter strip on phones: a 4:3 index card would only push the
             // print's state down; the slicer's plate picture (a render, not the result) gets a calmer 16:9.
-            compact || lead
-              ? layout.picture
-              : cover.kind === "note"
-                ? "aspect-5/2"
-                : cover.kind === "plate"
-                  ? "aspect-video"
-                  : layout.picture,
+            // A print with no frame, plate render or photo yet keeps only a short band (picture first is not a large
+            // blank), except in Now's sideways row, whose cards share one height.
+            lead && !inRow && cover.kind === "note"
+              ? "aspect-5/1 max-md:min-h-14"
+              : compact || lead
+                ? layout.picture
+                : cover.kind === "note"
+                  ? "aspect-5/2"
+                  : cover.kind === "plate"
+                    ? "aspect-video"
+                    : layout.picture,
             wide.picture,
             // The line of words the card's own photo button used to add is gone: keep the picture as large.
             offBed && desktop === "row" && "md:min-h-60",
