@@ -12,7 +12,7 @@ export function IdeaTime({ item, clock }: { item: ItemView; clock?: boolean }) {
   const estimate = printEstimate(item);
   if (!estimate) return <>{clock ? clockTime(item.createdAt) : relativeTime(item.createdAt)}</>;
   return (
-    <span className="tabular inline-flex items-center gap-1 whitespace-nowrap">
+    <span className="tabular relative top-px inline-flex items-center gap-1 whitespace-nowrap">
       <ClockIcon size={14} aria-hidden className="shrink-0" />
       <span aria-hidden>{estimateWords(estimate)}</span>
       <span className="sr-only">{estimateLabel(estimate)}</span>
