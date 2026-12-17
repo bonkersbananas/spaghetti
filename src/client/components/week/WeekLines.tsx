@@ -197,9 +197,17 @@ export function WeekLines({ week, people, leadAbove }: WeekLinesProps) {
   const talkers = Object.keys(week.comments.byPerson);
   const [onlyThread] = week.comments.threads.length === 1 ? week.comments.threads : [];
   const { me } = parts;
+  // Below the photos on a phone only chips, comments and filament are left: with none of them, no heading over nothing.
+  const nothingLeft =
+    !!leadAbove && builds.size <= 1 && week.ideas.length <= 1 && week.comments.total === 0 && week.grams === null;
 
   return (
-    <Section id="week-lines" title="The week in a few lines" size="overline" className="max-w-content">
+    <Section
+      id="week-lines"
+      title="The week in a few lines"
+      size="overline"
+      className={`max-w-content ${nothingLeft ? "max-lg:hidden" : ""}`}
+    >
       <ul className="m-0 flex list-none flex-col gap-5 p-0">
         {prints.total > 0 && (
           <Line icon={PrintingIcon} className={said}>
