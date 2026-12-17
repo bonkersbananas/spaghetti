@@ -1,6 +1,6 @@
 import { isOutcome, OUTCOME_LABELS, OUTCOMES, type Outcome } from "@shared/attempts";
 import { m } from "motion/react";
-import { type CSSProperties, useState } from "react";
+import { type CSSProperties, type KeyboardEvent, useState } from "react";
 import { AutoHeight } from "@/components/ui/AutoHeight";
 import { Chip, type ChipTone } from "@/components/ui/Chip";
 import {
@@ -88,6 +88,22 @@ interface OutcomePickerProps {
 }
 
 /**
+ * The arrow keys move the focus between Worked, Partly and Spaghetti (wrapping at the ends), as Tab does. They only
+ * move: picking is Enter or Space, since a pick is an answer (it opens the sheet or saves), never a side effect of
+ * looking along the row.
+ */
+function walkOutcomes(event: KeyboardEvent<HTMLElement>) {
+  const forward = event.key === "ArrowRight" || event.key === "ArrowDown";
+  if (!forward && event.key !== "ArrowLeft" && event.key !== "ArrowUp") return;
+  if (event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
+  const tiles = [...event.currentTarget.querySelectorAll<HTMLElement>("[role=radio]:not([disabled])")];
+  const at = tiles.indexOf(event.target as HTMLElement);
+  if (at < 0) return;
+  event.preventDefault();
+  tiles[(at + (forward ? 1 : tiles.length - 1)) % tiles.length]?.focus();
+}
+
+/**
  * How it went, in one tap: worked, partly, or spaghetti. Big targets, the
  * picked one in its color. A failure is recorded with the same care as a
  * success, so spaghetti is never styled as an error.
@@ -108,6 +124,7 @@ export function OutcomePicker({
       <div
         role="radiogroup"
         aria-label="How did it go?"
+        onKeyDown={walkOutcomes}
         className={cn(
           flat ? "bg-channel grid grid-cols-3 gap-1 rounded-lg p-1" : "grid grid-cols-3 gap-2.5",
           className,
