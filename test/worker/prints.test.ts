@@ -1093,4 +1093,84 @@ describe("answering how it went answers 'Which build is this?' (decision 0104)",
     const ids = (await offersFor(second.attemptId)).map((one) => one.itemId);
     expect(ids).toEqual(expect.arrayContaining([planter, first.ownId]));
   });
+
+  it("counts Claude's pick as a guess even when the matcher scores it 0: the next print of the name asks (decision 0104)", async () => {
+    const tea = await build("Tea bag holder");
+    await startedYesterday(tea);
+    const first = await bridgePrints("zzq-widget(2)");
+    // Claude's second opinion offered the tea bag holder on the card, which the matcher's own score could not.
+    await env.DB.prepare(
+      "INSERT INTO print_match_runs (attempt_id, status, item_id, reason, created_at, ran_at) VALUES (?, 'picked', ?, 'it fits best', ?, ?)",
+    )
+      .bind(first.attemptId, tea, Date.now(), Date.now())
+      .run();
+    expect((await offersFor(first.attemptId))[0]?.itemId).toBe(tea);
+    expect((await answer(first.attemptId)).status).toBe(200);
+    const row = await env.DB.prepare("SELECT answered_unsure FROM print_jobs WHERE attempt_id = ?")
+      .bind(first.attemptId)
+      .first<{ answered_unsure: number }>();
+    expect(row?.answered_unsure).toBe(1);
+    const second = await bridgePrints("zzq-widget(2)");
+    expect(second.attempt.itemId).toBe(second.ownId);
+    expect(second.attempt.print).toMatchObject({ asking: true });
+  });
+
+  it("brings the question back when the answer is withdrawn, and only an answer's settle", async () => {
+    const first = await bridgePrints("zzq-widget(2)");
+    expect((await answer(first.attemptId)).status).toBe(200);
+    expect(await printOf(first.ownId, first.attemptId)).toMatchObject({ asking: false });
+    const cleared = await request(`/api/attempts/${first.attemptId}`, {
+      method: "PATCH",
+      cookie,
+      json: { outcome: null },
+    });
+    expect(cleared.status).toBe(200);
+    expect(await printOf(first.ownId, first.attemptId)).toMatchObject({ asking: true });
+    const row = await env.DB.prepare(
+      "SELECT settled_by, settled_at, answered_unsure FROM print_jobs WHERE attempt_id = ?",
+    )
+      .bind(first.attemptId)
+      .first<{ settled_by: string | null; settled_at: number | null; answered_unsure: number }>();
+    expect(row).toEqual({ settled_by: null, settled_at: null, answered_unsure: 0 });
+    // The next print of the name asks again, as it did before the answer.
+    const second = await bridgePrints("zzq-widget(2)");
+    expect(second.attempt.print).toMatchObject({ asking: true });
+
+    // A "Keep it as its own" stays when an outcome is cleared later: it was not the answer's settle.
+    const kept = await bridgePrints("zzq-clip(2)");
+    await request(`/api/attempts/${kept.attemptId}/print`, { method: "PUT", cookie, json: { asking: false } });
+    await answer(kept.attemptId);
+    await request(`/api/attempts/${kept.attemptId}`, { method: "PATCH", cookie, json: { outcome: null } });
+    expect(await printOf(kept.ownId, kept.attemptId)).toMatchObject({ asking: false });
+  });
+
+  it("a person's placement in the printer's own build clears the doubt (Another build, then a new build)", async () => {
+    const planter = await build("Herb planter");
+    await startedYesterday(planter);
+    await keepFile(planter, "planter-v2.3mf");
+    const first = await bridgePrints("planter-v2(2)");
+    expect((await answer(first.attemptId)).status).toBe(200);
+    const flag = () =>
+      env.DB.prepare("SELECT answered_unsure FROM print_jobs WHERE attempt_id = ?")
+        .bind(first.attemptId)
+        .first<{ answered_unsure: number }>();
+    expect((await flag())?.answered_unsure).toBe(1);
+    expect((await move(first.attemptId, { targetId: planter })).status).toBe(200);
+    // Moved away: the doubt is not read while the print is elsewhere, and "a new build" brings its own build back.
+    expect((await move(first.attemptId, { newBuild: { id: uuid() } })).status).toBe(200);
+    expect((await flag())?.answered_unsure).toBe(0);
+  });
+
+  it("does not settle on an answer that an agent gave first", async () => {
+    const first = await bridgePrints("zzq-hook(2)");
+    // The agent's answer lands first; the person's finish then finds an outcome already there and changes nothing.
+    await asBridge(`/api/attempts/${first.attemptId}`, { method: "PATCH", json: { outcome: "success" } });
+    const late = await request(`/api/attempts/${first.attemptId}/finish`, {
+      method: "POST",
+      cookie,
+      json: { outcome: "partial" },
+    });
+    expect(late.status).toBe(200);
+    expect(await printOf(first.ownId, first.attemptId)).toMatchObject({ asking: true });
+  });
 });

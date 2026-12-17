@@ -150,6 +150,9 @@ function withAttemptEdits<T extends Attempt>(server: T, sentAt: number): T {
   if (!edits) return server;
   const kept: Record<string, unknown> = {};
   for (const [field, { value, at }] of edits) if (at >= sentAt) kept[field] = value;
+  // The printer's question: only what was changed here (it stopped asking) goes over the server's `print`.
+  if (kept.print && server.print) kept.print = { ...server.print, ...(kept.print as object) };
+  else if (kept.print) delete kept.print;
   return Object.keys(kept).length ? { ...server, ...kept } : server;
 }
 

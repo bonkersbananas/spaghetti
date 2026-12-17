@@ -362,7 +362,15 @@ export const attemptPrintRoutes = new Hono<AppEnv>()
       statements.push(
         db
           .update(printJobs)
-          .set({ asking: false, settledAt: now, settledBy: c.var.user.id })
+          // A person's placement: whatever an answer settled before is theirs now, and a print that ends up in the
+          // printer's own build is no longer in doubt.
+          .set({
+            asking: false,
+            settledAt: now,
+            settledBy: c.var.user.id,
+            settledByAnswer: false,
+            ...(job && wantedId === job.itemId ? { answeredUnsure: false } : {}),
+          })
           .where(and(eq(printJobs.attemptId, attempt.id), claimed)),
       );
     }
@@ -516,8 +524,8 @@ export const attemptPrintRoutes = new Hono<AppEnv>()
         .update(printJobs)
         .set(
           asking
-            ? { asking, answeredUnsure: false, settledAt: null, settledBy: null }
-            : { asking, answeredUnsure: false, settledAt: now, settledBy: c.var.user.id },
+            ? { asking, answeredUnsure: false, settledByAnswer: false, settledAt: null, settledBy: null }
+            : { asking, answeredUnsure: false, settledByAnswer: false, settledAt: now, settledBy: c.var.user.id },
         )
         .where(
           and(

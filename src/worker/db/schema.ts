@@ -968,6 +968,8 @@ export const printJobs = sqliteTable("print_jobs", {
    * build) until someone picks a build, moves it or keeps it as its own.
    */
   answeredUnsure: integer("answered_unsure", { mode: "boolean" }).notNull().default(false),
+  /** The question was settled by someone saying how the print went (and nothing since): clearing that outcome undoes it. */
+  settledByAnswer: integer("settled_by_answer", { mode: "boolean" }).notNull().default(false),
   /** When someone answered: picked a build, moved it or kept it as a new build. */
   settledAt: integer("settled_at", { mode: "timestamp_ms" }),
   settledBy: text("settled_by"),

@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "32306bcd-839e-4e00-a4c1-4b5f6bbe9aac",
+  "id": "df1345b6-1302-4801-b1ff-54864c67d9cc",
   "prevId": "3283aab4-0cd2-4c1a-af17-dc6b4f8d5403",
   "tables": {
     "agent_tokens": {
@@ -3428,6 +3428,14 @@
         },
         "answered_unsure": {
           "name": "answered_unsure",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "settled_by_answer": {
+          "name": "settled_by_answer",
           "type": "integer",
           "primaryKey": false,
           "notNull": true,

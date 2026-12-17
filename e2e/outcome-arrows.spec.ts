@@ -6,7 +6,7 @@ import { clearIdeas, signIn } from "./helpers.ts";
 test.beforeEach(async ({ page }) => signIn(page));
 test.afterEach(async ({ page }) => clearIdeas(page));
 
-test("the arrow keys walk the outcome tiles and only Enter or Space answers", async ({ page }) => {
+test("the arrow keys walk the outcome tiles as one Tab stop, and only Enter or Space answers", async ({ page }) => {
   const origin = new URL((await page.goto("/ideas"))?.url() ?? "").origin;
   const id = crypto.randomUUID();
   const attemptId = crypto.randomUUID();
@@ -33,20 +33,30 @@ test("the arrow keys walk the outcome tiles and only Enter or Space answers", as
   const spaghetti = sheet.getByRole("radio", { name: "Spaghetti" });
   await expect(worked).toBeVisible();
 
+  // One Tab stop for the three, as a radio group has: the first tile while none is picked.
+  await expect(worked).toHaveAttribute("tabindex", "0");
+  await expect(partly).toHaveAttribute("tabindex", "-1");
+  await expect(spaghetti).toHaveAttribute("tabindex", "-1");
+
   await worked.focus();
   await page.keyboard.press("ArrowRight");
   await expect(partly).toBeFocused();
   await page.keyboard.press("ArrowRight");
   await expect(spaghetti).toBeFocused();
-  // Wraps at the ends, and the other direction walks back.
+  // The ends hold (as every group of choices does), and the other way walks back.
   await page.keyboard.press("ArrowRight");
-  await expect(worked).toBeFocused();
-  await page.keyboard.press("ArrowLeft");
   await expect(spaghetti).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await expect(partly).toBeFocused();
   await page.keyboard.press("ArrowUp");
+  await expect(worked).toBeFocused();
+  await page.keyboard.press("ArrowDown");
   await expect(partly).toBeFocused();
   // Moving never answers.
   await expect(sheet.getByRole("radio", { checked: true })).toHaveCount(0);
   await page.keyboard.press("Enter");
   await expect(partly).toBeChecked();
+  // Picked, it is the Tab stop.
+  await expect(partly).toHaveAttribute("tabindex", "0");
+  await expect(worked).toHaveAttribute("tabindex", "-1");
 });

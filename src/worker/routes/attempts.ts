@@ -25,7 +25,7 @@ import { apiError, toApiAttempts } from "../http.ts";
 import { ideaHome } from "../idea-moves.ts";
 import { readsByAttempt, toApiPhotoRead } from "../photo-read/run.ts";
 import { fillPrinterAttempt, traysFor } from "../print-fill.ts";
-import { matchAfterFiling } from "../print-match/run.ts";
+import { matchAfterFiling, settlementFor } from "../print-match/run.ts";
 import {
   fileThePrint,
   isBridgeAgent,
@@ -33,7 +33,7 @@ import {
   movedFrom,
   printNowIn,
   printViews,
-  settlementFor,
+  unsettleByAnswer,
 } from "../prints.ts";
 import { stageDates } from "./items.ts";
 
@@ -412,6 +412,8 @@ export const attemptRoutes = new Hono<AppEnv>()
         .set({ updatedAt: now })
         .where(and(eq(items.id, current.itemId), afterChange)),
       ...(settlement ? [settlement.statement] : []),
+      // Withdrawing the answer (clearing the outcome) undoes the settle that answer made, and only that one.
+      ...(nextOutcome === null && current.outcome ? [unsettleByAnswer(db, current.id, current.itemId)] : []),
     ]);
     if (!attempt) return apiError(c, 404, "not_found", notFound);
     // The printer bridge saying which trays fed the print: the app keeps their spools with it and fills the attempt.

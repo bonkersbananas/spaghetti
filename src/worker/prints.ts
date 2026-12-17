@@ -490,42 +490,37 @@ export function settleByAnswer(
 ) {
   return db
     .update(printJobs)
-    .set({ asking: false, settledAt: now, settledBy: userId, answeredUnsure: unsure })
+    .set({ asking: false, settledAt: now, settledBy: userId, answeredUnsure: unsure, settledByAnswer: true })
     .where(
       and(
         eq(printJobs.attemptId, attemptId),
         eq(printJobs.asking, true),
         eq(printJobs.itemId, itemId),
-        sql`EXISTS (SELECT 1 FROM ${attempts} WHERE ${attempts.id} = ${attemptId} AND ${attempts.outcome} IS NOT NULL)`,
+        // Only when this person's write is what set the outcome (it stamps `updated_at` and `finished_by`): an answer
+        // that landed first from someone else, or an agent, settles nothing.
+        sql`EXISTS (SELECT 1 FROM ${attempts} WHERE ${attempts.id} = ${attemptId} AND ${attempts.outcome} IS NOT NULL
+          AND ${attempts.finishedBy} = ${userId} AND ${attempts.finishedVia} IS NULL AND ${attempts.updatedAt} = ${now.getTime()})`,
       ),
     );
 }
 
 /**
- * The statement (in `{ statement }`) that settles a print's question for the person who just answered it, or null when there is nothing to
- * settle: the attempt has no print the printer filed that still asks in its own build (the usual manual log). Only then
- * is the matcher asked whether it has a guess.
+ * Takes the settle an answer made back when that answer is withdrawn (the outcome cleared): the question asks again,
+ * as it did. Only a settle made by an answer (not "Keep it as its own", not a move) and only while the print is still
+ * in the build the printer put it in.
  */
-export async function settlementFor(db: Db, attempt: Attempt, userId: string, now: Date) {
-  const job = await db
-    .select({ asking: printJobs.asking, itemId: printJobs.itemId })
-    .from(printJobs)
-    .where(eq(printJobs.attemptId, attempt.id))
-    .get();
-  if (!job?.asking || job.itemId !== attempt.itemId) return null;
-  // Wrapped: a query builder is thenable, and an async function would run it instead of handing it to the batch.
-  return { statement: settleByAnswer(db, attempt.id, attempt.itemId, userId, now, await hasGuess(db, attempt)) };
-}
-
-/**
- * Whether the matcher has any guess for this attempt's print right now (a build it would offer): then a person's
- * answer of how it went is not a say in which build it is (decision 0104).
- */
-async function hasGuess(db: Db, attempt: Attempt): Promise<boolean> {
-  const facts = await printFactsOf(db, attempt);
-  if (!facts.name && !facts.fileId) return false;
-  const candidates = await loadCandidates(db, [attempt.itemId], facts.startedAt, Date.now());
-  return scorePrint(facts, candidates).some((one) => one.score >= SUGGEST_SCORE);
+export function unsettleByAnswer(db: Db, attemptId: string, itemId: string) {
+  return db
+    .update(printJobs)
+    .set({ asking: true, settledAt: null, settledBy: null, answeredUnsure: false, settledByAnswer: false })
+    .where(
+      and(
+        eq(printJobs.attemptId, attemptId),
+        eq(printJobs.settledByAnswer, true),
+        eq(printJobs.asking, false),
+        eq(printJobs.itemId, itemId),
+      ),
+    );
 }
 
 /**
