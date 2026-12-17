@@ -61,6 +61,8 @@ export function OnTheBed() {
       ) : printing ? (
         <PrintingCard
           compact
+          // The picture leads, as in the Journal's Now (one layout for the print on the bed everywhere).
+          lead="wide"
           item={printing.item}
           attempt={printing.attempt}
           person={byId.get(creditedTo(printing.attempt) ?? "")}

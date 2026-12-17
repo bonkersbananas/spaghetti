@@ -8,4 +8,6 @@ A bed card (a print on the bed or waiting for its answer: `PrintingCard` on Toda
 
 **Why:** a build whose Attempt 2 worked kept leading with its own first photo, often a picture from the idea or Attempt 1's. And after a print was moved into a build, its card showed the build's photo while Claude's line under it described the print's camera frame. Photos come first, and the photo that matters is the one of the print itself.
 
+**Amended Dec 17, 2026:** a build's page, while a print is on the bed or off it waiting for its answer, leads with that attempt's own newest photo (the printer's camera frame) as the large picture, so a frame that arrives on an open page is the hero, not one more thumbnail; once the print is answered the page leads by the rule above again.
+
 **Not changed:** a failed attempt never outranks the build's own photo; "Finish build" still picks the final photo as before (`finalPhoto`).

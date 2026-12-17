@@ -1,5 +1,6 @@
 import type { Recipe } from "@shared/api";
 import { asksWhichBuild, creditedTo, isOutcome, type Outcome, tagLabel } from "@shared/attempts";
+import { attemptPhoto } from "@shared/cover";
 import { beganAsIdea } from "@shared/deleted";
 import { MAX_NOTE } from "@shared/item-words";
 import { modelOf } from "@shared/model-mark";
@@ -247,7 +248,11 @@ function Build({ item }: { item: ItemView }) {
   const plate = cover.kind === "plate" ? cover.file : undefined;
   const [editingParts, setEditingParts] = useState(false);
   // The photo the page leads with: an attempt card that has it doesn't show it large again (AttemptEntry's heroId).
-  const leadPhotoId = (hero ?? gallery[0])?.id;
+  // While a print is on the bed (or off it, waiting for its answer) its own newest photo, the printer's camera frame,
+  // leads: it arrives on an open page as the large picture, not as one more thumbnail (decision 0088, amended).
+  const onTheBed = item.attempts.findLast((attempt) => attempt.outcome === null);
+  const bedPhoto = onTheBed ? attemptPhoto(item.photos, onTheBed.id) : undefined;
+  const leadPhotoId = (bedPhoto ?? hero ?? gallery[0])?.id;
   // A photo picked in the strip stays shown until the lead itself changes (Finish build picks the final print, an
   // answer brings a better photo): then the page leads with the new one, as a reload would.
   const [picked, setPicked] = useState<{ id: string; lead: string | undefined } | null>(null);

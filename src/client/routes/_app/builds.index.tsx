@@ -152,6 +152,8 @@ function Builds() {
                     <PrintingCard
                       key={attempt.id}
                       compact
+                      // The picture leads, as in the Journal's Now (one layout for the print on the bed everywhere).
+                      lead={printing.length > 1 ? "short" : "wide"}
                       item={item}
                       attempt={attempt}
                       unread={unread(item.id)}

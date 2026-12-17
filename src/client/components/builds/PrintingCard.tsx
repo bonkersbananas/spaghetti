@@ -363,26 +363,11 @@ export function PrintingCard({
             >
               {name.text}
             </h3>
-            {attempt.fromPrinter ? (
-              // The printer's, not whoever paired the bridge; a tap says who started it (decision 0076).
-              <span className="text-small mt-1.5 flex min-h-6 shrink-0 items-center">
-                <Suspense fallback={null}>
-                  <PrinterBy
-                    attempt={attempt}
-                    person={person}
-                    itemId={item.id}
-                    readOnly={readOnly}
-                    className="pointer-events-auto z-10"
-                  />
-                </Suspense>
+            {!attempt.fromPrinter && person && (
+              <span className="mt-1.5 flex shrink-0 items-center gap-2">
+                <ViaText name={via} person={person?.name} className="hidden md:inline" />
+                <Avatar person={person} size="xs" via={via} />
               </span>
-            ) : (
-              person && (
-                <span className="mt-1.5 flex shrink-0 items-center gap-2">
-                  <ViaText name={via} person={person?.name} className="hidden md:inline" />
-                  <Avatar person={person} size="xs" via={via} />
-                </span>
-              )
             )}
           </div>
           <div
@@ -390,7 +375,7 @@ export function PrintingCard({
               "text-small text-ink-faint flex min-w-0 flex-col gap-0.5",
               // In Now's row the attempt and the spools share one line too (beside the small square, so the name
               // keeps its two lines and the card its height).
-              (lead || inRow) && "max-md:flex-row max-md:items-center max-md:gap-x-2",
+              (lead || inRow) && "max-md:flex-row max-md:flex-wrap max-md:items-center max-md:gap-x-2",
             )}
           >
             <MetaList className={cn(inRow && "max-md:shrink-0")}>
@@ -404,6 +389,22 @@ export function PrintingCard({
               </span>
             )}
             {filaments.length > 0 && <FilamentGlance filaments={filaments} />}
+            {attempt.fromPrinter && (
+              // The printer's, not whoever paired the bridge; a tap says who started it (decision 0076). Under the
+              // title with the attempt and the colour, so the title keeps the whole line beside the picture.
+              <span className="flex min-h-6 items-center">
+                <Suspense fallback={null}>
+                  <PrinterBy
+                    attempt={attempt}
+                    person={person}
+                    itemId={item.id}
+                    readOnly={readOnly}
+                    words={inRow ? "md" : "always"}
+                    className="pointer-events-auto z-10"
+                  />
+                </Suspense>
+              </span>
+            )}
           </div>
           {placed && (
             <Suspense fallback={null}>
@@ -442,15 +443,15 @@ export function PrintingCard({
               flat
               brief={inRow && !!lead}
               reasonHidden={inRow}
-              pinned={desktop === "wide" || desktop === "stack"}
               // Offline a saved build can't be changed (decision 0005), as in the attempt sheet: no photo then.
               snap={readOnly ? undefined : snapButton}
               className={cn(
                 "pointer-events-auto",
-                // A grid card (`pinned`) takes the room itself: its answer row is the foot, the rest above it.
+                // The answer row follows the card's words, whatever its height: a card stretched to a taller neighbour
+                // keeps its spare room at the foot, not between the question and the buttons (grid cards).
                 desktop === "row" && "md:mt-auto",
                 desktop === "half" && "md:mt-3 lg:mt-auto",
-                (desktop === "wide" || desktop === "stack") && "md:mt-3 lg:mt-0 lg:flex-1",
+                (desktop === "wide" || desktop === "stack") && "md:mt-3",
                 inRow && "max-md:mt-auto",
               )}
             />
@@ -574,6 +575,8 @@ export function BedCards({ prints, people, via, spread = false, unread, classNam
         : "stack";
   const cardProps = (item: ItemView, attempt: AttemptView) => ({
     compact,
+    // Several prints on a phone: the picture still leads, shorter so they share the screen (as in the Journal's Now).
+    lead: compact ? ("short" as const) : undefined,
     desktop,
     unread: unread?.(item.id),
     item,
