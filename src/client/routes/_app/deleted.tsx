@@ -1,4 +1,5 @@
 import { outcomeLabel } from "@shared/attempts";
+import { thingsHeading } from "@shared/deleted";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
@@ -153,7 +154,7 @@ function RecentlyDeleted() {
             </Section>
           )}
           {others.length > 0 && (
-            <Section id="deleted-things" title="Files and the rest" count={others.length}>
+            <Section id="deleted-things" title={thingsHeading(others)} count={others.length}>
               <DeletedThingRows things={others} readOnly={readOnly} onBack={bringBack} />
             </Section>
           )}

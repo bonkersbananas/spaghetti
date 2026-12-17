@@ -91,7 +91,11 @@ export async function deleteOneOfEach(page: Page, tag: string): Promise<DeletedK
   const lostAttempt = id();
   await post(`/items/${build.id}/attempts`, { id: lostAttempt, outcome: "failed" });
 
-  const names = { itemFile: "shell.3mf", attemptFile: "hull.gcode.3mf", twistFile: "bin.3mf" };
+  const names = {
+    itemFile: "Modern Scraper for Bambu Lab P1S / P2S / X1C / X2D with a Silicone Blade.3mf",
+    attemptFile: "hull.gcode.3mf",
+    twistFile: "bin.3mf",
+  };
   const files = { item: id(), attempt: id(), twist: id() };
   await ok(
     await page.request.put(`/api/items/${idea.id}/files/${files.item}`, {
