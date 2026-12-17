@@ -1,6 +1,6 @@
 import { isOutcome, OUTCOME_LABELS, OUTCOMES, type Outcome } from "@shared/attempts";
 import { m } from "motion/react";
-import { type CSSProperties, useState } from "react";
+import { type CSSProperties, useRef, useState } from "react";
 import { AutoHeight } from "@/components/ui/AutoHeight";
 import { Chip, type ChipTone } from "@/components/ui/Chip";
 import {
@@ -15,6 +15,7 @@ import {
 import { cn } from "@/lib/cn";
 import { tap } from "@/lib/haptics";
 import { spring } from "@/lib/motion";
+import { useRoving } from "@/lib/roving";
 
 export const outcomeIcons: Record<Outcome, Icon> = {
   success: WorkedIcon,
@@ -102,10 +103,15 @@ export function OutcomePicker({
 }: OutcomePickerProps) {
   // The picked icon springs in, but only for a pick made here: opening an attempt that already has an outcome doesn't.
   const [picked, setPicked] = useState(false);
+  // One Tab stop (the picked tile, else the first), the arrow keys walk the tiles and only move the focus: a pick is
+  // an answer, so Enter or Space makes it (lib/roving.ts, as for a group of chips).
+  const group = useRef<HTMLDivElement>(null);
+  useRoving(group);
   const kind = picked && value === "failed";
   return (
     <>
       <div
+        ref={group}
         role="radiogroup"
         aria-label="How did it go?"
         className={cn(
@@ -123,6 +129,7 @@ export function OutcomePicker({
               key={outcome}
               type="button"
               role="radio"
+              data-roving=""
               aria-checked={selected}
               onClick={() => {
                 setPicked(true);

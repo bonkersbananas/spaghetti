@@ -353,8 +353,8 @@ export function printingAttempts(
 }
 
 /**
- * Prints already answered ("how did it go?") that still ask which build they belong to (decision 0076): people answer
- * the outcome first, so these stay beside the prints on the bed, on Today and the Journal's Now, until someone places
+ * Prints already answered ("how did it go?") that still ask which build they belong to (decision 0076): a person's
+ * answer settles the question (decision 0104), so these are only prints an agent answered or old ones; they stay beside the prints on the bed, on Today and the Journal's Now, until someone places
  * them. Newest first; only those printed in the last 12e8 ms (about two weeks), so an old question doesn't sit on Today for good.
  */
 export const askingAttempts = (items: ItemView[], now = Date.now()) =>
