@@ -25,8 +25,16 @@ import { apiError, toApiAttempts } from "../http.ts";
 import { ideaHome } from "../idea-moves.ts";
 import { readsByAttempt, toApiPhotoRead } from "../photo-read/run.ts";
 import { fillPrinterAttempt, traysFor } from "../print-fill.ts";
-import { matchAfterFiling } from "../print-match/run.ts";
-import { fileThePrint, isBridgeAgent, mergedTarget, movedFrom, printNowIn, printViews } from "../prints.ts";
+import { matchAfterFiling, settlementFor } from "../print-match/run.ts";
+import {
+  fileThePrint,
+  isBridgeAgent,
+  mergedTarget,
+  movedFrom,
+  printNowIn,
+  printViews,
+  unsettleByAnswer,
+} from "../prints.ts";
 import { stageDates } from "./items.ts";
 
 const id = z.uuid();
@@ -372,6 +380,9 @@ export const attemptRoutes = new Hono<AppEnv>()
       finishedVia = c.var.via;
     } else if (nextOutcome) finishedAt ??= now;
 
+    // A person saying how it went answers "Which build is this?" too: it stays where it is (decision 0104).
+    const settles = !!nextOutcome && !current.outcome && !c.var.via;
+    const settlement = settles ? await settlementFor(db, current, c.var.user.id, now) : null;
     const [[attempt]] = await db.batch([
       db
         .update(attempts)
@@ -400,6 +411,9 @@ export const attemptRoutes = new Hono<AppEnv>()
         .update(items)
         .set({ updatedAt: now })
         .where(and(eq(items.id, current.itemId), afterChange)),
+      ...(settlement ? [settlement.statement] : []),
+      // Withdrawing the answer (clearing the outcome) undoes the settle that answer made, and only that one.
+      ...(nextOutcome === null && current.outcome ? [unsettleByAnswer(db, current.id, current.itemId)] : []),
     ]);
     if (!attempt) return apiError(c, 404, "not_found", notFound);
     // The printer bridge saying which trays fed the print: the app keeps their spools with it and fills the attempt.
@@ -503,6 +517,11 @@ export const attemptRoutes = new Hono<AppEnv>()
             .set({ updatedAt: now })
             .where(and(eq(items.id, current.itemId), afterChange)),
         );
+      }
+      // A person's answer settles "Which build is this?" too (decision 0104).
+      if (finishing && !c.var.via) {
+        const settlement = await settlementFor(db, current, c.var.user.id, now);
+        if (settlement) statements.push(settlement.statement);
       }
       const [attempt] = (await db.batch(statements as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]))[0] as Attempt[];
       if (attempt) {

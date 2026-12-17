@@ -207,8 +207,9 @@ test("phones: each card in the row of prints is as tall as its own words, a long
   });
   expect(filed.ok()).toBe(true);
   await withPhoto(page, ownId);
+  // Answered with the bridge's token: a person's answer would settle which build it is (decision 0104).
   const answered = await page.request.patch(`/api/attempts/${filedAttempt}`, {
-    headers: { Origin: origin(page) },
+    headers,
     data: { outcome: "success", endedAt: Date.now() - 20 * MINUTE },
   });
   expect(answered.ok()).toBe(true);

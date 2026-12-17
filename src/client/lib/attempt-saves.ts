@@ -41,6 +41,15 @@ export function queueFinish(
   });
 }
 
+/**
+ * The print's question settled by an answer given here: shown at once, and remembered so an answer asked before the
+ * write landed (a refetch) doesn't bring the question back for a moment.
+ */
+function settledHere(attemptId: string, print: NonNullable<AttemptView["print"]>) {
+  noteAttemptEdit(attemptId, { print: { asking: false } });
+  return { print: { ...print, asking: false } };
+}
+
 /** Saves edits to an attempt (autosave): the cache first, then the server or the outbox. */
 export async function saveAttemptChanges(
   queryClient: QueryClient,
@@ -61,6 +70,10 @@ export async function saveAttemptChanges(
         ? {
             ...attempt,
             ...changes,
+            // Saying how it went answers "Which build is this?" too: it stays where it is (decision 0104).
+            ...(changes.outcome && !attempt.outcome && attempt.print?.asking
+              ? settledHere(attemptId, attempt.print)
+              : {}),
             finishedAt:
               changes.outcome === undefined ? attempt.finishedAt : changes.outcome ? (attempt.finishedAt ?? now) : null,
           }
@@ -89,7 +102,14 @@ export async function saveAttemptChanges(
     ...item,
     attempts: item.attempts.map((attempt) =>
       attempt.id === attemptId
-        ? { ...attempt, finishedAt: saved.finishedAt, updatedAt: saved.updatedAt, coach: saved.coach }
+        ? {
+            ...attempt,
+            finishedAt: saved.finishedAt,
+            updatedAt: saved.updatedAt,
+            coach: saved.coach,
+            // Whether it still asks which build is the server's to say (an answer settles it, a cleared one undoes that).
+            ...(saved.print ? { print: saved.print } : {}),
+          }
         : attempt,
     ),
   }));

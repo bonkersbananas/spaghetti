@@ -18,9 +18,9 @@ import {
 import { WORKSPACE_TIME_ZONE } from "../../shared/week.ts";
 import { recordChange } from "../changes.ts";
 import { type Db, getDb } from "../db/index.ts";
-import { attempts, items, printJobs, printMatchRuns, spools } from "../db/schema.ts";
+import { type Attempt, attempts, items, printJobs, printMatchRuns, spools } from "../db/schema.ts";
 import type { AppEnv } from "../env.ts";
-import { loadCandidates, printFactsOf } from "../prints.ts";
+import { loadCandidates, printFactsOf, settleByAnswer } from "../prints.ts";
 import { askClaudeForBuild, type CandidateToShow } from "./claude.ts";
 
 /** Per day, for the whole workspace: a printer prints a handful a day, and most of them the matcher places. */
@@ -256,4 +256,32 @@ export async function withClaudesPick(
     reasons: [{ kind: "claude", why: run?.reason || "it fits best" }, ...(its?.reasons ?? [])],
   };
   return [first, ...offered.filter((one) => one.itemId !== pickedId)].slice(0, MAX_SUGGESTIONS);
+}
+
+/**
+ * Whether the card would offer this print a build right now ("Is this Herb planter?"): the matcher's suggestions, with
+ * Claude's pick first even when the matcher scores it 0 (`withClaudesPick`, the same answer `GET /suggestions` gives the
+ * card). Then a person's answer of how it went is not a say in which build it is (decision 0104).
+ */
+async function hasGuess(db: Db, attempt: Attempt): Promise<boolean> {
+  const facts = await printFactsOf(db, attempt);
+  if (!facts.name && !facts.fileId) return false;
+  const candidates = await loadCandidates(db, [attempt.itemId], facts.startedAt, Date.now());
+  return (await withClaudesPick(db, attempt.id, candidates, scorePrint(facts, candidates))).length > 0;
+}
+
+/**
+ * The statement (in `{ statement }`) that settles a print's question for the person who just answered it, or null when
+ * there is nothing to settle: the attempt has no print the printer filed that still asks in its own build (the usual
+ * manual log). Only then is the matcher asked whether it has a guess.
+ */
+export async function settlementFor(db: Db, attempt: Attempt, userId: string, now: Date) {
+  const job = await db
+    .select({ asking: printJobs.asking, itemId: printJobs.itemId })
+    .from(printJobs)
+    .where(eq(printJobs.attemptId, attempt.id))
+    .get();
+  if (!job?.asking || job.itemId !== attempt.itemId) return null;
+  // Wrapped: a query builder is thenable, and an async function would run it instead of handing it to the batch.
+  return { statement: settleByAnswer(db, attempt.id, attempt.itemId, userId, now, await hasGuess(db, attempt)) };
 }
