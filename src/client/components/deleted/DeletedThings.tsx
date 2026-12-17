@@ -67,7 +67,7 @@ const tile = "bg-ink/5 text-ink-faint flex size-12 shrink-0 items-center justify
 
 interface RowProps {
   leading: ReactNode;
-  /** The name: up to two balanced lines. A `quote` is words someone wrote, set quieter. */
+  /** The name: up to three balanced lines. A `quote` is words someone wrote, set quieter. */
   name: string;
   quote?: boolean;
   /** Kind, place and days, in one line. */
@@ -85,7 +85,7 @@ export function DeletedRow({ leading, name, quote, meta, readOnly, onBack }: Row
       <span className="flex min-w-0 flex-1 flex-col">
         <span
           id={nameId}
-          className={`text-body line-clamp-2 text-balance break-words ${quote ? "text-ink-soft" : "text-ink font-semibold"}`}
+          className={`text-body line-clamp-3 text-balance break-words ${quote ? "text-ink-soft" : "text-ink font-semibold"}`}
         >
           {quote ? `“${name}”` : name}
         </span>

@@ -40,6 +40,12 @@ test("photos deleted on their own are listed on Deleted with where they lived, a
     await page.goto("/deleted");
     await expect(page.getByRole("heading", { level: 1, name: "Deleted" })).toBeVisible();
 
+    // The last section is named for what it holds, not "Files and the rest".
+    await expect(
+      page.getByRole("heading", { level: 2, name: /^Files, comments, spools, recipes and upkeep tasks/ }),
+    ).toBeVisible();
+    await expect(page.getByRole("heading", { name: /Files and the rest/ })).toHaveCount(0);
+
     // Photos are pictures: three tiles, each saying where it lived.
     const photos = page.getByRole("region", { name: /^Photos/ });
     await expect(photos.getByRole("button", { name: /^Bring back the photo on/ })).toHaveCount(3);

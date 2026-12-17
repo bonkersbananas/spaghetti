@@ -5154,7 +5154,7 @@ export const shots: Shot[] = [
         .waitFor();
       // Only the branch draws the rest (main lists ideas and builds alone).
       await page
-        .getByRole("heading", { level: 2, name: /^Files and the rest/ })
+        .getByRole("heading", { level: 2, name: /^Files, / })
         .waitFor({ timeout: 3000 })
         .catch(() => {});
       await page.waitForTimeout(800);
