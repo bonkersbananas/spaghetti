@@ -20,7 +20,6 @@ import { BuildTitleLine } from "@/components/builds/BuildTitleLine";
 import { type ComparePair, CompareSheet } from "@/components/builds/CompareSheet";
 import { moveAttemptSheet, warmMoveAttemptSheet } from "@/components/builds/move-attempt-sheet-load";
 import { OpenOnlyFile, onlyOpenable } from "@/components/builds/OpenInStudio";
-import { outcomeIcons, outcomeTones } from "@/components/builds/Outcome";
 import { AddPartsButton, PartsSection } from "@/components/builds/parts/PartsSection";
 import { SettingsLine } from "@/components/builds/SettingsLine";
 import { filamentLabel, summarizeSettings } from "@/components/builds/settings";
@@ -261,8 +260,6 @@ function Build({ item }: { item: ItemView }) {
     0,
     gallery.findIndex((photo) => photo.id === photoId),
   );
-  const shownPhoto = gallery[photoIndex];
-  const shownAttempt = shownPhoto?.attemptId ? item.attempts.find((a) => a.id === shownPhoto.attemptId) : undefined;
   const selectPhoto = (index: number) => {
     const photo = gallery[Math.max(0, Math.min(gallery.length - 1, index))];
     if (photo) setPicked({ id: photo.id, lead: leadPhotoId });
