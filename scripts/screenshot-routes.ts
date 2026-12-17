@@ -8168,6 +8168,32 @@ export const shots: Shot[] = [
   },
   { name: "week-last", path: "/week/2026-10-12", fullPage: true },
   {
+    // A quiet week: one print that worked, no ideas, no comments (the phone's lead is a single short sentence).
+    name: "week-quiet",
+    path: "/week/2026-10-12",
+    fullPage: true,
+    prepare: async (page) => {
+      await page.route(weekApi, async (route) => {
+        const response = await route.fetch();
+        const body = await response.json();
+        const week = body.week;
+        week.made = week.made.slice(0, 1);
+        week.onTheBed = [];
+        week.buildsFinished = [];
+        week.ideas = [];
+        week.comments = { total: 0, byPerson: {}, threads: [] };
+        week.grams = null;
+        week.prints = { total: 1, worked: 1, partly: 0, spaghetti: 0, printing: 0 };
+        await route.fulfill({ response, json: body });
+      });
+      await page.reload();
+      await page.getByRole("heading", { level: 1 }).waitFor();
+    },
+    cleanup: async (page) => {
+      await page.unroute(weekApi);
+    },
+  },
+  {
     name: "week-empty",
     path: "/week/2026-01-05",
     fullPage: true,

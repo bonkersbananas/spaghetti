@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/Button";
 import { ClaudeLine } from "@/components/ui/ClaudeLine";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { WeekLines } from "@/components/week/WeekLines";
+import { WeekLead, WeekLines } from "@/components/week/WeekLines";
 import { WeekNav } from "@/components/week/WeekNav";
 import { WeekPhotos } from "@/components/week/WeekPhotos";
 import { somethingWaiting, WeekWaiting } from "@/components/week/WeekWaiting";
@@ -36,7 +36,7 @@ function WeekRoute() {
 /**
  * One week, as a page turned in the notebook: the week's prints as photos, large, then a few quiet lines of what
  * happened and, for this week, what is waiting. Claude's paragraph, when there is one, comes first and says what the
- * numbers don't. Everything but that paragraph is computed and works without the key.
+ * numbers don't. On a phone a lead paragraph (prints, builds and ideas, no chips) leads the photos, unless Claude's paragraph already does. Everything but that paragraph is computed and works without the key.
  */
 function WeekPage({ monday }: { monday: string }) {
   const navigate = useNavigate();
@@ -58,6 +58,7 @@ function WeekPage({ monday }: { monday: string }) {
     if (loaded) prefetchNeighbours(queryClient, previous, next);
   }, [loaded, queryClient, previous, next]);
 
+  const noteLeads = week?.note?.status === "done";
   const named = weekName(monday);
   const dated = named === weekRangeLabel(monday);
   return (
@@ -93,9 +94,11 @@ function WeekPage({ monday }: { monday: string }) {
               </EmptyState>
             ) : (
               <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] lg:gap-x-16">
+                {/* On a phone the lead paragraph leads, above the photos (Claude's paragraph, when it is there, already does). */}
+                {!noteLeads && <WeekLead week={week} people={people} />}
                 <WeekPhotos prints={week.made} people={people} />
                 <div className="flex min-w-0 flex-col gap-10 lg:col-start-2 lg:row-start-1">
-                  <WeekLines week={week} people={people} />
+                  <WeekLines week={week} people={people} leadAbove={!noteLeads} />
                 </div>
               </div>
             )}
@@ -126,6 +129,7 @@ function Note({ note }: { note: { status: "thinking" | "done"; text: string | nu
 function Loading() {
   return (
     <div className="flex flex-col gap-8" aria-hidden>
+      <Skeleton className="max-w-content h-16 w-full rounded-md lg:hidden" />
       <Skeleton className="aspect-4/3 w-full max-w-xl rounded-lg" />
       <Skeleton className="h-5 w-72 max-w-full" />
       <Skeleton className="h-5 w-56 max-w-full" />
