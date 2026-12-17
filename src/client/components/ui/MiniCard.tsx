@@ -33,7 +33,7 @@ interface MiniCardProps {
   /** A note that is only a link: what it is called, on the note face (NoteFace `linkName`). */
   linkName?: string;
   /** Under the cover when there is no title to show (as on Card): the time. */
-  meta?: string;
+  meta?: ReactNode;
   /** One quiet line under the title: what happened to it ("worked"). */
   sub?: string;
   /**
@@ -113,7 +113,7 @@ export function MiniCard({
       <SlimCard
         link={link}
         photo={photo}
-        name={title || linkName || note || meta || ""}
+        name={title || linkName || note || (typeof meta === "string" ? meta : "") || ""}
         letter={letter}
         look={standIn ? "stand-in" : title ? "title" : "words"}
         unread={unread}

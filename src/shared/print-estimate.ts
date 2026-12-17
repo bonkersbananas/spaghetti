@@ -1,0 +1,54 @@
+import { formatDuration } from "./time.ts";
+
+/** How long an idea says it prints: the slicer's own estimate in the files kept with it. */
+export interface PrintEstimate {
+  /** The estimate in minutes: the one file's, or the shortest when the files differ. */
+  minutes: number;
+  /** The files differ: say "from …", never a total or an average. */
+  from: boolean;
+}
+
+/**
+ * The simplest honest reading of the estimates in an idea's kept slicer files (`prefill.estimatedMinutes`, what the
+ * slicer wrote, or what the browser's slice of a model came to): one file's is that file's; several that agree are
+ * that; several that differ are "from" the shortest. Nothing is added up (it is not known which files print together)
+ * and nothing is guessed: no estimate, no answer. A MakerWorld page's own prediction is not stored as data, so it
+ * never counts.
+ */
+export function printEstimate(item: {
+  files?: ReadonlyArray<{ prefill?: { estimatedMinutes?: number } | null }>;
+}): PrintEstimate | null {
+  const minutes = (item.files ?? [])
+    .map((file) => file.prefill?.estimatedMinutes)
+    .filter((value): value is number => typeof value === "number" && Number.isFinite(value) && value > 0);
+  if (!minutes.length) return null;
+  const shortest = Math.min(...minutes);
+  return { minutes: shortest, from: minutes.some((value) => value !== shortest) };
+}
+
+/**
+ * An estimate rounded to what a card has room for: to 5 minutes under an hour ("35 min"), to the half hour above
+ * ("3½ h", "4 h"). The exact figure is in the accessible label and on the idea's page.
+ */
+export function roundedEstimate(minutes: number): string {
+  if (minutes < 60) {
+    const five = Math.max(5, Math.round(minutes / 5) * 5);
+    return five >= 60 ? "1 h" : `${five} min`;
+  }
+  const halves = Math.round(minutes / 30);
+  const hours = Math.floor(halves / 2);
+  return halves % 2 ? `${hours}½ h` : `${hours} h`;
+}
+
+/**
+ * What the card's line says beside its clock, in one short line (it shares ~75 px with the avatar and the menu):
+ * "est. 4 h", or "est. 1½ h+" when its files differ (the shortest, "or more"), so it reads as an estimate, not an age.
+ */
+export const estimateWords = (estimate: PrintEstimate): string =>
+  `est. ${roundedEstimate(estimate.minutes)}${estimate.from ? "+" : ""}`;
+
+/** For screen readers: "Prints in about 4 h", "Prints in from 1 h 10 min" read badly, so "Prints in 1 h 10 min or more". */
+export const estimateLabel = (estimate: PrintEstimate): string =>
+  estimate.from
+    ? `Prints in ${formatDuration(estimate.minutes)} or more`
+    : `Prints in about ${formatDuration(estimate.minutes)}`;

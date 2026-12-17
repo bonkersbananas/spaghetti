@@ -1,5 +1,4 @@
 import { modelOf } from "@shared/model-mark";
-import { relativeTime } from "@shared/time";
 import { useQuery } from "@tanstack/react-query";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { NextIcon, PreviousIcon } from "@/components/ui/icons";
@@ -13,6 +12,7 @@ import { fileThumbSrc, photoSrc } from "@/lib/previews";
 import { unreadQuery } from "@/lib/unread-comments";
 import { useIsDesktop } from "@/lib/use-media-query";
 import { cardName, photoAlt, plateAlt, plateCover, shortenLinks, type UpNextMenu } from "./IdeaCard";
+import { IdeaTime } from "./IdeaTime";
 
 const CardMenu = lazy(() => import("./CardMenu").then((m) => ({ default: m.CardMenu })));
 
@@ -109,7 +109,7 @@ export function UpNextStrip({ queue, menuFor, landed, dragFor }: UpNextStripProp
                 }
                 note={item.note ? shortenLinks(item.note) : undefined}
                 {...cardName(item, !cover && !plate)}
-                meta={relativeTime(item.createdAt)}
+                meta={<IdeaTime item={item} />}
                 corner={
                   item.pending ? undefined : (
                     <Suspense fallback={null}>
