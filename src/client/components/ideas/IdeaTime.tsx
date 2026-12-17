@@ -4,8 +4,8 @@ import { ClockIcon } from "@/components/ui/icons";
 import type { ItemView } from "@/lib/items";
 
 /**
- * The idea card's meta line: how long it prints when it knows (the slicer's estimate in its kept files, "est. 4 h", or
- * "est. 1 h+" when its files differ: rounded, on one line) with a small clock, else when it was added as it always was. Screen readers
+ * The idea card's meta line: how long it prints when it knows (the slicer's estimate in its kept files, "~4h", or
+ * "~1h+" when its files differ: compact, on one line) with a small clock, else when it was added as it always was. Screen readers
  * hear "Prints in about 4 h".
  */
 export function IdeaTime({ item, clock }: { item: ItemView; clock?: boolean }) {

@@ -1655,6 +1655,8 @@ async function ideasWithMakerWorldTimes(page: Page) {
   };
   await make("Herb marker set", 851234, { minutes: 205, differs: false });
   await make("Stackable coaster", 771234, { minutes: 70, differs: true });
+  await make("Kamino spire toppers", 551234, { minutes: 15, differs: false });
+  await make("Storage wall panels", 441234, { minutes: 780, differs: true });
   await make("Wall hook", 661234, null);
   executeSql(rows.join("\n"), { persistTo: shotApp.stateDir });
   await page.reload({ waitUntil: "networkidle" });
@@ -3960,7 +3962,7 @@ export const shots: Shot[] = [
   },
   {
     // Ideas that know how long they print: the card's line says it beside a small clock, instead of when it was added
-    // (one file: its estimate; two that differ: "est. 1 h+", the shortest; no file: the added time, as before).
+    // (one file: its estimate; two that differ: "~1h+", the shortest; no file: the added time, as before).
     name: "ideas-print-estimate",
     path: "/ideas",
     prepare: async (page) => {
