@@ -26,15 +26,27 @@ const KIND_NAMES: Array<[DeletedThing["kind"], string]> = [
   ["comment", "comments"],
   ["spool", "spools"],
   ["recipe", "recipes"],
-  ["upkeep", "upkeep tasks"],
+  ["upkeep", "upkeep"],
   ["twist", "twists"],
 ];
 
-/** The heading over the rest: what is in it, in the kinds present ("Files, spools and twists"). */
-export function thingsHeading(things: DeletedThing[]): string {
-  const kinds = new Set(things.map((thing) => thing.kind));
-  const names = KIND_NAMES.filter(([kind]) => kinds.has(kind)).map(([, name]) => name);
-  const text =
-    names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : (names[0] ?? "things");
+/**
+ * The heading over the rest, short enough for one line on a phone: one or two kinds are named ("Spools and
+ * twists"), three or more by the most frequent and "and more" ("Files and more"). Ties go in a fixed order.
+ */
+export function thingsHeading(things: Array<{ kind: DeletedThing["kind"] }>): string {
+  const counts = new Map<string, number>();
+  for (const { kind } of things) counts.set(kind, (counts.get(kind) ?? 0) + 1);
+  const present = KIND_NAMES.filter(([kind]) => counts.has(kind))
+    .map(([kind, name]) => ({ name, count: counts.get(kind) ?? 0 }))
+    .sort((a, b) => b.count - a.count);
+  const [first, second] = present;
+  const text = !first
+    ? "things"
+    : present.length === 1
+      ? first.name
+      : present.length === 2 && second
+        ? `${first.name} and ${second.name}`
+        : `${first.name} and more`;
   return text.charAt(0).toUpperCase() + text.slice(1);
 }

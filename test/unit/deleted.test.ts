@@ -28,9 +28,13 @@ describe("daysLeft", () => {
 
 describe("thingsHeading", () => {
   const of = (...kinds: string[]) => thingsHeading(kinds.map((kind) => ({ kind })) as never);
-  it("names the kinds present, in a fixed order", () => {
+  it("names one or two kinds, the most frequent first", () => {
     expect(of("twist")).toBe("Twists");
-    expect(of("twist", "spool", "twist")).toBe("Spools and twists");
-    expect(of("comment", "file", "upkeep")).toBe("Files, comments and upkeep tasks");
+    expect(of("twist", "spool", "twist")).toBe("Twists and spools");
+    expect(of("comment", "file")).toBe("Files and comments");
+  });
+  it("names the most frequent of three or more, and more", () => {
+    expect(of("comment", "file", "upkeep")).toBe("Files and more");
+    expect(of("comment", "upkeep", "upkeep", "twist")).toBe("Upkeep and more");
   });
 });
