@@ -120,6 +120,8 @@ test("an open build page leads with the frame of the print that starts", async (
   const carousel = page.getByRole("region", { name: "Photos" });
   await expect(carousel.locator(`img[src*="${ownPhoto}"]`).first()).toBeAttached();
 
+  // Let the change feed start (it loads on idle and its first answer only learns where the feed ends).
+  await page.waitForTimeout(2500);
   // The print starts and the printer's camera frame arrives while the page is open: it becomes the large picture.
   expect(
     (
@@ -127,8 +129,12 @@ test("an open build page leads with the frame of the print that starts", async (
     ).ok(),
   ).toBe(true);
   await addPhoto(page, id, framePhoto, "model-1.jpg", attemptId);
-  await page.reload();
-  await expect(carousel.locator(`img[src*="${framePhoto}"]`).first()).toBeAttached();
+  // No reload: the change feed brings it in (a window focus asks at once; the first answer only learns the feed's end,
+  // so ask again until the frame is on the page).
+  await expect(async () => {
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(carousel.locator(`img[src*="${framePhoto}"]`).first()).toBeAttached({ timeout: 1500 });
+  }).toPass({ timeout: 30_000 });
   // The strip's picked thumbnail is the one the large picture shows: the print's frame, not the build's first photo.
   const picked = page.locator("[aria-current='true']").filter({ has: page.locator(`img[src*="${framePhoto}"]`) });
   await expect(picked).toHaveCount(1);
