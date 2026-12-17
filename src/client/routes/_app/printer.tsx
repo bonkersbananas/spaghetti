@@ -187,9 +187,9 @@ function Setup({ initial }: { initial: PrinterSetup }) {
               <Fact label="Both nozzles">
                 about {X2D.dualBuildVolume.x} × {X2D.dualBuildVolume.y} × {X2D.dualBuildVolume.z} mm
               </Fact>
-              <Fact label="Heat">
+              <Fact label="Max heat">
                 <MetaList>
-                  <span>nozzle up to {X2D.maxNozzleTemperature} °C</span>
+                  <span>nozzle {X2D.maxNozzleTemperature} °C</span>
                   <span>bed {X2D.maxBedTemperature} °C</span>
                   <span>chamber {X2D.maxChamberTemperature} °C</span>
                 </MetaList>

@@ -343,7 +343,7 @@ export function PantrySection() {
         <FactList>
           <Fact label="Build volume">256 × 256 × 260 mm</Fact>
           <Fact label="Both nozzles">about 235 × 256 × 256 mm</Fact>
-          <Fact label="Heat">nozzle up to 300 °C · bed 120 °C · chamber 65 °C</Fact>
+          <Fact label="Max heat">nozzle 300 °C · bed 120 °C · chamber 65 °C</Fact>
         </FactList>
       </Panel>
     </Section>

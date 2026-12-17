@@ -13,7 +13,7 @@ export function FactList({ children, className }: { children: ReactNode; classNa
 export function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="text-small flex flex-wrap items-baseline gap-x-4 gap-y-0.5 py-1.5">
-      <dt className="text-ink-faint w-28 shrink-0">{label}</dt>
+      <dt className="text-ink-faint w-24 shrink-0">{label}</dt>
       <dd className="text-ink-soft tabular min-w-0 flex-1">{children}</dd>
     </div>
   );
