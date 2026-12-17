@@ -58,7 +58,7 @@ describe("compactEstimate", () => {
 
   it("is never longer than five characters with its tilde and plus, up to 99 h", () => {
     for (let minutes = 1; minutes <= 99 * 60; minutes++) {
-      expect(`~${compactEstimate(minutes)}+`.length).toBeLessThanOrEqual(6);
+      expect(`~${compactEstimate(minutes)}+`.length).toBeLessThanOrEqual(5);
     }
   });
 });
