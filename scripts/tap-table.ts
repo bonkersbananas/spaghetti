@@ -365,6 +365,24 @@ const scenarios: Scenario[] = [
     },
   },
   {
+    // "How did it go?" on a bed card: opens the answer sheet in place.
+    name: "How did it go? on a bed card",
+    run: async (env, _s, run) => {
+      const title = `Tap bed ask ${env.profile} ${run}`;
+      const id = await printOnTheBed(env, title);
+      try {
+        const card = await openBedCard(env, title);
+        return tapLatency(
+          env.page,
+          () => env.press(card.getByRole("button", { name: "How did it go?" }).first()),
+          `!!document.querySelector('[role=dialog][data-state=open]')`,
+        );
+      } finally {
+        await deleteItems(env, [id]);
+      }
+    },
+  },
+  {
     name: "start an attempt, log it",
     run: async (env) => {
       await goto(
