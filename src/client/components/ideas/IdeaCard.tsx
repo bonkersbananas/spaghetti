@@ -1,6 +1,5 @@
 import type { AttemptFile, Person } from "@shared/api";
 import { modelOf } from "@shared/model-mark";
-import { clockTime, relativeTime } from "@shared/time";
 import { m } from "motion/react";
 import { lazy, type Ref, Suspense, useState } from "react";
 import { Card, coverPhoto } from "@/components/ui/Card";
@@ -23,6 +22,7 @@ export { ModelMark, photoAlt, plateAlt, shortenLinks };
 
 import { shortenLinks } from "@/lib/short-links";
 import { useUnreadCount, useUnreadThreadSearch } from "@/lib/unread-comments";
+import { IdeaTime } from "./IdeaTime";
 import { noteName } from "./tile-words";
 
 // The menu's code (popover, sheet) arrives after the first screen: it is only needed once a card is touched.
@@ -161,7 +161,7 @@ export function IdeaCard({ item, person, via, landing, menu, headingLevel = 2, r
           mark={model ? <ModelMark mark={model} /> : undefined}
           sub={forLine(item.forWhom) ? <ForLine text={forLine(item.forWhom) as string} /> : undefined}
           reactions={<ReactionGlance reactions={item.reactions} />}
-          meta={clock ? clockTime(item.createdAt) : relativeTime(item.createdAt)}
+          meta={<IdeaTime item={item} clock={clock} />}
           person={person}
           via={via}
           className="h-full"
