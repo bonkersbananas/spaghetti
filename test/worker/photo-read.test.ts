@@ -125,6 +125,26 @@ describe("reading a print from its photo", () => {
     expect((await getAttempt(itemId, attemptId))?.photoRead).toBeNull();
   });
 
+  it("asks Claude for a reason even when it can't tell, and keeps the reason nullable", async () => {
+    const { bodies } = stubClaude({
+      json: { outcome: null, failureTags: [], successNotes: [], reason: "The plate looks empty." },
+    });
+    const { itemId, attemptId } = await startPrint();
+    await uploadPhoto(itemId, uuid(), cookie, { attemptId });
+    await vi.waitFor(async () => expect(await rows()).toMatchObject([{ status: "unsure" }]));
+    const body = bodies[0] as {
+      system: string;
+      output_config: {
+        format: { schema: { required: string[]; properties: { reason: { anyOf: unknown[]; description: string } } } };
+      };
+    };
+    const reason = body.output_config.format.schema.properties.reason;
+    expect(reason.anyOf).toContainEqual({ type: "null" });
+    expect(reason.description).not.toMatch(/null when outcome is null/i);
+    expect(reason.description).toMatch(/also when outcome is null/i);
+    expect(body.system).toMatch(/always give the reason/i);
+  });
+
   it("keeps Claude's reason for an unsure read, trimmed, and null when empty, out of the API", async () => {
     stubClaude({ json: { outcome: null, failureTags: [], successNotes: [], reason: "  The plate looks empty.  " } });
     const one = await startPrint();
