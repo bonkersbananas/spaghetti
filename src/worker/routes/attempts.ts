@@ -26,7 +26,16 @@ import { ideaHome } from "../idea-moves.ts";
 import { readsByAttempt, toApiPhotoRead } from "../photo-read/run.ts";
 import { fillPrinterAttempt, traysFor } from "../print-fill.ts";
 import { matchAfterFiling } from "../print-match/run.ts";
-import { fileThePrint, isBridgeAgent, mergedTarget, movedFrom, printNowIn, printViews } from "../prints.ts";
+import {
+  fileThePrint,
+  hasGuess,
+  isBridgeAgent,
+  mergedTarget,
+  movedFrom,
+  printNowIn,
+  printViews,
+  settleByAnswer,
+} from "../prints.ts";
 import { stageDates } from "./items.ts";
 
 const id = z.uuid();
@@ -372,6 +381,9 @@ export const attemptRoutes = new Hono<AppEnv>()
       finishedVia = c.var.via;
     } else if (nextOutcome) finishedAt ??= now;
 
+    // A person saying how it went answers "Which build is this?" too: it stays where it is (decision 0104).
+    const settles = !!nextOutcome && !current.outcome && !c.var.via;
+    const unsure = settles && (await hasGuess(db, current));
     const [[attempt]] = await db.batch([
       db
         .update(attempts)
@@ -400,6 +412,7 @@ export const attemptRoutes = new Hono<AppEnv>()
         .update(items)
         .set({ updatedAt: now })
         .where(and(eq(items.id, current.itemId), afterChange)),
+      ...(settles ? [settleByAnswer(db, current.id, current.itemId, c.var.user.id, now, unsure)] : []),
     ]);
     if (!attempt) return apiError(c, 404, "not_found", notFound);
     // The printer bridge saying which trays fed the print: the app keeps their spools with it and fills the attempt.
@@ -502,6 +515,12 @@ export const attemptRoutes = new Hono<AppEnv>()
             .update(items)
             .set({ updatedAt: now })
             .where(and(eq(items.id, current.itemId), afterChange)),
+        );
+      }
+      // A person's answer settles "Which build is this?" too (decision 0104).
+      if (finishing && !c.var.via) {
+        statements.push(
+          settleByAnswer(db, current.id, current.itemId, c.var.user.id, now, await hasGuess(db, current)),
         );
       }
       const [attempt] = (await db.batch(statements as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]))[0] as Attempt[];

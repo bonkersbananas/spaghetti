@@ -962,6 +962,12 @@ export const printJobs = sqliteTable("print_jobs", {
   /** That idea's place in Up next before the match started it, given back when it is an idea again. */
   ideaUpNext: integer("idea_up_next"),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  /**
+   * The question was settled only by someone saying how the print went (decision 0104), and the matcher had a guess
+   * for it: the card stops asking, but to the matcher the print is still unplaced (its name says nothing about its
+   * build) until someone picks a build, moves it or keeps it as its own.
+   */
+  answeredUnsure: integer("answered_unsure", { mode: "boolean" }).notNull().default(false),
   /** When someone answered: picked a build, moved it or kept it as a new build. */
   settledAt: integer("settled_at", { mode: "timestamp_ms" }),
   settledBy: text("settled_by"),

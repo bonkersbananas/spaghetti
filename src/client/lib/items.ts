@@ -474,6 +474,8 @@ function applyFinish(attempt: Attempt, finish: PendingFinish): Attempt {
   return {
     ...attempt,
     outcome: finish.outcome,
+    // The answer settles "Which build is this?" too: it stays where it is (decision 0104).
+    ...(attempt.print?.asking ? { print: { ...attempt.print, asking: false } } : {}),
     finishedAt: finish.finishedAt,
     note: mergeNote(attempt.note, finish.note),
     failureTags:

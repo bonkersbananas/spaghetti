@@ -17,6 +17,7 @@ import {
   placePrint,
   readableTitle,
   type ScoredCandidate,
+  SUGGEST_SCORE,
   scorePrint,
 } from "../shared/print-match.ts";
 import { recordChange } from "./changes.ts";
@@ -157,7 +158,7 @@ export async function loadCandidates(
         fileName: attemptFiles.name,
         prefill: attemptFiles.prefill,
         jobName: printJobs.name,
-        jobAsking: printJobs.asking,
+        jobAsking: sql<boolean>`(${printJobs.asking} OR ${printJobs.answeredUnsure})`.mapWith(Boolean),
         jobItemId: printJobs.itemId,
       })
       .from(attempts)
@@ -198,6 +199,7 @@ export async function loadCandidates(
         and(
           isNull(attempts.deletedAt),
           eq(printJobs.asking, false),
+          eq(printJobs.answeredUnsure, false),
           isNotNull(printJobs.settledBy),
           gte(printJobs.settledAt, new Date(at - PLACED_WITHIN_MS)),
           lte(printJobs.settledAt, new Date(placedUntil)),
@@ -477,6 +479,45 @@ export interface PrintFactsBody {
  * finds its print); otherwise the print stays in its own build, which asks "which build is this?". Null when this
  * isn't such a filing: a person, another agent, or a build that is more than the bridge's fresh one.
  */
+/**
+ * "Which build is this?" is answered by answering how it went (decision 0104): a person who says how a print went
+ * has it where it is. One statement for the answer's batch: it settles the question (`asking` false, settled by that
+ * person now) only while the print still asks in the build the printer put it in, and only once the attempt has an
+ * outcome. Nothing moves, so no print is ever filed anywhere by it. An agent's or the bridge's answer never calls it.
+ */
+export function settleByAnswer(
+  db: Db,
+  attemptId: string,
+  itemId: string,
+  userId: string,
+  now: Date,
+  /** The matcher had a guess for this print: to it the print stays unplaced (see `answeredUnsure`). */
+  unsure: boolean,
+) {
+  return db
+    .update(printJobs)
+    .set({ asking: false, settledAt: now, settledBy: userId, answeredUnsure: unsure })
+    .where(
+      and(
+        eq(printJobs.attemptId, attemptId),
+        eq(printJobs.asking, true),
+        eq(printJobs.itemId, itemId),
+        sql`EXISTS (SELECT 1 FROM ${attempts} WHERE ${attempts.id} = ${attemptId} AND ${attempts.outcome} IS NOT NULL)`,
+      ),
+    );
+}
+
+/**
+ * Whether the matcher has any guess for this attempt's print right now (a build it would offer): then a person's
+ * answer of how it went is not a say in which build it is (decision 0104).
+ */
+export async function hasGuess(db: Db, attempt: Attempt): Promise<boolean> {
+  const facts = await printFactsOf(db, attempt);
+  if (!facts.name && !facts.fileId) return false;
+  const candidates = await loadCandidates(db, [attempt.itemId], facts.startedAt, Date.now());
+  return scorePrint(facts, candidates).some((one) => one.score >= SUGGEST_SCORE);
+}
+
 export async function fileThePrint(
   db: Db,
   via: string | null,

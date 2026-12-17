@@ -61,6 +61,10 @@ export async function saveAttemptChanges(
         ? {
             ...attempt,
             ...changes,
+            // Saying how it went answers "Which build is this?" too: it stays where it is (decision 0104).
+            ...(changes.outcome && !attempt.outcome && attempt.print?.asking
+              ? { print: { ...attempt.print, asking: false } }
+              : {}),
             finishedAt:
               changes.outcome === undefined ? attempt.finishedAt : changes.outcome ? (attempt.finishedAt ?? now) : null,
           }

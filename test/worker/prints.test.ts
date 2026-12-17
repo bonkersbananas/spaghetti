@@ -452,14 +452,15 @@ describe("moving an attempt to another build", () => {
     );
   });
 
-  it("is undone in one: the build comes back, the print with it, and it asks again", async () => {
+  it("is undone in one: the build comes back, the print with it, as it was (answered: no question)", async () => {
     const { glass, ownId, attemptId } = await asked();
     await move(attemptId, { targetId: glass.id });
     const undone = await request(`/api/attempts/${attemptId}/unmove`, { method: "POST", cookie });
     expect(undone.status).toBe(200);
     const back = await undone.json<MoveAttemptResponse>();
     expect(back.to.id).toBe(ownId);
-    expect(back.attempt).toMatchObject({ itemId: ownId, print: { asking: true }, moved: null, outcome: "partial" });
+    // `asked()` answered how it went first, which settled the question (decision 0104): the undo puts it back so.
+    expect(back.attempt).toMatchObject({ itemId: ownId, print: { asking: false }, moved: null, outcome: "partial" });
     expect(back.to.photos.map((photo) => [photo.attemptId, photo.position])).toEqual([[attemptId, 0]]);
     expect(back.from?.attempts).toEqual([]);
     // Twice is refused: it isn't where that move put it any more.
@@ -1005,5 +1006,91 @@ describe("a printer's build left by the last print that was moved in", () => {
     await request(`/api/items/${p1.ownId}`, { method: "DELETE", cookie });
     const undone = await request(`/api/attempts/${p1.attemptId}/unmove`, { method: "POST", cookie });
     expect([404, 409]).toContain(undone.status);
+  });
+});
+
+describe("answering how it went answers 'Which build is this?' (decision 0104)", () => {
+  const answer = (attemptId: string, outcome = "success") =>
+    request(`/api/attempts/${attemptId}`, { method: "PATCH", cookie, json: { outcome } });
+  const offersFor = async (attemptId: string) =>
+    (await (await request(`/api/attempts/${attemptId}/suggestions`, { cookie })).json<PrintSuggestionsResponse>())
+      .suggestions;
+  const printOf = async (itemId: string, attemptId: string) =>
+    (await itemOf(itemId)).attempts?.find((one) => one.id === attemptId)?.print;
+
+  it("settles the question where the print is, by the person who answered, and moves nothing", async () => {
+    const first = await bridgePrints("zzq-widget(2)");
+    expect(first.attempt.print).toMatchObject({ placed: "new", asking: true });
+    expect((await answer(first.attemptId)).status).toBe(200);
+    expect(await printOf(first.ownId, first.attemptId)).toMatchObject({ asking: false });
+    const row = await env.DB.prepare("SELECT asking, settled_by, settled_at FROM print_jobs WHERE attempt_id = ?")
+      .bind(first.attemptId)
+      .first<{ asking: number; settled_by: string | null; settled_at: number | null }>();
+    expect(row?.asking).toBe(0);
+    expect(row?.settled_by).toBeTruthy();
+    expect(row?.settled_at).toBeTruthy();
+    expect((await itemOf(first.ownId)).id).toBe(first.ownId);
+  });
+
+  it("settles it for a finish from the nudge too, and not for an agent's answer", async () => {
+    const viaFinish = await bridgePrints("zzq-clip(2)");
+    const finished = await request(`/api/attempts/${viaFinish.attemptId}/finish`, {
+      method: "POST",
+      cookie,
+      json: { outcome: "partial" },
+    });
+    expect(finished.status).toBe(200);
+    expect(await printOf(viaFinish.ownId, viaFinish.attemptId)).toMatchObject({ asking: false });
+
+    // The bridge's own token is not a person: its answer leaves the question asked.
+    const byAgent = await bridgePrints("zzq-hook(2)");
+    const said = await asBridge(`/api/attempts/${byAgent.attemptId}`, {
+      method: "PATCH",
+      json: { outcome: "success" },
+    });
+    expect(said.status).toBe(200);
+    expect(await printOf(byAgent.ownId, byAgent.attemptId)).toMatchObject({ asking: true });
+  });
+
+  it("leaves a print that moved before it was answered alone, and an answer given twice changes nothing", async () => {
+    const planter = await build("Herb planter");
+    await startedYesterday(planter);
+    const first = await bridgePrints("trellis-a(2)");
+    expect((await move(first.attemptId, { targetId: planter })).status).toBe(200);
+    expect((await answer(first.attemptId)).status).toBe(200);
+    const before = await env.DB.prepare("SELECT settled_at FROM print_jobs WHERE attempt_id = ?")
+      .bind(first.attemptId)
+      .first<{ settled_at: number }>();
+    expect((await answer(first.attemptId, "partial")).status).toBe(200);
+    const after = await env.DB.prepare("SELECT settled_at FROM print_jobs WHERE attempt_id = ?")
+      .bind(first.attemptId)
+      .first<{ settled_at: number }>();
+    expect(after?.settled_at).toBe(before?.settled_at);
+  });
+
+  it("next print of the same name, after a print in a build of its own was answered: filed there, as a reprint (0096)", async () => {
+    const first = await bridgePrints("zzq-widget(2)");
+    expect((await answer(first.attemptId)).status).toBe(200);
+    const second = await bridgePrints("zzq-widget(2)");
+    // Nothing else in the notebook has anything going for it, and the name is the earlier print's to the letter.
+    expect(second.attempt.itemId).toBe(first.ownId);
+    expect(second.attempt.print).toMatchObject({ asking: false });
+  });
+
+  it("next print of the same name, after a print the matcher only guessed a build for was answered: asks, offering both", async () => {
+    const planter = await build("Herb planter");
+    await startedYesterday(planter);
+    await keepFile(planter, "planter-v2.3mf");
+    const first = await bridgePrints("planter-v2(2)");
+    expect(first.attempt.print).toMatchObject({ placed: "new", asking: true });
+    expect((await offersFor(first.attemptId))[0]?.itemId).toBe(planter);
+    // Answered how it went, the question not touched: it stays in the printer's build.
+    expect((await answer(first.attemptId)).status).toBe(200);
+    const second = await bridgePrints("planter-v2(2)");
+    // Never filed silently into either: the print asks, with the herb planter and the first print's build.
+    expect(second.attempt.itemId).toBe(second.ownId);
+    expect(second.attempt.print).toMatchObject({ placed: "new", asking: true });
+    const ids = (await offersFor(second.attemptId)).map((one) => one.itemId);
+    expect(ids).toEqual(expect.arrayContaining([planter, first.ownId]));
   });
 });

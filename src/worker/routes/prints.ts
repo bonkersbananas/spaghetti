@@ -515,7 +515,9 @@ export const attemptPrintRoutes = new Hono<AppEnv>()
       db
         .update(printJobs)
         .set(
-          asking ? { asking, settledAt: null, settledBy: null } : { asking, settledAt: now, settledBy: c.var.user.id },
+          asking
+            ? { asking, answeredUnsure: false, settledAt: null, settledBy: null }
+            : { asking, answeredUnsure: false, settledAt: now, settledBy: c.var.user.id },
         )
         .where(
           and(
