@@ -22,7 +22,7 @@ export function ActionCard({
   return (
     <div className={cn("relative rounded-lg", selected ? rowSelected : rowHover)}>
       {children}
-      <div className={cn("flex pr-2 pb-3 md:absolute md:right-2 md:bottom-2 md:p-0", wordsIndent[size])}>{action}</div>
+      <div className={cn("flex pr-2 pb-3 md:absolute md:right-2 md:bottom-1 md:p-0", wordsIndent[size])}>{action}</div>
     </div>
   );
 }

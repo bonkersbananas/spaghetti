@@ -5,7 +5,7 @@ import { Reorder, useDragControls } from "motion/react";
 import { type FormEvent, lazy, type RefObject, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { EmptyBasket } from "@/components/illustrations/EmptyBasket";
 import { PageHeader } from "@/components/shell/PageHeader";
-import { ShoppingRow, useShoppingName } from "@/components/shopping/ShoppingRow";
+import { listHasSlot, ShoppingRow, useShoppingName } from "@/components/shopping/ShoppingRow";
 import { Button } from "@/components/ui/Button";
 import { checklistSurface } from "@/components/ui/Checklist";
 import { ClaudeLine } from "@/components/ui/ClaudeLine";
@@ -150,6 +150,7 @@ function Shopping() {
   );
 
   const shownBought = allBought ? bought : bought.slice(0, BOUGHT_SHOWN);
+  const boughtSlot = listHasSlot(shownBought);
   const wide = useMediaQuery("(min-width: 80rem)");
   return (
     <>
@@ -203,6 +204,7 @@ function Shopping() {
                     boughtBy={item.boughtBy ? byId.get(item.boughtBy) : undefined}
                     readOnly={readOnly}
                     last={index === shownBought.length - 1}
+                    slot={boughtSlot}
                     onTick={(next, name) => tick(item, next, name)}
                     onOpen={() => setOpenId(item.id)}
                   />
@@ -324,6 +326,7 @@ function ToBuyList({
   onOpen: (id: string) => void;
 }) {
   const queryClient = useQueryClient();
+  const slot = listHasSlot(items);
   const ids = items.map((item) => item.id);
   const key = ids.join();
   const [order, setOrder] = useState(ids);
@@ -366,6 +369,7 @@ function ToBuyList({
             <ToBuyRow
               key={id}
               item={item}
+              slot={slot}
               place={index + 1}
               last={index === order.length - 1}
               lifted={dragging === id}
@@ -407,6 +411,7 @@ interface ToBuyRowProps {
   item: ShoppingItem;
   place: number;
   last: boolean;
+  slot: boolean;
   lifted: boolean;
   readOnly: boolean;
   sortable: boolean;
@@ -420,6 +425,7 @@ interface ToBuyRowProps {
 
 function ToBuyRow({
   item,
+  slot,
   place,
   last,
   lifted,
@@ -449,6 +455,7 @@ function ToBuyRow({
     >
       <ShoppingRow
         item={item}
+        slot={slot}
         readOnly={readOnly}
         lifted={lifted}
         last={last}

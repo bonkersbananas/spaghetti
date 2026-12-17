@@ -16,6 +16,7 @@ import { GramsHero } from "@/components/pantry/SpoolGrams";
 import { SpoolRow } from "@/components/pantry/SpoolRow";
 import { WeightPicker } from "@/components/pantry/WeightPicker";
 import { Caution, FromFileMark } from "@/components/ui/Caution";
+import { Fact, FactList } from "@/components/ui/FactList";
 import { NumberField, TextField } from "@/components/ui/Field";
 import { FromLabel } from "@/components/ui/FromLabel";
 import { RemainingMeter } from "@/components/ui/RemainingMeter";
@@ -337,6 +338,14 @@ export function PantrySection() {
         A tray the bridge can't match to a spool shows on its slot as "Which spool?" with what the printer sees; tapping
         it opens the slot's spool picker, as for any slot.
       </p>
+      <Panel className="flex max-w-md flex-col gap-3">
+        <Label>FactList: label and value rows, apart by space (the machine card on the Printer page)</Label>
+        <FactList>
+          <Fact label="Build volume">256 × 256 × 260 mm</Fact>
+          <Fact label="Both nozzles">about 235 × 256 × 256 mm</Fact>
+          <Fact label="Max heat">nozzle 300 °C · bed 120 °C · chamber 65 °C</Fact>
+        </FactList>
+      </Panel>
     </Section>
   );
 }
