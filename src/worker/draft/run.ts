@@ -8,6 +8,7 @@ import { afterChange, recordChange } from "../changes.ts";
 import { type Db, getDb } from "../db/index.ts";
 import { draftRuns, type ItemDraftRow, itemDrafts, items, linkPreviews, photos } from "../db/schema.ts";
 import { fromUrl, readImage } from "../mcp/image.ts";
+import { keepModelTime } from "../model-time.ts";
 import { photoKey } from "../photos.ts";
 import { NEUTRAL, photoIdFor } from "../routes/capture.ts";
 import { type AskResult, askClaude, MAX_DRAFT_IMAGES, type RunDiagnosis } from "./claude.ts";
@@ -299,6 +300,8 @@ export async function runDraft(env: Env, itemId: string, db: Db = getDb(env.DB))
     // API before its page, which a Worker never gets (decision 0071).
     const read = base ? null : await readModel(site.site.id, row.url);
     const facts = read?.facts ?? null;
+    // MakerWorld's own prediction of the print time is kept as data for the idea's card (decision 0105).
+    if (read && site.site.id === "makerworld") await keepModelTime(db, itemId, row.url, read);
     let source: RunDiagnosis["source"] = read?.via === "api" ? "worker_api" : facts ? "worker_fetch" : "web_fetch";
     if (site.site.id === "printables" && !facts) {
       // Printables is closed to a Worker and to Claude's fetch (throttled, challenged, url_not_accessible: no web

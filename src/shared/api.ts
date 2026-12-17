@@ -387,6 +387,12 @@ export interface Item {
    * absent on items this device made.
    */
   linkTitle?: string | null;
+  /**
+   * MakerWorld's own print-time prediction for the model the note's first link names (decision 0105), in minutes; from:
+   * its profiles differ and this is the shortest. Null when none is kept. What an idea's card says when no kept file
+   * has a slicer estimate (shared/print-estimate.ts). Absent on items this device made.
+   */
+  modelTime?: { minutes: number; from: boolean } | null;
   /** Who reacted to it, and how (shared/reactions.ts). Absent in a copy saved by an older version. */
   reactions?: Reaction[];
   /**

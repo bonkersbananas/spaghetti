@@ -6,46 +6,57 @@ export interface PrintEstimate {
   minutes: number;
   /** The files differ: say "from …", never a total or an average. */
   from: boolean;
+  /** Where it comes from: the slicer's own estimate in a kept file, or MakerWorld's prediction for the linked model. */
+  source: "files" | "makerworld";
 }
 
 /**
  * The simplest honest reading of the estimates in an idea's kept slicer files (`prefill.estimatedMinutes`, what the
  * slicer wrote, or what the browser's slice of a model came to): one file's is that file's; several that agree are
  * that; several that differ are "from" the shortest. Nothing is added up (it is not known which files print together)
- * and nothing is guessed: no estimate, no answer. A MakerWorld page's own prediction is not stored as data, so it
- * never counts.
+ * and nothing is guessed: no estimate, no answer. Only when no file has one does the linked MakerWorld model's own
+ * prediction (`modelTime`, kept by the Worker, decision 0105) count: a slice of the real file beats a guess.
  */
 export function printEstimate(item: {
   files?: ReadonlyArray<{ prefill?: { estimatedMinutes?: number } | null }>;
+  modelTime?: { minutes: number; from: boolean } | null;
 }): PrintEstimate | null {
   const minutes = (item.files ?? [])
     .map((file) => file.prefill?.estimatedMinutes)
     .filter((value): value is number => typeof value === "number" && Number.isFinite(value) && value > 0);
-  if (!minutes.length) return null;
+  if (!minutes.length) {
+    const kept = item.modelTime;
+    return kept && Number.isFinite(kept.minutes) && kept.minutes > 0
+      ? { minutes: kept.minutes, from: kept.from, source: "makerworld" }
+      : null;
+  }
   const shortest = Math.min(...minutes);
-  return { minutes: shortest, from: minutes.some((value) => value !== shortest) };
+  return { minutes: shortest, from: minutes.some((value) => value !== shortest), source: "files" };
 }
 
 /**
- * An estimate rounded to what a card has room for: to 5 minutes under an hour ("35 min"), to the half hour above
- * ("3½ h", "4 h"). The exact figure is in the accessible label and on the idea's page.
+ * An estimate as short as a phone card has room for (it shares ~75 px with the avatar and the menu): "15m" under an
+ * hour (to 5 minutes), then the half hour up to 3 h ("1½h", "2½h": there it matters), whole hours above ("4h", "12h").
+ * The exact figure is in the accessible label and on the idea's page.
  */
-export function roundedEstimate(minutes: number): string {
+export function compactEstimate(minutes: number): string {
   if (minutes < 60) {
     const five = Math.max(5, Math.round(minutes / 5) * 5);
-    return five >= 60 ? "1 h" : `${five} min`;
+    return five >= 60 ? "1h" : `${five}m`;
   }
-  const halves = Math.round(minutes / 30);
-  const hours = Math.floor(halves / 2);
-  return halves % 2 ? `${hours}½ h` : `${hours} h`;
+  if (minutes < 180) {
+    const halves = Math.round(minutes / 30);
+    return halves % 2 ? `${Math.floor(halves / 2)}½h` : `${halves / 2}h`;
+  }
+  return `${Math.round(minutes / 60)}h`;
 }
 
 /**
- * What the card's line says beside its clock, in one short line (it shares ~75 px with the avatar and the menu):
- * "est. 4 h", or "est. 1½ h+" when its files differ (the shortest, "or more"), so it reads as an estimate, not an age.
+ * What the card's line says beside its clock, one short form at every width: "~15m", "~4h", or "~1h+" when its files
+ * differ (the shortest, "or more"). The "~" and the clock say it is an estimate, not an age.
  */
 export const estimateWords = (estimate: PrintEstimate): string =>
-  `est. ${roundedEstimate(estimate.minutes)}${estimate.from ? "+" : ""}`;
+  `~${compactEstimate(estimate.minutes)}${estimate.from ? "+" : ""}`;
 
 /** For screen readers: "Prints in about 4 h", "Prints in from 1 h 10 min" read badly, so "Prints in 1 h 10 min or more". */
 export const estimateLabel = (estimate: PrintEstimate): string =>

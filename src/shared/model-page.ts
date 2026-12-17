@@ -19,6 +19,15 @@ export interface PageFacts {
   description: string;
   /** Print profiles the page lists, one plain line each (material, weight, time, printers). */
   profiles: string[];
+  /** MakerWorld's own print-time prediction of each profile, in minutes (`modelPrediction` picks the one that counts). */
+  times?: ProfileTime[];
+}
+
+/** One MakerWorld profile's predicted print time. */
+export interface ProfileTime {
+  minutes: number;
+  /** The profile says it was sliced for the X2D. */
+  x2d: boolean;
 }
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
@@ -201,6 +210,12 @@ function readDesign(design: MakerWorldDesign): PageFacts | null {
       .filter(Boolean)
       .join("; ");
   });
+  const times = (design.instances ?? []).slice(0, 30).flatMap((instance): ProfileTime[] => {
+    const seconds = instance.prediction;
+    if (typeof seconds !== "number" || !Number.isFinite(seconds) || seconds <= 0 || seconds > 30 * 86_400) return [];
+    const printer = instance.extention?.modelInfo?.compatibility?.devProductName ?? "";
+    return [{ minutes: Math.max(1, Math.round(seconds / 60)), x2d: /\bX2D\b/i.test(printer) }];
+  });
   const description = [
     plainText(design.summary ?? "", 2500),
     design.categories?.length ? `Category: ${design.categories.map((c) => c.name).join(", ")}` : "",
@@ -222,7 +237,21 @@ function readDesign(design: MakerWorldDesign): PageFacts | null {
     ),
     description,
     profiles,
+    times,
   };
+}
+
+/**
+ * Which profile's prediction counts for an idea (decision 0105): the ones sliced for the X2D when MakerWorld says so,
+ * else all of them (the default profile is one of them). One time is that; times that differ are "from" the
+ * shortest, as for an idea's files (shared/print-estimate.ts). Null when no profile predicts a time.
+ */
+export function modelPrediction(times: readonly ProfileTime[] | undefined): { minutes: number; from: boolean } | null {
+  const valid = (times ?? []).filter((time) => time.minutes > 0);
+  const pool = valid.some((time) => time.x2d) ? valid.filter((time) => time.x2d) : valid;
+  if (!pool.length) return null;
+  const minutes = Math.min(...pool.map((time) => time.minutes));
+  return { minutes, from: pool.some((time) => time.minutes !== minutes) };
 }
 
 /**

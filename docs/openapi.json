@@ -22588,6 +22588,30 @@
               "null"
             ]
           },
+          "modelTime": {
+            "description": "MakerWorld's own print-time prediction for the model the note's first link names, in minutes (from: its profiles differ, the shortest is given).",
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "minutes": {
+                    "type": "number"
+                  },
+                  "from": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "minutes",
+                  "from"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "titleJob": {
             "description": "An untitled idea's naming by Claude: naming while it works on the title, done once it ran.",
             "anyOf": [

@@ -1633,6 +1633,36 @@ async function ideasWithEstimates(page: Page, upNext: boolean) {
   await page.getByText("Desk lamp base").first().waitFor();
 }
 
+/**
+ * Three ideas that link a MakerWorld model, for the estimate shot: the Worker's backfill has read the first two (one
+ * profile: its time; two that differ: "from" the shortest) and found nothing for the third (so it shows when it was
+ * added). Shot data: the rows are written straight to the database, as the backfill would.
+ */
+async function ideasWithMakerWorldTimes(page: Page) {
+  const headers = { Origin: new URL(page.url()).origin };
+  const rows: string[] = [];
+  const make = async (title: string, model: number, time: { minutes: number; differs: boolean } | null) => {
+    const id = crypto.randomUUID();
+    const link = `https://makerworld.com/en/models/${model}-${title.toLowerCase().replace(/\W+/g, "-")}`;
+    modelItems.push(id);
+    await page.request.post("/api/items", {
+      headers,
+      data: { id, title, stage: "idea", note: link, createdAt: SEED_NOW - 40 * 60_000 },
+    });
+    rows.push(
+      `INSERT INTO model_times (item_id, link, minutes, differs, reason, via, tries, checked_at) VALUES ('${id}', '${link}', ${time?.minutes ?? "NULL"}, ${time?.differs ? 1 : 0}, ${time ? "NULL" : "'no_prediction'"}, 'api', 1, ${SEED_NOW});`,
+    );
+  };
+  await make("Herb marker set", 851234, { minutes: 205, differs: false });
+  await make("Stackable coaster", 771234, { minutes: 70, differs: true });
+  await make("Kamino spire toppers", 551234, { minutes: 15, differs: false });
+  await make("Storage wall panels", 441234, { minutes: 780, differs: true });
+  await make("Wall hook", 661234, null);
+  executeSql(rows.join("\n"), { persistTo: shotApp.stateDir });
+  await page.reload({ waitUntil: "networkidle" });
+  await page.getByText("Herb marker set").first().waitFor();
+}
+
 async function removeModelItems(page: Page) {
   const headers = { Origin: new URL(page.url()).origin };
   for (const id of modelItems.splice(0)) await page.request.delete(`/api/items/${id}`, { headers });
@@ -3932,7 +3962,7 @@ export const shots: Shot[] = [
   },
   {
     // Ideas that know how long they print: the card's line says it beside a small clock, instead of when it was added
-    // (one file: its estimate; two that differ: "est. 1 h+", the shortest; no file: the added time, as before).
+    // (one file: its estimate; two that differ: "~1h+", the shortest; no file: the added time, as before).
     name: "ideas-print-estimate",
     path: "/ideas",
     prepare: async (page) => {
@@ -3940,6 +3970,24 @@ export const shots: Shot[] = [
       // The three cards' meta lines in view, whatever the width (a grid card is tall).
       await page
         .locator("li", { hasText: "Cable comb set" })
+        .first()
+        .evaluate((node) => {
+          const box = node.getBoundingClientRect();
+          window.scrollTo({ top: window.scrollY + box.bottom - window.innerHeight / 2, behavior: "instant" });
+        });
+      await page.waitForTimeout(800);
+    },
+    cleanup: removeModelItems,
+  },
+  {
+    // Ideas that link a MakerWorld model show its own print-time prediction, kept by the Worker (decision 0105): the
+    // same line as for a file, with nothing else changed; the idea the page gave no time for says when it was added.
+    name: "ideas-makerworld-estimate",
+    path: "/ideas",
+    prepare: async (page) => {
+      await ideasWithMakerWorldTimes(page);
+      await page
+        .locator("li", { hasText: "Stackable coaster" })
         .first()
         .evaluate((node) => {
           const box = node.getBoundingClientRect();
