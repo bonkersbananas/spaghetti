@@ -58,12 +58,19 @@ export function BridgeCard({ className }: { className?: string }) {
         </div>
       </div>
       {!readOnly && (
-        <div className="flex flex-wrap gap-2 pl-5">
+        // Disconnect is a quiet word at the far end of the line, away from the main button, so one slip can't hit it.
+        <div className="flex items-center justify-between gap-3 pl-5">
           <Button variant="secondary" size="sm" onClick={show}>
             {state === "none" ? "Connect the bridge" : "Set it up again"}
           </Button>
           {state !== "none" && (
-            <Button variant="danger" size="sm" loading={disconnect.isPending} onClick={() => disconnect.mutate()}>
+            <Button
+              variant="quiet"
+              size="sm"
+              className="text-tomato-ink hover:text-tomato-ink"
+              loading={disconnect.isPending}
+              onClick={() => disconnect.mutate()}
+            >
               Disconnect
             </Button>
           )}

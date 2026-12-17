@@ -74,13 +74,13 @@ interface ChecklistRowProps {
   /** The TickBox. */
   tick: ReactNode;
   /**
-   * The thing's colour where it has one (a `SpoolDisc`, `sm`), before the name at every width: the spool to take off the
-   * shelf. Takes the picture's place.
+   * The thing's colour where it has one (a `SpoolDisc`, `sm`), in the slot before the name at every width: the spool
+   * to take off the shelf. Takes the picture's place.
    */
   swatch?: ReactNode;
   /**
    * The thing's picture (a 48 px `Thumb`) before the name, from `sm` (a phone's line is the name's). Only when there is
-   * one: no empty tile, and no room kept for it on the rows without.
+   * one: no empty tile (the slot stays, so the names line up).
    */
   thumb?: ReactNode;
   /** The name, usually a `ChecklistName` that opens the thing. */
@@ -119,7 +119,7 @@ export function ChecklistRow({
   last,
   className,
 }: ChecklistRowProps) {
-  const picture = !swatch && thumb;
+  const picture = thumb;
   return (
     <div
       data-done={done || undefined}
@@ -136,22 +136,24 @@ export function ChecklistRow({
       {/* Every piece is a 44 px line tall and centred on it, so all of them sit level with the name's first line. */}
       <div className="flex min-w-0 items-start gap-1 md:gap-2">
         {tick}
-        {swatch && <div className="flex h-11 shrink-0 items-center pr-1">{swatch}</div>}
-        {picture && <div className="-my-0.5 hidden h-12 shrink-0 items-center pr-1 sm:flex">{thumb}</div>}
+        {/* Every row keeps this slot, empty or not, so the names start in one place down the list: a phone's holds
+            only a colour, from `sm` the 48 px picture too. */}
+        <div
+          data-slot
+          className={cn(
+            "flex w-7 shrink-0 items-center justify-center pr-1 sm:w-13",
+            picture ? "-my-0.5 h-12" : "h-11",
+          )}
+        >
+          {swatch ?? (picture && <div className="hidden sm:block">{picture}</div>)}
+        </div>
         <div className={cn("min-w-0 flex-1 py-1", done && "text-ink-faint")}>{children}</div>
         {aside && <div className="text-small text-ink-faint flex h-11 shrink-0 items-center gap-1.5 pl-2">{aside}</div>}
         {handle}
       </div>
       {meta && (
-        // Starts where the name does: past the tick box, and the colour or picture when there is one.
-        <div
-          className={cn(
-            "flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 pb-1.5",
-            swatch ? "pl-20 md:pl-22" : picture ? "pl-12 sm:pl-26 md:pl-28" : "pl-12 md:pl-13",
-          )}
-        >
-          {meta}
-        </div>
+        // Starts where the name does: past the tick box and the slot.
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 pb-1.5 pl-20 sm:pl-26 md:pl-28">{meta}</div>
       )}
     </div>
   );
