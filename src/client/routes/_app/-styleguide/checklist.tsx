@@ -32,7 +32,7 @@ export function ChecklistSection() {
     <Section
       id="checklist"
       title="Checklist"
-      note="A list to tick off and sort, such as the shopping list. A row is the tick box, the thing's colour (a spool disc, for a filament) or its 48 px picture from sm, only when it has one (never an empty tile or slot), the name (a button that opens it; two balanced lines at most, then an ellipsis), something quiet at the end of its first line (the cheapest price found, when it was bought) and the drag handle; rows sit on one soft surface with an inset hairline between them. Pages to confirm are one offer card for the whole list, not a chip on every row. Prices are always found at a time (“checked today”), never a promise; a suggested page is never used until someone taps Use it."
+      note="A list to tick off and sort, such as the shopping list. A row is the tick box, the thing's colour (a spool disc, for a filament) or its 48 px picture from sm, only when it has one (never an empty tile; the slot stays, so every name starts in the same place), the name (a button that opens it; two balanced lines at most, then an ellipsis), something quiet at the end of its first line (the cheapest price found, when it was bought) and the drag handle; rows sit on one soft surface with an inset hairline between them. Pages to confirm are one offer card for the whole list, not a chip on every row. Prices are always found at a time (“checked today”), never a promise; a suggested page is never used until someone taps Use it."
     >
       <div className="flex flex-col gap-6">
         <Panel className="flex flex-wrap items-center gap-6">
