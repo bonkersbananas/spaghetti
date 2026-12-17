@@ -342,7 +342,7 @@ test("an answered print still asks on Today and the Journal: two as likely are b
   await expect(question.getByText("Both print planter-v2.")).toBeVisible();
   // Its card says how it went, and asks nothing else.
   const card = page.locator("article").filter({ has: question });
-  await expect(card.getByText("Worked")).toBeVisible();
+  await expect(card.getByText("Worked").locator("visible=true")).toBeVisible();
   await expect(card.getByRole("button", { name: "How did it go?" })).toHaveCount(0);
 
   await question.getByRole("button", { name: "Balcony planters" }).click();
