@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, like } from "drizzle-orm";
+import { and, eq, inArray, isNull, like, sql } from "drizzle-orm";
 import { findLinks } from "../shared/links.ts";
 import { modelSite } from "../shared/model-links.ts";
 import { cleanModelUrl } from "../shared/model-mark.ts";
@@ -65,8 +65,6 @@ export async function keepModelTime(
     console.error("model time not kept", error);
   }
 }
-
-import { sql } from "drizzle-orm";
 
 const sqlTries = (link: string) => sql`CASE WHEN ${modelTimes.link} = ${link} THEN ${modelTimes.tries} + 1 ELSE 1 END`;
 
