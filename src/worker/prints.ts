@@ -474,12 +474,6 @@ export interface PrintFactsBody {
 }
 
 /**
- * The printer bridge filing a print in the build it just made for it (decision 0076): the app looks for the build it
- * belongs to. A match takes the attempt instead, and the printer's build goes (merged into it, so the bridge still
- * finds its print); otherwise the print stays in its own build, which asks "which build is this?". Null when this
- * isn't such a filing: a person, another agent, or a build that is more than the bridge's fresh one.
- */
-/**
  * "Which build is this?" is answered by answering how it went (decision 0104): a person who says how a print went
  * has it where it is. One statement for the answer's batch: it settles the question (`asking` false, settled by that
  * person now) only while the print still asks in the build the printer put it in, and only once the attempt has an
@@ -511,13 +505,35 @@ export function settleByAnswer(
  * Whether the matcher has any guess for this attempt's print right now (a build it would offer): then a person's
  * answer of how it went is not a say in which build it is (decision 0104).
  */
-export async function hasGuess(db: Db, attempt: Attempt): Promise<boolean> {
+/**
+ * The statement (in `{ statement }`) that settles a print's question for the person who just answered it, or null when there is nothing to
+ * settle: the attempt has no print the printer filed that still asks in its own build (the usual manual log). Only then
+ * is the matcher asked whether it has a guess.
+ */
+export async function settlementFor(db: Db, attempt: Attempt, userId: string, now: Date) {
+  const job = await db
+    .select({ asking: printJobs.asking, itemId: printJobs.itemId })
+    .from(printJobs)
+    .where(eq(printJobs.attemptId, attempt.id))
+    .get();
+  if (!job?.asking || job.itemId !== attempt.itemId) return null;
+  // Wrapped: a query builder is thenable, and an async function would run it instead of handing it to the batch.
+  return { statement: settleByAnswer(db, attempt.id, attempt.itemId, userId, now, await hasGuess(db, attempt)) };
+}
+
+async function hasGuess(db: Db, attempt: Attempt): Promise<boolean> {
   const facts = await printFactsOf(db, attempt);
   if (!facts.name && !facts.fileId) return false;
   const candidates = await loadCandidates(db, [attempt.itemId], facts.startedAt, Date.now());
   return scorePrint(facts, candidates).some((one) => one.score >= SUGGEST_SCORE);
 }
 
+/**
+ * The printer bridge filing a print in the build it just made for it (decision 0076): the app looks for the build it
+ * belongs to. A match takes the attempt instead, and the printer's build goes (merged into it, so the bridge still
+ * finds its print); otherwise the print stays in its own build, which asks "which build is this?". Null when this
+ * isn't such a filing: a person, another agent, or a build that is more than the bridge's fresh one.
+ */
 export async function fileThePrint(
   db: Db,
   via: string | null,
