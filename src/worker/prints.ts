@@ -502,10 +502,6 @@ export function settleByAnswer(
 }
 
 /**
- * Whether the matcher has any guess for this attempt's print right now (a build it would offer): then a person's
- * answer of how it went is not a say in which build it is (decision 0104).
- */
-/**
  * The statement (in `{ statement }`) that settles a print's question for the person who just answered it, or null when there is nothing to
  * settle: the attempt has no print the printer filed that still asks in its own build (the usual manual log). Only then
  * is the matcher asked whether it has a guess.
@@ -521,6 +517,10 @@ export async function settlementFor(db: Db, attempt: Attempt, userId: string, no
   return { statement: settleByAnswer(db, attempt.id, attempt.itemId, userId, now, await hasGuess(db, attempt)) };
 }
 
+/**
+ * Whether the matcher has any guess for this attempt's print right now (a build it would offer): then a person's
+ * answer of how it went is not a say in which build it is (decision 0104).
+ */
 async function hasGuess(db: Db, attempt: Attempt): Promise<boolean> {
   const facts = await printFactsOf(db, attempt);
   if (!facts.name && !facts.fileId) return false;
