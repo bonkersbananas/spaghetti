@@ -3880,6 +3880,47 @@ export const shots: Shot[] = [
       await page.locator('button[aria-label^="Options for"]').first().waitFor();
     },
   },
+  {
+    // Ideas that know how long they print: the card's line says it beside a small clock, instead of when it was added
+    // (one file: its estimate; two that differ: "from" the shorter; no file: the added time, as before).
+    name: "ideas-print-estimate",
+    path: "/ideas",
+    prepare: async (page) => {
+      const headers = { Origin: new URL(page.url()).origin };
+      const make = async (title: string, estimates: number[]) => {
+        const id = crypto.randomUUID();
+        modelItems.push(id);
+        await page.request.post("/api/items", {
+          headers,
+          data: { id, title, stage: "idea", note: "", createdAt: SEED_NOW - 40 * 60_000 },
+        });
+        let number = 0;
+        for (const estimatedMinutes of estimates) {
+          number += 1;
+          const name = `${title.toLowerCase().replace(/\W+/g, "-")}-${number}.3mf`;
+          await page.request.put(`/api/items/${id}/files/${crypto.randomUUID()}`, {
+            headers,
+            multipart: {
+              name,
+              size: "4",
+              plate: "1",
+              plateCount: "1",
+              prefill: JSON.stringify({ estimatedMinutes, weightGrams: 40 }),
+              file: { name, mimeType: "application/octet-stream", buffer: Buffer.from([0x50, 0x4b, 3, 4]) },
+            },
+          });
+        }
+      };
+      await make("Desk lamp base", [240]);
+      await make("Cable comb set", [190, 70]);
+      await make("Plant saucer", []);
+      await page.reload({ waitUntil: "networkidle" });
+      await page.getByText("Desk lamp base").first().waitFor();
+      await page.getByText("Plant saucer").first().scrollIntoViewIfNeeded();
+      await page.waitForTimeout(800);
+    },
+    cleanup: removeModelItems,
+  },
   // One name for each idea (shared/item-name.ts), the same on its card, its page, in search and in the palette: an
   // untitled link idea goes by its page's title, a photo with no words by the quiet "Untitled idea".
   {
