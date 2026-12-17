@@ -339,12 +339,11 @@ export function PantrySection() {
         it opens the slot's spool picker, as for any slot.
       </p>
       <Panel className="flex max-w-md flex-col gap-3">
-        <Label>FactList: label and value rows (the machine card on the Printer page)</Label>
+        <Label>FactList: label and value rows, apart by space (the machine card on the Printer page)</Label>
         <FactList>
           <Fact label="Build volume">256 × 256 × 260 mm</Fact>
           <Fact label="Both nozzles">about 235 × 256 × 256 mm</Fact>
-          <Fact label="Nozzle">up to 300 °C</Fact>
-          <Fact label="Bed">up to 120 °C</Fact>
+          <Fact label="Heat">nozzle up to 300 °C · bed 120 °C · chamber 65 °C</Fact>
         </FactList>
       </Panel>
     </Section>

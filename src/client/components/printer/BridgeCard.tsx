@@ -64,13 +64,7 @@ export function BridgeCard({ className }: { className?: string }) {
             {state === "none" ? "Connect the bridge" : "Set it up again"}
           </Button>
           {state !== "none" && (
-            <Button
-              variant="quiet"
-              size="sm"
-              className="text-tomato-ink hover:text-tomato-ink"
-              loading={disconnect.isPending}
-              onClick={() => disconnect.mutate()}
-            >
+            <Button variant="quietDanger" size="sm" loading={disconnect.isPending} onClick={() => disconnect.mutate()}>
               Disconnect
             </Button>
           )}

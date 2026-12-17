@@ -97,6 +97,8 @@ interface ChecklistRowProps {
   lifted?: boolean;
   /** The last row has no hairline under it. */
   last?: boolean;
+  /** Keeps the slot before the name (the default); a list with no picture or colour in it turns it off. */
+  slot?: boolean;
   className?: string;
 }
 
@@ -117,6 +119,7 @@ export function ChecklistRow({
   done,
   lifted,
   last,
+  slot = true,
   className,
 }: ChecklistRowProps) {
   const picture = thumb;
@@ -138,22 +141,31 @@ export function ChecklistRow({
         {tick}
         {/* Every row keeps this slot, empty or not, so the names start in one place down the list: a phone's holds
             only a colour, from `sm` the 48 px picture too. */}
-        <div
-          data-slot
-          className={cn(
-            "flex w-7 shrink-0 items-center justify-center pr-1 sm:w-13",
-            picture ? "-my-0.5 h-12" : "h-11",
-          )}
-        >
-          {swatch ?? (picture && <div className="hidden sm:block">{picture}</div>)}
-        </div>
+        {slot && (
+          <div
+            data-slot
+            className={cn(
+              "flex w-7 shrink-0 items-center justify-center pr-1 sm:w-13",
+              picture ? "-my-0.5 h-12" : "h-11",
+            )}
+          >
+            {swatch ?? (picture && <div className="hidden sm:block">{picture}</div>)}
+          </div>
+        )}
         <div className={cn("min-w-0 flex-1 py-1", done && "text-ink-faint")}>{children}</div>
         {aside && <div className="text-small text-ink-faint flex h-11 shrink-0 items-center gap-1.5 pl-2">{aside}</div>}
         {handle}
       </div>
       {meta && (
         // Starts where the name does: past the tick box and the slot.
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 pb-1.5 pl-20 sm:pl-26 md:pl-28">{meta}</div>
+        <div
+          className={cn(
+            "flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 pb-1.5",
+            slot ? "pl-20 sm:pl-26 md:pl-28" : "pl-12 md:pl-13",
+          )}
+        >
+          {meta}
+        </div>
       )}
     </div>
   );

@@ -29,7 +29,7 @@ interface PickRowProps {
 
 /**
  * One choice in a list of things to pick from, picture first: a tap takes it. Builds in "Add to a build", attempts in
- * the second step. at least 56 px tall (a thumb's row), a faint wash on hover. Always a picture or a glyph, never an empty tile. The name takes two lines before it is cut (its state is the line
+ * the second step. at least 56 px tall (a thumb's row), a faint wash on hover. Always a picture or a glyph, never an empty tile. The name takes three lines before it is cut (its state is the line
  * under it), so builds that share a long name differ by what shows of it.
  */
 export function PickRow({
@@ -85,11 +85,11 @@ export function PickRow({
       </span>
       <span className="min-w-0 flex-1">
         <span className="flex min-w-0 items-center gap-2">
-          {/* Two lines of the name at most, then its state: three builds with one long name read apart. */}
+          {/* Three lines of the name at most, then its state: three builds with one long name read apart. */}
           <span
             title={title}
             className={cn(
-              "text-body line-clamp-2 min-w-0 text-balance break-words",
+              "text-body line-clamp-3 min-w-0 text-balance break-words",
               quiet ? "text-ink-soft font-medium" : "text-ink font-semibold",
             )}
           >

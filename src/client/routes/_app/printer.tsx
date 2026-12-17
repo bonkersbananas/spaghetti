@@ -14,6 +14,7 @@ import { ToggleChip } from "@/components/ui/Chip";
 import { Disclosure } from "@/components/ui/Disclosure";
 import { Fact, FactList } from "@/components/ui/FactList";
 import { HardenedIcon, InfoIcon, MinusIcon, PantryIcon, PlusIcon } from "@/components/ui/icons";
+import { MetaList } from "@/components/ui/MetaList";
 import { SaveStatus } from "@/components/ui/SaveStatus";
 import { Section } from "@/components/ui/Section";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
@@ -186,11 +187,14 @@ function Setup({ initial }: { initial: PrinterSetup }) {
               <Fact label="Both nozzles">
                 about {X2D.dualBuildVolume.x} × {X2D.dualBuildVolume.y} × {X2D.dualBuildVolume.z} mm
               </Fact>
-              <Fact label="Nozzle">up to {X2D.maxNozzleTemperature} °C</Fact>
-              <Fact label="Bed">up to {X2D.maxBedTemperature} °C</Fact>
-              <Fact label="Chamber">up to {X2D.maxChamberTemperature} °C</Fact>
+              <Fact label="Heat">
+                <MetaList>
+                  <span>nozzle up to {X2D.maxNozzleTemperature} °C</span>
+                  <span>bed {X2D.maxBedTemperature} °C</span>
+                  <span>chamber {X2D.maxChamberTemperature} °C</span>
+                </MetaList>
+              </Fact>
             </FactList>
-            <div className="bg-hairline h-px" aria-hidden />
             <BridgeCard />
           </div>
         </PrinterSection>

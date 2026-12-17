@@ -9721,6 +9721,17 @@ export const shots: Shot[] = [
     },
   },
   {
+    // The machine card as a viewport shot, scrolled so the fixed tab bar doesn't cover the bridge row.
+    name: "printer-machine-card",
+    path: "/printer",
+    prepare: async (page) => {
+      const bridge = page.getByText(/Printer bridge connected/);
+      await bridge.waitFor();
+      await bridge.evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
+      await page.waitForTimeout(600);
+    },
+  },
+  {
     // Every print on the bed is off it, waiting for an answer: "3 to answer" on the heading's line.
     name: "printer-three-to-answer",
     path: "/printer",
@@ -11996,6 +12007,41 @@ shots.push(
         await page.getByRole("dialog", { name: "Move attempt 2" }).getByText("In progress").waitFor();
         await page.waitForTimeout(500);
       },
+    },
+    {
+      // Three builds with one long name (a MakerWorld title printed three times): the rows tell them apart by what
+      // shows of the name and their state, on the line under it.
+      name: "move-attempt-sheet-long-names",
+      path: `/builds/${SEED_IDS.desiccantHook}`,
+      width: 390,
+      why: "the phone's sheet is the narrow one",
+      prepare: async (page) => {
+        const headers = { Origin: new URL(page.url()).origin };
+        const name =
+          "Ultimate Modular Desk Organizer System with Pen Holders, Phone Stand, Cable Management and Drawer";
+        for (const outcome of [null, "failed", "partial"] as const) {
+          const id = crypto.randomUUID();
+          filedPrints.push(id);
+          await page.request.post("/api/items", { headers, data: { id, title: name, stage: "building" } });
+          await page.request.post(`/api/items/${id}/attempts`, {
+            headers,
+            data: {
+              id: crypto.randomUUID(),
+              outcome,
+              printedAt: SEED_NOW - 90 * 60_000,
+              ...(outcome ? {} : { settings: { estimatedMinutes: 120 } }),
+            },
+          });
+        }
+        await page.reload({ waitUntil: "networkidle" });
+        await page.getByRole("button", { name: "Options for attempt 2" }).click();
+        await page.getByRole("button", { name: "Move to another build" }).click();
+        const sheet = page.getByRole("dialog", { name: "Move attempt 2" });
+        await sheet.getByText("In progress").waitFor();
+        await sheet.getByText("Ultimate Modular", { exact: false }).first().scrollIntoViewIfNeeded();
+        await page.waitForTimeout(600);
+      },
+      cleanup: removeFiledPrints,
     },
     {
       // Further down the same sheet on a phone: a new build comes right after the builds in progress, before the

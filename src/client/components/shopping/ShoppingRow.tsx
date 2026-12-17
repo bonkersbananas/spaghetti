@@ -38,6 +38,13 @@ export function shopName(url: string): string {
   }
 }
 
+/**
+ * Whether a list keeps a slot before its names: only a list where some row has a picture or a colour (a filament's
+ * name says one) does, so the names line up there; a list with none (Bought, mostly) gives the room to the names.
+ */
+export const listHasSlot = (items: readonly ShoppingItem[]) =>
+  items.some((item) => !!item.picture || !!filamentFromName(shoppingName(item, null))?.colorHex);
+
 /** What a thing on the list is called, with its page's title standing in while it has no name of its own. */
 export function useShoppingName(item: ShoppingItem): string {
   const url = !item.name.trim() ? (item.link ?? item.priceLink) : null;
@@ -56,6 +63,8 @@ interface ShoppingRowProps {
   handle?: ReactNode;
   lifted?: boolean;
   last?: boolean;
+  /** The list keeps a slot before the names (`listHasSlot`). */
+  slot?: boolean;
 }
 
 /**
@@ -64,7 +73,17 @@ interface ShoppingRowProps {
  * most) and the cheapest price found. A bought row says who
  * got it and when at the line's end, and its name steps back; bought filament offers the pantry under it.
  */
-export function ShoppingRow({ item, boughtBy, onTick, onOpen, readOnly, handle, lifted, last }: ShoppingRowProps) {
+export function ShoppingRow({
+  item,
+  boughtBy,
+  onTick,
+  onOpen,
+  readOnly,
+  handle,
+  lifted,
+  last,
+  slot,
+}: ShoppingRowProps) {
   const name = useShoppingName(item);
   const bought = item.boughtAt !== null;
   // What its name says of a filament: its colour, before the name; bought, it offers the pantry with what it says.
@@ -126,6 +145,7 @@ export function ShoppingRow({ item, boughtBy, onTick, onOpen, readOnly, handle, 
       thumb={item.picture ? <Thumb src={item.picture.url} alt="" faded={bought} /> : undefined}
       lifted={lifted}
       last={last}
+      slot={slot}
       tick={<TickBox checked={bought || ticking} onChange={tick} disabled={readOnly} label={`Bought: ${name}`} />}
       aside={
         bought ? (
