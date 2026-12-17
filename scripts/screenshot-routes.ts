@@ -3916,7 +3916,14 @@ export const shots: Shot[] = [
       await make("Plant saucer", []);
       await page.reload({ waitUntil: "networkidle" });
       await page.getByText("Desk lamp base").first().waitFor();
-      await page.getByText("Plant saucer").first().scrollIntoViewIfNeeded();
+      // The three cards' meta lines in view, whatever the width (a grid card is tall).
+      await page
+        .locator("li", { hasText: "Cable comb set" })
+        .first()
+        .evaluate((node) => {
+          const box = node.getBoundingClientRect();
+          window.scrollTo({ top: window.scrollY + box.bottom - window.innerHeight / 2, behavior: "instant" });
+        });
       await page.waitForTimeout(800);
     },
     cleanup: removeModelItems,
