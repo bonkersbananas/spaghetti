@@ -19,18 +19,21 @@ export function Line({
   icon: Icon,
   chips,
   className = "",
+  sentenceClassName = "",
   children,
 }: {
   icon: typeof BuildsIcon;
   chips?: ReactNode;
   className?: string;
+  /** For the sentence alone, where its chips stay. */
+  sentenceClassName?: string;
   children: ReactNode;
 }) {
   return (
     <li className={`flex items-start gap-3 ${className}`}>
       <Icon size={20} className="text-ink-faint mt-0.5 shrink-0" aria-hidden />
       <div className="flex min-w-0 flex-col gap-2.5">
-        <p className="text-body text-ink-soft text-pretty">{children}</p>
+        <p className={`text-body text-ink-soft text-pretty ${sentenceClassName}`}>{children}</p>
         {chips}
       </div>
     </li>
@@ -86,34 +89,9 @@ function printsText({ prints }: Week) {
   return `${plural(prints.total, "print")}${how.length > 0 ? `: ${how.join(", ")}` : ""}.`;
 }
 
-/**
- * The phone's lead: how the prints went, in one line above the photos (the rest of the lines wait below them, where
- * a long list of names would push the first photo off the screen). Not drawn on desktop, whose column sits beside them.
- */
-export function WeekTally({ week }: { week: Week }) {
-  if (week.prints.total === 0) return null;
-  return (
-    <ul data-week-tally className="m-0 flex list-none p-0 lg:hidden">
-      <Line icon={PrintingIcon}>{printsText(week)}</Line>
-    </ul>
-  );
-}
-
-interface WeekLinesProps {
-  week: Week;
-  people: Map<string, Person>;
-  /** The tally already leads above the photos: below them, on a phone, its line isn't said twice. */
-  tallyAbove?: boolean;
-}
-
-/**
- * What happened, in a few quiet lines: how the prints went, which builds were worked on and finished, the ideas
- * and who captured them, what you two said to each other, the filament. A sentence counts and the names it counts
- * are chips under it, or, alone, a link in it; each name is shown once. Computed, never written by Claude.
- */
-export function WeekLines({ week, people, tallyAbove }: WeekLinesProps) {
-  const { prints, covers } = week;
-
+/** The week's counted things, shared by the lead above the photos and the lines below them. */
+function useParts(week: Week, people: Map<string, Person>) {
+  const { covers } = week;
   // The builds of the week, once each: those finished first, then those only printed, in the order they were printed.
   const builds = new Map<string, string | null>();
   for (const build of week.buildsFinished) builds.set(build.id, build.title);
@@ -135,44 +113,125 @@ export function WeekLines({ week, people, tallyAbove }: WeekLinesProps) {
     itemChip(idea.id, idea.stage, idea.title?.trim() || short(nameOf({ ...idea, stage: "idea" })), covers[idea.id]),
   );
   const [onlyIdea] = week.ideas;
+  return { builds, finished, buildChips, onlyBuild, who, me, whoIs, ideaChips, onlyIdea };
+}
+
+/** "Worked on 8 builds and finished 2." or, for one build, a link in its sentence. */
+function BuildsSentence({ parts }: { parts: ReturnType<typeof useParts> }) {
+  const { builds, finished, onlyBuild } = parts;
+  if (builds.size === 1 && onlyBuild)
+    return (
+      <>
+        {finished ? "Finished" : "Worked on"}{" "}
+        <ItemLink id={onlyBuild[0]} stage="building">
+          {name(onlyBuild[1])}
+        </ItemLink>
+        .
+      </>
+    );
+  return (
+    <>
+      Worked on {builds.size} builds{finished ? ` and finished ${finished}` : ""}.
+    </>
+  );
+}
+
+/** "Sam captured 10 ideas and you 7." or, for one idea, a link in its sentence. */
+function IdeasSentence({ week, parts }: { week: Week; parts: ReturnType<typeof useParts> }) {
+  const { who, me, onlyIdea, ideaChips } = parts;
+  if (week.ideas.length === 1 && onlyIdea)
+    return (
+      <>
+        {ideasLine(who, me).replace(/ 1 idea$/, "")}{" "}
+        <ItemLink id={onlyIdea.id} stage={onlyIdea.stage}>
+          {ideaChips[0]?.label}
+        </ItemLink>
+        .
+      </>
+    );
+  return <>{ideasLine(who, me)}.</>;
+}
+
+/**
+ * The phone's lead above the photos: the week's counting sentences without their chips (prints, builds, ideas), set
+ * like Today's summary and Claude's paragraph. The chips, comments and filament wait below the photos, where a long
+ * list of names would push the first photo off the screen. Not drawn on desktop, whose column sits beside them.
+ */
+export function WeekLead({ week, people }: WeekLinesProps) {
+  const parts = useParts(week, people);
+  const hasBuilds = parts.builds.size > 0;
+  const hasIdeas = week.ideas.length > 0;
+  if (week.prints.total === 0 && !hasBuilds && !hasIdeas) return null;
+  return (
+    <p data-week-lead className="font-display text-title text-ink max-w-content text-pretty lg:hidden">
+      {week.prints.total > 0 && <>{printsText(week)} </>}
+      {hasBuilds && (
+        <>
+          <BuildsSentence parts={parts} />{" "}
+        </>
+      )}
+      {hasIdeas && <IdeasSentence week={week} parts={parts} />}
+    </p>
+  );
+}
+
+interface WeekLinesProps {
+  week: Week;
+  people: Map<string, Person>;
+  /** The lead already says the prints, builds and ideas above the photos: below them, on a phone, they aren't said twice. */
+  leadAbove?: boolean;
+}
+
+/**
+ * What happened, in a few quiet lines: how the prints went, which builds were worked on and finished, the ideas
+ * and who captured them, what you two said to each other, the filament. A sentence counts and the names it counts
+ * are chips under it, or, alone, a link in it; each name is shown once. Computed, never written by Claude.
+ */
+export function WeekLines({ week, people, leadAbove }: WeekLinesProps) {
+  const { prints } = week;
+  const parts = useParts(week, people);
+  const { builds, buildChips, ideaChips, whoIs } = parts;
+  // Said by the lead on a phone: a line with chips keeps its chips, one without goes.
+  const said = leadAbove ? "max-lg:hidden" : "";
 
   const talkers = Object.keys(week.comments.byPerson);
   const [onlyThread] = week.comments.threads.length === 1 ? week.comments.threads : [];
+  const { me } = parts;
 
   return (
     <Section id="week-lines" title="The week in a few lines" size="overline" className="max-w-content">
       <ul className="m-0 flex list-none flex-col gap-5 p-0">
         {prints.total > 0 && (
-          <Line icon={PrintingIcon} className={tallyAbove ? "max-lg:hidden" : ""}>
+          <Line icon={PrintingIcon} className={said}>
             {printsText(week)}
           </Line>
         )}
-        {builds.size === 1 && onlyBuild && (
-          <Line icon={BuildsIcon}>
-            {finished ? "Finished" : "Worked on"}{" "}
-            <ItemLink id={onlyBuild[0]} stage="building">
-              {name(onlyBuild[1])}
-            </ItemLink>
-            .
+        {builds.size === 1 && (
+          <Line icon={BuildsIcon} className={said}>
+            <BuildsSentence parts={parts} />
           </Line>
         )}
         {builds.size > 1 && (
-          <Line icon={BuildsIcon} chips={<NameChips label="Builds of the week" items={buildChips} />}>
-            Worked on {builds.size} builds{finished ? ` and finished ${finished}` : ""}.
+          <Line
+            icon={BuildsIcon}
+            sentenceClassName={said}
+            chips={<NameChips label="Builds of the week" items={buildChips} />}
+          >
+            <BuildsSentence parts={parts} />
           </Line>
         )}
-        {week.ideas.length === 1 && onlyIdea && (
-          <Line icon={IdeasIcon}>
-            {ideasLine(who, me).replace(/ 1 idea$/, "")}{" "}
-            <ItemLink id={onlyIdea.id} stage={onlyIdea.stage}>
-              {ideaChips[0]?.label}
-            </ItemLink>
-            .
+        {week.ideas.length === 1 && (
+          <Line icon={IdeasIcon} className={said}>
+            <IdeasSentence week={week} parts={parts} />
           </Line>
         )}
         {week.ideas.length > 1 && (
-          <Line icon={IdeasIcon} chips={<NameChips label="Ideas captured" items={ideaChips} />}>
-            {ideasLine(who, me)}.
+          <Line
+            icon={IdeasIcon}
+            sentenceClassName={said}
+            chips={<NameChips label="Ideas captured" items={ideaChips} />}
+          >
+            <IdeasSentence week={week} parts={parts} />
           </Line>
         )}
         {week.comments.total > 0 && (

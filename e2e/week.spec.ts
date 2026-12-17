@@ -79,14 +79,17 @@ test("shows the week's prints as photos, then a few lines, and turns to the week
   await expect(page).toHaveURL(`/week/${addWeeks(thisWeek(), -1)}`);
 });
 
-test("@phone the prints tally sits above the photos on a phone, and the desktop keeps two columns", async ({
+test("@phone the lead paragraph sits above the photos on a phone, and the desktop keeps two columns", async ({
   page,
   isMobile,
 }) => {
   await aBuild(page, "Week order boat", recently(60_000));
   await page.goto(`/week/${thisWeek()}`);
-  const card = page.getByRole("link", { name: /Week order boat/ }).first();
-  const tally = page.locator("[data-week-tally]");
+  const card = page
+    .locator("section:has(#week-prints)")
+    .getByRole("link", { name: /Week order boat/ })
+    .first();
+  const lead = page.locator("[data-week-lead]");
   const lines = page.getByRole("region", { name: /The week in a few lines/ });
   await expect(card).toBeVisible();
   await expect(lines).toBeVisible();
@@ -94,16 +97,17 @@ test("@phone the prints tally sits above the photos on a phone, and the desktop 
   const linesBox = await lines.boundingBox();
   if (!cardBox || !linesBox) throw new Error("no boxes");
   if (isMobile) {
-    // A written paragraph by Claude (Sunday evening) leads on its own, with no tally.
+    // A written paragraph by Claude (Sunday evening) leads on its own, with no lead.
     if ((await page.getByLabel("Claude on the week").count()) > 0) return;
-    const tallyBox = await tally.boundingBox();
-    if (!tallyBox) throw new Error("no tally");
-    expect(tallyBox.y + tallyBox.height).toBeLessThanOrEqual(cardBox.y);
-    await expect(tally).toContainText(/\d+ prints?:/);
+    const leadBox = await lead.boundingBox();
+    if (!leadBox) throw new Error("no lead");
+    expect(leadBox.y + leadBox.height).toBeLessThanOrEqual(cardBox.y);
+    await expect(lead).toContainText(/\d+ prints?:/);
+    await expect(lead).toContainText("Worked on Week order boat");
     // The lines below the photos don't say it again.
     await expect(lines.getByText(/\d+ prints?:/)).toBeHidden();
   } else {
-    await expect(tally).toBeHidden();
+    await expect(lead).toBeHidden();
     expect(linesBox.x).toBeGreaterThan(cardBox.x + cardBox.width - 1);
     expect(Math.abs(linesBox.y - cardBox.y)).toBeLessThan(80);
   }
