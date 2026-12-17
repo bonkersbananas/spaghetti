@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { beganAsIdea, daysLeft, PURGE_AFTER_MS } from "../../src/shared/deleted.ts";
+import { beganAsIdea, daysLeft, PURGE_AFTER_MS, thingsHeading } from "../../src/shared/deleted.ts";
 
 describe("beganAsIdea", () => {
   it("is true for a build started after it was captured", () => {
@@ -23,5 +23,18 @@ describe("daysLeft", () => {
   });
   it("never says more than the 30 it is kept, whatever the clock says", () => {
     expect(daysLeft(10 * day, 0)).toBe(30);
+  });
+});
+
+describe("thingsHeading", () => {
+  const of = (...kinds: string[]) => thingsHeading(kinds.map((kind) => ({ kind })) as never);
+  it("names one or two kinds, the most frequent first", () => {
+    expect(of("twist")).toBe("Twists");
+    expect(of("twist", "spool", "twist")).toBe("Twists and spools");
+    expect(of("comment", "file")).toBe("Files and comments");
+  });
+  it("names the most frequent of three or more, and more", () => {
+    expect(of("comment", "file", "upkeep")).toBe("Files and more");
+    expect(of("comment", "upkeep", "upkeep", "twist")).toBe("Upkeep and more");
   });
 });
