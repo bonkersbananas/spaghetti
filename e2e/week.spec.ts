@@ -13,7 +13,7 @@ test.beforeEach(async ({ page }) => {
   await page.getByLabel("Name").fill(user.username);
   await page.getByLabel("Password", { exact: true }).fill(SEED_PASSWORD);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /^(Today|Journal)$/ })).toBeVisible();
 });
 
 // Leave nothing behind: other specs expect empty sections.
@@ -77,6 +77,36 @@ test("shows the week's prints as photos, then a few lines, and turns to the week
   await expect(page.getByRole("heading", { level: 1, name: "This week" })).toBeVisible();
   await page.keyboard.press("ArrowLeft");
   await expect(page).toHaveURL(`/week/${addWeeks(thisWeek(), -1)}`);
+});
+
+test("@phone the prints tally sits above the photos on a phone, and the desktop keeps two columns", async ({
+  page,
+  isMobile,
+}) => {
+  await aBuild(page, "Week order boat", recently(60_000));
+  await page.goto(`/week/${thisWeek()}`);
+  const card = page.getByRole("link", { name: /Week order boat/ }).first();
+  const tally = page.locator("[data-week-tally]");
+  const lines = page.getByRole("region", { name: /The week in a few lines/ });
+  await expect(card).toBeVisible();
+  await expect(lines).toBeVisible();
+  const cardBox = await card.boundingBox();
+  const linesBox = await lines.boundingBox();
+  if (!cardBox || !linesBox) throw new Error("no boxes");
+  if (isMobile) {
+    // A written paragraph by Claude (Sunday evening) leads on its own, with no tally.
+    if ((await page.getByLabel("Claude on the week").count()) > 0) return;
+    const tallyBox = await tally.boundingBox();
+    if (!tallyBox) throw new Error("no tally");
+    expect(tallyBox.y + tallyBox.height).toBeLessThanOrEqual(cardBox.y);
+    await expect(tally).toContainText(/\d+ prints?:/);
+    // The lines below the photos don't say it again.
+    await expect(lines.getByText(/\d+ prints?:/)).toBeHidden();
+  } else {
+    await expect(tally).toBeHidden();
+    expect(linesBox.x).toBeGreaterThan(cardBox.x + cardBox.width - 1);
+    expect(Math.abs(linesBox.y - cardBox.y)).toBeLessThan(80);
+  }
 });
 
 test("a week with nothing in it is a short warm line, and a day opens its own week", async ({ page }) => {

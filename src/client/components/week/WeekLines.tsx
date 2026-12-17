@@ -18,14 +18,16 @@ const plural = (count: number, one: string, many = `${one}s`) => `${count} ${cou
 export function Line({
   icon: Icon,
   chips,
+  className = "",
   children,
 }: {
   icon: typeof BuildsIcon;
   chips?: ReactNode;
+  className?: string;
   children: ReactNode;
 }) {
   return (
-    <li className="flex items-start gap-3">
+    <li className={`flex items-start gap-3 ${className}`}>
       <Icon size={20} className="text-ink-faint mt-0.5 shrink-0" aria-hidden />
       <div className="flex min-w-0 flex-col gap-2.5">
         <p className="text-body text-ink-soft text-pretty">{children}</p>
@@ -73,9 +75,35 @@ const short = (text: string) => {
 
 const name = (title: string | null, fallback = "Untitled") => title?.trim() || fallback;
 
+/** "11 prints: 2 worked, 5 partly, 4 spaghetti." */
+function printsText({ prints }: Week) {
+  const how = [
+    prints.worked && `${prints.worked} worked`,
+    prints.partly && `${prints.partly} partly`,
+    prints.spaghetti && `${prints.spaghetti} spaghetti`,
+    prints.printing && `${prints.printing} still to answer`,
+  ].filter(Boolean);
+  return `${plural(prints.total, "print")}${how.length > 0 ? `: ${how.join(", ")}` : ""}.`;
+}
+
+/**
+ * The phone's lead: how the prints went, in one line above the photos (the rest of the lines wait below them, where
+ * a long list of names would push the first photo off the screen). Not drawn on desktop, whose column sits beside them.
+ */
+export function WeekTally({ week }: { week: Week }) {
+  if (week.prints.total === 0) return null;
+  return (
+    <ul data-week-tally className="m-0 flex list-none p-0 lg:hidden">
+      <Line icon={PrintingIcon}>{printsText(week)}</Line>
+    </ul>
+  );
+}
+
 interface WeekLinesProps {
   week: Week;
   people: Map<string, Person>;
+  /** The tally already leads above the photos: below them, on a phone, its line isn't said twice. */
+  tallyAbove?: boolean;
 }
 
 /**
@@ -83,14 +111,8 @@ interface WeekLinesProps {
  * and who captured them, what you two said to each other, the filament. A sentence counts and the names it counts
  * are chips under it, or, alone, a link in it; each name is shown once. Computed, never written by Claude.
  */
-export function WeekLines({ week, people }: WeekLinesProps) {
+export function WeekLines({ week, people, tallyAbove }: WeekLinesProps) {
   const { prints, covers } = week;
-  const how = [
-    prints.worked && `${prints.worked} worked`,
-    prints.partly && `${prints.partly} partly`,
-    prints.spaghetti && `${prints.spaghetti} spaghetti`,
-    prints.printing && `${prints.printing} still to answer`,
-  ].filter(Boolean);
 
   // The builds of the week, once each: those finished first, then those only printed, in the order they were printed.
   const builds = new Map<string, string | null>();
@@ -121,9 +143,8 @@ export function WeekLines({ week, people }: WeekLinesProps) {
     <Section id="week-lines" title="The week in a few lines" size="overline" className="max-w-content">
       <ul className="m-0 flex list-none flex-col gap-5 p-0">
         {prints.total > 0 && (
-          <Line icon={PrintingIcon}>
-            {plural(prints.total, "print")}
-            {how.length > 0 && `: ${how.join(", ")}`}.
+          <Line icon={PrintingIcon} className={tallyAbove ? "max-lg:hidden" : ""}>
+            {printsText(week)}
           </Line>
         )}
         {builds.size === 1 && onlyBuild && (
