@@ -139,8 +139,8 @@ export function ChecklistRow({
       {/* Every piece is a 44 px line tall and centred on it, so all of them sit level with the name's first line. */}
       <div className="flex min-w-0 items-start gap-1 md:gap-2">
         {tick}
-        {/* Every row keeps this slot, empty or not, so the names start in one place down the list: a phone's holds
-            only a colour, from `sm` the 48 px picture too. */}
+        {/* Every row keeps this slot, empty or not, unless `slot` is turned off (a list with no picture or colour in it), so
+            the names start in one place down the list: a phone's holds only a colour, from `sm` the 48 px picture too. */}
         {slot && (
           <div
             data-slot

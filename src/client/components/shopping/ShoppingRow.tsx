@@ -43,7 +43,14 @@ export function shopName(url: string): string {
  * name says one) does, so the names line up there; a list with none (Bought, mostly) gives the room to the names.
  */
 export const listHasSlot = (items: readonly ShoppingItem[]) =>
-  items.some((item) => !!item.picture || !!filamentFromName(shoppingName(item, null))?.colorHex);
+  items.some(
+    (item) =>
+      !!item.picture ||
+      !!filamentFromName(shoppingName(item, null))?.colorHex ||
+      // A bare link is named by its page's title once the preview has come, and that name may say a colour: keep the
+      // slot for it from the start, so the names never jump sideways when it arrives.
+      (!item.name.trim() && !!(item.link ?? item.priceLink)),
+  );
 
 /** What a thing on the list is called, with its page's title standing in while it has no name of its own. */
 export function useShoppingName(item: ShoppingItem): string {
