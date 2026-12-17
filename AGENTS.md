@@ -144,6 +144,7 @@ Before pushing `slicer-rs/`, run what the Rust slicer workflow runs, in `slicer-
 - After `page.goto` or a reload, wait for a visible element (an input's value, a heading) before pressing a hotkey: `toHaveCount(0)` on something absent passes while the page is still loading.
 - Hotkeys are ignored while any `[role=dialog]` is in the DOM, and the palette stays there a beat after Enter or Escape: wait for `getByRole('dialog')` `toHaveCount(0)` before the next hotkey or palette action, or the press is swallowed.
 - Seed rows that must be days old with `Date.now() - N * DAY`, not `recently()` (e2e/clock.ts): in the first five minutes after Stockholm midnight it pulls any moment into today's Stockholm day, so a "2 days ago" seed reads "Just now". Use `recently()` only for "today".
+- The browser's day is the runner's zone (UTC on CI), not Stockholm: "N h ago" (src/shared/time.ts) is written only for a moment after the browser's local midnight, otherwise "Yesterday", so a test asserting "5 h ago" fails from 00:00 to 05:00 UTC. Give its browser `test.use({ timezoneId: middayZone() })` (e2e/clock.ts); reproduce a night hour with `TZ=Etc/GMT+5` on the run.
 
 ### Setting up a sandbox
 

@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { SEED_USERS } from "../scripts/lib/local-app.ts";
+import { middayZone } from "./clock.ts";
 import { slicerFile } from "./fixtures/slicer-file.ts";
 import { clearIdeas, signIn } from "./helpers.ts";
 
@@ -354,36 +355,42 @@ test("an answered print still asks on Today and the Journal: two as likely are b
   await expect(page.getByRole("region", { name: "Is this Herb planter or Balcony planters?" })).toBeVisible();
 });
 
-test("two builds with one title are asked once, each button showing its cover and tries and when it last printed", {
-  tag: "@phone",
-}, async ({ page }) => {
-  // A name printed twice made two builds with one title (Monday's "Mystic Fox"): both keep the file, as likely as each other.
-  const older = await buildKeeping(page, "Herb planter", "planter-v2.gcode.3mf", { startedAgo: 2 * DAYS });
-  const newer = await buildKeeping(page, "Herb planter", "planter-v2.gcode.3mf");
-  for (const [id, ago] of [
-    [older, 5 * 60 * 60_000],
-    [newer, 40 * 60_000],
-  ] as const)
-    await page.request.post(`/api/items/${id}/attempts`, {
-      headers: { Origin: origin(page) },
-      data: { id: crypto.randomUUID(), printedAt: Date.now() - ago },
-    });
-  const { ownId, attemptId } = await bridgeFiles(page, "planter-v2(2)");
+// "5 h ago" is only written inside the browser's own day: give this browser a zone where it is about midday, whatever
+// the hour of the run.
+test.describe("with the day well under way", () => {
+  test.use({ timezoneId: middayZone() });
 
-  await page.goto(`/builds/${ownId}`);
-  const question = page.locator(`[data-attempt-id="${attemptId}"]`).getByRole("region", {
-    name: "Which Herb planter is this?",
+  test("two builds with one title are asked once, each button showing its cover and tries and when it last printed", {
+    tag: "@phone",
+  }, async ({ page }) => {
+    // A name printed twice made two builds with one title (Monday's "Mystic Fox"): both keep the file, as likely as each other.
+    const older = await buildKeeping(page, "Herb planter", "planter-v2.gcode.3mf", { startedAgo: 2 * DAYS });
+    const newer = await buildKeeping(page, "Herb planter", "planter-v2.gcode.3mf");
+    for (const [id, ago] of [
+      [older, 5 * 60 * 60_000],
+      [newer, 40 * 60_000],
+    ] as const)
+      await page.request.post(`/api/items/${id}/attempts`, {
+        headers: { Origin: origin(page) },
+        data: { id: crypto.randomUUID(), printedAt: Date.now() - ago },
+      });
+    const { ownId, attemptId } = await bridgeFiles(page, "planter-v2(2)");
+
+    await page.goto(`/builds/${ownId}`);
+    const question = page.locator(`[data-attempt-id="${attemptId}"]`).getByRole("region", {
+      name: "Which Herb planter is this?",
+    });
+    await expect(question).toBeVisible();
+    await expect(question.getByText("Two builds have this name.")).toBeVisible();
+    // The buttons say which is which by a fact and the cover (the name stays in their accessible names).
+    const earlier = question.getByRole("button", { name: /^1 try 5 h ago Herb planter$/ });
+    const later = question.getByRole("button", { name: /^1 try 40 min ago Herb planter$/ });
+    await expect(earlier).toBeVisible();
+    await expect(later).toBeVisible();
+    await later.click();
+    await expect(page.getByText("Moved to Herb planter")).toBeVisible();
+    await expect.poll(() => homeOf(page, attemptId, [newer, older, ownId])).toEqual({ itemId: newer, asking: false });
   });
-  await expect(question).toBeVisible();
-  await expect(question.getByText("Two builds have this name.")).toBeVisible();
-  // The buttons say which is which by a fact and the cover (the name stays in their accessible names).
-  const earlier = question.getByRole("button", { name: /^1 try 5 h ago Herb planter$/ });
-  const later = question.getByRole("button", { name: /^1 try 40 min ago Herb planter$/ });
-  await expect(earlier).toBeVisible();
-  await expect(later).toBeVisible();
-  await later.click();
-  await expect(page.getByText("Moved to Herb planter")).toBeVisible();
-  await expect.poll(() => homeOf(page, attemptId, [newer, older, ownId])).toEqual({ itemId: newer, asking: false });
 });
 
 test("the Journal's row for a print still asking shows the same line under its card, and Yes files it", async ({

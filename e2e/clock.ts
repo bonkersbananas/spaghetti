@@ -14,3 +14,17 @@ export function recently(ago: number, now = Date.now()): number {
   const room = Math.max(now - startOfZonedDay(day) - 1000, 0);
   return room >= SPREAD ? now - ago : now - Math.round((room * Math.min(ago, SPREAD)) / SPREAD);
 }
+
+/**
+ * An IANA zone (a whole-hour offset) in which it is about midday right now. The app writes "5 h ago" only for a moment
+ * inside the browser's own day, and the browser's zone is the runner's (UTC on CI), so a test asserting "5 h ago" fails
+ * from 00:00 to 05:00 there ("Yesterday") unless it gives its browser a zone with the day well under way:
+ * `test.use({ timezoneId: middayZone() })`.
+ */
+export function middayZone(now = Date.now()): string {
+  const utcHour = new Date(now).getUTCHours() + new Date(now).getUTCMinutes() / 60;
+  let offset = Math.round(12 - utcHour);
+  if (offset > 12) offset -= 24;
+  // Etc/GMT zones have the sign the other way round: Etc/GMT-3 is UTC+3.
+  return offset === 0 ? "UTC" : `Etc/GMT${offset > 0 ? "-" : "+"}${Math.abs(offset)}`;
+}
