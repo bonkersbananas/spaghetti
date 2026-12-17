@@ -5,6 +5,7 @@ import {
   extractModelPage,
   extractPrintablesPrint,
   isSiteTitle,
+  modelPrediction,
   printablesApiId,
   printablesApiUrl,
   printablesId,
@@ -197,5 +198,46 @@ describe("printablesTitleFromLink", () => {
     const long = printablesTitleFromLink(`${base}${"word-".repeat(30)}end`);
     expect(long?.length).toBeLessThanOrEqual(60);
     expect(long?.endsWith(" ")).toBe(false);
+  });
+});
+
+describe("modelPrediction", () => {
+  const x2d = (minutes: number) => ({ minutes, x2d: true });
+  const other = (minutes: number) => ({ minutes, x2d: false });
+
+  it("is nothing without a prediction", () => {
+    expect(modelPrediction(undefined)).toBeNull();
+    expect(modelPrediction([])).toBeNull();
+  });
+
+  it("is the one profile's time, or the same time twice", () => {
+    expect(modelPrediction([other(210)])).toEqual({ minutes: 210, from: false });
+    expect(modelPrediction([other(210), other(210)])).toEqual({ minutes: 210, from: false });
+  });
+
+  it("is 'from' the shortest when the profiles differ", () => {
+    expect(modelPrediction([other(300), other(70), other(120)])).toEqual({ minutes: 70, from: true });
+  });
+
+  it("prefers the profiles sliced for the X2D when there are any", () => {
+    expect(modelPrediction([other(30), x2d(200), other(500)])).toEqual({ minutes: 200, from: false });
+    expect(modelPrediction([x2d(200), x2d(260), other(30)])).toEqual({ minutes: 200, from: true });
+  });
+
+  it("is read from a design's profiles, in whole minutes, X2D flagged by its printer name", () => {
+    const facts = extractMakerWorldDesign({
+      id: 7,
+      title: "Thing",
+      instances: [
+        { prediction: 18877, extention: { modelInfo: { compatibility: { devProductName: "Bambu Lab X1 Carbon" } } } },
+        { prediction: 7200, extention: { modelInfo: { compatibility: { devProductName: "Bambu Lab X2D" } } } },
+        { prediction: 0 },
+        { title: "no time" },
+      ],
+    });
+    expect(facts?.times).toEqual([
+      { minutes: 315, x2d: false },
+      { minutes: 120, x2d: true },
+    ]);
   });
 });

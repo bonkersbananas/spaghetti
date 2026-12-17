@@ -49,6 +49,7 @@ import type { AppEnv } from "../env.ts";
 import { apiError, toApiFile, toApiItem, toApiPhoto } from "../http.ts";
 import { ideaHome, noteFollowed } from "../idea-moves.ts";
 import { linkTitles } from "../link-titles.ts";
+import { modelTimesOf } from "../model-time.ts";
 import { photoReadsEnabled, readsByAttempt, runRead, startRead, toApiPhotoRead } from "../photo-read/run.ts";
 import { photoKey, photoOwner } from "../photos.ts";
 import { mergedTarget, movedFrom, printerAgents, printNowIn, printViews, withPrintViews } from "../prints.ts";
@@ -324,6 +325,7 @@ export async function loadItems(db: Db, where: ReturnType<typeof and>) {
     pageTitles,
     tagsByItem,
     offers,
+    modelTimeOf,
   ] = await Promise.all([
     Promise.all(
       slices.map((ids) =>
@@ -361,6 +363,8 @@ export async function loadItems(db: Db, where: ReturnType<typeof and>) {
       db,
       rows.map((row) => row.id),
     ),
+    // MakerWorld's print-time prediction for the model an idea links (decision 0105).
+    modelTimesOf(db, rows),
   ]);
   const reads = new Map<string, PhotoRead>();
   for (const [attemptId, rows] of await readsByAttempt(db, [...liveAttempts])) {
@@ -402,6 +406,7 @@ export async function loadItems(db: Db, where: ReturnType<typeof and>) {
       // While Claude names an untitled idea the screens show it in place of the title; "done" once it ran, whatever came of it.
       titleJob: titleJobView(row.title, jobs.get(row.id)),
       linkTitle: pageTitles.get(row.id) ?? null,
+      modelTime: modelTimeOf.get(row.id) ?? null,
       tags: tagsByItem.get(row.id) ?? [],
       tagOffers: offers.get(row.id)?.offers ?? [],
       dismissedTags: offers.get(row.id)?.dismissed ?? [],

@@ -523,6 +523,28 @@ export const linkPreviews = sqliteTable("link_previews", {
 });
 
 /**
+ * MakerWorld's own print-time prediction for the model an idea links (decision 0105), one row per idea: kept when the
+ * Worker reads the model page (a draft, or the backfill that visits ideas a few at a time). `link` is the cleaned
+ * address it was read for: a row for another link than the note's now leads is ignored and read again. `minutes` null
+ * means nothing was found, and `reason` says why (no_prediction, not_found, no_model, unreachable, challenge,
+ * http_<status>), for anyone reading D1. `tries` and `checkedAt` pace the retries.
+ */
+export const modelTimes = sqliteTable("model_times", {
+  itemId: text("item_id")
+    .primaryKey()
+    .references(() => items.id, { onDelete: "cascade" }),
+  link: text("link").notNull(),
+  minutes: integer("minutes"),
+  /** The profiles differ: the minutes are the shortest ("est. 1 h+"). */
+  differs: integer("differs", { mode: "boolean" }).notNull().default(false),
+  reason: text("reason"),
+  /** How it was read: "api" or "page". */
+  via: text("via"),
+  tries: integer("tries").notNull().default(1),
+  checkedAt: integer("checked_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+/**
  * Claude's draft of an idea from a model page (decision 0019). One row per idea, made when the draft is asked
  * for; `status` is "reading" until a worker has finished (`claimedAt` says which worker is on it, so the cron
  * can pick up one that was lost), then "drafted" or "failed". `result` is what Claude wrote and `applied` which

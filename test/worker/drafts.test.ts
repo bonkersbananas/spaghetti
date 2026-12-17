@@ -444,6 +444,8 @@ describe("drafting an idea from a model page", () => {
     expect((web.bodies[0] as { tools?: unknown[] }).tools ?? []).toEqual([]);
     const run = await env.DB.prepare("SELECT detail FROM draft_runs").first<{ detail: string }>();
     expect(JSON.parse(run?.detail ?? "{}")).toMatchObject({ source: "worker_api", pageStatus: 403 });
+    // MakerWorld's own prediction (18877 s) is kept as data with the idea (decision 0105), and read back with it.
+    expect((await getItem(id)).modelTime).toEqual({ minutes: 315, from: false });
   });
 
   describe("from Printables", () => {

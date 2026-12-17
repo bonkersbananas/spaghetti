@@ -6,24 +6,32 @@ export interface PrintEstimate {
   minutes: number;
   /** The files differ: say "from …", never a total or an average. */
   from: boolean;
+  /** Where it comes from: the slicer's own estimate in a kept file, or MakerWorld's prediction for the linked model. */
+  source: "files" | "makerworld";
 }
 
 /**
  * The simplest honest reading of the estimates in an idea's kept slicer files (`prefill.estimatedMinutes`, what the
  * slicer wrote, or what the browser's slice of a model came to): one file's is that file's; several that agree are
  * that; several that differ are "from" the shortest. Nothing is added up (it is not known which files print together)
- * and nothing is guessed: no estimate, no answer. A MakerWorld page's own prediction is not stored as data, so it
- * never counts.
+ * and nothing is guessed: no estimate, no answer. Only when no file has one does the linked MakerWorld model's own
+ * prediction (`modelTime`, kept by the Worker, decision 0105) count: a slice of the real file beats a guess.
  */
 export function printEstimate(item: {
   files?: ReadonlyArray<{ prefill?: { estimatedMinutes?: number } | null }>;
+  modelTime?: { minutes: number; from: boolean } | null;
 }): PrintEstimate | null {
   const minutes = (item.files ?? [])
     .map((file) => file.prefill?.estimatedMinutes)
     .filter((value): value is number => typeof value === "number" && Number.isFinite(value) && value > 0);
-  if (!minutes.length) return null;
+  if (!minutes.length) {
+    const kept = item.modelTime;
+    return kept && Number.isFinite(kept.minutes) && kept.minutes > 0
+      ? { minutes: kept.minutes, from: kept.from, source: "makerworld" }
+      : null;
+  }
   const shortest = Math.min(...minutes);
-  return { minutes: shortest, from: minutes.some((value) => value !== shortest) };
+  return { minutes: shortest, from: minutes.some((value) => value !== shortest), source: "files" };
 }
 
 /**

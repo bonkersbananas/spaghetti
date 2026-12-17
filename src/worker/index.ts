@@ -8,6 +8,7 @@ import { pruneIdempotent } from "./idempotency.ts";
 import { resumeLabelReads } from "./label-read/run.ts";
 import { mcpRoutes } from "./mcp/index.ts";
 import { LINK_PATH, pruneUploadLinks, receiveUpload } from "./mcp/upload-links.ts";
+import { backfillModelTimes } from "./model-time.ts";
 import { pruneOauth } from "./oauth/grants.ts";
 import { oauthEndpoints } from "./oauth/index.ts";
 import { resumeReads } from "./photo-read/run.ts";
@@ -103,6 +104,12 @@ export default {
         scoutTick(env)
           .then((result) => result !== "skipped" && console.log("scouted", result))
           .catch((error) => console.error("scout failed", error)),
+      );
+      // MakerWorld's print-time predictions for ideas that link a model, a few per run (decision 0105).
+      ctx.waitUntil(
+        backfillModelTimes(env)
+          .then((visited) => visited && console.log("model times read", visited))
+          .catch((error) => console.error("model time backfill failed", error)),
       );
       ctx.waitUntil(sendUpkeepNudge(env).then((result) => result.sent && console.log("upkeep nudged", result)));
       // "Your week", Sunday 19:00 in the workspace's time zone (does nothing at any other time).

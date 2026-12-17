@@ -243,6 +243,13 @@ export const Item = z
       .describe(
         "What the link an untitled idea's note starts with is called (its page's title once read, else its address's words).",
       ),
+    modelTime: z
+      .object({ minutes: z.number(), from: z.boolean() })
+      .nullable()
+      .optional()
+      .describe(
+        "MakerWorld's own print-time prediction for the model the note's first link names, in minutes (from: its profiles differ, the shortest is given).",
+      ),
     titleJob: z
       .object({
         status: z.enum(["naming", "done"]),
