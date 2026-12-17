@@ -362,14 +362,14 @@ export const attemptPrintRoutes = new Hono<AppEnv>()
       statements.push(
         db
           .update(printJobs)
-          // A person's placement: whatever an answer settled before is theirs now, and a print that ends up in the
-          // printer's own build is no longer in doubt.
+          // A person's placement in the printer's own build (a new build brings it back) is theirs: the doubt is gone and
+          // an answer's settle is no longer the answer's. Moved elsewhere, the flags stay as they were, so the move's
+          // Undo puts the print back as it was (they are read only while the print is in its own build).
           .set({
             asking: false,
             settledAt: now,
             settledBy: c.var.user.id,
-            settledByAnswer: false,
-            ...(job && wantedId === job.itemId ? { answeredUnsure: false } : {}),
+            ...(job && wantedId === job.itemId ? { answeredUnsure: false, settledByAnswer: false } : {}),
           })
           .where(and(eq(printJobs.attemptId, attempt.id), claimed)),
       );

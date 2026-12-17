@@ -1173,4 +1173,17 @@ describe("answering how it went answers 'Which build is this?' (decision 0104)",
     expect(late.status).toBe(200);
     expect(await printOf(first.ownId, first.attemptId)).toMatchObject({ asking: true });
   });
+
+  it("a move's Undo gives the answer's settle back: clearing the outcome then asks again", async () => {
+    const planter = await build("Herb planter");
+    await startedYesterday(planter);
+    const first = await bridgePrints("zzq-widget(2)");
+    expect((await answer(first.attemptId)).status).toBe(200);
+    expect((await move(first.attemptId, { targetId: planter })).status).toBe(200);
+    const undone = await request(`/api/attempts/${first.attemptId}/unmove`, { method: "POST", cookie });
+    expect(undone.status).toBe(200);
+    expect(await printOf(first.ownId, first.attemptId)).toMatchObject({ asking: false });
+    await request(`/api/attempts/${first.attemptId}`, { method: "PATCH", cookie, json: { outcome: null } });
+    expect(await printOf(first.ownId, first.attemptId)).toMatchObject({ asking: true });
+  });
 });
