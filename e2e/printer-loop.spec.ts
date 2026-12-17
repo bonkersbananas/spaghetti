@@ -262,9 +262,15 @@ test("a print stops asking which build it is once its build is done, on Today, t
 }) => {
   const { ownId, attemptId } = await bridgeFiles(page, "shelf-peg");
   const headers = { Origin: origin(page) };
-  expect((await page.request.patch(`/api/attempts/${attemptId}`, { headers, data: { outcome: "success" } })).ok()).toBe(
-    true,
-  );
+  // Answered by the bridge's token, which settles nothing: only a person's answer settles the question (decision 0104).
+  expect(
+    (
+      await page.request.patch(`/api/attempts/${attemptId}`, {
+        headers: { ...headers, Authorization: `Bearer ${tokens[0]}` },
+        data: { outcome: "success" },
+      })
+    ).ok(),
+  ).toBe(true);
   const where = isMobile ? "/journal" : "/today";
   const question = page.getByRole("region", { name: /Nothing matched/ });
   // Answered but not placed: it still asks.

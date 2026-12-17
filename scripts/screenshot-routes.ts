@@ -2910,10 +2910,17 @@ async function claudesPickShown(page: Page) {
   await page.waitForTimeout(500);
 }
 
-/** The print's outcome answered first ("How did it go?"), as people do: it still asks which build it is. */
-async function answerFirst(page: Page, attemptId: string) {
+/**
+ * The print's outcome answered first ("How did it go?"), as people do: that answers which build it is too (it stays
+ * where it is, decision 0104). `asAgent` answers with the bridge's token instead, which settles nothing: the print
+ * is then answered and still asking.
+ */
+async function answerFirst(page: Page, attemptId: string, { asAgent = false } = {}) {
   await page.request.patch(`/api/attempts/${attemptId}`, {
-    headers: { Origin: new URL(page.url()).origin },
+    headers: {
+      Origin: new URL(page.url()).origin,
+      ...(asAgent ? { Authorization: `Bearer ${await bridgeToken(page)}` } : {}),
+    },
     data: { outcome: "success" },
   });
 }
@@ -11734,7 +11741,8 @@ shots.push(
       cleanup: removeFiledPrints,
     },
     {
-      // Answered first, still asking: Today keeps it under "Which build?" with its outcome, until someone places it.
+      // Answered first: saying how it went answers which build it is too, so Today asks nothing more (decision 0104;
+      // it kept the question under "Which build?" before). The card is what both the base and this shot wait for.
       name: "today-which-build-answered",
       path: "/today",
       width: 1440,
@@ -11743,11 +11751,8 @@ shots.push(
         const { ownId, attemptId } = await printToAskAbout(page);
         await answerFirst(page, attemptId);
         await onlyOnTheBed(page, [ownId]);
-        await page
-          .getByRole("region", { name: /^Is this / })
-          .first()
-          .waitFor();
-        await page.waitForTimeout(400);
+        await page.getByRole("article").first().waitFor();
+        await page.waitForTimeout(1200);
       },
       cleanup: removeFiledPrints,
     },
@@ -11761,11 +11766,8 @@ shots.push(
         const { ownId, attemptId } = await printToAskAbout(page);
         await answerFirst(page, attemptId);
         await onlyOnTheBed(page, [ownId]);
-        await page
-          .getByRole("region", { name: /^Is this / })
-          .first()
-          .waitFor();
-        await page.waitForTimeout(400);
+        await page.getByRole("article").first().waitFor();
+        await page.waitForTimeout(1200);
       },
       cleanup: removeFiledPrints,
     },
@@ -11778,7 +11780,8 @@ shots.push(
         await buildAboutToPrint(page, "Herb planter", "planter-v2.gcode.3mf", { startedAgo: 20 * 24 * 60 * 60_000 });
         await buildAboutToPrint(page, "Planter v2", "balcony-box.gcode.3mf", { startedAgo: 25 * 24 * 60 * 60_000 });
         const { attemptId } = await bridgeFiles(page, "planter-v2(2)", { ago: 15 * 24 * 60 * 60_000 });
-        await answerFirst(page, attemptId);
+        // An agent's answer settles nothing (decision 0104): the print is answered and still asks.
+        await answerFirst(page, attemptId, { asAgent: true });
         await page.reload({ waitUntil: "networkidle" });
         const question = page.getByRole("region", { name: /^Is this / }).first();
         // Further down the notebook: scroll until its page has come.

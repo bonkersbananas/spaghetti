@@ -117,6 +117,18 @@ async function homeOf(page: Page, attemptId: string, ids: string[]) {
 
 const DAYS = 24 * 60 * 60_000;
 
+/**
+ * Says a print worked as an agent (the bridge's token): only a person's answer settles "Which build is this?"
+ * (decision 0104), so this is the way to have a print answered and still asking.
+ */
+async function answerAsAgent(page: Page, attemptId: string) {
+  const answered = await page.request.patch(`/api/attempts/${attemptId}`, {
+    headers: { Origin: origin(page), Authorization: `Bearer ${await bridgeToken(page)}` },
+    data: { outcome: "success" },
+  });
+  expect(answered.ok()).toBe(true);
+}
+
 test("the build page asks which build a print is in one line: Yes puts it there, and Undo asks again", {
   tag: "@phone",
 }, async ({ page, isMobile }) => {
@@ -322,29 +334,18 @@ test("a print nothing matches asks “Which build?”, and search finds an idea 
   expect(item.stage).toBe("building");
 });
 
-test("an answered print still asks on Today and the Journal: two as likely are both offered, one tap each", {
+test("a print waiting for its answer asks on Today and the Journal: two as likely are both offered, one tap each", {
   tag: "@phone",
 }, async ({ page, isMobile }) => {
   // Both keep the file: as likely as each other, so the question names both.
   const planter = await buildKeeping(page, "Herb planter", "planter-v2.gcode.3mf");
   const balcony = await buildKeeping(page, "Balcony planters", "planter-v2.gcode.3mf", { startedAgo: 3 * DAYS });
   const { ownId, attemptId } = await bridgeFiles(page, "planter-v2(2)");
-  // People answer "How did it go?" first: the print is off the bed, and still in its own build.
-  const answered = await page.request.patch(`/api/attempts/${attemptId}`, {
-    headers: { Origin: origin(page) },
-    data: { outcome: "success" },
-  });
-  expect(answered.ok()).toBe(true);
 
   await page.goto(isMobile ? "/journal" : "/today");
   const question = page.getByRole("region", { name: "Is this Herb planter or Balcony planters?" });
   await expect(question).toBeVisible();
   await expect(question.getByText("Both print planter-v2.")).toBeVisible();
-  // Its card says how it went, and asks nothing else.
-  const card = page.locator("article").filter({ has: question });
-  await expect(card.getByText("Worked")).toBeVisible();
-  await expect(card.getByRole("button", { name: "How did it go?" })).toHaveCount(0);
-
   await question.getByRole("button", { name: "Balcony planters" }).click();
   await expect(page.getByText("Moved to Balcony planters")).toBeVisible();
   // Placed: nothing is left to ask, so the card goes (the Journal's rows still name the build until they refresh).
@@ -353,6 +354,28 @@ test("an answered print still asks on Today and the Journal: two as likely are b
   await page.getByRole("button", { name: "Undo" }).click();
   await expect.poll(() => homeOf(page, attemptId, [balcony, planter, ownId])).toEqual({ itemId: ownId, asking: true });
   await expect(page.getByRole("region", { name: "Is this Herb planter or Balcony planters?" })).toBeVisible();
+});
+
+test("saying how it went answers the question too: it stays where it is, and Today and the Journal stop asking (decision 0104)", {
+  tag: "@phone",
+}, async ({ page, isMobile }) => {
+  await buildKeeping(page, "Herb planter", "planter-v2.gcode.3mf");
+  await buildKeeping(page, "Balcony planters", "planter-v2.gcode.3mf", { startedAgo: 3 * DAYS });
+  const { ownId, attemptId } = await bridgeFiles(page, "planter-v2(2)");
+  await page.goto(isMobile ? "/journal" : "/today");
+  const question = page.getByRole("region", { name: "Is this Herb planter or Balcony planters?" });
+  await expect(question).toBeVisible();
+
+  // People answer "How did it go?" first: the print is off the bed, and stays in its own build.
+  const answered = await page.request.patch(`/api/attempts/${attemptId}`, {
+    headers: { Origin: origin(page) },
+    data: { outcome: "success" },
+  });
+  expect(answered.ok()).toBe(true);
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+  await expect(page.getByRole("region", { name: /^Is this / })).toHaveCount(0);
+  await expect.poll(() => homeOf(page, attemptId, [ownId])).toEqual({ itemId: ownId, asking: false });
 });
 
 // "5 h ago" is only written inside the browser's own day: give this browser a zone where it is about midday, whatever
@@ -402,10 +425,7 @@ test("the Journal's row for a print still asking shows the same line under its c
   const planter = await buildKeeping(page, "Herb planter", "planter-v2.gcode.3mf");
   await buildKeeping(page, "Planter v2", "balcony.gcode.3mf", { startedAgo: 3 * DAYS });
   const { ownId, attemptId } = await bridgeFiles(page, "planter-v2(2)");
-  await page.request.patch(`/api/attempts/${attemptId}`, {
-    headers: { Origin: origin(page) },
-    data: { outcome: "success" },
-  });
+  await answerAsAgent(page, attemptId);
 
   await page.goto("/journal");
   const question = page.getByRole("region", { name: "Is this Herb planter?" });
@@ -418,7 +438,7 @@ test("the Journal's row for a print still asking shows the same line under its c
   await expect.poll(() => homeOf(page, attemptId, [planter, ownId])).toEqual({ itemId: planter, asking: false });
 });
 
-test("the attempt's sheet asks it too: answering the outcome leaves the question, and Yes takes the sheet along", {
+test("the attempt's sheet asks it too: answering the outcome answers the question, and the print stays", {
   tag: "@phone",
 }, async ({ page }) => {
   const planter = await buildKeeping(page, "Herb planter", "planter-v2.gcode.3mf");
@@ -427,35 +447,22 @@ test("the attempt's sheet asks it too: answering the outcome leaves the question
 
   // "How did it go?" from Today or the Journal lands here.
   await page.goto(`/builds/${ownId}?attempt=${attemptId}&finish=1`);
-  // The sheet is "Attempt 1" before and after the answer.
   const sheet = page.getByRole("dialog", { name: /attempt 1$/i });
   const question = sheet.getByRole("region", { name: "Is this Herb planter?" });
   await expect(question).toBeVisible();
   await sheet.getByRole("radio", { name: "Worked" }).click();
   await expect(sheet.getByRole("radio", { name: "Worked", checked: true })).toBeVisible();
-  await expect(question).toBeVisible();
-  const outcome = async () => {
-    const response = await page.request.get(`/api/items/${planter}`);
-    const { item } = await response.json();
-    return item.attempts.find((one: { id: string }) => one.id === attemptId)?.outcome ?? null;
-  };
-  // The answer is saved before the print moves (autosave), and goes with it.
+  // Saying how it went is the answer: the question is gone, and nothing moved.
+  await expect(question).toHaveCount(0);
   await expect
     .poll(async () => {
       const { item } = await (await page.request.get(`/api/items/${ownId}`)).json();
-      return item.attempts[0].outcome;
+      const attempt = item.attempts.find((one: { id: string }) => one.id === attemptId);
+      return [attempt?.outcome, !!attempt?.print?.asking];
     })
-    .toBe("success");
-
-  await question.getByRole("button", { name: "Yes" }).click();
-  await expect(page.getByText("Moved to Herb planter")).toBeVisible();
-  // The sheet follows the print into the herb planter, answered, without the question.
-  await expect(page).toHaveURL(new RegExp(`/builds/${planter}`));
-  const there = page.getByRole("dialog", { name: /^Attempt 1/ });
-  await expect(there).toBeVisible();
-  await expect(there.getByRole("radio", { name: "Worked", checked: true })).toBeVisible();
-  await expect(there.getByRole("region", { name: /^Is this / })).toHaveCount(0);
-  await expect.poll(outcome).toBe("success");
+    .toEqual(["success", false]);
+  expect((await page.request.get(`/api/items/${planter}`)).ok()).toBe(true);
+  await expect.poll(() => homeOf(page, attemptId, [ownId, planter])).toEqual({ itemId: ownId, asking: false });
 });
 
 test("phones: the action bar's sheet over the printer's own build: Yes follows the print, the page doesn't turn into a deleted build", {
@@ -661,7 +668,7 @@ test("Today counts only what is on the bed: an answered print that asks which bu
     expect(made.ok()).toBe(true);
   }
   const { attemptId } = await bridgeFiles(page, "cable-clip-v3");
-  await page.request.patch(`/api/attempts/${attemptId}`, { headers, data: { outcome: "success" } });
+  await answerAsAgent(page, attemptId);
 
   await page.goto("/today");
   const bed = page.getByRole("region", { name: "On the bed" });

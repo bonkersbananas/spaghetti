@@ -17,6 +17,7 @@ import {
   placePrint,
   readableTitle,
   type ScoredCandidate,
+  SUGGEST_SCORE,
   scorePrint,
 } from "../shared/print-match.ts";
 import { recordChange } from "./changes.ts";
@@ -157,7 +158,7 @@ export async function loadCandidates(
         fileName: attemptFiles.name,
         prefill: attemptFiles.prefill,
         jobName: printJobs.name,
-        jobAsking: printJobs.asking,
+        jobAsking: sql<boolean>`(${printJobs.asking} OR ${printJobs.answeredUnsure})`.mapWith(Boolean),
         jobItemId: printJobs.itemId,
       })
       .from(attempts)
@@ -198,6 +199,7 @@ export async function loadCandidates(
         and(
           isNull(attempts.deletedAt),
           eq(printJobs.asking, false),
+          eq(printJobs.answeredUnsure, false),
           isNotNull(printJobs.settledBy),
           gte(printJobs.settledAt, new Date(at - PLACED_WITHIN_MS)),
           lte(printJobs.settledAt, new Date(placedUntil)),
@@ -469,6 +471,56 @@ export interface PrintFactsBody {
   estimateMinutes?: number | null;
   fileId?: string | null;
   trays?: string[] | null;
+}
+
+/**
+ * "Which build is this?" is answered by answering how it went (decision 0104): a person who says how a print went
+ * has it where it is. One statement for the answer's batch: it settles the question (`asking` false, settled by that
+ * person now) only while the print still asks in the build the printer put it in, and only once the attempt has an
+ * outcome. Nothing moves, so no print is ever filed anywhere by it. An agent's or the bridge's answer never calls it.
+ */
+export function settleByAnswer(
+  db: Db,
+  attemptId: string,
+  itemId: string,
+  userId: string,
+  now: Date,
+  /** The matcher had a guess for this print: to it the print stays unplaced (see `answeredUnsure`). */
+  unsure: boolean,
+) {
+  return db
+    .update(printJobs)
+    .set({ asking: false, settledAt: now, settledBy: userId, answeredUnsure: unsure, settledByAnswer: true })
+    .where(
+      and(
+        eq(printJobs.attemptId, attemptId),
+        eq(printJobs.asking, true),
+        eq(printJobs.itemId, itemId),
+        // Only when this person's write is what set the outcome (it stamps `updated_at` and `finished_by`): an answer
+        // that landed first from someone else, or an agent, settles nothing.
+        sql`EXISTS (SELECT 1 FROM ${attempts} WHERE ${attempts.id} = ${attemptId} AND ${attempts.outcome} IS NOT NULL
+          AND ${attempts.finishedBy} = ${userId} AND ${attempts.finishedVia} IS NULL AND ${attempts.updatedAt} = ${now.getTime()})`,
+      ),
+    );
+}
+
+/**
+ * Takes the settle an answer made back when that answer is withdrawn (the outcome cleared): the question asks again,
+ * as it did. Only a settle made by an answer (not "Keep it as its own", not a move) and only while the print is still
+ * in the build the printer put it in.
+ */
+export function unsettleByAnswer(db: Db, attemptId: string, itemId: string) {
+  return db
+    .update(printJobs)
+    .set({ asking: true, settledAt: null, settledBy: null, answeredUnsure: false, settledByAnswer: false })
+    .where(
+      and(
+        eq(printJobs.attemptId, attemptId),
+        eq(printJobs.settledByAnswer, true),
+        eq(printJobs.asking, false),
+        eq(printJobs.itemId, itemId),
+      ),
+    );
 }
 
 /**
