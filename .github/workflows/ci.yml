@@ -52,7 +52,7 @@ jobs:
     # Playwright's own image has the browser and its system libraries installed, so the job never calls apt
     # (apt being unreachable took every shard down). Keep the tag on the @playwright/test version.
     container:
-      image: mcr.microsoft.com/playwright:v1.65.0-noble
+      image: mcr.microsoft.com/playwright:v1.66.0-noble
       options: --ipc=host
     strategy:
       fail-fast: false
@@ -112,7 +112,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     container:
-      image: mcr.microsoft.com/playwright:v1.65.0-noble
+      image: mcr.microsoft.com/playwright:v1.66.0-noble
       options: --ipc=host
     env:
       E2E_SPEED: 1
