@@ -5,7 +5,6 @@ import { addedFits, MAX_NOTE, withAdded } from "@shared/item-words";
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "@/components/ui/Toast";
-import { queueFinish, saveAttemptChanges } from "./attempt-saves";
 import { isOnline } from "./connection";
 import { couldnt } from "./couldnt";
 import { openStore } from "./idb";
@@ -16,6 +15,9 @@ import { setPreview } from "./previews";
 import { sessionQuery } from "./queries";
 import { canEdit } from "./read-only";
 import { isSlicerFile, takeSlicerDrop } from "./slicer-drop";
+
+/** The attempt writes load when a capture is sent, not with the shell: only a send to an attempt needs them. */
+const attemptSaves = () => import("./attempt-saves");
 
 /** A photo in the capture sheet, resized in the background while you type. */
 export interface DraftPhoto {
@@ -468,12 +470,14 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
       if (target.kind === "attempt") {
         const before = attemptBefore;
         if (finishQueued && target.outcome && attempt) {
-          queueFinish(target.itemId, attempt, {
+          const { itemId } = target;
+          const finish = {
             outcome: target.outcome,
             note: note ? withAdded(before, note, " ") : before,
             failureTags: target.failureTags?.length ? target.failureTags : attempt.failureTags,
             successNotes: attempt.successNotes,
-          });
+          };
+          void attemptSaves().then(({ queueFinish }) => queueFinish(itemId, attempt, finish));
           setDraft("");
           setDraftTags([]);
           clearPhotos();
@@ -490,9 +494,10 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
             : {}),
         };
         if (Object.keys(changes).length) {
-          void saveAttemptChanges(queryClient, target.itemId, target.attemptId, changes).catch((error) =>
-            couldnt(error, "Couldn't save that to the attempt", "Open the build and try again."),
-          );
+          const { itemId, attemptId } = target;
+          void attemptSaves()
+            .then(({ saveAttemptChanges }) => saveAttemptChanges(queryClient, itemId, attemptId, changes))
+            .catch((error) => couldnt(error, "Couldn't save that to the attempt", "Open the build and try again."));
         }
       }
       setDraft("");

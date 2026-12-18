@@ -9,7 +9,6 @@ import { focusContentAfterMoves } from "./lib/focus-content";
 import { itemKeys } from "./lib/item-keys";
 import { startWhenIdle } from "./lib/lazy-start";
 import { followTextSize, stopPageZoom } from "./lib/no-page-zoom";
-import { registerServiceWorker } from "./lib/offline";
 import { MAX_AGE, persistOptions, recordFetch, refetchRestored, saveWhenLeaving } from "./lib/persist";
 import { isBackMove, trackMoves } from "./lib/previous-path";
 import { createRoot } from "./lib/react-root";
@@ -88,7 +87,12 @@ trackVisibleViewport();
 stopPageZoom();
 followTouchPress();
 followTextSize();
-registerServiceWorker();
+// The service worker's code (lib/service-worker.ts) is not part of the first load: it comes once the page has loaded.
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    void import("./lib/service-worker").then((worker) => worker.registerServiceWorker());
+  });
+}
 saveWhenLeaving(queryClient);
 
 const root = document.getElementById("root");

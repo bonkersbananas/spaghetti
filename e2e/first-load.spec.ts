@@ -21,6 +21,13 @@ import { SEED_PASSWORD, SEED_USERS } from "../scripts/lib/local-app.ts";
  */
 
 /**
+ * 2026-12-18: /today 286.5, /ideas 261.0 and /builds 255.4 sat on their ceilings. Won back, nothing people see moved: the chips'
+ * arrow-key code (lib/roving-group.ts) loads after the first draw (it had become a chunk of its own in the first load); the
+ * Journal's and Search's URL filters (lib/filters.ts) left lib/journal, which the route tree pulled into every screen; the
+ * attempt writes of a capture sent to an attempt (lib/attempt-saves) load when it is sent; the service worker's registration
+ * (lib/service-worker.ts) loads once the page has loaded. Now /today 285.1 /ideas 259.2 /builds 253.6 /journal 267.7 /search
+ * 268.2 /pantry 246.2 /printer 248.9: each 1.8 kB or more under its ceiling.
+ *
  * 2026-12-12: /ideas and /search were over their ceilings on main (261.2 and 272.7), growth in steps under GREW_KB. Won back, nothing people
  * see moved: photo warming (lib/warm-photos.ts), the big-upload code (outbox.ts) and the Home Screen layout nudges (lib/viewport-nudges.ts)
  * load once the app is idle or with the first big file; the sections' icons keep only regular and fill (sections.ts); tag options left
