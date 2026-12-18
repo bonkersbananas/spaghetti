@@ -16,7 +16,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { TextField } from "@/components/ui/Field";
 import { ChipRow } from "@/components/ui/FilterChips";
 import { FoldButton } from "@/components/ui/FoldButton";
-import { RecentIcon, SearchIcon, TagIcon } from "@/components/ui/icons";
+import { CloseIcon, RecentIcon, SearchIcon, TagIcon } from "@/components/ui/icons";
 import { Kbd } from "@/components/ui/Kbd";
 import { Overline } from "@/components/ui/Overline";
 import { RowSkeleton } from "@/components/ui/Skeleton";
@@ -486,10 +486,22 @@ function Search() {
                   <RowSkeleton />
                 </div>
               ) : total === 0 ? (
-                <EmptyState illustration={<EmptyPot />} title="Not a single strand">
+                <EmptyState
+                  illustration={<EmptyPot />}
+                  title="Not a single strand"
+                  action={
+                    terms.length > 0 &&
+                    hasFilters(filters) && (
+                      // The phone's chips sit above, cut off at the edge; the laptop's rail has its own Clear filters.
+                      <Button variant="quiet" icon={CloseIcon} onClick={() => setFilters({})} className="md:hidden">
+                        Clear filters
+                      </Button>
+                    )
+                  }
+                >
                   {terms.length
                     ? hasFilters(filters)
-                      ? "Nothing matches those words with these filters. Take a filter off, or try another word."
+                      ? "Nothing matches that search with these filters. Clear them, or try another word."
                       : "Nothing matches those words. Try the start of one, or another word."
                     : "Nothing matches these filters yet."}
                 </EmptyState>

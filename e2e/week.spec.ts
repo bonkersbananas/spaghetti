@@ -178,7 +178,9 @@ test("a week with one print says how it went in the same breath, and a queue of 
     expect((await page.request.patch(`/api/items/${id}`, { headers, data: { upNext: true } })).ok()).toBe(true);
   }
   await page.goto(`/week/${thisWeek()}`);
-  await expect(page.getByText("1 print, and it worked.").locator("visible=true")).toBeVisible();
+  await expect(page.getByText("1 print of Lone print, and it worked.").locator("visible=true")).toBeVisible();
   await expect(page.getByText("1 print: 1 worked")).toHaveCount(0);
+  // One build, named by the print's own sentence: no separate "Worked on".
+  await expect(page.getByText(/^Worked on Lone print/)).toHaveCount(0);
   await expect(page.getByText("2 ideas are up next.")).toBeVisible();
 });
