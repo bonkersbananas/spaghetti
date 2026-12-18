@@ -204,6 +204,7 @@ async function blurOnChipPointerdown(page: Page) {
 
 test("a suggested tag chip adds its tag even when the focus leaves the line before its click @phone", async ({
   page,
+  hasTouch,
 }) => {
   await makeIdea(page, "Badge holder", ["40C3"]);
   const id = await makeIdea(page, "Lanyard clip");
@@ -213,13 +214,13 @@ test("a suggested tag chip adds its tag even when the focus leaves the line befo
   const chip = page.getByRole("group", { name: "Tags in use" }).getByRole("button", { name: /^40C3/ });
   await expect(chip).toBeVisible();
   await blurOnChipPointerdown(page);
-  await chip.tap();
+  await (hasTouch ? chip.tap() : chip.click());
   await expect(page.getByRole("button", { name: "Take off 40C3" })).toBeVisible();
   await expect(page.getByRole("textbox", { name: "tag", exact: true })).toHaveCount(0);
   await expect.poll(() => tagsOnServer(page, id)).toEqual(["40C3"]);
 });
 
-test("in the capture sheet too @phone", async ({ page }) => {
+test("in the capture sheet too @phone", async ({ page, hasTouch }) => {
   await makeIdea(page, "Badge holder", ["40C3"]);
   await page.goto("/ideas");
   await expect(page.getByText("Badge holder", { exact: true })).toBeVisible();
@@ -230,6 +231,6 @@ test("in the capture sheet too @phone", async ({ page }) => {
   const chip = sheet.getByRole("group", { name: "Tags in use" }).getByRole("button", { name: /^40C3/ });
   await expect(chip).toBeVisible();
   await blurOnChipPointerdown(page);
-  await chip.tap();
+  await (hasTouch ? chip.tap() : chip.click());
   await expect(sheet.getByRole("button", { name: "Take off 40C3" })).toBeVisible();
 });
