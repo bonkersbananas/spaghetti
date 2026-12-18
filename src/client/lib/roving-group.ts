@@ -43,6 +43,8 @@ export function rove(group: HTMLElement): () => void {
     next.focus();
   };
   apply();
+  // Says the arrows are on (the Tab stops are set above): e2e waits for it.
+  group.dataset.roved = "";
   const observer = new MutationObserver(apply);
   observer.observe(group, {
     childList: true,
@@ -53,6 +55,7 @@ export function rove(group: HTMLElement): () => void {
   group.addEventListener("focusin", onFocusIn);
   group.addEventListener("keydown", onKeyDown);
   return () => {
+    delete group.dataset.roved;
     observer.disconnect();
     group.removeEventListener("focusin", onFocusIn);
     group.removeEventListener("keydown", onKeyDown);
