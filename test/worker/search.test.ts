@@ -565,3 +565,15 @@ describe("search reads words the way people type them", () => {
     expect(itemIds((await search({ q: "christmas" })).ideas)).toEqual([star.id]);
   });
 });
+
+describe("many attempts", () => {
+  it("finds every attempt with a tag, past thirty", async () => {
+    const build = await createItem({ title: "Hex earrings", stage: "building" });
+    for (let i = 0; i < 41; i++)
+      await logAttempt(build.id, { outcome: "partial", failureTags: ["stringing"], printedAt: minutesAgo(60 + i) });
+    const found = await search({ tag: "stringing" });
+    expect(found.attempts).toHaveLength(41);
+    const worded = await search({ q: "stringing" });
+    expect(worded.attempts).toHaveLength(41);
+  });
+});

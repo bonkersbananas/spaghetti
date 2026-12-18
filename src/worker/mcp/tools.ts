@@ -51,6 +51,9 @@ import {
 } from "./send.ts";
 import { checkAsk, LINK_MINUTES, type LinkReport } from "./upload-links.ts";
 
+/** Attempts an agent's search or recall answer lists: Search finds more for the page, which folds them. */
+const AGENT_ATTEMPTS = 30;
+
 export type { ApiResult, ToolContext, ToolResult };
 
 export interface Tool {
@@ -241,7 +244,7 @@ export const tools: Tool[] = [
         found.twists?.length && `Twists:\n${found.twists.map(twistLine).join("\n")}`,
         found.builds.length && `Builds:\n${found.builds.slice(0, 12).map(itemLine).join("\n")}`,
         found.ideas.length && `Ideas:\n${found.ideas.slice(0, 12).map(itemLine).join("\n")}`,
-        found.attempts.length && `Attempts:\n${found.attempts.map(attemptLine).join("\n")}`,
+        found.attempts.length && `Attempts:\n${found.attempts.slice(0, AGENT_ATTEMPTS).map(attemptLine).join("\n")}`,
       ].filter(Boolean);
       return {
         text: sections.length ? sections.join("\n\n") : "Nothing found. Search needs words or at least one filter.",
@@ -284,7 +287,7 @@ export const tools: Tool[] = [
         if (args.material) query.set("material", args.material);
         const result = await ctx.call(`/api/search?${query}`);
         if (!result.ok) return failure(result);
-        hits = (result.json as SearchResponse).attempts;
+        hits = (result.json as SearchResponse).attempts.slice(0, AGENT_ATTEMPTS);
         recipes = (result.json as SearchResponse).recipes;
         if (args.build_id)
           hits = hits.sort((a, b) => Number(b.item.id === args.build_id) - Number(a.item.id === args.build_id));

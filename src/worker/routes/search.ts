@@ -331,9 +331,11 @@ const RANK = "bm25(search, 0, 0, 0, 8.0, 3.0, 5.0, 5.0, 2.0, 6.0)";
 /**
  * Ideas and builds run to more than the rest: at an event a tag like "40C3" can name dozens of ideas, a material or
  * a word like "box" dozens of builds, and Search is where they are looked through (the page folds each group to a
- * dozen with "Show all N" and counts them all).
+ * dozen with "Show all N" and counts them all). Attempts run to nearly as many, so a group never counts its cap: a
+ * failure tag can sit on thirty prints (Year says "noted on 31 prints"). Not 100: D1 binds at most 100 variables a
+ * query and the hits' ids go into some of them.
  */
-const LIMIT = { items: 12, found: 100, attempts: 30 };
+const LIMIT = { items: 12, found: 100, attempts: 90 };
 
 const hasHits = (r: SearchResponse) =>
   r.builds.length + r.ideas.length + r.attempts.length + r.recipes.length + r.twists.length + r.spools.length > 0;

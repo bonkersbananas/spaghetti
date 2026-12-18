@@ -53,7 +53,7 @@ export function WeekWaiting({ waiting, covers }: { waiting: Waiting; covers: Rec
               />
             }
           >
-            Up next.
+            {waiting.upNext.length} ideas are up next.
           </Line>
         )}
         {waiting.failedLast.length === 1 && oneBuild && (

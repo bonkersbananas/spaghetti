@@ -106,9 +106,11 @@ test("a chip group is one Tab stop and the arrows walk it without picking", asyn
   await expect(sheet).toBeVisible();
   const material = sheet.getByRole("group", { name: "Material" });
   const pla = material.getByRole("button", { name: "PLA", exact: true });
+  const plus = material.getByRole("button", { name: "PLA+", exact: true });
+  // The arrow keys attach after the sheet mounts (lib/roving.ts): the chips not in the Tab stop say it has.
+  await expect(plus).toHaveAttribute("tabindex", "-1");
   await pla.focus();
   await page.keyboard.press("ArrowRight");
-  const plus = material.getByRole("button", { name: "PLA+", exact: true });
   await expect(plus).toBeFocused();
   // Moving doesn't pick: Space or Enter does.
   await expect(plus).toHaveAttribute("aria-pressed", "false");

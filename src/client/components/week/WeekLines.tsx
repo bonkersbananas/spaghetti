@@ -78,16 +78,53 @@ const short = (text: string) => {
 
 const name = (title: string | null, fallback = "Untitled") => title?.trim() || fallback;
 
-/** "11 prints: 2 worked, 5 partly, 4 spaghetti." */
-function printsText({ prints }: Week) {
+/** How the one print of a week went, in the app's own words. */
+const onePrintWent = ({ prints }: Week) =>
+  prints.worked
+    ? "it worked"
+    : prints.partly
+      ? "it came out partly"
+      : prints.spaghetti
+        ? "it went to spaghetti"
+        : "it is still to answer";
+
+/**
+ * "11 prints: 2 worked, 5 partly, 4 spaghetti." A week with one print says it in one sentence, with the build when
+ * that is the only one worked on and nothing was finished: "1 print of Cable clips, and it went to spaghetti."
+ */
+function PrintsSentence({ week, parts }: { week: Week; parts: ReturnType<typeof useParts> }) {
+  const { prints } = week;
+  if (prints.total === 1) {
+    const { onlyBuild } = parts;
+    if (mergesBuild(week, parts) && onlyBuild)
+      return (
+        <>
+          1 print of{" "}
+          <ItemLink id={onlyBuild[0]} stage="building">
+            {name(onlyBuild[1])}
+          </ItemLink>
+          , and {onePrintWent(week)}.
+        </>
+      );
+    return <>1 print, and {onePrintWent(week)}.</>;
+  }
   const how = [
     prints.worked && `${prints.worked} worked`,
     prints.partly && `${prints.partly} partly`,
     prints.spaghetti && `${prints.spaghetti} spaghetti`,
     prints.printing && `${prints.printing} still to answer`,
   ].filter(Boolean);
-  return `${plural(prints.total, "print")}${how.length > 0 ? `: ${how.join(", ")}` : ""}.`;
+  return (
+    <>
+      {plural(prints.total, "print")}
+      {how.length > 0 ? `: ${how.join(", ")}` : ""}.
+    </>
+  );
 }
+
+/** One print and the one build it was of, nothing finished: the print's sentence names the build and "Worked on" stays out. */
+const mergesBuild = (week: Week, { builds, finished }: ReturnType<typeof useParts>) =>
+  week.prints.total === 1 && builds.size === 1 && finished === 0;
 
 /** The week's counted things, shared by the lead above the photos and the lines below them. */
 function useParts(week: Week, people: Map<string, Person>) {
@@ -164,8 +201,12 @@ export function WeekLead({ week, people }: WeekLinesProps) {
   if (week.prints.total === 0 && !hasBuilds && !hasIdeas) return null;
   return (
     <p data-week-lead className="font-display text-title text-ink max-w-content text-pretty lg:hidden">
-      {week.prints.total > 0 && <>{printsText(week)} </>}
-      {hasBuilds && (
+      {week.prints.total > 0 && (
+        <>
+          <PrintsSentence week={week} parts={parts} />{" "}
+        </>
+      )}
+      {hasBuilds && !mergesBuild(week, parts) && (
         <>
           <BuildsSentence parts={parts} />{" "}
         </>
@@ -211,10 +252,10 @@ export function WeekLines({ week, people, leadAbove }: WeekLinesProps) {
       <ul className="m-0 flex list-none flex-col gap-5 p-0">
         {prints.total > 0 && (
           <Line icon={PrintingIcon} className={said}>
-            {printsText(week)}
+            <PrintsSentence week={week} parts={parts} />
           </Line>
         )}
-        {builds.size === 1 && (
+        {builds.size === 1 && !mergesBuild(week, parts) && (
           <Line icon={BuildsIcon} className={said}>
             <BuildsSentence parts={parts} />
           </Line>
