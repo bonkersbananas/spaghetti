@@ -492,8 +492,8 @@ function Search() {
                   action={
                     terms.length > 0 &&
                     hasFilters(filters) && (
-                      // The phone's chips sit above, cut off at the edge; the laptop's rail has its own Clear filters.
-                      <Button variant="quiet" icon={CloseIcon} onClick={() => setFilters({})} className="md:hidden">
+                      // The chip row above (up to xl) is cut off at the edge; from xl the rail has its own Clear filters.
+                      <Button variant="quiet" icon={CloseIcon} onClick={() => setFilters({})} className="xl:hidden">
                         Clear filters
                       </Button>
                     )

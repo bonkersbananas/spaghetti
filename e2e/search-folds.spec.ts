@@ -53,8 +53,8 @@ test("words that the filters rule out say so", async ({ page }) => {
   await expect(page.getByText("Nothing matches those words. Try the start of one, or another word.")).toBeVisible();
 });
 
-test("on a phone the empty search clears its filters from the empty state", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+test("on a phone or tablet the empty search clears its filters from the empty state", async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 900 });
   await page.goto("/search?q=zzzzqx&material=PETG");
   await page.getByRole("button", { name: "Clear filters" }).click();
   await expect(page).toHaveURL(/\/search\?q=zzzzqx$/);
