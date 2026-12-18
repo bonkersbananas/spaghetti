@@ -395,3 +395,27 @@ test("deletes an idea from its card's menu, Undo puts it back in place, and a re
   await expect(cards).toHaveCount(2);
   await expect(ideas(page).getByRole("link", { name: new RegExp(middle) })).toHaveCount(0);
 });
+
+test("on a phone an idea with no title offers a 44 px tap for it, and typing the first letter moves nothing", {
+  tag: "@phone",
+}, async ({ page, isMobile }) => {
+  test.skip(!isMobile, "The padding is for thumbs");
+  const origin = new URL(page.url()).origin;
+  const id = crypto.randomUUID();
+  await page.request.post("/api/items", { headers: { Origin: origin }, data: { id, note: "A comb for the cables" } });
+  await page.goto(`/ideas/${id}`);
+  const title = page.getByRole("textbox", { name: "Title" });
+  await expect(title).toBeVisible();
+  const empty = (await title.boundingBox())!;
+  expect(empty.height).toBeGreaterThanOrEqual(44);
+  const typed = async () =>
+    title.evaluate((field) => {
+      const rect = field.getBoundingClientRect();
+      return rect.top + Number.parseFloat(getComputedStyle(field).paddingTop);
+    });
+  const textBefore = await typed();
+  await title.fill("C");
+  await expect(title).toHaveValue("C");
+  // The text stays where it was: the padding is taken back by the margin.
+  expect(Math.abs((await typed()) - textBefore)).toBeLessThanOrEqual(1);
+});
