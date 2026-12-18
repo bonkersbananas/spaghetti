@@ -30,7 +30,7 @@ import { canEdit, useReadOnly } from "@/lib/read-only";
 import { recipesQuery } from "@/lib/recipes-query";
 import { useReplaySpoolPhotos } from "@/lib/replay-spool-photos";
 import { useRunningLow } from "@/lib/running-low";
-import { useSpoolJustAdded } from "@/lib/spool-added";
+import { addedToastId, useSpoolJustAdded } from "@/lib/spool-added";
 import { useIsDesktop } from "@/lib/use-media-query";
 import { useWarmSoon } from "@/lib/warm-soon";
 
@@ -361,6 +361,8 @@ function Pantry() {
                     onClick: () => void navigate({ to: "/pantry/$spoolId", params: { spoolId: spool.id } }),
                   },
                   spoolName(spool).title,
+                  // The spool's own page takes it away when it opens (a tap on the card before the toast is gone).
+                  addedToastId(spool.id),
                 );
               return;
             }

@@ -209,6 +209,39 @@ test("shopping: unticking within the pause keeps it on the list", async ({ page 
   await expect(bought(page).getByText(name)).toHaveCount(0);
 });
 
+test("shopping: the 'bought' toast comes with the tap, and its Undo within the pause keeps the thing on the list", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await signIn(page);
+  await page.goto("/shopping");
+  const name = `Spare nozzle ${tag()}`;
+  const warm = `Spare cutter ${tag()}`;
+  await add(page, name);
+  await add(page, warm);
+  // A first tick brings the toast's own code in, so the one under test isn't waiting on a stopped clock for it.
+  await toBuy(page)
+    .getByRole("checkbox", { name: `Bought: ${warm}` })
+    .click();
+  await expect(page.locator("[data-sonner-toast]").filter({ hasText: `${warm} bought` })).toBeVisible();
+  const box = toBuy(page).getByRole("checkbox", { name: `Bought: ${name}` });
+  // The page's timers stand still: the row is still in its pause, and the toast must be up already.
+  await page.clock.pauseAt(Date.now() + 60_000);
+  await box.click();
+  // A moment for the toast's own frame, well within the row's pause (450 ms).
+  await page.clock.runFor(100);
+  const toast = page.locator("[data-sonner-toast]").filter({ hasText: `${name} bought` });
+  await expect(toast).toBeVisible();
+  await toast.getByRole("button", { name: "Undo" }).click();
+  await expect(box).not.toBeChecked();
+  await page.clock.runFor(1000);
+  await page.clock.resume();
+  await expect(toBuy(page).getByRole("checkbox", { name: `Bought: ${name}` })).not.toBeChecked();
+  await page.reload();
+  await expect(toBuy(page).getByRole("checkbox", { name: `Bought: ${name}` })).toBeVisible();
+  await expect(bought(page).getByText(name)).toHaveCount(0);
+});
+
 test("shopping: the arrow keys on a handle sort the list, and the order is kept", async ({ page }) => {
   await signIn(page);
   await page.goto("/shopping");

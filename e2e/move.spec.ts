@@ -118,3 +118,32 @@ test("the A key opens the picker on desktop; an idea with a comment stays", asyn
   await expect(page.getByText("It stays where it is")).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
+
+test("an idea with a comment shows Add to a build disabled with its reason, on the page and in the menu", {
+  tag: "@phone",
+}, async ({ page, isMobile }) => {
+  const { ideaId } = await seed(page);
+  await page.request.post(`/api/items/${ideaId}/comments`, {
+    headers: headers(page),
+    data: { id: crypto.randomUUID(), body: "Looks warped" },
+  });
+  await page.goto(`/ideas/${ideaId}`);
+  await expect(page.getByText("Looks warped")).toBeVisible();
+  const button = page.getByRole("button", { name: "Add to a build" }).filter({ visible: true });
+  await expect(button).toBeDisabled();
+  if (isMobile)
+    await expect(page.locator("[data-action-bar]").getByText("It has comments or reactions.")).toBeVisible();
+  else await expect(button).toHaveAttribute("title", "It has comments or reactions.");
+
+  // The list's menu knows about reactions at once.
+  await page.request.put(`/api/items/${ideaId}/reactions/love`, { headers: headers(page) });
+  await page.goto("/ideas");
+  await page
+    .getByRole("button", { name: /^Options for/ })
+    .filter({ visible: true })
+    .first()
+    .click();
+  const row = page.getByRole("button", { name: /Add to a build…/ });
+  await expect(row).toBeDisabled();
+  await expect(row).toContainText("It has comments or reactions.");
+});

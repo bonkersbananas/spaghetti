@@ -50,6 +50,7 @@ import { Sheet } from "@/components/ui/Sheet";
 import { RowSkeleton, Skeleton } from "@/components/ui/Skeleton";
 import { SpoolColourField } from "@/components/ui/SpoolColourField";
 import { SpoolDisc } from "@/components/ui/SpoolDisc";
+import { toast } from "@/components/ui/Toast";
 import { shortcutCaps, useHotkeys } from "@/lib/hotkeys";
 import { labelReadsEnabled, pollWhileReading, requestLabelRead, useLabelReadsEnabled } from "@/lib/label-read";
 import { useBackTo } from "@/lib/origin";
@@ -60,6 +61,7 @@ import { photoSrc } from "@/lib/previews";
 import { canEdit, useReadOnly } from "@/lib/read-only";
 import { useRecipes } from "@/lib/recipes";
 import { useReplaySpoolPhotos } from "@/lib/replay-spool-photos";
+import { addedToastId } from "@/lib/spool-added";
 import { useStickyColumn } from "@/lib/sticky-column";
 import { useLiveFields } from "@/lib/use-autosave";
 import { useIsDesktop } from "@/lib/use-media-query";
@@ -201,6 +203,11 @@ function SpoolPage({ spool }: { spool: Spool }) {
   useEffect(() => {
     if (isReading) pollWhileReading(queryClient);
   }, [isReading]);
+  // Already here: "Added to the pantry · View" would point where you are.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once per spool.
+  useEffect(() => {
+    toast.dismiss(addedToastId(spool.id));
+  }, [spool.id]);
   const waiting = spool.labelRead?.status === "reading" && !value.colorName && !spool.fromLabel.length;
   // The marks stay until the field is edited, here or anywhere (the server's copy drops them as it saves).
   const fromLabel = (...fields: LabelField[]) =>

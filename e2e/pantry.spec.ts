@@ -135,6 +135,28 @@ test("a spool added from the pantry says so, with the way to its page", { tag: "
   await expect(page.getByRole("heading", { level: 1, name: /Red/ })).toBeVisible();
 });
 
+test("opening the spool you just added takes its 'Added to the pantry' toast away", { tag: "@phone" }, async ({
+  page,
+}) => {
+  await page.goto("/pantry");
+  await page
+    .getByRole("button", { name: /^Add (a )?spool$/ })
+    .filter({ visible: true })
+    .first()
+    .click();
+  const sheet = page.getByRole("dialog", { name: "New spool" });
+  await sheet.getByRole("radio", { name: "Red" }).click();
+  await sheet.getByRole("button", { name: "Add to pantry" }).click();
+  await expect(sheet).toBeHidden();
+  const toast = page.locator("[data-sonner-toast]").filter({ hasText: "Added to the pantry" });
+  await expect(toast).toBeVisible();
+  // Open it by its card instead of the toast: View would only point where you are.
+  await page.getByRole("link", { name: /Red/ }).filter({ visible: true }).first().click();
+  await expect(page).toHaveURL(/\/pantry\/[\w-]+$/);
+  await expect(page.getByRole("heading", { level: 1, name: /Red/ })).toBeVisible();
+  await expect(toast).toHaveCount(0);
+});
+
 test("a spool just added is brought into view in All spools and marked for a moment", { tag: "@phone" }, async ({
   page,
 }) => {

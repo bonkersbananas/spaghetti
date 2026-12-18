@@ -12,6 +12,7 @@ import { useCapture } from "@/lib/capture";
 import { useItemFields } from "@/lib/item-fields";
 import { type ItemView, useItem } from "@/lib/items";
 import { spring } from "@/lib/motion";
+import { outbox, useOutbox } from "@/lib/outbox";
 import { photoSrc } from "@/lib/previews";
 import { useIsDesktop } from "@/lib/use-media-query";
 
@@ -30,13 +31,20 @@ function SharedIdea({ item, onClose }: { item: ItemView; onClose: () => void }) 
   const isDesktop = useIsDesktop();
   const navigate = useNavigate();
   const fields = useItemFields(item);
+  // Until the server has the idea (no connection), it waits on this device: the offline strip says so too.
+  useOutbox();
+  const waiting = outbox.isPending(item.id);
   const photos = item.photos.filter((photo) => !photo.attemptId);
   return (
     <Sheet
       open
       onOpenChange={(next) => !next && onClose()}
       title="Into the pot"
-      description="Captured and saved to your ideas. Add a word if you like."
+      description={
+        waiting
+          ? "Captured. It waits on this device until you're back. Add a word if you like."
+          : "Captured and saved to your ideas. Add a word if you like."
+      }
       footer={
         <>
           <Button
@@ -66,7 +74,9 @@ function SharedIdea({ item, onClose }: { item: ItemView; onClose: () => void }) 
           >
             <CheckIcon size={20} weight="bold" />
           </m.span>
-          <p className="text-body text-ink-soft min-w-0 flex-1 truncate">Saved to your ideas</p>
+          <p className="text-body text-ink-soft min-w-0 flex-1 truncate">
+            {waiting ? "Waiting on this device" : "Saved to your ideas"}
+          </p>
           <SaveStatus state={fields.saveState} />
         </div>
         {photos.length > 0 && (

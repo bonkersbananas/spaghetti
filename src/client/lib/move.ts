@@ -2,7 +2,7 @@ import type { Item, ItemResponse } from "@shared/api";
 import type { CommentsResponse } from "@shared/comments";
 import { MAX_TAGS } from "@shared/idea-tags";
 import { movedText, withMoved, withoutMoved } from "@shared/move";
-import type { QueryClient } from "@tanstack/react-query";
+import { type QueryClient, skipToken, useQuery } from "@tanstack/react-query";
 import { toast } from "@/components/ui/Toast";
 import { couldnt } from "@/lib/couldnt";
 import { ApiError, api } from "./api";
@@ -18,6 +18,20 @@ export function whyNotMove(queryClient: QueryClient, item: ItemView): string | n
   const talked = queryClient.getQueryData<CommentsResponse>(["comments", item.id])?.comments.length;
   if (talked || item.reactions?.length) return "It has comments or reactions, which stay with the idea.";
   return null;
+}
+
+/** The reason said short, under a disabled "Add to a build": the long one stays for the toast of a try that slips through. */
+export function shortWhyNotMove(why: string): string {
+  if (why.startsWith("It has comments")) return "It has comments or reactions.";
+  if (why.startsWith("It is still on its way")) return "Still on its way.";
+  return "Already started.";
+}
+
+/** `whyNotMove`, kept up to date: the thread's copy changes as comments come in (it isn't fetched here). */
+export function useWhyNotMove(queryClient: QueryClient, item: ItemView): string | null {
+  // Only watches the cache (the thread's own query fills it): its code stays out of this module.
+  useQuery<CommentsResponse>({ queryKey: ["comments", item.id], queryFn: skipToken });
+  return whyNotMove(queryClient, item);
 }
 
 interface Target {

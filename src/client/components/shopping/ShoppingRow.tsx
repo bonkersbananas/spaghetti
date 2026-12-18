@@ -65,6 +65,13 @@ interface ShoppingRowProps {
   boughtBy?: Person;
   /** With the name as the row shows it (a bare link's page title), for the toast. */
   onTick: (bought: boolean, name: string) => void;
+  /**
+   * A tick has been made and waits its short pause before it is sent: the toast can show with the tap. `cancel` takes
+   * the tick back while it still waits (true), or says it has gone out already (false).
+   */
+  onPending?: (name: string, cancel: () => boolean) => void;
+  /** The tick that waited was taken back by hand within its pause. */
+  onUnpended?: () => void;
   onOpen: () => void;
   readOnly?: boolean;
   handle?: ReactNode;
@@ -84,6 +91,8 @@ export function ShoppingRow({
   item,
   boughtBy,
   onTick,
+  onPending,
+  onUnpended,
   onOpen,
   readOnly,
   handle,
@@ -113,17 +122,21 @@ export function ShoppingRow({
     // Once sent, the box shows the item's own state: if the tick failed or wasn't allowed, it's open again.
     setTicking(false);
   }
+  /** Takes back a tick that still waits its pause: nothing is sent. False when none waits (it has gone out). */
+  function cancel() {
+    if (pause.current === null) return false;
+    window.clearTimeout(pause.current);
+    pause.current = null;
+    setTicking(false);
+    return true;
+  }
   function tick(next: boolean) {
-    if (pause.current !== null) {
-      // Unticked within the pause: nothing is sent.
-      window.clearTimeout(pause.current);
-      pause.current = null;
-      setTicking(false);
-      return;
-    }
+    if (cancel()) return onUnpended?.();
     if (!next || bought) return onTick(next, name);
     setTicking(true);
     pause.current = window.setTimeout(send, TICK_PAUSE);
+    // The toast and its Undo come with the tap, not after the pause.
+    onPending?.(name, cancel);
   }
   // Leaving the screen mid-pause still buys it: the tick was made.
   // The page going away (a reload, the app swiped off a phone) counts as leaving too: unmount doesn't run then.

@@ -56,7 +56,7 @@ import { ariaShortcuts, shortcutCaps, useHotkeys } from "@/lib/hotkeys";
 import { useItemFields } from "@/lib/item-fields";
 import { useReplayItemFiles } from "@/lib/item-file-store";
 import { deleteItem, type ItemView, useIdeas, useItem } from "@/lib/items";
-import { whyNotMove } from "@/lib/move";
+import { shortWhyNotMove, useWhyNotMove, whyNotMove } from "@/lib/move";
 import { useBackTo } from "@/lib/origin";
 import { useScreenActions } from "@/lib/palette";
 import { spoolsQuery } from "@/lib/pantry-queries";
@@ -217,6 +217,9 @@ const Idea = memo(function Idea({ item }: { item: ItemView }) {
     });
   }
 
+  // Shown disabled with its reason rather than offered and refused (comments and reactions stay with the idea).
+  const notMovable = useWhyNotMove(queryClient, item);
+  const moveReason = notMovable ? shortWhyNotMove(notMovable) : undefined;
   const [moving, setMoving] = useState(false);
   const [moveAsked, setMoveAsked] = useState(false);
   function move() {
@@ -394,7 +397,9 @@ const Idea = memo(function Idea({ item }: { item: ItemView }) {
               icon={MoveIntoIcon}
               shortcut={shortcutCaps("ideaMove")}
               onClick={move}
-              disabled={readOnly}
+              disabled={readOnly || !!notMovable}
+              title={moveReason}
+              aria-description={moveReason}
               className="ml-2"
             >
               Add to a build
@@ -601,10 +606,10 @@ const Idea = memo(function Idea({ item }: { item: ItemView }) {
           </Suspense>
         )}
         {!isDesktop && (
-          <ActionBar surface="tray">
+          <ActionBar surface="tray" note={moveReason}>
             {/* One primary: starting a build. Moving into an existing one is the quiet word beside it. */}
             {/* Medium and with no icon, so "Start building" keeps its full pill (padding even on both sides) at 390. */}
-            <Button variant="quiet" className="shrink-0" disabled={readOnly} onClick={move}>
+            <Button variant="quiet" className="shrink-0" disabled={readOnly || !!notMovable} onClick={move}>
               Add to a build
             </Button>
             <Button
