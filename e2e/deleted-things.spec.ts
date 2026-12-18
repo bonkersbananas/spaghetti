@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { deleteOneOfEach } from "../scripts/lib/delete-one-of-each.ts";
 import { SEED_PASSWORD, SEED_USERS } from "../scripts/lib/local-app.ts";
+import { thingsHeading } from "../src/shared/deleted.ts";
 
 const user = SEED_USERS[0];
 
@@ -40,8 +41,12 @@ test("photos deleted on their own are listed on Deleted with where they lived, a
     await page.goto("/deleted");
     await expect(page.getByRole("heading", { level: 1, name: "Deleted" })).toBeVisible();
 
-    // The last section is named for what it holds, not "Files and the rest".
-    await expect(page.getByRole("heading", { level: 2, name: /^Files and more/ })).toBeVisible();
+    // The last section is named for what it holds, not "Files and the rest". What it holds is everything deleted in
+    // the shared database (other specs leave comments, spools... behind), so its name follows the most frequent kind:
+    // ask the API what is there instead of assuming this test's three files lead.
+    const left = await (await page.request.get("/api/deleted")).json();
+    const heading = thingsHeading(left.things.filter((thing: { kind: string }) => thing.kind !== "photo"));
+    await expect(page.getByRole("heading", { level: 2, name: new RegExp(`^${heading}`) })).toBeVisible();
     await expect(page.getByRole("heading", { name: /Files and the rest/ })).toHaveCount(0);
 
     // Photos are pictures: three tiles, each saying where it lived.
