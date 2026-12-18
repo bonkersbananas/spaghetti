@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { holdAnswer, loseAnswer } from "./fixtures/answer-lost";
-import { signIn } from "./helpers";
+import { clearIdeas, signIn } from "./helpers";
 
 /**
  * Principle 7, the answer-lost case, part four: an idempotency key belongs to one action. Its own resend (a kept
@@ -16,6 +16,8 @@ test.beforeEach(async ({ page }) => {
 });
 test.afterEach(async ({ page }) => {
   await page.unrouteAll({ behavior: "ignoreErrors" });
+  // Ideas made here would stay in this worker's database for whichever spec runs next (keyboard-lists counts its inbox).
+  await clearIdeas(page);
 });
 
 async function thing(page: Page) {

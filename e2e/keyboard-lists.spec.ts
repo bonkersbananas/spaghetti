@@ -5,6 +5,8 @@ test.skip(({ viewport }) => (viewport?.width ?? 0) < 768, "J and K are a desktop
 
 test.beforeEach(async ({ page }) => {
   await signIn(page);
+  // Counts below are of this test's own ideas: nothing another spec left in this worker's database.
+  await clearIdeas(page);
 });
 
 test.afterEach(async ({ page }) => {

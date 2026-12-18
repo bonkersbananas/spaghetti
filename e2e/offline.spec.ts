@@ -335,6 +335,9 @@ test("photos seen online, and the thumbnails below the fold, show with no connec
   await page.goto("/ideas");
   // All forty are this week's cards (decision 0099): no fold.
   await expect(page.getByRole("list", { name: "Ideas" }).getByRole("link")).toHaveCount(40);
+  // The saved copy is written a moment after the list arrives, and a copy written as a page is left may not land
+  // (a full page load is the next step here): wait until it holds all forty, or offline shows the one it had before.
+  await expect.poll(() => cacheHolds(page, "Idea 39")).toBe(true);
   // The prefetch runs in the background of this page, so it is left to finish before moving on.
   const missing = async (paths: string[]) => {
     const have = new Set(await cachedPhotos(page));

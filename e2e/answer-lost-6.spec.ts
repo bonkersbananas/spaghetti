@@ -1,7 +1,7 @@
 import { expect, type Page, type Route, test } from "@playwright/test";
 import { SEED_USERS } from "../scripts/lib/local-app.ts";
 import { hangPosts, holdAnswer, killAndReopen, loseAnswer } from "./fixtures/answer-lost";
-import { signIn } from "./helpers";
+import { clearIdeas, signIn } from "./helpers";
 
 /**
  * Principle 7, the answer-lost case, part six: sending a comment or a shopping line again after a lost answer
@@ -22,6 +22,8 @@ test.beforeEach(async ({ page }) => {
 });
 test.afterEach(async ({ page }) => {
   if (!page.isClosed()) await page.unrouteAll({ behavior: "ignoreErrors" });
+  // Ideas made here would stay in this worker's database for whichever spec runs next (keyboard-lists counts its inbox).
+  await clearIdeas(page);
 });
 /** A failed send makes the app offline (read-only) until its probe of the connection answers. */
 const backOnline = (page: Page) =>

@@ -1,11 +1,15 @@
 import { expect, type Page, test } from "@playwright/test";
-import { signIn } from "./helpers";
+import { clearIdeas, signIn } from "./helpers";
 
 /** Principle 7, sixth part: sheets filled in and then closed by accident (Escape, a swipe, a tap away, a killed tab). */
 const origin = (page: Page) => new URL(page.url()).origin;
 
 test.beforeEach(async ({ page }) => {
   await signIn(page);
+});
+test.afterEach(async ({ page }) => {
+  // Ideas made here would stay in this worker's database for whichever spec runs next (keyboard-lists counts its inbox).
+  await clearIdeas(page);
 });
 
 test("add a spool: filled in, closed with Escape, the next opening has it again", async ({ page }) => {
