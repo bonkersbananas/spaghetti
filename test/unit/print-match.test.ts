@@ -138,6 +138,13 @@ describe("Carl Oscar's fit-test ring", () => {
     ["robot+ramp+3+mf", "Robot ramp"],
     ["robot+ramp+3mf", "Robot ramp"],
     ["C++ holder", "C++ holder"],
+    // Copy number, '+' ending and real extension in any order.
+    ["Custom+Name+Plate+3mf(4)", "Custom Name Plate"],
+    ["Custom+Name+Plate+3+mf (2)(3)", "Custom Name Plate"],
+    ["x(4).3mf", "X"],
+    ["x.3mf(4)", "X"],
+    ["x.gcode.3mf", "X"],
+    ["Boing!+Frog", "Boing! Frog"],
     ["Model (2) of the bridge", "Model (2) of the bridge"],
   ])("titles a build the printer makes for %s as %s", (name, title) => {
     expect(readableTitle(name)).toBe(title);
