@@ -39,6 +39,8 @@ interface TagFieldProps {
 
 /** "N more" hides at least this many: fewer show in full. */
 const MIN_FOLDED = 4;
+/** After a press ends, how long the line waits for its click (iOS sends it a few tasks later) before it lets go. */
+const PICK_GRACE = 600;
 
 /**
  * Adding a tag (decision 0100): a quiet line that reads like the "for" line ("tag ___"), with the tags in use under it
@@ -71,23 +73,41 @@ export default function TagField({ uses, own, onAdd, onClose, fold, className }:
   useEffect(() => {
     input.current?.focus({ preventScroll: true });
   }, []);
+  // A pick holds the line from the chip's pointerdown until its click. On iOS the click, and the mousedown that moves the
+  // focus off the input (the chip has a tabindex), come a task or more after the pointerup, so the press cannot end
+  // at the pointerup: the hold ends at the click, or `PICK_GRACE` ms after the pointerup for a press that never
+  // becomes one (a mouse released off the chip, a touch that turned into a scroll), or at the next pointerdown anywhere.
+  const letGo = useRef<() => void>(() => {});
+  useEffect(() => () => letGo.current(), []);
   const pick = {
     // The pointerdown also keeps the focus here where the engine honours it; where it doesn't, `picking` holds the line.
     onPointerDown: (event: { preventDefault: () => void }) => {
+      letGo.current();
       picking.current = true;
       event.preventDefault();
-      // Wherever the press ends (a mouse released off the chip, a cancelled touch), not only on the chip. The click
-      // follows a pointerup on the chip at once; a press that ends elsewhere leaves the line open with the focus back in it.
-      const end = () => {
-        document.removeEventListener("pointerup", end, true);
-        document.removeEventListener("pointercancel", end, true);
-        setTimeout(() => {
-          picking.current = false;
-          input.current?.focus({ preventScroll: true });
-        }, 0);
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const stop = () => {
+        clearTimeout(timer);
+        document.removeEventListener("pointerup", ended, true);
+        document.removeEventListener("pointercancel", ended, true);
+        document.removeEventListener("pointerdown", release, true);
+        letGo.current = () => {};
       };
-      document.addEventListener("pointerup", end, true);
-      document.addEventListener("pointercancel", end, true);
+      // The hold ends, and the focus returns to the line if the pick did not close it.
+      const release = () => {
+        stop();
+        picking.current = false;
+        input.current?.focus({ preventScroll: true });
+      };
+      const ended = () => {
+        document.removeEventListener("pointerup", ended, true);
+        document.removeEventListener("pointercancel", ended, true);
+        timer = setTimeout(release, PICK_GRACE);
+      };
+      document.addEventListener("pointerup", ended, true);
+      document.addEventListener("pointercancel", ended, true);
+      document.addEventListener("pointerdown", release, true);
+      letGo.current = stop;
     },
   };
   const add = (tag: string) => {
@@ -148,6 +168,7 @@ export default function TagField({ uses, own, onAdd, onClose, fold, className }:
               count={fold === undefined ? use.count : undefined}
               {...pick}
               onClick={() => {
+                letGo.current();
                 picking.current = false;
                 onAdd(use.label);
                 onClose();
@@ -163,6 +184,8 @@ export default function TagField({ uses, own, onAdd, onClose, fold, className }:
               // Keeps the focus in the line, as a chip's tap does: "N more" is part of picking, not leaving it.
               {...pick}
               onClick={() => {
+                letGo.current();
+                picking.current = false;
                 setUnfolded(true);
                 input.current?.focus({ preventScroll: true });
               }}
