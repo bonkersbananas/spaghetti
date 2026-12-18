@@ -171,17 +171,23 @@ export function MoreChip({
   hidden,
   onClick,
   onPointerDown,
+  onPointerUp,
+  onPointerCancel,
 }: {
   hidden: number;
   onClick: () => void;
   /** A field's line that it belongs to keeps the focus (`TagField`'s offers). */
   onPointerDown?: (event: PointerEvent<HTMLButtonElement>) => void;
+  onPointerUp?: () => void;
+  onPointerCancel?: () => void;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
       onPointerDown={onPointerDown}
+      onPointerUp={onPointerUp}
+      onPointerCancel={onPointerCancel}
       className="pressable focus-ring touch-target text-small text-ink-soft hover:text-ink rounded-pill relative inline-flex h-9 shrink-0 items-center gap-1 px-2 font-semibold md:h-8"
     >
       {hidden} more
