@@ -376,7 +376,9 @@ test("picked filters lead the phone's chip row, and stay put when tapped", { tag
     const box = await chip.boundingBox();
     expect(box && box.x >= 0 && box.x + box.width <= view).toBe(true);
   }
-  // Tapping another chip doesn't shuffle the row.
+  // Tapping another chip doesn't shuffle the row. The people's chips come last, once the people have loaded:
+  // take the row after them, or the snapshot is short in a slower engine.
+  await expect(row.getByRole("button", { name: /By / })).not.toHaveCount(0);
   const before = await row.getByRole("button").allTextContents();
   await row.getByRole("button", { name: "Worked" }).click();
   await expect(row.getByRole("button", { pressed: true })).toHaveCount(3);
