@@ -160,6 +160,8 @@ test("opened directly, back goes to the list, by the control and by Escape", { t
   await expect(backControl(page, "Builds")).toBeVisible();
   await backControl(page, "Builds").click();
   await expect(page).toHaveURL(/\/builds$/);
+  // WebKit reports the URL before the page has landed: goto now would interrupt that navigation.
+  await expect(page.getByRole("heading", { level: 1, name: "Builds" })).toBeVisible();
 
   // A reload forgets where the page was opened from.
   await page.goto("/journal");
