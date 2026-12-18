@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { holdAnswer, killAndReopen, loseAnswer } from "./fixtures/answer-lost";
-import { signIn } from "./helpers";
+import { clearIdeas, signIn } from "./helpers";
 
 /**
  * Principle 7, the answer-lost case, part eight: what a page left kept on the device always ends (docs/decisions/0083),
@@ -15,6 +15,8 @@ test.beforeEach(async ({ page }) => {
 });
 test.afterEach(async ({ page }) => {
   if (!page.isClosed()) await page.unrouteAll({ behavior: "ignoreErrors" });
+  // Ideas made here would stay in this worker's database for whichever spec runs next (keyboard-lists counts its inbox).
+  await clearIdeas(page);
 });
 
 async function idea(page: Page, title: string) {
