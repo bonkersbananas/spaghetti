@@ -369,6 +369,9 @@ export const TextArea = forwardRef<HTMLTextAreaElement, TextAreaProps>(function 
             "font-display text-ink placeholder:text-ink-faint w-full bg-transparent font-semibold focus:shadow-none",
           appearance === "title" && (longTitle ? "text-headline-sm" : "text-headline"),
           appearance === "title" && borrowedPlaceholder && "max-md:placeholder-shown:text-title",
+          // An empty title is one short line (26 px with a borrowed name): padding it out to a 44 px tap, with the
+          // same margin taken back so nothing moves when the first letter goes in.
+          appearance === "title" && "max-md:placeholder-shown:-my-2.5 max-md:placeholder-shown:py-2.5",
           error && "shadow-ring-error focus:shadow-ring-error",
         )}
         {...props}
