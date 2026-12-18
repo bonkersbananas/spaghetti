@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { SEED_PASSWORD, SEED_USERS } from "../scripts/lib/local-app.ts";
 
 /**
@@ -136,4 +136,12 @@ export async function strandedScrollers(page: Page) {
     }
     return out;
   });
+}
+
+/**
+ * Waits until the arrow keys are on for the chip group holding `chip` (any one of its chips): lib/roving.ts loads
+ * its behaviour after the chips mount, and until then every chip is a Tab stop and the arrows do nothing.
+ */
+export async function rovingReady(chip: Locator) {
+  await expect(chip.locator("xpath=ancestor::*[@data-roved]")).toHaveCount(1);
 }

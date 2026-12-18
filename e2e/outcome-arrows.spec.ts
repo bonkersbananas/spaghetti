@@ -1,9 +1,11 @@
 import { expect, test } from "@playwright/test";
-import { clearIdeas, signIn } from "./helpers.ts";
+import { clearIdeas, rovingReady, signIn } from "./helpers.ts";
 
 /** "How did it go?": the arrow keys move between Worked, Partly and Spaghetti, as Tab does; Enter picks. */
 
-test.beforeEach(async ({ page }) => signIn(page));
+test.beforeEach(async ({ page }) => {
+  await signIn(page);
+});
 test.afterEach(async ({ page }) => clearIdeas(page));
 
 test("the arrow keys walk the outcome tiles as one Tab stop, and only Enter or Space answers", async ({ page }) => {
@@ -32,6 +34,7 @@ test("the arrow keys walk the outcome tiles as one Tab stop, and only Enter or S
   const partly = sheet.getByRole("radio", { name: "Partly" });
   const spaghetti = sheet.getByRole("radio", { name: "Spaghetti" });
   await expect(worked).toBeVisible();
+  await rovingReady(worked);
 
   // One Tab stop for the three, as a radio group has: the first tile while none is picked.
   await expect(worked).toHaveAttribute("tabindex", "0");

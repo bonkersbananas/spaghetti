@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
-import { clearIdeas, signIn } from "./helpers.ts";
+import { clearIdeas, rovingReady, signIn } from "./helpers.ts";
 
 /**
  * Arrow keys the standard way: a group of chips is one Tab stop and the arrows walk it; a pick list's arrows step
@@ -107,8 +107,8 @@ test("a chip group is one Tab stop and the arrows walk it without picking", asyn
   const material = sheet.getByRole("group", { name: "Material" });
   const pla = material.getByRole("button", { name: "PLA", exact: true });
   const plus = material.getByRole("button", { name: "PLA+", exact: true });
-  // The arrow keys attach after the sheet mounts (lib/roving.ts): the chips not in the Tab stop say it has.
-  await expect(plus).toHaveAttribute("tabindex", "-1");
+  // The arrow keys attach after the sheet mounts (lib/roving.ts): the group says when they have.
+  await rovingReady(pla);
   await pla.focus();
   await page.keyboard.press("ArrowRight");
   await expect(plus).toBeFocused();
@@ -142,6 +142,7 @@ test("a chip group is one Tab stop and the arrows walk it without picking", asyn
   // The colour swatches are one stop too, and the arrows pick one colour.
   const common = sheet.getByRole("radiogroup", { name: "Common colors" });
   const swatches = common.getByRole("radio");
+  await rovingReady(swatches.first());
   await swatches.first().focus();
   await page.keyboard.press("ArrowRight");
   await expect(swatches.nth(1)).toBeFocused();
@@ -166,6 +167,7 @@ test("filter chips: one Tab stop, arrows move the focus without toggling", async
   const chip = page.getByRole("button", { name: "Only failures" });
   await expect(chip).toBeVisible();
   const group = page.getByRole("group").filter({ has: chip }).first();
+  await rovingReady(chip);
   const count = await group.locator("[data-roving]").count();
   expect(count).toBeGreaterThan(1);
   const stops = await group
@@ -268,6 +270,7 @@ test("Set the weight: the arrows look around and save nothing; Space picks", asy
   const sheet = page.getByRole("dialog", { name: "Set the weight" });
   await expect(sheet).toBeVisible();
   // The sheet's first focus is on its first chip: walking from there, to both ends and past Other, saves nothing.
+  await rovingReady(sheet.locator("[data-roving]").first());
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("End");
   await page.keyboard.press("ArrowLeft");
@@ -287,6 +290,7 @@ test("the spool page's colours: arrowing through the swatches keeps a custom col
   const common = page.getByRole("radiogroup", { name: "Common colors" });
   await expect(common).toBeVisible();
   const swatches = common.getByRole("radio");
+  await rovingReady(swatches.first());
   await swatches.first().focus();
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("End");
