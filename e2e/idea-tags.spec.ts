@@ -189,3 +189,48 @@ test("the model chips count what they leave under a tag, and a chip at 0 says wh
   await page.getByRole("button", { name: /^Kitchen, 0/ }).click();
   await expect(page.getByText(/Every idea tagged Kitchen has a model/)).toBeVisible();
 });
+
+// iOS Safari moves the focus (or drops the keyboard) on a tap even when pointerdown was cancelled: the input blurs
+// before the chip's click. Forced here by blurring on the chip's pointerdown, as engines that behave that way do.
+async function blurOnChipPointerdown(page: Page) {
+  await page.evaluate(() => {
+    document.addEventListener("pointerdown", (event) => {
+      if ((event.target as HTMLElement).closest('[aria-label="Tags in use"] button')) {
+        (document.activeElement as HTMLElement | null)?.blur();
+      }
+    });
+  });
+}
+
+test("a suggested tag chip adds its tag even when the focus leaves the line before its click @phone", async ({
+  page,
+  hasTouch,
+}) => {
+  await makeIdea(page, "Badge holder", ["40C3"]);
+  const id = await makeIdea(page, "Lanyard clip");
+  await page.goto(`/ideas/${id}`);
+  await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("Lanyard clip");
+  await page.getByRole("button", { name: "Tag", exact: true }).click();
+  const chip = page.getByRole("group", { name: "Tags in use" }).getByRole("button", { name: /^40C3/ });
+  await expect(chip).toBeVisible();
+  await blurOnChipPointerdown(page);
+  await (hasTouch ? chip.tap() : chip.click());
+  await expect(page.getByRole("button", { name: "Take off 40C3" })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "tag", exact: true })).toHaveCount(0);
+  await expect.poll(() => tagsOnServer(page, id)).toEqual(["40C3"]);
+});
+
+test("in the capture sheet too @phone", async ({ page, hasTouch }) => {
+  await makeIdea(page, "Badge holder", ["40C3"]);
+  await page.goto("/ideas");
+  await expect(page.getByText("Badge holder", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "New idea" }).first().click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByRole("textbox", { name: "Note" }).fill("Lanyard clip that spins");
+  await sheet.getByRole("button", { name: "Tag", exact: true }).click();
+  const chip = sheet.getByRole("group", { name: "Tags in use" }).getByRole("button", { name: /^40C3/ });
+  await expect(chip).toBeVisible();
+  await blurOnChipPointerdown(page);
+  await (hasTouch ? chip.tap() : chip.click());
+  await expect(sheet.getByRole("button", { name: "Take off 40C3" })).toBeVisible();
+});

@@ -48,6 +48,9 @@ const MIN_FOLDED = 4;
 export default function TagField({ uses, own, onAdd, onClose, fold, className }: TagFieldProps) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
+  // A chip is being pressed: the input may lose the focus (iOS Safari moves it, or drops the keyboard, on the tap) but the
+  // line stays until the chip's click. Cleared when the finger lifts or is cancelled.
+  const picking = useRef(false);
   const [typed, setTyped] = useState("");
   const limitId = useId();
   // The limit is said before it bites: the field stops at it, so the last few characters show how many are left.
@@ -68,6 +71,25 @@ export default function TagField({ uses, own, onAdd, onClose, fold, className }:
   useEffect(() => {
     input.current?.focus({ preventScroll: true });
   }, []);
+  const pick = {
+    // The pointerdown also keeps the focus here where the engine honours it; where it doesn't, `picking` holds the line.
+    onPointerDown: (event: { preventDefault: () => void }) => {
+      picking.current = true;
+      event.preventDefault();
+      // Wherever the press ends (a mouse released off the chip, a cancelled touch), not only on the chip. The click
+      // follows a pointerup on the chip at once; a press that ends elsewhere leaves the line open with the focus back in it.
+      const end = () => {
+        document.removeEventListener("pointerup", end, true);
+        document.removeEventListener("pointercancel", end, true);
+        setTimeout(() => {
+          picking.current = false;
+          input.current?.focus({ preventScroll: true });
+        }, 0);
+      };
+      document.addEventListener("pointerup", end, true);
+      document.addEventListener("pointercancel", end, true);
+    },
+  };
   const add = (tag: string) => {
     const known = uses.find((use) => use.key === tagKey(tag));
     onAdd(known?.label ?? cleanTag(tag));
@@ -103,8 +125,10 @@ export default function TagField({ uses, own, onAdd, onClose, fold, className }:
             setTyped("");
           }}
           onBlur={() => {
-            // A chip under it takes the tap (its pointerdown keeps the focus here). Anywhere else closes it, and what was
-            // typed is added, never lost.
+            // A chip being pressed takes the tap: the line stays for its click (nothing typed is lost: the chip adds its
+            // tag and what was typed stays in the field till then). Anywhere else closes it, and what was typed is
+            // added, never lost.
+            if (picking.current) return;
             if (tagKey(typed)) add(typed);
             onClose();
           }}
@@ -122,8 +146,9 @@ export default function TagField({ uses, own, onAdd, onClose, fold, className }:
               key={use.key}
               // Folded (capture's recent first) the counts would read as a shuffled ranking: none.
               count={fold === undefined ? use.count : undefined}
-              onPointerDown={(event) => event.preventDefault()}
+              {...pick}
               onClick={() => {
+                picking.current = false;
                 onAdd(use.label);
                 onClose();
               }}
@@ -136,7 +161,7 @@ export default function TagField({ uses, own, onAdd, onClose, fold, className }:
             <MoreChip
               hidden={hidden}
               // Keeps the focus in the line, as a chip's tap does: "N more" is part of picking, not leaving it.
-              onPointerDown={(event) => event.preventDefault()}
+              {...pick}
               onClick={() => {
                 setUnfolded(true);
                 input.current?.focus({ preventScroll: true });
