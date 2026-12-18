@@ -102,18 +102,26 @@ function Shopping() {
   const tick = (item: ShoppingItem, next: boolean, name: string) => {
     keepFocusOnTick();
     void setBought(queryClient, item, next, me?.id ?? null);
-    // Bought sits below the list on a phone and beside it on a laptop: the undo is in the toast, where the thumb is.
-    const order = toBuy.map((thing) => thing.id);
     // Ticked again the other way by hand: the "bought" toast's Undo has nothing left to undo.
     if (!next && tickedToast.current === item.id) toast.dismiss("shopping-tick");
-    if (next && canEdit()) {
-      tickedToast.current = item.id;
-      // One line, so it covers no more of the list than it must, right where the thumb ticks next.
-      toast.undo(`${shortName(name)} bought`, {
-        id: "shopping-tick",
-        onUndo: () => void untick(queryClient, item.id, order, me?.id ?? null),
-      });
-    }
+  };
+  // The "bought" toast comes with the tap, while the row still waits its short pause: its Undo then just takes the tick
+  // back; once the tick has gone out, it puts the thing back where it was (below the list on a phone, beside it on a
+  // laptop: the undo is in the toast, where the thumb is).
+  const pending = (item: ShoppingItem, name: string, cancel: () => boolean) => {
+    if (!canEdit()) return;
+    const order = toBuy.map((thing) => thing.id);
+    tickedToast.current = item.id;
+    // One line, so it covers no more of the list than it must, right where the thumb ticks next.
+    toast.undo(`${shortName(name)} bought`, {
+      id: "shopping-tick",
+      onUndo: () => {
+        if (!cancel()) void untick(queryClient, item.id, order, me?.id ?? null);
+      },
+    });
+  };
+  const unpended = (item: ShoppingItem) => {
+    if (tickedToast.current === item.id) toast.dismiss("shopping-tick");
   };
   const toMatch = useToMatch(toBuy);
   const [matching, setMatching] = useState(false);
@@ -165,7 +173,14 @@ function Shopping() {
           {isPending && !data ? (
             <Skeleton className="h-60 w-full rounded-lg" aria-hidden />
           ) : toBuy.length ? (
-            <ToBuyList items={toBuy} readOnly={readOnly} onTick={tick} onOpen={setOpenId} />
+            <ToBuyList
+              items={toBuy}
+              readOnly={readOnly}
+              onTick={tick}
+              onPending={pending}
+              onUnpended={unpended}
+              onOpen={setOpenId}
+            />
           ) : bought.length ? (
             <p className="text-body text-ink-soft">Nothing left to buy. Add the next thing when you run low.</p>
           ) : (
@@ -318,11 +333,15 @@ function ToBuyList({
   items,
   readOnly,
   onTick,
+  onPending,
+  onUnpended,
   onOpen,
 }: {
   items: ShoppingItem[];
   readOnly: boolean;
   onTick: (item: ShoppingItem, bought: boolean, name: string) => void;
+  onPending: (item: ShoppingItem, name: string, cancel: () => boolean) => void;
+  onUnpended: (item: ShoppingItem) => void;
   onOpen: (id: string) => void;
 }) {
   const queryClient = useQueryClient();
@@ -395,6 +414,8 @@ function ToBuyList({
                 setSaid(`${name}, now ${at + 1} of ${order.length}.`);
               }}
               onTick={(next, name) => onTick(item, next, name)}
+              onPending={(name, cancel) => onPending(item, name, cancel)}
+              onUnpended={() => onUnpended(item)}
               onOpen={() => onOpen(id)}
             />
           );
@@ -420,6 +441,8 @@ interface ToBuyRowProps {
   onDragEnd: () => void;
   onMove: (step: -1 | 1, name: string) => void;
   onTick: (bought: boolean, name: string) => void;
+  onPending: (name: string, cancel: () => boolean) => void;
+  onUnpended: () => void;
   onOpen: () => void;
 }
 
@@ -436,6 +459,8 @@ function ToBuyRow({
   onDragEnd,
   onMove,
   onTick,
+  onPending,
+  onUnpended,
   onOpen,
 }: ToBuyRowProps) {
   const controls = useDragControls();
@@ -460,6 +485,8 @@ function ToBuyRow({
         lifted={lifted}
         last={last}
         onTick={onTick}
+        onPending={onPending}
+        onUnpended={onUnpended}
         onOpen={onOpen}
         handle={
           sortable ? (

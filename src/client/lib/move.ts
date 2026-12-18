@@ -3,6 +3,7 @@ import type { CommentsResponse } from "@shared/comments";
 import { MAX_TAGS } from "@shared/idea-tags";
 import { movedText, withMoved, withoutMoved } from "@shared/move";
 import type { QueryClient } from "@tanstack/react-query";
+import { useSyncExternalStore } from "react";
 import { toast } from "@/components/ui/Toast";
 import { couldnt } from "@/lib/couldnt";
 import { ApiError, api } from "./api";
@@ -10,14 +11,35 @@ import { type ItemView, insertCachedItem, patchCachedItem } from "./items";
 import { canEdit } from "./read-only";
 import { forgetItem, itemName } from "./recent";
 
+/** Said wherever an idea with talk can't join a build: disabled row, tray line, and the refusal toast. */
+export const MOVE_STAYS = "Can't join a build: comments and reactions stay with the idea.";
+
 /** Why an idea can't be moved into a build right now, or null when it can. */
 export function whyNotMove(queryClient: QueryClient, item: ItemView): string | null {
   if (item.stage !== "idea") return "Only an idea that hasn't been started moves.";
   if (item.pending || item.photos.some((photo) => photo.upload))
     return "It is still on its way. Try again in a moment.";
   const talked = queryClient.getQueryData<CommentsResponse>(["comments", item.id])?.comments.length;
-  if (talked || item.reactions?.length) return "It has comments or reactions, which stay with the idea.";
+  if (talked || item.reactions?.length) return MOVE_STAYS;
   return null;
+}
+
+/** The reason said short, under a disabled "Add to a build": the long one stays for the toast of a try that slips through. */
+export function shortWhyNotMove(why: string): string {
+  if (why === MOVE_STAYS) return why;
+  if (why.startsWith("It is still on its way")) return "Still on its way.";
+  return "Already started.";
+}
+
+/** `whyNotMove`, kept up to date: the thread's copy changes as comments come in (it isn't fetched here). */
+export function useWhyNotMove(queryClient: QueryClient, item: ItemView): string | null {
+  // Only watches the cache (the thread's own query fills it). Not a useQuery on its key: an observer without the thread's
+  // queryFn could replace it and break the thread's refetches.
+  useSyncExternalStore(
+    (notify) => queryClient.getQueryCache().subscribe(notify),
+    () => queryClient.getQueryData<CommentsResponse>(["comments", item.id]),
+  );
+  return whyNotMove(queryClient, item);
 }
 
 interface Target {

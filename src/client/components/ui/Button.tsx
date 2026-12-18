@@ -89,7 +89,9 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
         IconComponent && <IconComponent size={iconSizes[size]} weight="bold" className="shrink-0" aria-hidden />
       )}
       {children}
-      {shortcut && <Kbd keys={shortcut} tone={variant === "primary" ? "onAccent" : "default"} className="ml-1" />}
+      {shortcut && !disabled && (
+        <Kbd keys={shortcut} tone={variant === "primary" ? "onAccent" : "default"} className="ml-1" />
+      )}
     </button>
   );
 });

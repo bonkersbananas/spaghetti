@@ -15,8 +15,9 @@ import { Popover, PopoverClose } from "@/components/ui/Popover";
 import { Sheet } from "@/components/ui/Sheet";
 import { toast } from "@/components/ui/Toast";
 import { archiveIdea } from "@/lib/archive";
+import { cn } from "@/lib/cn";
 import { deleteItem, type ItemView } from "@/lib/items";
-import { whyNotMove } from "@/lib/move";
+import { shortWhyNotMove, whyNotMove } from "@/lib/move";
 import { sessionQuery } from "@/lib/queries";
 import { canEdit } from "@/lib/read-only";
 import { useIsDesktop } from "@/lib/use-media-query";
@@ -90,6 +91,8 @@ export function CardMenu({
       }, 50);
     };
   };
+  // Refused anyway, so shown disabled with its short reason instead of offered (what the thread holds is known once it has loaded).
+  const notMovable = whyNotMove(queryClient, item);
   const actions = (
     <div className="flex flex-col">
       {menu.onBringBack ? (
@@ -127,17 +130,21 @@ export function CardMenu({
       )}
       {!menu.onBringBack && (
         <MenuRow
+          disabled={!!notMovable}
           onSelect={() => {
             const why = whyNotMove(queryClient, item);
             if (why) return toast.message("It stays where it is", why);
             setMoveAsked(true);
             setMoving("open");
           }}
-          className={row}
+          className={notMovable ? cn(row, "items-start py-3") : row}
           close={isDesktop ? undefined : () => setOpen(false)}
         >
-          <MoveIntoIcon size={20} aria-hidden />
-          Add to a build…
+          <MoveIntoIcon size={20} aria-hidden className={notMovable ? "mt-0.5" : undefined} />
+          <span className="min-w-0">
+            Add to a build…
+            {notMovable && <span className="text-small text-ink-faint block">{shortWhyNotMove(notMovable)}</span>}
+          </span>
         </MenuRow>
       )}
       {menu.canArchive && (
@@ -239,17 +246,21 @@ function MenuRow({
   onSelect,
   close,
   className,
+  disabled,
   children,
 }: {
   onSelect: () => void;
   close?: () => void;
   className: string;
+  /** Can't be done now: faint, and it does nothing (the row's own words say why). */
+  disabled?: boolean;
   children: ReactNode;
 }) {
   const button = (
     <button
       type="button"
-      className={className}
+      className={cn(className, "disabled:text-ink-ghost disabled:pointer-events-none")}
+      disabled={disabled}
       onClick={() => {
         onSelect();
         close?.();

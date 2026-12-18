@@ -118,3 +118,42 @@ test("the A key opens the picker on desktop; an idea with a comment stays", asyn
   await expect(page.getByText("It stays where it is")).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
+
+test("an idea with a comment shows Add to a build disabled with its reason, on the page and in the menu", {
+  tag: "@phone",
+}, async ({ page, isMobile }) => {
+  const { ideaId } = await seed(page);
+  await page.request.post(`/api/items/${ideaId}/comments`, {
+    headers: headers(page),
+    data: { id: crypto.randomUUID(), body: "Looks warped" },
+  });
+  await page.goto(`/ideas/${ideaId}`);
+  await expect(page.getByText("Looks warped")).toBeVisible();
+  const button = page.getByRole("button", { name: "Add to a build" }).filter({ visible: true });
+  await expect(button).toBeDisabled();
+  if (isMobile)
+    await expect(
+      page.locator("[data-action-bar]").getByText("Can't join a build: comments and reactions stay with the idea."),
+    ).toBeVisible();
+  if (isMobile) {
+    // The room kept at the page's end (and the toasts' offset) grows with the note's line, so nothing hides behind the tray.
+    const room = await page.evaluate(() => ({
+      bar: document.querySelector("[data-action-bar]")?.getBoundingClientRect().height ?? 0,
+      spacer: document.querySelector("div.h-actionbar")?.getBoundingClientRect().height ?? 0,
+    }));
+    expect(room.spacer).toBeGreaterThanOrEqual(room.bar - 1);
+  } else await expect(page.getByText("Can't join a build: comments and reactions stay with the idea.")).toBeVisible();
+  if (!isMobile) await expect(button).toHaveAccessibleDescription(/Can't join a build/);
+
+  // The list's menu knows about reactions at once.
+  await page.request.put(`/api/items/${ideaId}/reactions/love`, { headers: headers(page) });
+  await page.goto("/ideas");
+  await page
+    .getByRole("button", { name: /^Options for/ })
+    .filter({ visible: true })
+    .first()
+    .click();
+  const row = page.getByRole("button", { name: /Add to a build…/ });
+  await expect(row).toBeDisabled();
+  await expect(row).toContainText("Can't join a build: comments and reactions stay with the idea.");
+});

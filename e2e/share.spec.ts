@@ -100,6 +100,9 @@ test("a share made with no connection waits in the outbox and lands when it's ba
   const sheet = page.getByRole("dialog", { name: "Into the pot" });
   await expect(sheet).toBeVisible();
   expect(await serverIdeas(page).catch(() => [])).toHaveLength(0);
+  // It doesn't claim what isn't true: the idea waits on this device, as the offline strip says too.
+  await expect(sheet.getByText("Waiting to send")).toBeVisible();
+  await expect(sheet.getByText("Saved to your ideas")).toHaveCount(0);
 
   await context.setOffline(false);
   await expect.poll(async () => (await serverIdeas(page)).length).toBe(1);

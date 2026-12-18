@@ -118,8 +118,8 @@ export const toast = {
       import("./DelightIcon"),
     ),
   /** A toast with one action, such as "View" after saving from another screen. */
-  action: (message: string, action: { label: string; onClick: () => void }, description?: string) =>
-    show((t) => t(message, { description, action })),
+  action: (message: string, action: { label: string; onClick: () => void }, description?: string, id?: string) =>
+    show((t) => t(message, { description, action, id })),
   /**
    * A quiet offer that stays until answered: the words on a full-width line, one action and "Not now" in a row
    * beneath (the person's choice; the caller never repeats it).

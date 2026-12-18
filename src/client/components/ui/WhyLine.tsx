@@ -9,6 +9,7 @@ interface WhyLineProps {
   /** At most one quiet way to change it, the line's last sentence ("Not this build?"). */
   action?: { label: string; onClick: () => void; disabled?: boolean };
   className?: string;
+  id?: string;
 }
 
 /**
@@ -18,9 +19,9 @@ interface WhyLineProps {
  * build says where from, as `ClaudeLine` does for what Claude says unasked. It wraps under its glyph; the action never
  * breaks inside.
  */
-export function WhyLine({ icon: Glyph, children, action, className }: WhyLineProps) {
+export function WhyLine({ icon: Glyph, children, action, className, id }: WhyLineProps) {
   return (
-    <p className={cn("text-small text-ink-faint flex items-start gap-1.5 text-pretty", className)}>
+    <p id={id} className={cn("text-small text-ink-faint flex items-start gap-1.5 text-pretty", className)}>
       <Glyph size={14} aria-hidden className="mt-0.5 shrink-0 md:mt-px" />
       <span className="min-w-0">
         {children}

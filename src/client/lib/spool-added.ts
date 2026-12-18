@@ -29,3 +29,6 @@ export function useSpoolJustAdded(): string | null {
     () => null,
   );
 }
+
+/** The id of the "Added to the pantry" toast for a spool: its own page takes the toast away when it opens. */
+export const addedToastId = (spoolId: string) => `spool-added-${spoolId}`;
