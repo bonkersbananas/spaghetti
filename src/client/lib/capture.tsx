@@ -477,7 +477,9 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
             failureTags: target.failureTags?.length ? target.failureTags : attempt.failureTags,
             successNotes: attempt.successNotes,
           };
-          void attemptSaves().then(({ queueFinish }) => queueFinish(itemId, attempt, finish));
+          void attemptSaves()
+            .then(({ queueFinish }) => queueFinish(itemId, attempt, finish))
+            .catch((error) => couldnt(error, "Couldn't save that finish", "Open the build and answer it there."));
           setDraft("");
           setDraftTags([]);
           clearPhotos();
