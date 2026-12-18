@@ -190,16 +190,28 @@ test("the model chips count what they leave under a tag, and a chip at 0 says wh
   await expect(page.getByText(/Every idea tagged Kitchen has a model/)).toBeVisible();
 });
 
-// iOS Safari moves the focus (or drops the keyboard) on a tap even when pointerdown was cancelled: the input blurs
-// before the chip's click. Forced here by blurring on the chip's pointerdown, as engines that behave that way do.
-async function blurOnChipPointerdown(page: Page) {
-  await page.evaluate(() => {
-    document.addEventListener("pointerdown", (event) => {
-      if ((event.target as HTMLElement).closest('[aria-label="Tags in use"] button')) {
+// iOS Safari's order: pointerdown, pointerup, then a task or more later the synthetic mousedown moves the focus (the chip
+// has a tabindex), so the input blurs, and only then comes the click. Modelled here: the native click is held back, and
+// 40 ms after the pointerup the input blurs and 150 ms later the click is sent (past the line's collapse).
+async function iosOrder(page: Page, chips = '[aria-label="Tags in use"] button') {
+  await page.evaluate((selector) => {
+    document.addEventListener(
+      "click",
+      (event) => {
+        if (event.isTrusted && (event.target as HTMLElement).closest(selector)) event.stopImmediatePropagation();
+      },
+      true,
+    );
+    document.addEventListener("pointerup", (event) => {
+      const chip = (event.target as HTMLElement).closest<HTMLElement>(selector);
+      if (!chip) return;
+      setTimeout(() => {
         (document.activeElement as HTMLElement | null)?.blur();
-      }
+        // A line that closes lets go of its chips after a short collapse: the click must come after that.
+        setTimeout(() => chip.click(), 150);
+      }, 40);
     });
-  });
+  }, chips);
 }
 
 test("a suggested tag chip adds its tag even when the focus leaves the line before its click @phone", async ({
@@ -213,7 +225,7 @@ test("a suggested tag chip adds its tag even when the focus leaves the line befo
   await page.getByRole("button", { name: "Tag", exact: true }).click();
   const chip = page.getByRole("group", { name: "Tags in use" }).getByRole("button", { name: /^40C3/ });
   await expect(chip).toBeVisible();
-  await blurOnChipPointerdown(page);
+  await iosOrder(page);
   await (hasTouch ? chip.tap() : chip.click());
   await expect(page.getByRole("button", { name: "Take off 40C3" })).toBeVisible();
   await expect(page.getByRole("textbox", { name: "tag", exact: true })).toHaveCount(0);
@@ -230,7 +242,39 @@ test("in the capture sheet too @phone", async ({ page, hasTouch }) => {
   await sheet.getByRole("button", { name: "Tag", exact: true }).click();
   const chip = sheet.getByRole("group", { name: "Tags in use" }).getByRole("button", { name: /^40C3/ });
   await expect(chip).toBeVisible();
-  await blurOnChipPointerdown(page);
+  await iosOrder(page);
   await (hasTouch ? chip.tap() : chip.click());
   await expect(sheet.getByRole("button", { name: "Take off 40C3" })).toBeVisible();
+});
+
+test("'N more' unfolds in the capture sheet in the iOS order, and a chip released off itself keeps the line @phone", async ({
+  page,
+  hasTouch,
+}) => {
+  for (const tag of ["Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot", "Golf", "Hotel", "India", "Juliet"]) {
+    await makeIdea(page, `Idea ${tag}`, [tag]);
+  }
+  await page.goto("/ideas");
+  await expect(page.getByText("Idea Alpha", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "New idea" }).first().click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByRole("button", { name: "Tag", exact: true }).click();
+  const field = sheet.getByRole("textbox", { name: "tag", exact: true });
+  const more = sheet.getByRole("button", { name: /\d+ more/ });
+  await expect(more).toBeVisible();
+  const before = await sheet.getByRole("group", { name: "Tags in use" }).getByRole("button").count();
+  await iosOrder(page);
+  await (hasTouch ? more.tap() : more.click());
+  await expect(field).toBeVisible();
+  await expect(sheet.getByRole("group", { name: "Tags in use" }).getByRole("button")).not.toHaveCount(before);
+  // A mouse pressed on a chip and released elsewhere: the line stays, and takes the focus back.
+  if (!hasTouch) {
+    const chip = sheet.getByRole("group", { name: "Tags in use" }).getByRole("button").first();
+    const box = (await chip.boundingBox()) as { x: number; y: number; width: number; height: number };
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2, box.y - 60);
+    await page.mouse.up();
+    await expect(field).toBeFocused();
+  }
 });
