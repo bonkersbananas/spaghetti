@@ -765,11 +765,26 @@ export function bridgeTitle(name: string): string | null {
 }
 
 function titleFrom(name: string, plus: boolean): string | null {
-  let last = lastPart(name).replace(/\.(gcode\.3mf|3mf|gcode|bgcode|stl|step|stp|obj)$/i, "");
-  // Model sites name words with '+', and the printer's name for "x.3mf" can come as "x+3+mf": that tail is the ending.
-  if (plus) last = last.replace(/(\+gcode)?\+3\+?mf$/i, "").replace(/(?<=[^\s+])\+(?=[^\s+])/g, " ");
+  const copies = /(\s*\(\d+\))+\s*$/;
+  let last = lastPart(name);
+  if (plus) {
+    // Copy numbers, the real extension and the '+' ending come in any order ("x+3mf(4)", "x(4).3mf", "x.3mf(4)"):
+    // peel them off the end until none is left. Model sites name words with '+', and the printer's name for "x.3mf"
+    // can come as "x+3+mf": that tail is the ending.
+    for (let round = 0; round < 4; round++) {
+      const before = last;
+      last = last
+        .replace(copies, "")
+        .replace(/\.(gcode\.3mf|3mf|gcode|bgcode|stl|step|stp|obj)$/i, "")
+        .replace(/(\+gcode)?\+3\+?mf$/i, "");
+      if (last === before) break;
+    }
+    last = last.replace(/(?<=[^\s+])\+(?=[^\s+])/g, " ");
+  } else {
+    last = last.replace(/\.(gcode\.3mf|3mf|gcode|bgcode|stl|step|stp|obj)$/i, "");
+  }
   const words = last
-    .replace(/(\s*\(\d+\))+\s*$/, "")
+    .replace(copies, "")
     .replace(/[-_\s]+/g, " ")
     .trim();
   return words ? words.charAt(0).toLocaleUpperCase() + words.slice(1) : null;
