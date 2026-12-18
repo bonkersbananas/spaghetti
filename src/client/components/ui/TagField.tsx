@@ -76,17 +76,19 @@ export default function TagField({ uses, own, onAdd, onClose, fold, className }:
     onPointerDown: (event: { preventDefault: () => void }) => {
       picking.current = true;
       event.preventDefault();
+      // Wherever the press ends (a mouse released off the chip, a cancelled touch), not only on the chip. The click
+      // follows a pointerup on the chip at once; a press that ends elsewhere leaves the line open with the focus back in it.
+      const end = () => {
+        document.removeEventListener("pointerup", end, true);
+        document.removeEventListener("pointercancel", end, true);
+        setTimeout(() => {
+          picking.current = false;
+          input.current?.focus({ preventScroll: true });
+        }, 0);
+      };
+      document.addEventListener("pointerup", end, true);
+      document.addEventListener("pointercancel", end, true);
     },
-    // The click follows the pointerup at once (and closes the line or keeps it); a press that ends elsewhere leaves
-    // the line open with the focus back in it.
-    onPointerUp: () => release(),
-    onPointerCancel: () => release(),
-  };
-  const release = () => {
-    setTimeout(() => {
-      picking.current = false;
-      input.current?.focus({ preventScroll: true });
-    }, 0);
   };
   const add = (tag: string) => {
     const known = uses.find((use) => use.key === tagKey(tag));
