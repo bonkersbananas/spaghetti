@@ -40,8 +40,7 @@ export function checkWebhookUrl(env: Env, raw: string): URL | null {
 }
 
 export type Outcome =
-  | { ok: true; status: number }
-  | { ok: false; status: number | null; error: string; final?: boolean };
+  { ok: true; status: number } | { ok: false; status: number | null; error: string; final?: boolean };
 
 /**
  * One POST. Refuses what shouldn't be reached (a private address, now or after DNS changed), doesn't follow

@@ -9,13 +9,7 @@ import { findLinks } from "./links.ts";
 import { mirrorSource } from "./mirrors.ts";
 
 export type ModelMarkSite =
-  | "makerworld"
-  | "printables"
-  | "thingiverse"
-  | "thangs"
-  | "cults3d"
-  | "myminifactory"
-  | "crealitycloud";
+  "makerworld" | "printables" | "thingiverse" | "thangs" | "cults3d" | "myminifactory" | "crealitycloud";
 
 export interface ModelMark {
   /** A model page on a known site, or a direct link to a model file. */

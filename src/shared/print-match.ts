@@ -127,9 +127,7 @@ export interface ScoredCandidate {
 
 /** Where a print goes: straight into one build, a few to choose from, or none that fits. */
 export type Placement =
-  | { kind: "match"; best: ScoredCandidate }
-  | { kind: "ask"; suggestions: ScoredCandidate[] }
-  | { kind: "none" };
+  { kind: "match"; best: ScoredCandidate } | { kind: "ask"; suggestions: ScoredCandidate[] } | { kind: "none" };
 
 /** The points each reason is worth. A name and a fresh start (70) is a match; a name alone (60) asks. */
 export const POINTS = {
