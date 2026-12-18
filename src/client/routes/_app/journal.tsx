@@ -30,16 +30,10 @@ import { useVia } from "@/lib/agents-query";
 import { askingAttempts, printingAttempts } from "@/lib/builds";
 import { cn } from "@/lib/cn";
 import { useOnline } from "@/lib/connection";
+import { readFilters } from "@/lib/filters";
 import { useHotkeys } from "@/lib/hotkeys";
 import { useBuilds } from "@/lib/items";
-import {
-  type Filters as FilterValues,
-  filterParams,
-  hasFilters,
-  journalQuery,
-  readFilters,
-  summaryQuery,
-} from "@/lib/journal";
+import { type Filters as FilterValues, filterParams, hasFilters, journalQuery, summaryQuery } from "@/lib/journal";
 import { scrollBehavior } from "@/lib/motion";
 import { peopleQuery } from "@/lib/queries";
 import { useAfterPaint, useIsDesktop } from "@/lib/use-media-query";

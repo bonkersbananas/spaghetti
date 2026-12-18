@@ -1,32 +1,9 @@
 import type { FacetsResponse, JournalResponse, JournalSummaryResponse } from "@shared/api";
-import { OUTCOME_FILTERS, type OutcomeFilter } from "@shared/outcomes";
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 import { api } from "./api";
+import type { Filters } from "./filters";
 
-/** What the journal and search can be narrowed to. Kept in the URL. */
-export interface Filters {
-  outcome?: OutcomeFilter;
-  /** A filament type, uppercase: "PETG". */
-  material?: string;
-  /** A username: "sam". */
-  person?: string;
-  /** A failure tag or success note slug (search only). */
-  tag?: string;
-}
-
-/** Reads filters from a URL's search params, dropping anything unknown. */
-export function readFilters(search: Record<string, unknown>): Filters {
-  const text = (value: unknown, max = 48) =>
-    typeof value === "string" && value.trim() && value.length <= max ? value.trim() : undefined;
-  const outcome = OUTCOME_FILTERS.find((value) => value === search.outcome);
-  const tag = text(search.tag);
-  return {
-    ...(outcome ? { outcome } : {}),
-    ...(text(search.material) ? { material: text(search.material)?.toUpperCase() } : {}),
-    ...(text(search.person) ? { person: text(search.person) } : {}),
-    ...(tag && /^[a-z0-9-]+$/.test(tag) ? { tag } : {}),
-  };
-}
+export type { Filters } from "./filters";
 
 export const hasFilters = (filters: Filters) =>
   !!(filters.outcome || filters.material || filters.person || filters.tag);

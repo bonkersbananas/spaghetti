@@ -1,7 +1,5 @@
 import { type RefObject, useEffect } from "react";
 
-const ITEM = "[data-roving]";
-
 /**
  * A group of chips is one Tab stop, and the arrow keys walk its chips (roving tabindex): a row of fourteen materials
  * no longer costs fourteen Tabs. Chips opt in with `data-roving` (`ToggleChip` has it), so a group's other controls
@@ -12,60 +10,16 @@ export function useRoving(ref: RefObject<HTMLElement | null>, present = true) {
   useEffect(() => {
     const group = ref.current;
     if (!group || !present) return;
-    let stop: HTMLElement | null = null;
-    const items = () => [...group.querySelectorAll<HTMLElement>(ITEM)].filter((el) => !el.hasAttribute("disabled"));
-    const apply = () => {
-      const all = items();
-      if (!stop?.isConnected || !all.includes(stop))
-        stop =
-          all.find((el) => el.ariaPressed === "true" || el.getAttribute("aria-checked") === "true") ?? all[0] ?? null;
-      for (const el of all) el.tabIndex = el === stop ? 0 : -1;
-    };
-    const onFocusIn = (event: FocusEvent) => {
-      const target = event.target as HTMLElement;
-      if (target.matches(ITEM)) {
-        stop = target;
-        apply();
-      }
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement;
-      if (!target.matches(ITEM) || event.altKey || event.metaKey || event.ctrlKey) return;
-      const all = items();
-      const at = all.indexOf(target);
-      const to =
-        event.key === "ArrowRight" || event.key === "ArrowDown"
-          ? at + 1
-          : event.key === "ArrowLeft" || event.key === "ArrowUp"
-            ? at - 1
-            : event.key === "Home"
-              ? 0
-              : event.key === "End"
-                ? all.length - 1
-                : -1;
-      if (to < 0 || event.defaultPrevented) return;
-      // The ends hold: no wrapping around.
-      event.preventDefault();
-      const next = all[Math.min(all.length - 1, to)];
-      if (!next || next === target) return;
-      stop = next;
-      apply();
-      next.focus();
-    };
-    apply();
-    const observer = new MutationObserver(apply);
-    observer.observe(group, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ["aria-pressed", "aria-checked", "disabled"],
+    // The behaviour (lib/roving-group.ts) loads after the first draw: a group's chips are drawn at once, only their
+    // Tab stops and arrow keys wait for it, and the code is shared by first-load chips and lazy sheets alike.
+    let stop: (() => void) | undefined;
+    let gone = false;
+    void import("./roving-group").then(({ rove }) => {
+      if (!gone) stop = rove(group);
     });
-    group.addEventListener("focusin", onFocusIn);
-    group.addEventListener("keydown", onKeyDown);
     return () => {
-      observer.disconnect();
-      group.removeEventListener("focusin", onFocusIn);
-      group.removeEventListener("keydown", onKeyDown);
+      gone = true;
+      stop?.();
     };
   }, [ref, present]);
 }
