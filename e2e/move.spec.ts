@@ -132,8 +132,18 @@ test("an idea with a comment shows Add to a build disabled with its reason, on t
   const button = page.getByRole("button", { name: "Add to a build" }).filter({ visible: true });
   await expect(button).toBeDisabled();
   if (isMobile)
-    await expect(page.locator("[data-action-bar]").getByText("It has comments or reactions.")).toBeVisible();
-  else await expect(button).toHaveAttribute("title", "It has comments or reactions.");
+    await expect(
+      page.locator("[data-action-bar]").getByText("Can't join a build: comments and reactions stay with the idea."),
+    ).toBeVisible();
+  if (isMobile) {
+    // The room kept at the page's end (and the toasts' offset) grows with the note's line, so nothing hides behind the tray.
+    const room = await page.evaluate(() => ({
+      bar: document.querySelector("[data-action-bar]")?.getBoundingClientRect().height ?? 0,
+      spacer: document.querySelector("div.h-actionbar")?.getBoundingClientRect().height ?? 0,
+    }));
+    expect(room.spacer).toBeGreaterThanOrEqual(room.bar - 1);
+  } else await expect(page.getByText("Can't join a build: comments and reactions stay with the idea.")).toBeVisible();
+  if (!isMobile) await expect(button).toHaveAccessibleDescription(/Can't join a build/);
 
   // The list's menu knows about reactions at once.
   await page.request.put(`/api/items/${ideaId}/reactions/love`, { headers: headers(page) });
@@ -145,5 +155,5 @@ test("an idea with a comment shows Add to a build disabled with its reason, on t
     .click();
   const row = page.getByRole("button", { name: /Add to a build…/ });
   await expect(row).toBeDisabled();
-  await expect(row).toContainText("It has comments or reactions.");
+  await expect(row).toContainText("Can't join a build: comments and reactions stay with the idea.");
 });

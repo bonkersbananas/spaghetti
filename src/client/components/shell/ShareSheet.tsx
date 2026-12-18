@@ -3,12 +3,13 @@ import { useNavigate } from "@tanstack/react-router";
 import { m } from "motion/react";
 import { Button } from "@/components/ui/Button";
 import { TextArea } from "@/components/ui/Field";
-import { CheckIcon } from "@/components/ui/icons";
+import { CheckIcon, ClockIcon } from "@/components/ui/icons";
 import { NoteLinks } from "@/components/ui/NoteLinks";
 import { PhotoThumb } from "@/components/ui/PhotoTiles";
 import { SaveStatus } from "@/components/ui/SaveStatus";
 import { Sheet } from "@/components/ui/Sheet";
 import { useCapture } from "@/lib/capture";
+import { cn } from "@/lib/cn";
 import { useItemFields } from "@/lib/item-fields";
 import { type ItemView, useItem } from "@/lib/items";
 import { spring } from "@/lib/motion";
@@ -41,9 +42,7 @@ function SharedIdea({ item, onClose }: { item: ItemView; onClose: () => void }) 
       onOpenChange={(next) => !next && onClose()}
       title="Into the pot"
       description={
-        waiting
-          ? "Captured. It waits on this device until you're back. Add a word if you like."
-          : "Captured and saved to your ideas. Add a word if you like."
+        waiting ? "Captured. Add a word if you like." : "Captured and saved to your ideas. Add a word if you like."
       }
       footer={
         <>
@@ -69,13 +68,16 @@ function SharedIdea({ item, onClose }: { item: ItemView; onClose: () => void }) 
             initial={{ scale: 0.4, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
             transition={spring.gentle}
-            className="bg-basil-soft text-basil-ink flex size-9 items-center justify-center rounded-full"
+            className={cn(
+              "flex size-9 items-center justify-center rounded-full",
+              waiting ? "bg-semolina-soft text-semolina-ink" : "bg-basil-soft text-basil-ink",
+            )}
             aria-hidden
           >
-            <CheckIcon size={20} weight="bold" />
+            {waiting ? <ClockIcon size={20} weight="bold" /> : <CheckIcon size={20} weight="bold" />}
           </m.span>
           <p className="text-body text-ink-soft min-w-0 flex-1 truncate">
-            {waiting ? "Waiting on this device" : "Saved to your ideas"}
+            {waiting ? "Waiting to send" : "Saved to your ideas"}
           </p>
           <SaveStatus state={fields.saveState} />
         </div>

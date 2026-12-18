@@ -11,19 +11,22 @@ import { type ItemView, insertCachedItem, patchCachedItem } from "./items";
 import { canEdit } from "./read-only";
 import { forgetItem, itemName } from "./recent";
 
+/** Said wherever an idea with talk can't join a build: disabled row, tray line, and the refusal toast. */
+export const MOVE_STAYS = "Can't join a build: comments and reactions stay with the idea.";
+
 /** Why an idea can't be moved into a build right now, or null when it can. */
 export function whyNotMove(queryClient: QueryClient, item: ItemView): string | null {
   if (item.stage !== "idea") return "Only an idea that hasn't been started moves.";
   if (item.pending || item.photos.some((photo) => photo.upload))
     return "It is still on its way. Try again in a moment.";
   const talked = queryClient.getQueryData<CommentsResponse>(["comments", item.id])?.comments.length;
-  if (talked || item.reactions?.length) return "It has comments or reactions, which stay with the idea.";
+  if (talked || item.reactions?.length) return MOVE_STAYS;
   return null;
 }
 
 /** The reason said short, under a disabled "Add to a build": the long one stays for the toast of a try that slips through. */
 export function shortWhyNotMove(why: string): string {
-  if (why.startsWith("It has comments")) return "It has comments or reactions.";
+  if (why === MOVE_STAYS) return why;
   if (why.startsWith("It is still on its way")) return "Still on its way.";
   return "Already started.";
 }

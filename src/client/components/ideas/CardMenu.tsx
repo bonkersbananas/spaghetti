@@ -137,11 +137,11 @@ export function CardMenu({
             setMoveAsked(true);
             setMoving("open");
           }}
-          className={row}
+          className={notMovable ? cn(row, "items-start py-3") : row}
           close={isDesktop ? undefined : () => setOpen(false)}
         >
-          <MoveIntoIcon size={20} aria-hidden />
-          <span className="min-w-0 py-1">
+          <MoveIntoIcon size={20} aria-hidden className={notMovable ? "mt-0.5" : undefined} />
+          <span className="min-w-0">
             Add to a build…
             {notMovable && <span className="text-small text-ink-faint block">{shortWhyNotMove(notMovable)}</span>}
           </span>

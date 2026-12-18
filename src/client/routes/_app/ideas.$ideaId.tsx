@@ -398,8 +398,7 @@ const Idea = memo(function Idea({ item }: { item: ItemView }) {
               shortcut={shortcutCaps("ideaMove")}
               onClick={move}
               disabled={readOnly || !!notMovable}
-              title={moveReason}
-              aria-description={moveReason}
+              aria-describedby={moveReason ? "move-reason" : undefined}
               className="ml-2"
             >
               Add to a build
@@ -588,6 +587,11 @@ const Idea = memo(function Idea({ item }: { item: ItemView }) {
                 readOnly={readOnly}
                 className="mt-1"
               />
+            )}
+            {isDesktop && moveReason && (
+              <WhyLine id="move-reason" icon={MoveIntoIcon} className="mt-3">
+                {moveReason}
+              </WhyLine>
             )}
             {/* The conversation follows the words it is about, in the same column (as on a build). */}
             {after && !item.pending && (

@@ -1,10 +1,10 @@
-import { type ReactNode, useEffect } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useState } from "react";
 import { cn } from "@/lib/cn";
 
 /** The tray's height: the bar's (`--sg-actionbar-height`, pt-3) with the room above its button as at its sides (pt-5). */
 const TRAY_HEIGHT = "calc(var(--sg-actionbar-height) + 0.5rem)";
-/** What a note over the buttons adds: one `text-small` line and its gap. */
-const NOTE_HEIGHT = "1.75rem";
+/** The gap under a note over the buttons (`mb-2`). */
+const NOTE_GAP = 8;
 
 /** Trays showing now (a route change can mount the next page's before the last one's unmounts). */
 let trays = 0;
@@ -34,7 +34,18 @@ interface ActionBarProps {
  */
 export function ActionBar({ children, surface = "page", away = false, note, className }: ActionBarProps) {
   const tray = surface === "tray";
-  const height = note && tray ? `calc(${TRAY_HEIGHT} + ${NOTE_HEIGHT})` : tray ? TRAY_HEIGHT : undefined;
+  // A note takes what its words take (one line or two, by the width): the room kept for the tray and the toasts' offset follow it.
+  const [noteEl, setNoteEl] = useState<HTMLElement | null>(null);
+  const [noteHeight, setNoteHeight] = useState(0);
+  useLayoutEffect(() => {
+    if (!noteEl) return setNoteHeight(0);
+    const measure = () => setNoteHeight(noteEl.offsetHeight + NOTE_GAP);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(noteEl);
+    return () => observer.disconnect();
+  }, [noteEl]);
+  const height = tray ? (noteHeight ? `calc(${TRAY_HEIGHT} + ${noteHeight}px)` : TRAY_HEIGHT) : undefined;
   useEffect(() => {
     if (away) return;
     const root = document.documentElement;
@@ -62,7 +73,11 @@ export function ActionBar({ children, surface = "page", away = false, note, clas
             className,
           )}
         >
-          {note && tray && <p className="text-small text-ink-faint mx-auto mb-2 max-w-lg">{note}</p>}
+          {note && tray && (
+            <p ref={setNoteEl} className="text-small text-ink-faint mx-auto mb-2 max-w-lg">
+              {note}
+            </p>
+          )}
           <div className="mx-auto flex max-w-lg items-center gap-3">{children}</div>
         </div>
       )}
