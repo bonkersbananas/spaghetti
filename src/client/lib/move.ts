@@ -2,7 +2,8 @@ import type { Item, ItemResponse } from "@shared/api";
 import type { CommentsResponse } from "@shared/comments";
 import { MAX_TAGS } from "@shared/idea-tags";
 import { movedText, withMoved, withoutMoved } from "@shared/move";
-import { type QueryClient, skipToken, useQuery } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/react-query";
+import { useSyncExternalStore } from "react";
 import { toast } from "@/components/ui/Toast";
 import { couldnt } from "@/lib/couldnt";
 import { ApiError, api } from "./api";
@@ -29,8 +30,12 @@ export function shortWhyNotMove(why: string): string {
 
 /** `whyNotMove`, kept up to date: the thread's copy changes as comments come in (it isn't fetched here). */
 export function useWhyNotMove(queryClient: QueryClient, item: ItemView): string | null {
-  // Only watches the cache (the thread's own query fills it): its code stays out of this module.
-  useQuery<CommentsResponse>({ queryKey: ["comments", item.id], queryFn: skipToken });
+  // Only watches the cache (the thread's own query fills it). Not a useQuery on its key: an observer without the thread's
+  // queryFn could replace it and break the thread's refetches.
+  useSyncExternalStore(
+    (notify) => queryClient.getQueryCache().subscribe(notify),
+    () => queryClient.getQueryData<CommentsResponse>(["comments", item.id]),
+  );
   return whyNotMove(queryClient, item);
 }
 
