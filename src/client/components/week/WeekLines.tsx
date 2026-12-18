@@ -78,8 +78,18 @@ const short = (text: string) => {
 
 const name = (title: string | null, fallback = "Untitled") => title?.trim() || fallback;
 
-/** "11 prints: 2 worked, 5 partly, 4 spaghetti." */
+/** "11 prints: 2 worked, 5 partly, 4 spaghetti." One print says how it went in the same breath: "1 print, and it worked." */
 function printsText({ prints }: Week) {
+  if (prints.total === 1) {
+    const one = prints.worked
+      ? "it worked"
+      : prints.partly
+        ? "it came out partly"
+        : prints.spaghetti
+          ? "it went to spaghetti"
+          : "it is still to answer";
+    return `1 print, and ${one}.`;
+  }
   const how = [
     prints.worked && `${prints.worked} worked`,
     prints.partly && `${prints.partly} partly`,

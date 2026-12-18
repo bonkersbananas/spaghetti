@@ -75,6 +75,8 @@ interface Group {
 
 /** Failures shown under what fixed them before "Show all". */
 const FAILURES_FOLDED = 3;
+/** Attempts shown before "Show all" in each group of them: a word can find dozens of prints. */
+const ATTEMPTS_FOLDED = 12;
 /** Ideas and builds shown before "Show all": a tag or a word can name dozens, so the group says how many and opens on a tap. */
 const ITEMS_FOLDED = 12;
 
@@ -133,6 +135,9 @@ function Search() {
   const opened = (label: string) => allItemsFor.key === searchKey && allItemsFor.groups.includes(label);
   const allIdeas = opened("Ideas");
   const allBuilds = opened("Builds");
+  const allWrong = opened("What went wrong");
+  const allWorked = opened("What worked");
+  const allAttempts = opened("Attempts");
 
   const failureOptions = useTagOptions("failure");
   const successOptions = useTagOptions("success");
@@ -183,22 +188,37 @@ function Search() {
       (shown.spools ?? []).length ||
       isPrintVocabulary(shown.terms ?? searchTerms(shown.q ?? ""), tagWords)
     );
+    const workedRows = attempts.filter((r) => didWork(r) && lead(r));
+    const otherRows = attempts.filter((r) => !didWork(r) && !failures.includes(r) && lead(r));
     const groups: Group[] = [
       ...(named ? [builds, ideas] : []),
-      { label: "What went wrong", rows: wrongRows },
+      {
+        label: "What went wrong",
+        rows: allWrong ? wrongRows : wrongRows.slice(0, ATTEMPTS_FOLDED),
+        total: wrongRows.length,
+      },
       {
         label: "What fixed it",
         tone: "basil",
         rows: fixes.map((hit) => ({ kind: "fix" as const, hit, link: attemptLink(hit) })),
       },
-      { label: "What worked", tone: "basil", rows: attempts.filter((r) => didWork(r) && lead(r)) },
+      {
+        label: "What worked",
+        tone: "basil",
+        rows: allWorked ? workedRows : workedRows.slice(0, ATTEMPTS_FOLDED),
+        total: workedRows.length,
+      },
       { label: "Recipes", rows: shown.recipes.map((hit) => ({ kind: "recipe" as const, hit })) },
       {
         label: "Times it happened",
         rows: allFailures ? failures.filter(lead) : failures.filter(lead).slice(0, FAILURES_FOLDED),
         total: failures.filter(lead).length,
       },
-      { label: "Attempts", rows: attempts.filter((r) => !didWork(r) && !failures.includes(r) && lead(r)) },
+      {
+        label: "Attempts",
+        rows: allAttempts ? otherRows : otherRows.slice(0, ATTEMPTS_FOLDED),
+        total: otherRows.length,
+      },
       ...(named ? [] : [builds, ideas]),
       {
         label: "Twists",
@@ -218,7 +238,19 @@ function Search() {
       },
     ];
     return groups;
-  }, [shown, allFailures, allIdeas, allBuilds, filters.outcome, filters.tag, filters.material, tagWords]);
+  }, [
+    shown,
+    allFailures,
+    allIdeas,
+    allBuilds,
+    allWrong,
+    allWorked,
+    allAttempts,
+    filters.outcome,
+    filters.tag,
+    filters.material,
+    tagWords,
+  ]);
   const list = useMemo(() => groups.flatMap((group) => group.rows), [groups]);
   // The first answers are made ready to open (their data and page code), so a tap on one draws the page whole.
   const warm = useMemo(
@@ -456,7 +488,9 @@ function Search() {
               ) : total === 0 ? (
                 <EmptyState illustration={<EmptyPot />} title="Not a single strand">
                   {terms.length
-                    ? "Nothing matches those words. Try the start of one, or another word."
+                    ? hasFilters(filters)
+                      ? "Nothing matches those words with these filters. Take a filter off, or try another word."
+                      : "Nothing matches those words. Try the start of one, or another word."
                     : "Nothing matches these filters yet."}
                 </EmptyState>
               ) : (
@@ -480,7 +514,7 @@ function Search() {
                               onOpen={() => {
                                 // The button goes: the first row it brings in takes the focus, so the keyboard keeps its place.
                                 const next = list.indexOf(rows[rows.length - 1] as Result) + 1;
-                                if (label === "Ideas" || label === "Builds") {
+                                if (label !== "Times it happened") {
                                   setAllItemsFor((now) => ({
                                     key: searchKey,
                                     groups: [...(now.key === searchKey ? now.groups : []), label],

@@ -160,3 +160,25 @@ test("Claude's paragraph is written once for a week that is over, and says what 
   await page.reload();
   await expect(page.getByLabel("Claude on the week")).toContainText("PETG warped twice this week");
 });
+
+test("a week with one print says how it went in the same breath, and a queue of ideas says how many", async ({
+  page,
+}) => {
+  const headers = { Origin: origin(page) };
+  const itemId = crypto.randomUUID();
+  await page.request.post("/api/items", { headers, data: { id: itemId, title: "Lone print", stage: "building" } });
+  const made = await page.request.post(`/api/items/${itemId}/attempts`, {
+    headers,
+    data: { id: crypto.randomUUID(), outcome: "success", printedAt: recently(60_000), settings: {} },
+  });
+  expect(made.ok()).toBe(true);
+  for (const title of ["Queued one", "Queued two"]) {
+    const id = crypto.randomUUID();
+    await page.request.post("/api/items", { headers, data: { id, title, stage: "idea" } });
+    expect((await page.request.patch(`/api/items/${id}`, { headers, data: { upNext: true } })).ok()).toBe(true);
+  }
+  await page.goto(`/week/${thisWeek()}`);
+  await expect(page.getByText("1 print, and it worked.").locator("visible=true")).toBeVisible();
+  await expect(page.getByText("1 print: 1 worked")).toHaveCount(0);
+  await expect(page.getByText("2 ideas are up next.")).toBeVisible();
+});
