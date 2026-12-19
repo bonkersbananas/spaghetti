@@ -1,0 +1,1 @@
+ALTER TABLE `attempt_moves` ADD `with_attempt_id` text;

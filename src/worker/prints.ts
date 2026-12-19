@@ -160,6 +160,7 @@ export async function loadCandidates(
         jobName: printJobs.name,
         jobAsking: sql<boolean>`(${printJobs.asking} OR ${printJobs.answeredUnsure})`.mapWith(Boolean),
         jobItemId: printJobs.itemId,
+        jobOwnItemId: printJobs.ownItemId,
       })
       .from(attempts)
       .innerJoin(items, eq(items.id, attempts.itemId))
@@ -258,6 +259,7 @@ export async function loadCandidates(
     );
     const personal = candidate.files.filter((file) => byPerson.has(file.id) && (file.addedAt ?? 0) > askedSince);
     const reopened = askedSince !== Infinity && personal.length > 0;
+    const ownAsks = askedSince !== Infinity;
     for (const row of ordered) {
       const attempt = numberOf.get(row.id) ?? 0;
       // A print still asking in the printer's own build says nothing yet about what this build is.
@@ -268,9 +270,14 @@ export async function loadCandidates(
         // has a word in common with the next print's (the matcher asks for both).
         askedAt = Math.max(askedAt, row.printedAt);
       }
-      // The name the printer gave it (wherever it was filed first), newest first like the files.
-      if (row.jobName && !asking && !prints.some((one) => one.attempt === attempt)) {
-        prints.unshift({ name: row.jobName, attempt });
+      // A reprint that joined this build (decision 0107) has the name of the print that asks: that one says it.
+      const joined = !!row.jobOwnItemId && row.jobOwnItemId !== row.itemId && row.jobItemId === row.itemId;
+      // The name the printer gave it (wherever it was filed first), newest first like the files. The print that asks
+      // is the printer's own: its name counts for nothing, but for an exact reprint soon after (decision 0107).
+      if (row.jobName && !prints.some((one) => one.attempt === attempt) && (asking || !(joined && ownAsks))) {
+        prints.unshift(
+          asking ? { name: row.jobName, attempt, own: true, at: row.printedAt } : { name: row.jobName, attempt },
+        );
       }
       if (row.fileId && row.fileName && !(reopened && asking)) {
         files.unshift({ id: row.fileId, name: row.fileName, estimatedMinutes: estimateOf(row.prefill), attempt });

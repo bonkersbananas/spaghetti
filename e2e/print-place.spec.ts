@@ -707,3 +707,47 @@ test("a hand-logged print is off the bed once the printer reports a later one", 
   await expect(card.getByText(/Off the bed at .* · how did it go\?/)).toBeVisible();
   await expect(card.getByRole("progressbar")).toHaveCount(0);
 });
+
+test("an identical reprint joins the build that still asks, which stays one question: answering it takes every print, Undo brings them all back (decision 0107)", {
+  tag: "@phone",
+}, async ({ page, isMobile }) => {
+  const idea = crypto.randomUUID();
+  await page.request.post("/api/items", {
+    headers: { Origin: origin(page) },
+    data: { id: idea, title: "New Year headband", stage: "idea" },
+  });
+  const first = await bridgeFiles(page, "Haarreif_2027x");
+  const second = await bridgeFiles(page, "Haarreif_2027x");
+  const third = await bridgeFiles(page, "Haarreif_2027x");
+  // The reprints are attempts 2 and 3 of the first print's build, not builds of their own.
+  expect([second.itemId, third.itemId]).toEqual([first.ownId, first.ownId]);
+
+  await page.goto(`/builds/${first.ownId}`);
+  // One question for the whole build, on the print that began it.
+  const ask = page.getByRole("button", { name: "Which build?" });
+  await expect(ask).toHaveCount(1);
+  await expect(
+    page.locator(`[data-attempt-id="${first.attemptId}"]`).getByRole("button", { name: "Which build?" }),
+  ).toBeVisible();
+  await expect(page.locator(`[data-attempt-id="${second.attemptId}"]`)).toBeVisible();
+  await expect(page.locator(`[data-attempt-id="${third.attemptId}"]`)).toBeVisible();
+
+  await ask.click();
+  const sheet = page.getByRole("dialog", { name: "Which build is this?" });
+  await sheet.getByRole("searchbox", { name: "Search builds" }).fill("headband");
+  const pick = sheet.getByRole("button", { name: /^New Year headband/ });
+  if (isMobile) await pick.tap();
+  else await pick.click();
+  await expect(page.getByText("Moved to New Year headband")).toBeVisible();
+  const all = [first.attemptId, second.attemptId, third.attemptId];
+  for (const attemptId of all) {
+    await expect.poll(() => homeOf(page, attemptId, [idea, first.ownId])).toEqual({ itemId: idea, asking: false });
+  }
+
+  await page.getByRole("button", { name: "Undo" }).click();
+  for (const attemptId of all) {
+    await expect
+      .poll(() => homeOf(page, attemptId, [idea, first.ownId]))
+      .toEqual({ itemId: first.ownId, asking: attemptId === first.attemptId });
+  }
+});

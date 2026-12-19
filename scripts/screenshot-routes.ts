@@ -2938,6 +2938,20 @@ async function removeFiledPrints(page: Page) {
 }
 
 /**
+ * One headband printed three times from the same file (decision 0107): the first asks which build it is, the reprints
+ * join its build. The build it belongs to, "New Year headband", is under another name for the matcher.
+ */
+async function identicalReprints(page: Page) {
+  const headband = await buildAboutToPrint(page, "New Year headband", "neujahr-stirnband.gcode.3mf", {
+    startedAgo: 3 * 24 * 60 * 60_000,
+  });
+  const first = await bridgeFiles(page, "Haarreif_2027", { ago: 3 * 60 * 60_000 });
+  await bridgeFiles(page, "Haarreif_2027", { ago: 2 * 60 * 60_000 });
+  await bridgeFiles(page, "Haarreif_2027", { ago: 45 * 60_000 });
+  return { ...first, headband };
+}
+
+/**
  * The printer's question: a herb planter started two days ago and an idea for the balcony both keep planter-v2, so
  * the print of "planter-v2(2)" could be either, and it asks.
  */
@@ -12090,6 +12104,43 @@ shots.push(
           .first()
           .evaluate((node) => node.scrollIntoView({ block: "center" }));
         await page.waitForTimeout(400);
+      },
+      cleanup: removeFiledPrints,
+    },
+    {
+      // Three identical prints of one file (decision 0107): the reprints joined the printer's build, which asks once.
+      name: "build-reprints-asking",
+      path: "/builds",
+      prepare: async (page) => {
+        const { ownId } = await identicalReprints(page);
+        await page.goto(`/builds/${ownId}`);
+        const ask = page.getByRole("button", { name: "Which build?" }).first();
+        await ask.waitFor();
+        // The three prints with the one question on the first, in view on a phone.
+        await page
+          .getByRole("heading", { name: /^Attempts/ })
+          .evaluate((node) => node.scrollIntoView({ block: "start" }));
+        await page.waitForTimeout(600);
+      },
+      cleanup: removeFiledPrints,
+    },
+    {
+      // The question answered (Yes, a pick or a move): all three prints are in the build it was, together.
+      name: "build-reprints-answered",
+      path: "/builds",
+      prepare: async (page) => {
+        const { attemptId, headband } = await identicalReprints(page);
+        const moved = await page.request.post(`/api/attempts/${attemptId}/move`, {
+          headers: { Origin: new URL(page.url()).origin },
+          data: { targetId: headband },
+        });
+        if (!moved.ok()) throw new Error(`The move answered ${moved.status()}`);
+        await page.goto(`/builds/${headband}`);
+        await page.getByRole("heading", { level: 1, name: "New Year headband" }).waitFor();
+        await page
+          .getByRole("heading", { name: /^Attempts/ })
+          .evaluate((node) => node.scrollIntoView({ block: "start" }));
+        await page.waitForTimeout(600);
       },
       cleanup: removeFiledPrints,
     },

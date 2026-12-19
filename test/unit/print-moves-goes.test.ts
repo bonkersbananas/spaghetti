@@ -93,3 +93,56 @@ describe("moving a print out of a printer's build that a rule beyond the guess t
     expect(onGone).not.toHaveBeenCalled();
   });
 });
+
+describe("moving the print whose question a build holds, with the reprints that joined it (decision 0107)", () => {
+  const queryClient = new QueryClient();
+  beforeEach(() => {
+    api.mockReset();
+    toast.undo.mockReset();
+    queryClient.clear();
+  });
+  const joined = (id: string) => ({
+    id,
+    number: 2,
+    print: {
+      placed: "matched",
+      asking: false,
+      ownItemId: `${id}-own`,
+      ownTitle: "Headband",
+      reasons: [{ kind: "printed", name: "Headband", attempt: 1, exact: true, own: true }],
+    },
+  });
+  const x = item("x", {
+    title: "Headband",
+    attempts: [
+      {
+        id: "p1",
+        number: 1,
+        print: { placed: "new", asking: true, ownItemId: "x", ownTitle: "Headband", reasons: [] },
+      },
+      joined("p2"),
+      joined("p3"),
+    ],
+  });
+
+  it("moves them in the guess too, and the build goes with them", () => {
+    const target = item("u");
+    queryClient.setQueryData(itemKeys.detail("x"), x);
+    queryClient.setQueryData(itemKeys.detail("u"), target);
+    api.mockResolvedValueOnce({ attempt: { id: "p1", itemId: "u" }, from: null, to: item("u") });
+    moveAttempt(queryClient, { attempt: x.attempts[0], from: x, to: { item: target }, go: vi.fn() });
+    expect(queryClient.getQueryData(itemKeys.detail("x"))).toBeFalsy();
+    const there = queryClient.getQueryData(itemKeys.detail("u")) as { attempts: Array<{ id: string }> };
+    expect(there.attempts.map((one) => one.id)).toEqual(["p1", "p2", "p3"]);
+  });
+
+  it("moves a reprint alone when its print is not the one that asks", () => {
+    const target = item("u");
+    queryClient.setQueryData(itemKeys.detail("x"), x);
+    queryClient.setQueryData(itemKeys.detail("u"), target);
+    api.mockResolvedValueOnce({ attempt: { id: "p2", itemId: "u" }, from: item("x"), to: item("u") });
+    moveAttempt(queryClient, { attempt: x.attempts[1], from: x, to: { item: target }, go: vi.fn() });
+    const there = queryClient.getQueryData(itemKeys.detail("u")) as { attempts: Array<{ id: string }> };
+    expect(there.attempts.map((one) => one.id)).toEqual(["p2"]);
+  });
+});

@@ -310,7 +310,7 @@ describe("a print the bridge files", () => {
     expect(suggestions[0]?.reasons[0]).toMatchObject({ kind: "printed", name: "BRKT-shelf-peg-v5(2)", attempt: 1 });
   });
 
-  it("asks again for a reprint while the first print still asks, rather than filing it in the printer's build", async () => {
+  it("asks again for a reprint while the first print still asks, when another build has a file of that name", async () => {
     const planter = await build("Herb planter");
     await startedYesterday(planter);
     await keepFile(planter, "planter-v2.3mf");
@@ -324,10 +324,11 @@ describe("a print the bridge files", () => {
     const { suggestions } = await (
       await request(`/api/attempts/${second.attemptId}/suggestions`, { cookie })
     ).json<PrintSuggestionsResponse>();
-    // The herb planter leads: the first print's own build has only its name, not a print anyone placed.
+    // The herb planter leads, and the print's file is a rival for the printer's build that holds the same name (0107):
+    // so it asks. The first print's own build says what it has: the same name, which it is the printer's own.
     expect(suggestions[0]?.itemId).toBe(planter);
-    expect(suggestions.find((one) => one.itemId === first.ownId)?.reasons ?? []).not.toContainEqual(
-      expect.objectContaining({ kind: "printed" }),
+    expect(suggestions.find((one) => one.itemId === first.ownId)?.reasons ?? []).toContainEqual(
+      expect.objectContaining({ kind: "printed", own: true }),
     );
   });
 
@@ -378,6 +379,10 @@ describe("a print the bridge files", () => {
       ["Robot+ramp+3+mf", "Robot ramp"],
       ["Robot+ramp+3+mf (mine)", "Robot+ramp+3+mf (mine)"],
     ] as const) {
+      // The first print is long ago: an identical reprint soon after would join its build instead (decision 0107).
+      await env.DB.prepare("UPDATE attempts SET printed_at = printed_at - ?")
+        .bind(30 * 24 * 60 * 60_000)
+        .run();
       const ownId = uuid();
       expect(
         (await asBridge("/api/items", { method: "POST", json: { id: ownId, title, stage: "building" } })).status,
@@ -874,16 +879,15 @@ describe("a run of prints with different names", () => {
     expect(third.attempt.itemId).toBe(third.ownId);
   });
 
-  it("offers the idea before the first print's own build when the same name prints twice", async () => {
+  it("when the same name prints twice, the second joins the first's build (0107) and the idea stays on offer for it", async () => {
     const bracket = await build("Bracket for the shelf", "idea");
     const first = await bridgePrints("shelf-bracket-arm(2)");
     const second = await bridgePrints("shelf-bracket-arm(2)");
-    expect(second.attempt.print).toMatchObject({ placed: "new", asking: true });
+    expect(second.attempt.itemId).toBe(first.ownId);
     const { suggestions } = await (
-      await request(`/api/attempts/${second.attemptId}/suggestions`, { cookie })
+      await request(`/api/attempts/${first.attemptId}/suggestions`, { cookie })
     ).json<PrintSuggestionsResponse>();
     expect(suggestions[0]?.itemId).toBe(bracket);
-    expect(suggestions.map((one) => one.itemId)).toContain(first.ownId);
   });
 });
 
@@ -1110,9 +1114,12 @@ describe("answering how it went answers 'Which build is this?' (decision 0104)",
       .bind(first.attemptId)
       .first<{ answered_unsure: number }>();
     expect(row?.answered_unsure).toBe(1);
+    // Decision 0107: the next print of the name joins the printer's build of the first, where the question still stands
+    // (never the tea bag holder: nobody said the first print is that), and the first print's guess stays on offer.
     const second = await bridgePrints("zzq-widget(2)");
-    expect(second.attempt.itemId).toBe(second.ownId);
-    expect(second.attempt.print).toMatchObject({ asking: true });
+    expect(second.attempt.itemId).toBe(first.ownId);
+    expect(second.attempt.print).toMatchObject({ placed: "matched", asking: false });
+    expect((await offersFor(first.attemptId))[0]?.itemId).toBe(tea);
   });
 
   it("brings the question back when the answer is withdrawn, and only an answer's settle", async () => {
@@ -1132,9 +1139,9 @@ describe("answering how it went answers 'Which build is this?' (decision 0104)",
       .bind(first.attemptId)
       .first<{ settled_by: string | null; settled_at: number | null; answered_unsure: number }>();
     expect(row).toEqual({ settled_by: null, settled_at: null, answered_unsure: 0 });
-    // The next print of the name asks again, as it did before the answer.
+    // The question is open again: the next print of the name joins that build (decision 0107).
     const second = await bridgePrints("zzq-widget(2)");
-    expect(second.attempt.print).toMatchObject({ asking: true });
+    expect(second.attempt.itemId).toBe(first.ownId);
 
     // A "Keep it as its own" stays when an outcome is cleared later: it was not the answer's settle.
     const kept = await bridgePrints("zzq-clip(2)");
@@ -1185,5 +1192,168 @@ describe("answering how it went answers 'Which build is this?' (decision 0104)",
     expect(await printOf(first.ownId, first.attemptId)).toMatchObject({ asking: false });
     await request(`/api/attempts/${first.attemptId}`, { method: "PATCH", cookie, json: { outcome: null } });
     expect(await printOf(first.ownId, first.attemptId)).toMatchObject({ asking: true });
+  });
+});
+
+describe("an identical reprint joins the printer's build for the print it repeats (decision 0107)", () => {
+  const answer = (attemptId: string, outcome = "success") =>
+    request(`/api/attempts/${attemptId}`, { method: "PATCH", cookie, json: { outcome } });
+  const printOf = async (itemId: string, attemptId: string) =>
+    (await itemOf(itemId)).attempts?.find((one) => one.id === attemptId)?.print;
+  const askingIn = async (itemId: string) =>
+    ((await itemOf(itemId)).attempts ?? []).filter((one) => one.print?.asking).map((one) => one.id);
+  const attemptsIn = async (itemId: string) => ((await itemOf(itemId)).attempts ?? []).map((one) => one.id).sort();
+  const unmove = (attemptId: string) => request(`/api/attempts/${attemptId}/unmove`, { method: "POST", cookie });
+
+  /** Three prints named alike, each filed by the bridge: the first asks, the others join it. */
+  async function three(name = "Haarreif_2027") {
+    const first = await bridgePrints(name);
+    const second = await bridgePrints(name);
+    const third = await bridgePrints(name);
+    return { first, second, third };
+  }
+
+  it("files the reprint in the build that still asks, as a new attempt, and the question stays one", async () => {
+    const { first, second, third } = await three();
+    expect(first.attempt.print).toMatchObject({ placed: "new", asking: true });
+    for (const next of [second, third]) {
+      expect(next.attempt.itemId).toBe(first.ownId);
+      expect(next.attempt.print).toMatchObject({ placed: "matched", asking: false });
+      expect(next.attempt.print?.reasons[0]).toMatchObject({ kind: "printed", exact: true, own: true });
+    }
+    // Each reprint's own build went into the first (the bridge finds its print through it); nothing is settled.
+    expect((await itemOf(second.ownId)).id).toBe(first.ownId);
+    expect(await attemptsIn(first.ownId)).toEqual([first.attemptId, second.attemptId, third.attemptId].sort());
+    expect(await askingIn(first.ownId)).toEqual([first.attemptId]);
+    const settled = await env.DB.prepare("SELECT count(*) AS n FROM print_jobs WHERE settled_at IS NOT NULL").first<{
+      n: number;
+    }>();
+    expect(settled?.n).toBe(0);
+  });
+
+  it("still joins when the first print was answered 'unsure' (a guess it was never put in)", async () => {
+    const planter = await build("Herb planter");
+    await startedYesterday(planter);
+    await keepFile(planter, "other-thing.3mf");
+    const first = await bridgePrints("Haarreif_2027", { name: "Haarreif_2027", estimateMinutes: 30 });
+    // A guess exists for it: Claude's pick.
+    await env.DB.prepare(
+      "INSERT INTO print_match_runs (attempt_id, status, item_id, reason, created_at, ran_at) VALUES (?, 'picked', ?, 'fits', ?, ?)",
+    )
+      .bind(first.attemptId, planter, Date.now(), Date.now())
+      .run();
+    expect((await answer(first.attemptId)).status).toBe(200);
+    const flag = await env.DB.prepare("SELECT answered_unsure FROM print_jobs WHERE attempt_id = ?")
+      .bind(first.attemptId)
+      .first<{ answered_unsure: number }>();
+    expect(flag?.answered_unsure).toBe(1);
+    const second = await bridgePrints("Haarreif_2027");
+    expect(second.attempt.itemId).toBe(first.ownId);
+    expect(second.attempt.print).toMatchObject({ placed: "matched", asking: false });
+  });
+
+  it("answering the question (a move) takes every print of the build, and Undo brings them all back", async () => {
+    const planter = await build("Herb planter");
+    await startedYesterday(planter);
+    const { first, second, third } = await three();
+    const moved = await move(first.attemptId, { targetId: planter });
+    expect(moved.status).toBe(200);
+    expect(await attemptsIn(planter)).toEqual([first.attemptId, second.attemptId, third.attemptId].sort());
+    expect(await askingIn(planter)).toEqual([]);
+    // The printer's build went with them, merged into where its print is now.
+    expect((await itemOf(first.ownId)).id).toBe(planter);
+    expect((await itemOf(second.ownId)).id).toBe(planter);
+
+    const undone = await unmove(first.attemptId);
+    expect(undone.status).toBe(200);
+    expect(await attemptsIn(first.ownId)).toEqual([first.attemptId, second.attemptId, third.attemptId].sort());
+    expect(await attemptsIn(planter)).toEqual([]);
+    expect(await askingIn(first.ownId)).toEqual([first.attemptId]);
+    expect(await printOf(first.ownId, second.attemptId)).toMatchObject({ placed: "matched", asking: false });
+  });
+
+  it("keeps each print's photos in order after the build's own when they go", async () => {
+    const planter = await build("Herb planter");
+    await startedYesterday(planter);
+    const { first, second } = await three();
+    expect((await uploadPhoto(first.ownId, uuid(), cookie, { attemptId: first.attemptId })).status).toBe(201);
+    expect((await uploadPhoto(first.ownId, uuid(), cookie, { attemptId: second.attemptId })).status).toBe(201);
+    expect((await move(first.attemptId, { targetId: planter })).status).toBe(200);
+    const photos = (await itemOf(planter)).photos;
+    expect(photos.map((photo) => photo.attemptId)).toEqual([first.attemptId, second.attemptId]);
+    expect((await unmove(first.attemptId)).status).toBe(200);
+    expect((await itemOf(first.ownId)).photos.map((photo) => photo.attemptId)).toEqual([
+      first.attemptId,
+      second.attemptId,
+    ]);
+  });
+
+  it("a reprint moved out on its own leaves the build and the question where they are", async () => {
+    const planter = await build("Herb planter");
+    await startedYesterday(planter);
+    const { first, second } = await three();
+    expect((await move(second.attemptId, { targetId: planter })).status).toBe(200);
+    expect(await attemptsIn(planter)).toEqual([second.attemptId]);
+    expect(await askingIn(first.ownId)).toEqual([first.attemptId]);
+  });
+
+  it("undo is refused once the print moved on, and the reprints stay where they went", async () => {
+    const planter = await build("Herb planter");
+    await startedYesterday(planter);
+    const other = await build("Garden box");
+    await startedYesterday(other);
+    const { first, second } = await three();
+    expect((await move(first.attemptId, { targetId: planter })).status).toBe(200);
+    expect((await move(first.attemptId, { targetId: other })).status).toBe(200);
+    expect((await unmove(first.attemptId)).status).toBe(200);
+    expect(await attemptsIn(planter)).toContain(second.attemptId);
+  });
+
+  it("asks when two builds of the printer's still ask for a print of that name: there is no telling them apart", async () => {
+    const a = await bridgePrints("Haarreif_2027");
+    // Long ago, so the second print asks for a build of its own instead of joining; then both are recent.
+    await env.DB.prepare("UPDATE attempts SET printed_at = ? WHERE id = ?")
+      .bind(Date.now() - 8 * 24 * 60 * 60_000, a.attemptId)
+      .run();
+    const b = await bridgePrints("Haarreif_2027");
+    expect(b.attempt.print).toMatchObject({ placed: "new", asking: true });
+    await env.DB.prepare("UPDATE attempts SET printed_at = ? WHERE id = ?")
+      .bind(Date.now() - 3 * 24 * 60 * 60_000, a.attemptId)
+      .run();
+    const c = await bridgePrints("Haarreif_2027");
+    expect(c.attempt.itemId).toBe(c.ownId);
+    expect(c.attempt.print).toMatchObject({ placed: "new", asking: true });
+  });
+
+  it("never files a reprint into a build a person has not placed when that is a different build from the printer's own", async () => {
+    // A print a person moved into another build, which still asks about its own: the name is not the printer's own.
+    const planter = await build("Herb planter");
+    await startedYesterday(planter);
+    const own = await bridgePrints("Haarreif_2027");
+    const other = await bridgePrints("planter-part-xyz");
+    expect((await move(other.attemptId, { targetId: own.ownId })).status).toBe(200);
+    const reprint = await bridgePrints("planter-part-xyz");
+    // The moved-in print's name counts for nothing in a build that still asks: it asks, and files nowhere.
+    expect(reprint.attempt.itemId).toBe(reprint.ownId);
+    expect(reprint.attempt.print).toMatchObject({ placed: "new", asking: true });
+  });
+
+  it("asks about a reprint a long time after: the file of that name may be another thing", async () => {
+    const first = await bridgePrints("Haarreif_2027");
+    await env.DB.prepare("UPDATE attempts SET printed_at = ? WHERE id = ?")
+      .bind(Date.now() - 8 * 24 * 60 * 60_000, first.attemptId)
+      .run();
+    const later = await bridgePrints("Haarreif_2027");
+    expect(later.attempt.itemId).toBe(later.ownId);
+    expect(later.attempt.print).toMatchObject({ placed: "new", asking: true });
+  });
+
+  it("asks about a name that is only like the print's (a version), and about a one-word name", async () => {
+    await bridgePrints("cable-comb-v2");
+    const v3 = await bridgePrints("cable-comb-v3");
+    expect(v3.attempt.print).toMatchObject({ placed: "new", asking: true });
+    await bridgePrints("Ring");
+    const again = await bridgePrints("Ring");
+    expect(again.attempt.print).toMatchObject({ placed: "new", asking: true });
   });
 });

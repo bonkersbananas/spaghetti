@@ -5,7 +5,7 @@
  * people's: the printer bridge's token only files its own print (POST /api/items/:id/attempts), and no scope lists
  * these writes.
  */
-import { and, eq, isNull, max, ne, type SQL, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, max, ne, notInArray, type SQL, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -68,7 +68,12 @@ function findLive(db: Db, attemptId: string) {
  * must not strand it), still as the printer left it: its title, nothing else in it and nothing anyone gave it.
  * That is merging it into the build the print goes to. Any other build stays, whoever made it.
  */
-async function printerBuildGoes(db: Db, item: typeof items.$inferSelect, attemptId: string): Promise<boolean> {
+async function printerBuildGoes(
+  db: Db,
+  item: typeof items.$inferSelect,
+  attemptId: string,
+  along: readonly string[] = [],
+): Promise<boolean> {
   if (!item.title) return false;
   const madeForAPrint = await db
     .select({ attemptId: printJobs.attemptId })
@@ -78,20 +83,53 @@ async function printerBuildGoes(db: Db, item: typeof items.$inferSelect, attempt
     )
     .get();
   if (!madeForAPrint) return false;
-  return bare(db, item, attemptId);
+  return bare(db, item, attemptId, along);
+}
+
+/**
+ * The identical reprints that joined a printer's build for a print that still asks which build it is (decision 0107),
+ * newest last: they go where that print goes, as the build's one question is answered.
+ */
+async function joinedPrints(db: Db, itemId: string, leader: string) {
+  const rows = await db
+    .select({ attempt: attempts })
+    .from(attempts)
+    .innerJoin(printJobs, eq(printJobs.attemptId, attempts.id))
+    .where(
+      and(
+        eq(attempts.itemId, itemId),
+        isNull(attempts.deletedAt),
+        ne(attempts.id, leader),
+        eq(printJobs.itemId, itemId),
+        eq(printJobs.placed, "matched"),
+        isNotNull(printJobs.ownItemId),
+        ne(printJobs.ownItemId, itemId),
+        eq(printJobs.asking, false),
+        sql`EXISTS (SELECT 1 FROM json_each(${printJobs.reasons}) WHERE json_extract(value, '$.kind') = 'printed' AND json_extract(value, '$.own') = 1)`,
+      ),
+    )
+    .orderBy(attempts.printedAt, attempts.createdAt);
+  return rows.map((row) => row.attempt);
 }
 
 /**
  * Nothing in a build but this attempt: no other attempt, photo, file, part, note, comment, reaction or live link,
  * and nobody it is for and no twist it comes from.
  */
-async function bare(db: Db, item: typeof items.$inferSelect, attemptId: string): Promise<boolean> {
+async function bare(
+  db: Db,
+  item: typeof items.$inferSelect,
+  attemptId: string,
+  /** Attempts that leave with it (decision 0107). */
+  along: readonly string[] = [],
+): Promise<boolean> {
   if (item.note.trim() || item.forWhom || item.twistId) return false;
+  const leaving = [attemptId, ...along];
   const found = await Promise.all([
     db
       .select({ id: attempts.id })
       .from(attempts)
-      .where(and(eq(attempts.itemId, item.id), isNull(attempts.deletedAt), sql`${attempts.id} <> ${attemptId}`))
+      .where(and(eq(attempts.itemId, item.id), isNull(attempts.deletedAt), notInArray(attempts.id, leaving)))
       .get(),
     db
       .select({ id: photos.id })
@@ -100,7 +138,10 @@ async function bare(db: Db, item: typeof items.$inferSelect, attemptId: string):
         and(
           eq(photos.itemId, item.id),
           isNull(photos.deletedAt),
-          sql`(${photos.attemptId} IS NULL OR ${photos.attemptId} <> ${attemptId})`,
+          sql`(${photos.attemptId} IS NULL OR ${photos.attemptId} NOT IN (${sql.join(
+            leaving.map((id) => sql`${id}`),
+            sql`, `,
+          )}))`,
         ),
       )
       .get(),
@@ -209,6 +250,13 @@ export const attemptPrintRoutes = new Hono<AppEnv>()
     const { attempt, item: source } = found;
     const job = await db.select().from(printJobs).where(eq(printJobs.attemptId, attempt.id)).get();
     const own = job ? ownBuildOf(job) : null;
+    // The question of a printer's build that still asks is one for the whole build (decision 0107): the identical
+    // reprints that joined it go with the print that is placed.
+    const together =
+      job && job.itemId === source.id && own === source.id && (job.asking || job.answeredUnsure)
+        ? await joinedPrints(db, source.id, attempt.id)
+        : [];
+    const along = together.map((one) => one.id);
     // "A new build" for a print the printer filed is the build it made for it, wherever that is now.
     const wantedId = body.newBuild && own && own !== source.id ? own : (body.targetId ?? body.newBuild?.id ?? "");
 
@@ -239,13 +287,26 @@ export const attemptPrintRoutes = new Hono<AppEnv>()
         .from(photos)
         .where(eq(photos.itemId, wantedId))
         .get(),
-      printerBuildGoes(db, source, attempt.id),
+      printerBuildGoes(db, source, attempt.id, along),
       db
         .select({ id: attempts.id })
         .from(attempts)
-        .where(and(eq(attempts.itemId, source.id), isNull(attempts.deletedAt), sql`${attempts.id} <> ${attempt.id}`))
+        .where(
+          and(
+            eq(attempts.itemId, source.id),
+            isNull(attempts.deletedAt),
+            notInArray(attempts.id, [attempt.id, ...along]),
+          ),
+        )
         .get(),
     ]);
+    const alongPhotos = along.length
+      ? await db
+          .select({ id: photos.id, attemptId: photos.attemptId, position: photos.position })
+          .from(photos)
+          .where(inArray(photos.attemptId, along))
+          .orderBy(photos.position)
+      : [];
     const base = (last?.value ?? -1) + 1;
     const startsIt = !made && existing?.stage === "idea";
     // An idea the app started by matching this print into it is an idea again once the print leaves, in its place in
@@ -289,7 +350,7 @@ export const attemptPrintRoutes = new Hono<AppEnv>()
       db.insert(attemptMoves).select(sql`SELECT ${moveId}, ${attempt.id}, ${source.id}, ${wantedId}, ${source.title},
           ${removes ? 1 : 0}, ${startsIt ? 1 : 0}, ${made ? 1 : 0}, ${JSON.stringify(moving)},
           ${JSON.stringify(attempt.parts)}, ${job ? (job.asking ? 1 : 0) : null}, ${c.var.user.id}, ${c.var.via},
-          ${now.getTime()}, ${startsIt ? (existing?.upNext ?? null) : null}
+          ${now.getTime()}, ${startsIt ? (existing?.upNext ?? null) : null}, NULL
         WHERE ${attemptIn(attempt.id, source.id)}
           AND EXISTS (SELECT 1 FROM items WHERE id = ${source.id} AND deleted_at IS NULL)
           AND ${target}`),
@@ -333,6 +394,34 @@ export const attemptPrintRoutes = new Hono<AppEnv>()
         .where(and(eq(items.id, wantedId), claimed)),
       recordChange(db, { entity: "item", id: wantedId, itemId: wantedId, action: "updated", actor }),
     );
+    // The reprints that joined it go too, each with its own move row (the undo reads them) and its photos after the
+    // print's, and in the same claim: nothing moves unless the print does.
+    let top = base + moving.length;
+    for (const sibling of together) {
+      const siblingPhotos = alongPhotos.filter((photo) => photo.attemptId === sibling.id);
+      const placed = siblingPhotos.map((photo) => ({ id: photo.id, position: photo.position }));
+      statements.push(
+        db
+          .insert(attemptMoves)
+          .select(sql`SELECT ${crypto.randomUUID()}, ${sibling.id}, ${source.id}, ${wantedId}, ${source.title},
+            0, 0, 0, ${JSON.stringify(placed)}, ${JSON.stringify(sibling.parts)}, 0, ${c.var.user.id}, ${c.var.via},
+            ${now.getTime()}, NULL, ${attempt.id}
+          WHERE ${claimed} AND ${attemptIn(sibling.id, source.id)}`),
+        db
+          .update(attempts)
+          .set({ itemId: wantedId, parts: [], updatedAt: now })
+          .where(and(eq(attempts.id, sibling.id), eq(attempts.itemId, source.id), claimed)),
+        recordChange(db, { entity: "attempt", id: sibling.id, itemId: wantedId, action: "updated", actor }),
+        ...siblingPhotos.map((photo, index) =>
+          db
+            .update(photos)
+            .set({ itemId: wantedId, position: top + index })
+            .where(and(eq(photos.id, photo.id), eq(photos.attemptId, sibling.id), claimed)),
+        ),
+        ...followers(db, sibling.id, wantedId, claimed),
+      );
+      top += siblingPhotos.length;
+    }
     if (removes) {
       statements.push(
         db
@@ -495,6 +584,35 @@ export const attemptPrintRoutes = new Hono<AppEnv>()
           .update(printJobs)
           .set(move.wasAsking ? { asking: true, settledAt: null, settledBy: null } : { asking: false })
           .where(and(eq(printJobs.attemptId, attempt.id), back)),
+      );
+    }
+    // The reprints that went along with it (decision 0107) come back too, each only if it is still where that move put
+    // it and that move is its last.
+    const rode = await db
+      .select()
+      .from(attemptMoves)
+      .where(and(eq(attemptMoves.withAttemptId, attempt.id), eq(attemptMoves.toItemId, toId)));
+    for (const ride of rode) {
+      const last = await latestMove(db, ride.attemptId);
+      if (last?.id !== ride.id) continue;
+      statements.push(
+        db
+          .update(attempts)
+          .set({ itemId: from.id, parts: ride.parts, updatedAt: now })
+          .where(and(eq(attempts.id, ride.attemptId), eq(attempts.itemId, toId), back)),
+        recordChange(db, { entity: "attempt", id: ride.attemptId, itemId: from.id, action: "updated", actor }),
+        db
+          .update(photos)
+          .set({ itemId: from.id })
+          .where(and(eq(photos.attemptId, ride.attemptId), back)),
+        ...ride.photos.map((photo) =>
+          db
+            .update(photos)
+            .set({ position: photo.position })
+            .where(and(eq(photos.id, photo.id), eq(photos.attemptId, ride.attemptId), back)),
+        ),
+        ...followers(db, ride.attemptId, from.id, back),
+        db.delete(attemptMoves).where(and(eq(attemptMoves.id, ride.id), back)),
       );
     }
     statements.push(db.delete(attemptMoves).where(and(eq(attemptMoves.id, move.id), attemptIn(attempt.id, from.id))));
