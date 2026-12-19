@@ -39,7 +39,7 @@ To build a newer OrcaSlicer: set its tag and commit in `pin.env` (it is a plain 
 
 `scripts/vite-slicer.ts` (a Vite plugin) reads `scripts/slicer/engine.json`, fetches the zip once into `node_modules/.cache/spaghetti-slicer/`, checks its sha256, and:
 
-- `pnpm build` copies the files to `dist/client/slicer/<version>/`, where the Worker's static assets serve them (and the container's wrangler, and the e2e servers);
+- `pnpm build` copies the files to `.cloudflare/output/v1/workers/default/assets/slicer/<version>/`, where the Worker's static assets serve them (and the container's wrangler, and the e2e servers);
 - `pnpm dev` serves them at the same address;
 - `import engine from "virtual:slicer-engine"` tells the app where they are (`base`, `host`) and what they are (the engine, OrcaSlicer's version and commit, the release with the source), typed by `src/shared/slicing/engine.ts`.
 

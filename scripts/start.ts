@@ -8,16 +8,16 @@
  *   HOST                 default 127.0.0.1 (0.0.0.0 in the container)
  */
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { hasBuild, writeBuiltWranglerConfig } from "./lib/built-config.ts";
 import { applyMigrations, root } from "./lib/wrangler.ts";
 
 const stateDir = process.env.SPAGHETTI_STATE_DIR;
 const port = process.env.PORT ?? "8787";
 const host = process.env.HOST ?? "127.0.0.1";
 
-// After `vite build`, wrangler reads dist/spaghetti/wrangler.json through this redirect.
-if (!existsSync(join(root, ".wrangler/deploy/config.json"))) {
+// `vite build` writes the Worker and its assets to .cloudflare/output/v1; wrangler runs them with a config made from wrangler.jsonc.
+if (!hasBuild()) {
   console.error("✗ No build found. Run pnpm build first.");
   process.exit(1);
 }
@@ -27,6 +27,8 @@ applyMigrations({ persistTo: stateDir });
 
 const args = [
   "dev",
+  "-c",
+  writeBuiltWranglerConfig(),
   "--local",
   "--ip",
   host,
@@ -34,13 +36,13 @@ const args = [
   port,
   "--show-interactive-dev-session=false",
   "--live-reload=false",
-  // The Worker sees the address it was opened at, not spaghetti.day (the route in wrangler.jsonc): otherwise wrangler
+  // The Worker sees the address it was opened at, not spaghetti.day (the route in cloudflare.config.ts): otherwise wrangler
   // rewrites the Origin header to it, and a passkey made at localhost can't be verified.
   "--infer-origin-from-routes=false",
-  // Passkeys here belong to localhost, not spaghetti.day (wrangler.jsonc).
+  // Passkeys here belong to localhost, not spaghetti.day (cloudflare.config.ts).
   ...["--var", "WEBAUTHN_RP_ID:localhost", "--var", "WEBAUTHN_ORIGINS:http://localhost:*"],
 ];
-if (stateDir) args.push("--persist-to", stateDir);
+args.push("--persist-to", stateDir ?? join(root, ".wrangler/state"));
 
 const child = spawn(join(root, "node_modules/.bin/wrangler"), args, {
   cwd: root,

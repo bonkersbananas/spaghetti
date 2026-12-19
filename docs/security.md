@@ -71,7 +71,7 @@ Work not yet sent stays: the outbox (captures and attempts made offline) and tex
 
 ## Secrets
 
-Production secrets (`VAPID_PRIVATE_KEY`, `WEBHOOK_SECRET_KEY`, `ANTHROPIC_API_KEY`) are Worker secrets, set with `wrangler secret put` (docs/deploy.md), never in `wrangler.jsonc`, `.dev.vars` (ignored by git) or the client. The values in `vitest.config.ts` and the seed's password are throwaway ones made for the tests. Webhook secrets are stored encrypted under `WEBHOOK_SECRET_KEY`.
+Production secrets (`VAPID_PRIVATE_KEY`, `WEBHOOK_SECRET_KEY`, `ANTHROPIC_API_KEY`) are Worker secrets, set with `wrangler secret put` (docs/deploy.md), never in `cloudflare.config.ts`, `wrangler.jsonc`, `.dev.vars` (ignored by git) or the client. The values in `vitest.config.ts` and the seed's password are throwaway ones made for the tests. Webhook secrets are stored encrypted under `WEBHOOK_SECRET_KEY`.
 
 ## Keeping it true
 
@@ -94,7 +94,7 @@ An independent pass that started from the code rather than from the first pass's
 
 | What was tried | What came of it |
 | --- | --- |
-| Routes the router doesn't list: `/` and `/?shell` (`home.ts`), app routes and missing files (`spa.ts`), the assets binding, the service worker's caches | Held. They serve the empty shell, the landing page or static files. The build holds no data or keys, and `wrangler.json` and `.dev.vars` are left out of the uploaded assets (`.assetsignore`, checked live). |
+| Routes the router doesn't list: `/` and `/?shell` (`home.ts`), app routes and missing files (`spa.ts`), the assets binding, the service worker's caches | Held. They serve the empty shell, the landing page or static files. The build holds no data or keys, and the Vite plugin's build writes no `wrangler.json` into the assets and `.dev.vars` is never copied there (it is outside `public/`; `.assetsignore` is gone with plugin 2, so check the live site after a ship: `/.dev.vars` and `/wrangler.json` answer 404 or the app shell). |
 | Methods and path tricks: HEAD, OPTIONS, method override, `/API`, `%61pi`, `%2F`, `//api`, `/api//x`, trailing slashes, dots, `;`, NUL | Held. Anything outside `/api` gets the empty shell or a 404, and everything inside it goes through `requireAuth` (401). Tokens' person-only reads hold under encoded paths because the scope check and the router read the same decoded path. |
 | The public list: health, sign-in, invites, bridge pairing, share fallback, OAuth metadata, register, token, revoke | Held: no data without the secret each one needs. Two changes: an app's own scheme is now shown on the consent screen, and registration is limited per address (below). |
 | CORS, cookies, `www`, session fixation, open redirects | Held. There is no CORS on `/api` (preflights are a 401), and the cookie is host-only. `www.` and `http://` redirect at Cloudflare before the Worker. Sessions are always made by the server. The sign-in `redirect` only goes to paths on this site, and the router turns `//` and `/\` into a path too. |
