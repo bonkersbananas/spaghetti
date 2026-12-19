@@ -34,6 +34,11 @@
       "database_name": "spaghetti",
       // The deployed database (spaghetti.day, see docs/deploy.md).
       "database_id": "d99aafba-1ebb-4a7c-bd39-345958ee888d",
+      // Local development, the e2e servers and the container key their local
+      // database by this id, so keeping the old placeholder here means state
+      // created before the deploy stays where it was. Never used remotely.
+      // (vite.config.ts gives the dev server the same id: Vite plugin 2 has no preview id of its own.)
+      "preview_database_id": "00000000-0000-4000-8000-000000000000",
       "migrations_dir": "migrations"
     }
   ],

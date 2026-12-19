@@ -50,6 +50,10 @@ function localSecrets() {
   );
 }
 
+// The dev server's local database has the id wrangler.jsonc's preview_database_id gives the migrations, the seeds and
+// the container (Vite plugin 2 has no preview id of its own), so they all see one database and old state stays put.
+const LOCAL_DB = bindings.d1({ name: "spaghetti", id: "00000000-0000-4000-8000-000000000000" });
+
 export default defineConfig(({ command }) => ({
   build: { modulePreload: { polyfill: false } },
   plugins: [
@@ -70,6 +74,9 @@ export default defineConfig(({ command }) => ({
     slicerEngine(),
     ...(process.env.SPAGHETTI_BUNDLE_REPORT ? [bundleReport()] : []),
     cloudflare({
+      // The types come from `wrangler types` (worker-configuration.d.ts). Generating these starts workerd, which the
+      // container's build stage (no CA certificates) can't do.
+      types: { generate: false },
       persistState: stateDir ? { path: stateDir } : true,
       // The e2e tests and screenshots point drafting at a stand-in for the Anthropic API (scripts/lib/fake-claude.ts).
       config: (config) => ({
@@ -78,7 +85,7 @@ export default defineConfig(({ command }) => ({
           ...config.worker,
           env: {
             ...config.worker.env,
-            ...(command === "serve" ? { ...localSecrets(), ...localPasskeys } : {}),
+            ...(command === "serve" ? { DB: LOCAL_DB, ...localSecrets(), ...localPasskeys } : {}),
             ...(fakeClaude
               ? {
                   ANTHROPIC_API_KEY: bindings.text("sk-ant-fake"),
