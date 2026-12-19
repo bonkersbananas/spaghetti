@@ -1446,4 +1446,20 @@ describe("rides are tied to their own move, and the build's question never goes 
     expect((await move(second.attemptId, { targetId: planter })).status).toBe(200);
     expect(await attemptsIn(planter)).toEqual([second.attemptId, third.attemptId].sort());
   });
+
+  it("a joining reprint does not re-ask an unsure print that was moved out of the build", async () => {
+    const first = await bridgePrints("Haarreif_2027");
+    const second = await bridgePrints("Haarreif_2027");
+    // Out of the build (deleted here; a move leaves the same trace): its job still names the build, flagged unsure.
+    expect((await request(`/api/attempts/${second.attemptId}`, { method: "DELETE", cookie })).status).toBe(204);
+    await env.DB.prepare("UPDATE print_jobs SET answered_unsure = 1, own_item_id = NULL WHERE attempt_id = ?")
+      .bind(second.attemptId)
+      .run();
+    const third = await bridgePrints("Haarreif_2027");
+    expect(third.attempt.itemId).toBe(first.ownId);
+    const row = await env.DB.prepare("SELECT asking FROM print_jobs WHERE attempt_id = ?")
+      .bind(second.attemptId)
+      .first<{ asking: number }>();
+    expect(row?.asking).toBe(0);
+  });
 });

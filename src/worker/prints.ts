@@ -709,6 +709,10 @@ export async function fileThePrint(
                         eq(printJobs.answeredUnsure, true),
                         eq(printJobs.asking, false),
                         or(isNull(printJobs.ownItemId), eq(printJobs.ownItemId, target.id)),
+                        // Only a print still in the build (a move keeps `item_id` and the unsure flag), and only while
+                        // nobody there holds the question already.
+                        sql`${printJobs.attemptId} IN (SELECT id FROM attempts WHERE item_id = ${target.id} AND deleted_at IS NULL)`,
+                        sql`NOT EXISTS (SELECT 1 FROM print_jobs j JOIN attempts a ON a.id = j.attempt_id WHERE j.item_id = ${target.id} AND a.item_id = ${target.id} AND a.deleted_at IS NULL AND j.asking = 1 AND (j.own_item_id IS NULL OR j.own_item_id = ${target.id}))`,
                       ),
                     ),
                 ]
