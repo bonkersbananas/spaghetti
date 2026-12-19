@@ -712,6 +712,8 @@ export interface AttemptHit {
   coachIdea?: string | null;
   /** The name the printer gave this attempt's print ("gnome_hat(2)-7"), when it came from the printer: search shows it when only it matched. */
   printName?: string | null;
+  /** The names of this attempt's model files and of the objects in them: search shows one when only it matched. */
+  fileNames?: string[];
 }
 
 /**
@@ -763,6 +765,8 @@ export interface ItemHit {
   photo: Photo | null;
   /** The names the printer gave this build's prints, newest first: search shows one when only it matched. */
   printNames?: string[];
+  /** The names of this idea's or build's model files (and its attempts') and of the objects in them: shown when only one matched. */
+  fileNames?: string[];
 }
 
 /** GET /api/search?q=&outcome=&material=&tag=&person= */
