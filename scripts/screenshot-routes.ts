@@ -2946,8 +2946,16 @@ async function identicalReprints(page: Page) {
     startedAgo: 3 * 24 * 60 * 60_000,
   });
   const first = await bridgeFiles(page, "Haarreif_2027", { ago: 3 * 60 * 60_000 });
-  await bridgeFiles(page, "Haarreif_2027", { ago: 2 * 60 * 60_000 });
-  await bridgeFiles(page, "Haarreif_2027", { ago: 45 * 60_000 });
+  const second = await bridgeFiles(page, "Haarreif_2027", { ago: 100 * 60_000 });
+  await bridgeFiles(page, "Haarreif_2027", { ago: 25 * 60_000 });
+  // One after another, as real reprints are: the first is off the bed and worked (said by an agent: a person's answer
+  // would settle the question), the second is off the bed unanswered, the third is printing.
+  const headers = { Origin: new URL(page.url()).origin, Authorization: `Bearer ${await bridgeToken(page)}` };
+  await page.request.patch(`/api/attempts/${first.attemptId}`, {
+    headers,
+    data: { endedAt: SEED_NOW - 2 * 60 * 60_000, outcome: "success" },
+  });
+  await page.request.patch(`/api/attempts/${second.attemptId}`, { headers, data: { endedAt: SEED_NOW - 55 * 60_000 } });
   return { ...first, headband };
 }
 

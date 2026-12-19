@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "3e300d46-77cf-4cf6-b415-14de52b9d767",
+  "id": "4ad7eacf-4a02-42e2-9bf9-56af6de5e573",
   "prevId": "015b9f64-9565-412d-bdfb-75a377a1e26c",
   "tables": {
     "agent_tokens": {
@@ -554,8 +554,8 @@
           "notNull": false,
           "autoincrement": false
         },
-        "with_attempt_id": {
-          "name": "with_attempt_id",
+        "with_move_id": {
+          "name": "with_move_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false,

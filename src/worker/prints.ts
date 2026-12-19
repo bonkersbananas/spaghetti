@@ -3,7 +3,7 @@
  * and builds in progress, their files, what was downloaded or opened in Bambu Studio), the printer's own build that
  * the bridge makes for a print, and what the attempt says about it on the way out (`print`, `moved`).
  */
-import { and, desc, eq, gte, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, isNull, lte, or, type SQL, sql } from "drizzle-orm";
 import type { AttemptMoved, AttemptPrint } from "../shared/api.ts";
 import { byPrintTime } from "../shared/attempts.ts";
 import { isAutoCalibration } from "../shared/calibration.ts";
@@ -410,6 +410,7 @@ export async function printViews(
             asking: here && job.asking,
             ownItemId: ownBuildOf(job),
             ownTitle: job.ownTitle,
+            unsure: here && job.answeredUnsure,
           }
         : null,
       moved:
@@ -425,6 +426,45 @@ export async function printViews(
     });
   }
   return views;
+}
+
+/** A print that joined the printer's build it was filed in (decision 0107), as `print_jobs` row `j` and attempt `a`. */
+const joinedIn = (itemId: string | SQL) =>
+  sql`j.item_id = ${itemId} AND a.item_id = ${itemId} AND a.deleted_at IS NULL AND j.placed = 'matched' AND j.own_item_id IS NOT NULL AND j.own_item_id <> ${itemId}`;
+/** The print that holds the question of the printer's build `itemId`: its own, asking or answered unsure. */
+const holdsQuestion = (itemId: string | SQL) =>
+  sql`j.item_id = ${itemId} AND a.item_id = ${itemId} AND a.deleted_at IS NULL AND (j.asking = 1 OR j.answered_unsure = 1) AND (j.own_item_id IS NULL OR j.own_item_id = ${itemId})`;
+
+/**
+ * Hands the build's one question to its oldest reprint when no print in it holds it any more (the print that asked
+ * was deleted or moved away, decision 0107). `guard` says the question was really held, and this runs after.
+ */
+export function passQuestion(db: Db, itemId: string | SQL, guard: SQL) {
+  return db
+    .update(printJobs)
+    .set({ asking: true, settledAt: null, settledBy: null })
+    .where(
+      and(
+        sql`${printJobs.attemptId} = (SELECT j.attempt_id FROM print_jobs j JOIN attempts a ON a.id = j.attempt_id WHERE ${joinedIn(itemId)} ORDER BY a.printed_at, a.created_at LIMIT 1)`,
+        sql`NOT EXISTS (SELECT 1 FROM print_jobs j JOIN attempts a ON a.id = j.attempt_id WHERE ${holdsQuestion(itemId)})`,
+        guard,
+      ),
+    );
+}
+
+/** The undo of `passQuestion` when the print that asked is back (a deleted attempt restored): one question again. */
+export function takeQuestionBack(db: Db, itemId: string | SQL, restoredId: string) {
+  return db
+    .update(printJobs)
+    .set({ asking: false })
+    .where(
+      and(
+        sql`${printJobs.itemId} = ${itemId}`,
+        eq(printJobs.asking, true),
+        sql`${printJobs.attemptId} IN (SELECT j.attempt_id FROM print_jobs j JOIN attempts a ON a.id = j.attempt_id WHERE ${joinedIn(itemId)})`,
+        sql`EXISTS (SELECT 1 FROM print_jobs j JOIN attempts a ON a.id = j.attempt_id WHERE j.attempt_id = ${restoredId} AND ${holdsQuestion(itemId)})`,
+      ),
+    );
 }
 
 /** The printer's own build for a print: where a new one was placed, or (matched) the one it made and merged away. */
@@ -656,6 +696,23 @@ export async function fileThePrint(
                 ideaUpNext: target.stage === "idea" ? target.upNext : null,
               })
               .onConflictDoNothing(),
+            // A reprint joining the printer's build whose first print was answered unsure asks that build's question
+            // again, once, on that print (decision 0107): the join settles nothing, and nobody is left unasked.
+            ...(placement.best.reasons.some((reason) => reason.kind === "printed" && reason.own)
+              ? [
+                  db
+                    .update(printJobs)
+                    .set({ asking: true, settledAt: null, settledBy: null, settledByAnswer: false })
+                    .where(
+                      and(
+                        eq(printJobs.itemId, target.id),
+                        eq(printJobs.answeredUnsure, true),
+                        eq(printJobs.asking, false),
+                        or(isNull(printJobs.ownItemId), eq(printJobs.ownItemId, target.id)),
+                      ),
+                    ),
+                ]
+              : []),
           ]
         : [
             ...(retitle

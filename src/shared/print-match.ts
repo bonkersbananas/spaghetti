@@ -848,12 +848,11 @@ export function filedWords(reasons: readonly MatchReason[]): string {
       lead = `its file is named much like ${shownName(first.file)}, this build's`;
       break;
     case "printed":
+      // The printer's own build that still asks (decision 0107): one short line, the question is that print's.
+      if (first.own) return `Same print as attempt ${first.attempt} · goes where it goes`;
       lead = first.like
         ? `its name is much like attempt ${first.attempt}'s, ${shownName(first.name)}`
-        : first.own
-          ? // The printer's own build that still asks (decision 0107): the question is that print's, and this goes with it.
-            `it is the same print as attempt ${first.attempt}, ${shownName(first.name)}, and goes where that goes`
-          : `attempt ${first.attempt} had the same name, ${shownName(first.name)}`;
+        : `attempt ${first.attempt} had the same name, ${shownName(first.name)}`;
       break;
     case "claude":
       lead = `Claude thought so, ${claudeWhy(first.why)}`;

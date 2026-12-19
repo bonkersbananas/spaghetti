@@ -1224,7 +1224,7 @@ describe("an identical reprint joins the printer's build that still asks (decisi
   });
   it("says it goes where the print that asks goes", () => {
     expect(filedWords([{ kind: "printed", name: "Haarreif_2027", attempt: 1, exact: true, own: true }])).toBe(
-      "Filed here: it is the same print as attempt 1, Haarreif_2027, and goes where that goes.",
+      "Same print as attempt 1 · goes where it goes",
     );
   });
   it("lists the build among the offers when asked, with the print named", () => {

@@ -1250,6 +1250,14 @@ describe("an identical reprint joins the printer's build for the print it repeat
     const second = await bridgePrints("Haarreif_2027");
     expect(second.attempt.itemId).toBe(first.ownId);
     expect(second.attempt.print).toMatchObject({ placed: "matched", asking: false });
+    // The build asks again, once, on the first print: the join settled nothing and nobody is left unasked.
+    expect(await askingIn(first.ownId)).toEqual([first.attemptId]);
+    const third = await bridgePrints("Haarreif_2027");
+    expect(third.attempt.itemId).toBe(first.ownId);
+    expect(await askingIn(first.ownId)).toEqual([first.attemptId]);
+    // Answered again by a move: unsure, so the reprints go with it.
+    expect((await move(first.attemptId, { targetId: planter })).status).toBe(200);
+    expect(await attemptsIn(planter)).toEqual([first.attemptId, second.attemptId, third.attemptId].sort());
   });
 
   it("answering the question (a move) takes every print of the build, and Undo brings them all back", async () => {
@@ -1373,5 +1381,69 @@ describe("Undo of a move into a new build, with reprints along (decision 0107)",
     expect((await itemOf(first.ownId)).attempts?.map((one) => one.id).sort()).toEqual(
       [first.attemptId, second.attemptId].sort(),
     );
+  });
+});
+
+describe("rides are tied to their own move, and the build's question never goes missing (decision 0107)", () => {
+  const unmove = (attemptId: string) => request(`/api/attempts/${attemptId}/unmove`, { method: "POST", cookie });
+  const attemptsIn = async (itemId: string) => ((await itemOf(itemId)).attempts ?? []).map((one) => one.id).sort();
+  const askingIn = async (itemId: string) =>
+    ((await itemOf(itemId)).attempts ?? []).filter((one) => one.print?.asking).map((one) => one.id);
+
+  async function three() {
+    const first = await bridgePrints("Haarreif_2027");
+    const second = await bridgePrints("Haarreif_2027");
+    const third = await bridgePrints("Haarreif_2027");
+    return { first, second, third };
+  }
+
+  it("Undo of a later move of the print brings back only what that move took", async () => {
+    const t = await build("Headband T");
+    await startedYesterday(t);
+    const u = await build("Headband U");
+    await startedYesterday(u);
+    const { first, second, third } = await three();
+    expect((await move(first.attemptId, { targetId: t })).status).toBe(200);
+    // The print goes T to U and back to T alone: the reprints rode only the first move.
+    expect((await move(first.attemptId, { targetId: u })).status).toBe(200);
+    expect((await move(first.attemptId, { targetId: t })).status).toBe(200);
+    expect((await unmove(first.attemptId)).status).toBe(200);
+    expect(await attemptsIn(u)).toEqual([first.attemptId]);
+    expect(await attemptsIn(t)).toEqual([second.attemptId, third.attemptId].sort());
+  });
+
+  it("Undo leaves a reprint that was moved on its own meanwhile where it is", async () => {
+    const t = await build("Headband T");
+    await startedYesterday(t);
+    const other = await build("Garden box");
+    await startedYesterday(other);
+    const { first, second, third } = await three();
+    expect((await move(first.attemptId, { targetId: t })).status).toBe(200);
+    expect((await move(second.attemptId, { targetId: other })).status).toBe(200);
+    expect((await unmove(first.attemptId)).status).toBe(200);
+    expect(await attemptsIn(other)).toEqual([second.attemptId]);
+    expect(await attemptsIn(first.ownId)).toEqual([first.attemptId, third.attemptId].sort());
+  });
+
+  it("when the print that asks is deleted, the oldest reprint takes the question; restoring gives it back", async () => {
+    const { first, second, third } = await three();
+    expect((await request(`/api/attempts/${first.attemptId}`, { method: "DELETE", cookie })).status).toBe(204);
+    expect(await askingIn(first.ownId)).toEqual([second.attemptId]);
+    // The next identical print joins the build (not 0096's silent reprint filing: the question stands).
+    const fourth = await bridgePrints("Haarreif_2027");
+    expect(fourth.attempt.itemId).toBe(first.ownId);
+    expect(await askingIn(first.ownId)).toEqual([second.attemptId]);
+    expect((await request(`/api/attempts/${first.attemptId}/restore`, { method: "POST", cookie })).status).toBe(200);
+    expect(await askingIn(first.ownId)).toEqual([first.attemptId]);
+    expect(third.attempt.itemId).toBe(first.ownId);
+  });
+
+  it("answering by a move takes the promoted print and the others along after the first was deleted", async () => {
+    const planter = await build("Herb planter");
+    await startedYesterday(planter);
+    const { first, second, third } = await three();
+    await request(`/api/attempts/${first.attemptId}`, { method: "DELETE", cookie });
+    expect((await move(second.attemptId, { targetId: planter })).status).toBe(200);
+    expect(await attemptsIn(planter)).toEqual([second.attemptId, third.attemptId].sort());
   });
 });

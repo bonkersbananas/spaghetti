@@ -1,1 +1,1 @@
-ALTER TABLE `attempt_moves` ADD `with_attempt_id` text;
+ALTER TABLE `attempt_moves` ADD `with_move_id` text;

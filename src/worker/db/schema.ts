@@ -1064,10 +1064,10 @@ export const attemptMoves = sqliteTable(
     /** The idea's place in Up next before the move started it, given back by the undo. */
     toUpNext: integer("to_up_next"),
     /**
-     * The print that was answered when this one went along with it (decision 0107): the printer's own build holds an
-     * identical reprint of it, which goes where the print goes, and its undo brings it back.
+     * The move of the print that was answered, when this one went along with it (decision 0107): the printer's build
+     * held an identical reprint, which goes where the print goes. That move's undo brings back exactly these rows.
      */
-    withAttemptId: text("with_attempt_id"),
+    withMoveId: text("with_move_id"),
   },
   (table) => [index("attempt_moves_attempt_idx").on(table.attemptId, table.movedAt)],
 );

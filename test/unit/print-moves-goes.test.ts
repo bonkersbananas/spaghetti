@@ -136,6 +136,28 @@ describe("moving the print whose question a build holds, with the reprints that 
     expect(there.attempts.map((one) => one.id)).toEqual(["p1", "p2", "p3"]);
   });
 
+  it("takes them along when the print was answered unsure, as the server does", () => {
+    const target = item("u");
+    const unsure = {
+      ...x,
+      attempts: [
+        {
+          id: "p1",
+          number: 1,
+          print: { placed: "new", asking: false, unsure: true, ownItemId: "x", ownTitle: "Headband", reasons: [] },
+        },
+        joined("p2"),
+        joined("p3"),
+      ],
+    };
+    queryClient.setQueryData(itemKeys.detail("x"), unsure);
+    queryClient.setQueryData(itemKeys.detail("u"), target);
+    api.mockResolvedValueOnce({ attempt: { id: "p1", itemId: "u" }, from: null, to: item("u") });
+    moveAttempt(queryClient, { attempt: unsure.attempts[0], from: unsure, to: { item: target }, go: vi.fn() });
+    const there = queryClient.getQueryData(itemKeys.detail("u")) as { attempts: Array<{ id: string }> };
+    expect(there.attempts.map((one) => one.id)).toEqual(["p1", "p2", "p3"]);
+  });
+
   it("moves a reprint alone when its print is not the one that asks", () => {
     const target = item("u");
     queryClient.setQueryData(itemKeys.detail("x"), x);

@@ -85,7 +85,7 @@ function goesWith(from: ItemView, attempt: AttemptView): boolean {
  * question is that print's, and they go where it goes (the server moves them in the same request).
  */
 export function reprintsOf(from: ItemView, attempt: AttemptView): AttemptView[] {
-  if (!attempt.print?.asking || attempt.print.ownItemId !== from.id) return [];
+  if (!attempt.print?.asking && !attempt.print?.unsure) return [];
   return from.attempts.filter(
     (one) =>
       one.id !== attempt.id &&

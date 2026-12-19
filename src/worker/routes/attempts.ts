@@ -31,8 +31,10 @@ import {
   isBridgeAgent,
   mergedTarget,
   movedFrom,
+  passQuestion,
   printNowIn,
   printViews,
+  takeQuestionBack,
   unsettleByAnswer,
 } from "../prints.ts";
 import { stageDates } from "./items.ts";
@@ -589,6 +591,13 @@ export const attemptRoutes = new Hono<AppEnv>()
         .update(items)
         .set({ updatedAt: now })
         .where(and(sql`${items.id} = ${itemOfAttempt(attemptId)}`, afterChange)),
+      // The printer's build asks one question for all its identical prints: if this print held it, the oldest reprint
+      // that joined takes it (decision 0107), and the restore gives it back.
+      passQuestion(
+        db,
+        sql`${itemOfAttempt(attemptId)}`,
+        sql`EXISTS (SELECT 1 FROM print_jobs WHERE attempt_id = ${attemptId} AND (asking = 1 OR answered_unsure = 1) AND item_id = ${itemOfAttempt(attemptId)})`,
+      ),
     ]);
     if (!result) return apiError(c, 404, "not_found", notFound);
     return c.body(null, 204);
@@ -614,6 +623,7 @@ export const attemptRoutes = new Hono<AppEnv>()
         .update(items)
         .set({ updatedAt: new Date() })
         .where(and(sql`${items.id} = ${itemOfAttempt(attemptId)}`, afterChange)),
+      takeQuestionBack(db, sql`${itemOfAttempt(attemptId)}`, attemptId),
     ]);
     const attempt = restored ?? (await db.select().from(attempts).where(eq(attempts.id, attemptId)).get());
     if (!attempt) return apiError(c, 404, "not_found", "That attempt is gone for good.");
