@@ -510,7 +510,23 @@ export const attemptPrintRoutes = new Hono<AppEnv>()
     const actor = c.var.actor;
     const toId = move.toItemId;
     const made = move.toMade ? await db.select().from(items).where(eq(items.id, toId)).get() : undefined;
-    const goesAgain = !!made && (await bare(db, made, attempt.id));
+    // The reprints that went along with it (decision 0107) come back too, each only if it is still where that move put
+    // it and that move is its last. Read first: a build made for the move goes again only once they are out of it.
+    const rode = [];
+    for (const ride of await db
+      .select()
+      .from(attemptMoves)
+      .where(and(eq(attemptMoves.withAttemptId, attempt.id), eq(attemptMoves.toItemId, move.toItemId)))) {
+      if ((await latestMove(db, ride.attemptId))?.id === ride.id) rode.push(ride);
+    }
+    const goesAgain =
+      !!made &&
+      (await bare(
+        db,
+        made,
+        attempt.id,
+        rode.map((ride) => ride.attemptId),
+      ));
     // Before the attempt goes back: the move is still the last, and the attempt still where it put it.
     const pending = sql`${moveRow(move.id)} AND ${attemptIn(attempt.id, toId)}`;
     // After: it is back.
@@ -551,6 +567,27 @@ export const attemptPrintRoutes = new Hono<AppEnv>()
         })
         .where(and(eq(items.id, from.id), back)),
     );
+    for (const ride of rode) {
+      statements.push(
+        db
+          .update(attempts)
+          .set({ itemId: from.id, parts: ride.parts, updatedAt: now })
+          .where(and(eq(attempts.id, ride.attemptId), eq(attempts.itemId, toId), back)),
+        recordChange(db, { entity: "attempt", id: ride.attemptId, itemId: from.id, action: "updated", actor }),
+        db
+          .update(photos)
+          .set({ itemId: from.id })
+          .where(and(eq(photos.attemptId, ride.attemptId), back)),
+        ...ride.photos.map((photo) =>
+          db
+            .update(photos)
+            .set({ position: photo.position })
+            .where(and(eq(photos.id, photo.id), eq(photos.attemptId, ride.attemptId), back)),
+        ),
+        ...followers(db, ride.attemptId, from.id, back),
+        db.delete(attemptMoves).where(and(eq(attemptMoves.id, ride.id), back)),
+      );
+    }
     if (goesAgain) {
       // A build made (or brought back) for it goes again, if nothing else went into it since.
       statements.push(
@@ -584,35 +621,6 @@ export const attemptPrintRoutes = new Hono<AppEnv>()
           .update(printJobs)
           .set(move.wasAsking ? { asking: true, settledAt: null, settledBy: null } : { asking: false })
           .where(and(eq(printJobs.attemptId, attempt.id), back)),
-      );
-    }
-    // The reprints that went along with it (decision 0107) come back too, each only if it is still where that move put
-    // it and that move is its last.
-    const rode = await db
-      .select()
-      .from(attemptMoves)
-      .where(and(eq(attemptMoves.withAttemptId, attempt.id), eq(attemptMoves.toItemId, toId)));
-    for (const ride of rode) {
-      const last = await latestMove(db, ride.attemptId);
-      if (last?.id !== ride.id) continue;
-      statements.push(
-        db
-          .update(attempts)
-          .set({ itemId: from.id, parts: ride.parts, updatedAt: now })
-          .where(and(eq(attempts.id, ride.attemptId), eq(attempts.itemId, toId), back)),
-        recordChange(db, { entity: "attempt", id: ride.attemptId, itemId: from.id, action: "updated", actor }),
-        db
-          .update(photos)
-          .set({ itemId: from.id })
-          .where(and(eq(photos.attemptId, ride.attemptId), back)),
-        ...ride.photos.map((photo) =>
-          db
-            .update(photos)
-            .set({ position: photo.position })
-            .where(and(eq(photos.id, photo.id), eq(photos.attemptId, ride.attemptId), back)),
-        ),
-        ...followers(db, ride.attemptId, from.id, back),
-        db.delete(attemptMoves).where(and(eq(attemptMoves.id, ride.id), back)),
       );
     }
     statements.push(db.delete(attemptMoves).where(and(eq(attemptMoves.id, move.id), attemptIn(attempt.id, from.id))));

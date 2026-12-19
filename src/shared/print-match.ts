@@ -537,9 +537,11 @@ export function scoreCandidate(print: PrintFacts, candidate: MatchCandidate): Sc
       const exact = earlierKey === key;
       // The printer's own print in a build nobody has placed says nothing, but when it is the very same plate, soon
       // after, with a name of its own (decision 0107): nothing else about it counts.
+      // A build a person put a model in is judged by what they added alone (decision 0093), so its own print says nothing.
       if (
         earlier.own &&
-        !(exact && distinctTitle(looseKey(key)) && print.startedAt - (earlier.at ?? 0) <= OWN_REPRINT_WITHIN_MS)
+        (candidate.reopened ||
+          !(exact && distinctTitle(looseKey(key)) && print.startedAt - (earlier.at ?? 0) <= OWN_REPRINT_WITHIN_MS))
       ) {
         continue;
       }

@@ -1357,3 +1357,21 @@ describe("an identical reprint joins the printer's build for the print it repeat
     expect(again.attempt.print).toMatchObject({ placed: "new", asking: true });
   });
 });
+
+describe("Undo of a move into a new build, with reprints along (decision 0107)", () => {
+  it("takes the new build away again once every print is back", async () => {
+    const first = await bridgePrints("Haarreif_2027");
+    const second = await bridgePrints("Haarreif_2027");
+    const newId = uuid();
+    expect((await move(first.attemptId, { newBuild: { id: newId, title: "Headband" } })).status).toBe(200);
+    expect((await itemOf(newId)).attempts?.length).toBe(2);
+    expect((await request(`/api/attempts/${first.attemptId}/unmove`, { method: "POST", cookie })).status).toBe(200);
+    const row = await env.DB.prepare("SELECT deleted_at FROM items WHERE id = ?")
+      .bind(newId)
+      .first<{ deleted_at: number | null }>();
+    expect(row?.deleted_at).not.toBeNull();
+    expect((await itemOf(first.ownId)).attempts?.map((one) => one.id).sort()).toEqual(
+      [first.attemptId, second.attemptId].sort(),
+    );
+  });
+});
