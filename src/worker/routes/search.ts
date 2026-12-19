@@ -52,8 +52,10 @@ import type { Db } from "../db/index.ts";
 import {
   type Attempt,
   amsSlots,
+  attemptFiles,
   attempts,
   coachRuns,
+  itemFiles,
   items,
   type Photo,
   parts,
@@ -185,6 +187,10 @@ export function itemPhoto(itemPhotos: Photo[], itemAttempts: Attempt[], coverPho
 
 const unique = <T>(list: T[]) => [...new Set(list)];
 
+/** The names of model files and of the objects in them, for a result to say which one a word was found in. */
+const fileNamesOf = (files: Array<{ name: string; objects: string[] }>) =>
+  unique(files.flatMap((file) => [file.name, ...file.objects]).filter(Boolean));
+
 /** Attempts (by id, in this order) with their number, their build and a photo. */
 export async function attemptHits(db: Db, ids: string[]): Promise<AttemptHit[]> {
   if (!ids.length) return [];
@@ -201,6 +207,10 @@ export async function attemptHits(db: Db, ids: string[]): Promise<AttemptHit[]> 
       .where(inArray(printJobs.attemptId, ids)),
   ]);
   const itemPhotos = await livePhotos(db, itemIds, new Set(siblings.map((row) => row.id)));
+  const fileRows = await db
+    .select({ attemptId: attemptFiles.attemptId, name: attemptFiles.name, objects: attemptFiles.objects })
+    .from(attemptFiles)
+    .where(and(inArray(attemptFiles.attemptId, ids), isNull(attemptFiles.deletedAt)));
   const byId = new Map(rows.map((row) => [row.id, row]));
   return ids.flatMap((id) => {
     const attempt = byId.get(id);
@@ -251,6 +261,7 @@ export async function attemptHits(db: Db, ids: string[]): Promise<AttemptHit[]> 
         ),
         photo: photo ? toApiPhoto(photo) : null,
         printName: jobRows.find((job) => job.attemptId === attempt.id)?.name || null,
+        fileNames: fileNamesOf(fileRows.filter((file) => file.attemptId === attempt.id)),
       },
     ];
   });
@@ -273,6 +284,18 @@ async function itemHits(
     .from(printJobs)
     .innerJoin(attempts, eq(attempts.id, printJobs.attemptId))
     .where(inArray(attempts.itemId, ids));
+  // Model files of the idea or build itself, and of its live attempts (by build, for the same 100-values reason).
+  const [ownFiles, attemptFileRows] = await Promise.all([
+    db
+      .select({ itemId: itemFiles.itemId, name: itemFiles.name, objects: itemFiles.objects })
+      .from(itemFiles)
+      .where(and(inArray(itemFiles.itemId, ids), isNull(itemFiles.deletedAt))),
+    db
+      .select({ itemId: attempts.itemId, name: attemptFiles.name, objects: attemptFiles.objects })
+      .from(attemptFiles)
+      .innerJoin(attempts, eq(attempts.id, attemptFiles.attemptId))
+      .where(and(inArray(attempts.itemId, ids), isNull(attemptFiles.deletedAt), isNull(attempts.deletedAt))),
+  ]);
   const [itemPhotos, pageTitles, itemTagLabels] = await Promise.all([
     livePhotos(db, ids, new Set(itemAttempts.map((row) => row.id))),
     linkTitles(db, rows),
@@ -317,6 +340,7 @@ async function itemHits(
             .flatMap((row) => jobs.filter((job) => job.attemptId === row.id).map((job) => job.name ?? ""))
             .filter(Boolean),
         ),
+        fileNames: fileNamesOf([...ownFiles, ...attemptFileRows].filter((file) => file.itemId === id)),
       },
     ];
   });
@@ -325,7 +349,7 @@ async function itemHits(
 /**
  * bm25 weights per column (kind, ref_id, item_id, title, body, tags,
  * materials, settings, printed): a title, a tag or the name a print was
- * given says more than a word in a note.
+ * given (or a model file's name, which `printed` holds too) says more than a word in a note.
  */
 const RANK = "bm25(search, 0, 0, 0, 8.0, 3.0, 5.0, 5.0, 2.0, 6.0)";
 /**
