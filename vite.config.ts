@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -5,6 +6,7 @@ import { cloudflare } from "@cloudflare/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react from "@vitejs/plugin-react";
+import { bindings } from "cf/config";
 import { defineConfig } from "vite";
 import { bundleReport } from "./scripts/vite-bundle-report.ts";
 import { guestPage } from "./scripts/vite-guest.ts";
@@ -25,8 +27,28 @@ const stateDir = process.env.SPAGHETTI_STATE_DIR;
 const fakeClaude = process.env.SPAGHETTI_FAKE_CLAUDE;
 
 // The dev server's passkeys belong to localhost on any port; the deployed relying party (spaghetti.day) is in
-// wrangler.jsonc and must never reach a build, so this only applies to `vite` (serve), never `vite build`.
-const localPasskeys = { WEBAUTHN_RP_ID: "localhost", WEBAUTHN_ORIGINS: "http://localhost:*" };
+// cloudflare.config.ts and must never reach a build, so this only applies to `vite` (serve), never `vite build`.
+const localPasskeys = {
+  WEBAUTHN_RP_ID: bindings.text("localhost"),
+  WEBAUTHN_ORIGINS: bindings.text("http://localhost:*"),
+};
+
+// The dev server hands a secret to the Worker only when the Worker declares it (cloudflare.config.ts doesn't: a deploy
+// keeps the secrets already on the Worker). So the ones .dev.vars or the environment set are declared here, for `vite`.
+const SECRETS = ["VAPID_PRIVATE_KEY", "ANTHROPIC_API_KEY", "WEBHOOK_SECRET_KEY"];
+function localSecrets() {
+  let devVars = "";
+  try {
+    devVars = readFileSync(".dev.vars", "utf8");
+  } catch {
+    // No .dev.vars: only the environment can set them.
+  }
+  return Object.fromEntries(
+    SECRETS.filter((name) => process.env[name] !== undefined || new RegExp(`^\\s*${name}\\s*=`, "m").test(devVars)).map(
+      (name) => [name, bindings.secret()],
+    ),
+  );
+}
 
 export default defineConfig(({ command }) => ({
   build: { modulePreload: { polyfill: false } },
@@ -50,18 +72,23 @@ export default defineConfig(({ command }) => ({
     cloudflare({
       persistState: stateDir ? { path: stateDir } : true,
       // The e2e tests and screenshots point drafting at a stand-in for the Anthropic API (scripts/lib/fake-claude.ts).
-      config: () => ({
-        vars: {
-          ...(command === "serve" ? localPasskeys : {}),
-          ...(fakeClaude
-            ? {
-                ANTHROPIC_API_KEY: "sk-ant-fake",
-                ANTHROPIC_BASE_URL: fakeClaude,
-                // The same stand-in receives webhooks (scripts/lib/fake-claude.ts), which may go to 127.0.0.1 only here.
-                WEBHOOKS_ALLOW_LOCAL: "1",
-                WEBHOOK_SECRET_KEY: "throwaway-test-key",
-              }
-            : {}),
+      config: (config) => ({
+        ...config,
+        worker: {
+          ...config.worker,
+          env: {
+            ...config.worker.env,
+            ...(command === "serve" ? { ...localSecrets(), ...localPasskeys } : {}),
+            ...(fakeClaude
+              ? {
+                  ANTHROPIC_API_KEY: bindings.text("sk-ant-fake"),
+                  ANTHROPIC_BASE_URL: bindings.text(fakeClaude),
+                  // The same stand-in receives webhooks (scripts/lib/fake-claude.ts), which may go to 127.0.0.1 only here.
+                  WEBHOOKS_ALLOW_LOCAL: bindings.text("1"),
+                  WEBHOOK_SECRET_KEY: bindings.text("throwaway-test-key"),
+                }
+              : {}),
+          },
         },
       }),
     }),

@@ -70,7 +70,7 @@ Decisions and plans: [docs/decisions/](docs/decisions/README.md) and [docs/roadm
 
 Photos are resized in the browser (a 2048 px and a 600 px variant, WebP or JPEG, re-encoded so no EXIF location leaves the phone) and stored in R2 as `photos/<id>/large` and `photos/<id>/thumb`. The Worker serves them to signed-in people only, with year-long immutable caching. Captures wait in the browser's IndexedDB until the server has them, so closing the tab mid-upload loses nothing.
 
-Deleting an idea or a photo only marks it deleted, so Undo is a restore. A daily cron trigger (04:00 UTC, `triggers` in `wrangler.jsonc`) removes what was deleted more than 30 days ago, R2 objects first. Cron triggers only fire on Cloudflare: locally and in the container, deleted things stay in the database until it is deployed (or until you run the purge yourself with `wrangler dev --test-scheduled` and a request to `/__scheduled`).
+Deleting an idea or a photo only marks it deleted, so Undo is a restore. A daily cron trigger (04:00 UTC, `triggers` in `cloudflare.config.ts`) removes what was deleted more than 30 days ago, R2 objects first. Cron triggers only fire on Cloudflare: locally and in the container, deleted things stay in the database until it is deployed (or until you run the purge yourself with `wrangler dev --test-scheduled` and a request to `/__scheduled`).
 
 ## Search and backups
 
@@ -88,7 +88,7 @@ In the container, back up the `/data` volume as before.
 
 ## Run it in a container
 
-The image builds the app and runs it on workerd with `wrangler dev` in local mode; D1 and R2 state persist in the `/data` volume. No Cloudflare account is needed.
+The image builds the app and runs it on workerd with `wrangler dev` in local mode, on the build in `.cloudflare/output`; D1 and R2 state persist in the `/data` volume. No Cloudflare account is needed.
 
 ```sh
 docker build -t spaghetti .
@@ -104,9 +104,9 @@ The session cookie is marked `Secure` only when the app is reached over https, s
 
 ## Deploying to Cloudflare
 
-Spaghetti is live at https://spaghetti.day. Deploy with `pnpm ship` (build, remote migrations, `wrangler deploy`; pnpm's own `deploy` is a different command). It needs `CLOUDFLARE_API_TOKEN`. Everything about the setup, rollback, backups and adding people is in [docs/deploy.md](docs/deploy.md).
+Spaghetti is live at https://spaghetti.day. Deploy with `pnpm ship` (build, remote migrations, `cf deploy`; pnpm's own `deploy` is a different command). It needs `CLOUDFLARE_API_TOKEN`. Everything about the setup, rollback, backups and adding people is in [docs/deploy.md](docs/deploy.md).
 
-To host your own copy, create a D1 database and an R2 bucket with `wrangler d1 create` and `wrangler r2 bucket create`, put the database id and your domain in `wrangler.jsonc`, then run `pnpm ship`.
+To host your own copy, create a D1 database and an R2 bucket with `wrangler d1 create` and `wrangler r2 bucket create`, put the database id and your domain in `cloudflare.config.ts` and `wrangler.jsonc`, then run `pnpm ship`.
 
 ## Project layout
 

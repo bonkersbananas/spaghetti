@@ -1,3 +1,6 @@
+// The Vite plugin (2.x) and `cf deploy` read cloudflare.config.ts, not this file. It stays for the Wrangler commands
+// that need a config: D1 migrations and queries, `wrangler types` and the Worker tests. Keep the two in step:
+// test/unit/config-match.test.ts fails when a binding, route, cron or var differs.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "spaghetti",
@@ -31,10 +34,6 @@
       "database_name": "spaghetti",
       // The deployed database (spaghetti.day, see docs/deploy.md).
       "database_id": "d99aafba-1ebb-4a7c-bd39-345958ee888d",
-      // Local development, the e2e servers and the container key their local
-      // database by this id, so keeping the old placeholder here means state
-      // created before the deploy stays where it was. Never used remotely.
-      "preview_database_id": "00000000-0000-4000-8000-000000000000",
       "migrations_dir": "migrations"
     }
   ],

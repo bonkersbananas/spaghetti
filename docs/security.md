@@ -71,7 +71,7 @@ Work not yet sent stays: the outbox (captures and attempts made offline) and tex
 
 ## Secrets
 
-Production secrets (`VAPID_PRIVATE_KEY`, `WEBHOOK_SECRET_KEY`, `ANTHROPIC_API_KEY`) are Worker secrets, set with `wrangler secret put` (docs/deploy.md), never in `wrangler.jsonc`, `.dev.vars` (ignored by git) or the client. The values in `vitest.config.ts` and the seed's password are throwaway ones made for the tests. Webhook secrets are stored encrypted under `WEBHOOK_SECRET_KEY`.
+Production secrets (`VAPID_PRIVATE_KEY`, `WEBHOOK_SECRET_KEY`, `ANTHROPIC_API_KEY`) are Worker secrets, set with `wrangler secret put` (docs/deploy.md), never in `cloudflare.config.ts`, `wrangler.jsonc`, `.dev.vars` (ignored by git) or the client. The values in `vitest.config.ts` and the seed's password are throwaway ones made for the tests. Webhook secrets are stored encrypted under `WEBHOOK_SECRET_KEY`.
 
 ## Keeping it true
 

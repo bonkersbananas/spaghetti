@@ -3,7 +3,7 @@
  *
  * (`pnpm deploy` is pnpm's own command for workspaces, so ours has another name.)
  * Needs CLOUDFLARE_API_TOKEN, and CLOUDFLARE_ACCOUNT_ID when the token sees more than one account.
- * Optional: --message "<text>" is passed to wrangler deploy as the version message; --note "<sentence>" says what
+ * Optional: --message "<text>" is passed to cf deploy as the version message; --note "<sentence>" says what
  * changed for the two people (docs/deploy.md) and is added to whats-new.json, which the update toast shows.
  * Migrations go first and are additive, so the running version keeps working while the new one goes up.
  */
@@ -15,13 +15,15 @@ import { migrationsSummary, parseMigrationNames, READ_MIGRATIONS } from "./lib/s
 import { root } from "./lib/wrangler.ts";
 
 const SITE = "https://spaghetti.day";
+/** Where `vite build` puts the client's files: what `cf deploy` uploads as the Worker's static assets. */
+const ASSETS_DIR = ".cloudflare/output/v1/workers/default/assets";
 
 const USAGE = `Usage: pnpm ship [--message "<text>"] [--note "<sentence>"]
 
 Builds, applies the remote D1 migrations and deploys to spaghetti.day.
 
 Options:
-  --message "<text>"  the version message shown by wrangler deployments list
+  --message "<text>"  the version message shown by wrangler deployments list (the version's own message)
   --note "<sentence>" what changed for the two people, one plain sentence of about 60 characters (docs/deploy.md);
                       leave it out when nothing visible changed
   -h, --help          print this and exit (deploys nothing)
@@ -72,7 +74,8 @@ step("Building", "pnpm", ["build"]);
 await writeNote(note ?? "");
 const migrationsBefore = readMigrations();
 step("Applying remote migrations", "pnpm", ["exec", "wrangler", "d1", "migrations", "apply", "DB", "--remote"]);
-step("Deploying", "pnpm", ["exec", "wrangler", "deploy", ...(message ? ["--message", message] : [])]);
+// Wrangler can't deploy what Vite plugin 2 builds: `cf deploy` takes the build as it is.
+step("Deploying", "pnpm", ["exec", "cf", "deploy", "--prebuilt", ...(message ? ["--message", message] : [])]);
 const migrationsAfter = readMigrations();
 console.log("\n✓ Live at https://spaghetti.day");
 console.log(migrationsSummary(migrationsBefore, migrationsAfter));
@@ -102,7 +105,7 @@ function readMigrations(): string[] | undefined {
  */
 async function writeNote(text: string) {
   try {
-    const dist = join(root, "dist/client");
+    const dist = join(root, ASSETS_DIR);
     const entry = entryOfHtml(readFileSync(join(dist, "index.html"), "utf8"));
     if (!entry) throw new Error("no entry script in index.html");
     let live: unknown;

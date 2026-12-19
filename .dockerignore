@@ -8,3 +8,4 @@ playwright-report
 .github
 *.log
 .slicer-build
+.cloudflare

@@ -6,15 +6,15 @@ Spaghetti is live at **https://spaghetti.day**. This page says what exists there
 
 | What | Name | Notes |
 | --- | --- | --- |
-| Worker | `spaghetti` | Hono API plus the built React app as static assets, the daily cron (04:00 UTC) and observability, all from `wrangler.jsonc` |
-| D1 database | `spaghetti` | binding `DB`; its id is in `wrangler.jsonc` |
+| Worker | `spaghetti` | Hono API plus the built React app as static assets, the daily cron (04:00 UTC) and observability, all from `cloudflare.config.ts` (the Vite plugin and `cf deploy` read it) |
+| D1 database | `spaghetti` | binding `DB`; its id is in `cloudflare.config.ts` and `wrangler.jsonc` |
 | R2 bucket | `spaghetti-photos` | binding `PHOTOS`: photos and slicer files |
 | Custom domain | `spaghetti.day` | the Worker's only way in: `workers_dev` and `preview_urls` are off |
 | `www.spaghetti.day` | | a proxied placeholder DNS record and a redirect rule: 301 to the apex, path and query kept |
 | workers.dev subdomain | `spaghetti-bb4` | the account has one, because Cloudflare refuses to register a cron trigger without it. Spaghetti's own workers.dev and preview URLs stay off, and the account has no other Workers that it could expose |
 | Zone settings | | Always Use HTTPS on, minimum TLS 1.2 |
 
-`wrangler.jsonc` keeps a `preview_database_id` that is the old all-zero placeholder. Local development, the e2e servers and the container key their local database by it, so their state didn't move when the real `database_id` went in. Nothing remote uses it.
+Two files describe the Worker: `cloudflare.config.ts`, which the Vite plugin (2.x) writes into the build and `cf deploy` uploads, and `wrangler.jsonc`, which the Wrangler commands that need a config read (`wrangler d1 …`, `wrangler types`, the Worker tests, `wrangler secret put`). Change a binding, route, cron or var in both: `test/unit/config-match.test.ts` fails when they differ. Wrangler can't deploy what Vite plugin 2 builds; `pnpm ship` uses `cf deploy`. Local D1 state is keyed by the database id, so it moved when the old all-zero `preview_database_id` placeholder went (Vite plugin 2 had no way to keep it): a local database from before starts empty (migrations apply again; the old file stays under `.wrangler/state/v3/d1` or in the container's `/data` volume).
 
 The session cookie is `Secure` whenever the request is https, which is the case on the domain. The API's CSRF check compares the `Origin` header with the request's own origin, so `https://spaghetti.day` is accepted and other sites are not.
 
@@ -30,7 +30,7 @@ One-time setup (the bucket, the domain's `www` record and redirect rule, the zon
 pnpm ship
 ```
 
-(pnpm has its own `deploy` command, as it has `doctor`, so ours is `ship`. It is `scripts/ship.ts`.) It runs `pnpm build`, applies the remote migrations (`wrangler d1 migrations apply DB --remote`) and then `wrangler deploy`. `pnpm ship --help` prints the usage and deploys nothing; `--message "<text>"` sets the version message, `--note "<sentence>"` says what changed for the two people (below), and any other argument is refused. It ends with `✓ Live at https://spaghetti.day` and a line `Migrations applied: <names>` (or `none`, or `unknown (check d1_migrations)` when the list couldn't be read), made by reading `d1_migrations` before and after applying; quote that line in a ship's report instead of reading wrangler's output. Migrations go first, so a schema change must keep the running version working (add, don't rename or drop in one step).
+(pnpm has its own `deploy` command, as it has `doctor`, so ours is `ship`. It is `scripts/ship.ts`.) It runs `pnpm build`, applies the remote migrations (`wrangler d1 migrations apply DB --remote`) and then `cf deploy --prebuilt` (the build is in `.cloudflare/output/v1`; `cf deploy --dry-run` builds and checks without uploading). `pnpm ship --help` prints the usage and deploys nothing; `--message "<text>"` sets the version message, `--note "<sentence>"` says what changed for the two people (below), and any other argument is refused. It ends with `✓ Live at https://spaghetti.day` and a line `Migrations applied: <names>` (or `none`, or `unknown (check d1_migrations)` when the list couldn't be read), made by reading `d1_migrations` before and after applying; quote that line in a ship's report instead of reading wrangler's output. Migrations go first, so a schema change must keep the running version working (add, don't rename or drop in one step).
 
 ### The note: what changed for the two people
 
@@ -79,16 +79,16 @@ SPAGHETTI_PASSWORD="$SPAGHETTI_PASSWORD_XIXA" pnpm user:add --remote --username 
 
 ## Passkeys
 
-Passkeys are tied to the site they were made on: `vars.WEBAUTHN_RP_ID` (`spaghetti.day`) and `vars.WEBAUTHN_ORIGINS` in `wrangler.jsonc`. Don't change them after people have passkeys: every passkey stops working (passwords keep working, and new ones can be made). Locally (`pnpm dev`, `pnpm start`, the e2e tests) the relying party is `localhost`, so open the app as `http://localhost:…`, not `127.0.0.1`. No secrets are involved.
+Passkeys are tied to the site they were made on: `WEBAUTHN_RP_ID` (`spaghetti.day`) and `WEBAUTHN_ORIGINS` in `cloudflare.config.ts` and `wrangler.jsonc`. Don't change them after people have passkeys: every passkey stops working (passwords keep working, and new ones can be made). Locally (`pnpm dev`, `pnpm start`, the e2e tests) the relying party is `localhost`, so open the app as `http://localhost:…`, not `127.0.0.1`. No secrets are involved.
 
 ## Push notifications
 
-The "how did it go?" nudges ([0016](decisions/0016-web-push-nudges.md)) are Web Push signed with a VAPID key pair. The public half is `vars.VAPID_PUBLIC_KEY` in `wrangler.jsonc` (not secret); the private half is the `VAPID_PRIVATE_KEY` secret on the Worker, which `wrangler deploy` keeps. Without it the app works as before (subscribing still works, nothing is sent). To make or replace the pair (replacing it makes every device's subscription useless: people turn notifications on again):
+The "how did it go?" nudges ([0016](decisions/0016-web-push-nudges.md)) are Web Push signed with a VAPID key pair. The public half is `VAPID_PUBLIC_KEY` in `cloudflare.config.ts` and `wrangler.jsonc` (not secret); the private half is the `VAPID_PRIVATE_KEY` secret on the Worker, which `wrangler deploy` keeps. Without it the app works as before (subscribing still works, nothing is sent). To make or replace the pair (replacing it makes every device's subscription useless: people turn notifications on again):
 
 ```sh
 pnpm vapid:generate --out /tmp/vapid.key        # writes the private key to the file (mode 600) and prints the public key
 pnpm exec wrangler secret put VAPID_PRIVATE_KEY < /tmp/vapid.key && rm /tmp/vapid.key
-# put the printed public key in wrangler.jsonc (vars.VAPID_PUBLIC_KEY), then `pnpm types` and `pnpm ship`
+# put the printed public key in cloudflare.config.ts and wrangler.jsonc (VAPID_PUBLIC_KEY), then `pnpm types` and `pnpm ship`
 ```
 
 The script never prints the private key and refuses to overwrite a file. The deploy token can set secrets. For local development, `pnpm vapid:generate --dev-vars` appends a fresh pair (both lines) to `.dev.vars`, which is never committed; the dev server has no service worker, so a real subscription needs `pnpm build && pnpm start`, and a browser that can reach its push service (Chrome uses Google's).
@@ -145,5 +145,5 @@ The cap of 3 Claude runs a UTC day counts rows by `ran_at`, so deleting a round 
 
 ## Where agents and the bridge point
 
-- MCP server: `https://spaghetti.day/mcp` ([mcp.md](mcp.md)). Claude's apps add it as a custom connector and sign in with OAuth: `/oauth/*`, `/.well-known/oauth-*` and the consent page `/authorize` are on the same domain. That needs no new binding or secret: `pnpm ship` applies migration `0028_oauth` and deploys, and `run_worker_first` in wrangler.jsonc sends the OAuth paths to the Worker. After a ship, check `curl https://spaghetti.day/.well-known/oauth-authorization-server` and that `curl -i -X POST https://spaghetti.day/mcp` answers 401 with a `resource_metadata` challenge.
+- MCP server: `https://spaghetti.day/mcp` ([mcp.md](mcp.md)). Claude's apps add it as a custom connector and sign in with OAuth: `/oauth/*`, `/.well-known/oauth-*` and the consent page `/authorize` are on the same domain. That needs no new binding or secret: `pnpm ship` applies migration `0028_oauth` and deploys, and `runWorkerFirst` in cloudflare.config.ts sends the OAuth paths to the Worker. After a ship, check `curl https://spaghetti.day/.well-known/oauth-authorization-server` and that `curl -i -X POST https://spaghetti.day/mcp` answers 401 with a `resource_metadata` challenge.
 - API base for tokens and the printer bridge (`BRIDGE_APP_URL`): `https://spaghetti.day` ([api.md](api.md), [bridge.md](bridge.md)). Make a token with `pnpm agent:add --remote ...` or in the app (Account menu, Agents). To revoke a production agent token, use D1: `pnpm exec wrangler d1 execute spaghetti --remote` with `UPDATE agent_tokens SET revoked_at=<ms> WHERE id=<token row>`, reading the row with the same condition first; the token then answers 401. The `SPAGHETTI_PASSWORD_*` env passwords no longer sign in on spaghetti.day and must not be retried: wrong tries spend the person's sign-in allowance.
