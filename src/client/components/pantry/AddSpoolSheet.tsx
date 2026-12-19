@@ -40,6 +40,8 @@ interface AddSpoolSheetProps {
   stayPut?: boolean;
   /** The slot it goes into: the button then says "Add to A1". */
   slot?: string | null;
+  /** A shopping-list thing this spool is for: saved in the same request, so the list's mark can't be lost. */
+  shoppingItemId?: string;
 }
 
 /** How many products show before "More". */
@@ -69,6 +71,7 @@ export function AddSpoolSheet({
   description,
   stayPut,
   slot,
+  shoppingItemId,
 }: AddSpoolSheetProps) {
   const queryClient = useQueryClient();
   const { data: user } = useSuspenseQuery(sessionQuery);
@@ -219,6 +222,7 @@ export function AddSpoolSheet({
           );
         }),
       read?.placeholders,
+      shoppingItemId,
     );
     setPhoto(null);
     kept.clear();

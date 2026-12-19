@@ -182,4 +182,25 @@ describe("/api/shopping-items", () => {
     await request(`/api/spools/${spoolId}/restore`, { method: "POST", cookie });
     expect((await list()).find((item) => item.id === thing.id)?.spoolId).toBe(spoolId);
   });
+
+  it("links the bought thing in the same request that creates its spool", async () => {
+    const thing = await add({ name: "PLA Basic, Jade White" });
+    const spoolId = crypto.randomUUID();
+    const created = await request("/api/spools", {
+      method: "POST",
+      cookie,
+      json: { id: spoolId, material: "PLA", shoppingItemId: thing.id },
+    });
+    expect(created.status).toBe(201);
+    expect((await list()).find((item) => item.id === thing.id)?.spoolId).toBe(spoolId);
+    // A thing taken off the list meanwhile doesn't fail the spool.
+    const gone = await add({ name: "PETG" });
+    await request(`/api/shopping-items/${gone.id}`, { method: "DELETE", cookie });
+    const other = await request("/api/spools", {
+      method: "POST",
+      cookie,
+      json: { id: crypto.randomUUID(), material: "PETG", shoppingItemId: gone.id },
+    });
+    expect(other.status).toBe(201);
+  });
 });

@@ -584,6 +584,55 @@ test("a filament bought on the shopping list goes to the pantry in one tap, with
   for (const item of shoppingItems) await page.request.delete(`/api/shopping-items/${item.id}`, { headers });
 });
 
+test("a filament added to the pantry from the list keeps its mark when the page is left before the save answers", {
+  tag: "@phone",
+}, async ({ page }) => {
+  const headers = { Origin: origin(page) };
+  await page.goto("/shopping");
+  const field = page.getByRole("textbox", { name: "Add something to buy" });
+  await field.fill("PETG HF, Sunrise Orange");
+  await field.press("Enter");
+  await expect(field).toHaveValue("");
+  await page.getByRole("checkbox", { name: "Bought: PETG HF, Sunrise Orange" }).click();
+  const row = page.getByRole("list", { name: "Bought" }).getByRole("listitem").filter({ hasText: "Sunrise Orange" });
+  await expect(row).toContainText("got it");
+
+  // The spool's save reaches the server but its answer is held: the page is left before it comes.
+  let release: () => void = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let sent: () => void = () => {};
+  const reached = new Promise<void>((resolve) => {
+    sent = resolve;
+  });
+  await page.route("**/api/spools", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    const response = await route.fetch();
+    sent();
+    await held;
+    await route.fulfill({ response }).catch(() => {});
+  });
+  await row.getByRole("button", { name: "Add to pantry" }).click();
+  const sheet = page.getByRole("dialog", { name: "New spool" });
+  await sheet.getByRole("button", { name: "Add to pantry" }).click();
+  await reached;
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  release();
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await expect(
+    page
+      .getByRole("list", { name: "Bought" })
+      .getByRole("listitem")
+      .filter({ hasText: "Sunrise Orange" })
+      .getByRole("link", { name: "In the pantry" }),
+  ).toBeVisible();
+
+  const { shoppingItems } = await (await page.request.get("/api/shopping-items")).json();
+  for (const item of shoppingItems) await page.request.delete(`/api/shopping-items/${item.id}`, { headers });
+});
+
 test("filling the AMS: the colour picked is the colour saved, and the next slot is one tap", { tag: "@phone" }, async ({
   page,
 }) => {

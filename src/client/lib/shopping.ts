@@ -592,7 +592,10 @@ export async function untick(queryClient: QueryClient, id: string, order: string
 
 export const usePriceSuggestionsEnabled = () => useQuery(featuresQuery).data?.priceSuggestions === true;
 
-/** A bought thing became this spool ("Add to pantry"): the row says so, for both people. */
+/**
+ * A bought thing became this spool ("Add to pantry"): the row says so, for both people. The spool's own save carries
+ * the link (see AddSpoolSheet's shoppingItemId), so this only shows the mark and takes it back if the save fails.
+ */
 export async function keepInPantry(
   queryClient: QueryClient,
   item: ShoppingItem,
@@ -600,16 +603,5 @@ export async function keepInPantry(
   saved?: Promise<boolean>,
 ) {
   patchOne(queryClient, item.id, (current) => ({ ...current, spoolId }));
-  try {
-    // The spool is on the server first, or the link would be refused.
-    if (saved && !(await saved)) throw new Error("The spool wasn't saved.");
-    const { shoppingItem } = await api<ShoppingItemResponse>(`/shopping-items/${item.id}`, {
-      method: "PATCH",
-      json: { spoolId },
-    });
-    keepServer(queryClient, shoppingItem);
-  } catch {
-    // The spool is in the pantry either way: only the mark on the row didn't take.
-    patchOne(queryClient, item.id, (current) => ({ ...current, spoolId: item.spoolId }));
-  }
+  if (saved && !(await saved)) patchOne(queryClient, item.id, (current) => ({ ...current, spoolId: item.spoolId }));
 }

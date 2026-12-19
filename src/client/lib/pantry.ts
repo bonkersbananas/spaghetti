@@ -72,6 +72,8 @@ export function addSpool(
   afterPhoto?: (uploaded: Promise<boolean>, spoolId: string) => void,
   /** When the photo is a label to read: the fields the person hadn't set themselves (what a reload replays). */
   readPlaceholders?: Array<"material" | "netGrams">,
+  /** The shopping-list thing this spool is for: the same request links it ("In the pantry"). */
+  shoppingItemId?: string,
 ): { spool: Spool; saved: Promise<boolean> } {
   const now = Date.now();
   const spool = {
@@ -130,6 +132,7 @@ export function addSpool(
           netGrams: spool.netGrams,
           note: spool.note,
           createdAt: now,
+          ...(shoppingItemId && { shoppingItemId }),
         },
       });
       if (keptPhoto) noteSpoolSaved(keptPhoto, stored.updatedAt);
