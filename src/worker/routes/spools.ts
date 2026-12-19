@@ -15,7 +15,7 @@ import { gramsFromScale, levelOf, MAX_SPOOL_GRAMS, type SpoolGrams } from "../..
 import { REMAINING } from "../../shared/spools.ts";
 import { recordChange } from "../changes.ts";
 import type { Db } from "../db/index.ts";
-import { amsSlots, type LabelReadRow, type Spool, spools, spoolWeighings } from "../db/schema.ts";
+import { amsSlots, type LabelReadRow, type Spool, shoppingItems, spools, spoolWeighings } from "../db/schema.ts";
 import type { AppEnv } from "../env.ts";
 import { apiError } from "../http.ts";
 import {
@@ -99,6 +99,8 @@ const createSpool = z.object({
   netGrams: grams.nullable().optional(),
   tareGrams: tare.nullable().optional(),
   createdAt: z.number().int().positive().optional(),
+  /** The shopping-list thing this spool is "Add to pantry" for: it gets the link in the same write. */
+  shoppingItemId: z.uuid().optional(),
 });
 const weightBody = z.object({ netGrams: grams.nullable().optional(), tareGrams: tare.nullable().optional() });
 const weighBody = z
@@ -225,7 +227,7 @@ export const spoolRoutes = new Hono<AppEnv>()
   .post("/", async (c) => {
     const parsed = createSpool.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return apiError(c, 400, "invalid", "That spool couldn't be read.");
-    const { id: spoolId, createdAt, driedAt, ...values } = parsed.data;
+    const { id: spoolId, createdAt, driedAt, shoppingItemId, ...values } = parsed.data;
     const now = Date.now();
     const created = new Date(Math.min(createdAt ?? now, now));
     await c.var.db.batch([
@@ -241,7 +243,17 @@ export const spoolRoutes = new Hono<AppEnv>()
         })
         .onConflictDoNothing(),
       recordChange(c.var.db, { entity: "spool", id: spoolId, action: "created", actor: c.var.actor }),
-    ]);
+      // The list's mark goes in the same batch: no second request for a reload to lose.
+      ...(shoppingItemId
+        ? [
+            c.var.db
+              .update(shoppingItems)
+              .set({ spoolId, updatedAt: new Date(now) })
+              .where(and(eq(shoppingItems.id, shoppingItemId), isNull(shoppingItems.deletedAt))),
+            recordChange(c.var.db, { entity: "shopping", id: shoppingItemId, action: "updated", actor: c.var.actor }),
+          ]
+        : []),
+    ] as unknown as Parameters<typeof c.var.db.batch>[0]);
     const spool = await loadSpool(c.var.db, c.env.DB, spoolId);
     if (!spool) return apiError(c, 409, "deleted", "That spool was deleted.");
     return c.json<SpoolResponse>({ spool }, 201);

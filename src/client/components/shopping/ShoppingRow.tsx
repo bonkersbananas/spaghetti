@@ -229,6 +229,7 @@ export function ShoppingRow({
             }}
             description={`From the list: ${name}.`}
             stayPut
+            shoppingItemId={item.id}
             onAdded={(spool, saved) => void keepInPantry(queryClient, item, spool.id, saved)}
           />
         </Suspense>
