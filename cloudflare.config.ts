@@ -39,7 +39,7 @@ export default defineConfig({
       // Photos. Images are resized in the browser before upload.
       PHOTOS: bindings.r2({ name: "spaghetti-photos" }),
       // Web push (docs/deploy.md, "Push notifications"). The public key is not secret; its private half is the
-      // VAPID_PRIVATE_KEY secret, set with `cf workers secrets update` and kept across deploys.
+      // VAPID_PRIVATE_KEY secret, set with `wrangler secret put` and kept across deploys.
       VAPID_PUBLIC_KEY: bindings.text(
         "BH-5N3yXrnBw6sRw6FtNUKjoOmcZI8-Dj1JWPn3bJ64BYGEiznM1EUjzJWsUuKtErRaQ-OeOrH-mbE3Zdqoatng",
       ),

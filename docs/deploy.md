@@ -30,7 +30,9 @@ One-time setup (the bucket, the domain's `www` record and redirect rule, the zon
 pnpm ship
 ```
 
-(pnpm has its own `deploy` command, as it has `doctor`, so ours is `ship`. It is `scripts/ship.ts`.) It runs `pnpm build`, applies the remote migrations (`wrangler d1 migrations apply DB --remote`) and then `cf deploy --prebuilt` (the build is in `.cloudflare/output/v1`; `cf deploy --dry-run` builds and checks without uploading). `pnpm ship --help` prints the usage and deploys nothing; `--message "<text>"` sets the version message, `--note "<sentence>"` says what changed for the two people (below), and any other argument is refused. It ends with `✓ Live at https://spaghetti.day` and a line `Migrations applied: <names>` (or `none`, or `unknown (check d1_migrations)` when the list couldn't be read), made by reading `d1_migrations` before and after applying; quote that line in a ship's report instead of reading wrangler's output. Migrations go first, so a schema change must keep the running version working (add, don't rename or drop in one step).
+(pnpm has its own `deploy` command, as it has `doctor`, so ours is `ship`. It is `scripts/ship.ts`.) It runs `pnpm build`, applies the remote migrations (`wrangler d1 migrations apply DB --remote`) and then `cf deploy --prebuilt --force` (the build is in `.cloudflare/output/v1`; `cf deploy --dry-run` builds and checks without uploading). `pnpm ship --help` prints the usage and deploys nothing; `--message "<text>"` sets the version message, `--note "<sentence>"` says what changed for the two people (below), and any other argument is refused. It ends with `✓ Live at https://spaghetti.day` and a line `Migrations applied: <names>` (or `none`, or `unknown (check d1_migrations)` when the list couldn't be read), made by reading `d1_migrations` before and after applying; quote that line in a ship's report instead of reading wrangler's output. Migrations go first, so a schema change must keep the running version working (add, don't rename or drop in one step).
+
+Why `--force`: with `CI=1` (which `pnpm ship` sets) `cf deploy` is stricter than `wrangler deploy` was. It stops when the Worker was last changed from the dashboard or the API, and when a var shares a secret's name, where wrangler warned and went on. The migrations have already been applied by then, so a stop would leave a migrated database under the old Worker. `--force` restores wrangler's behaviour (it also replaces an active traffic split without asking, which a deploy did anyway). `cf` has no narrower option that skips only the "last deployed from" check.
 
 ### The note: what changed for the two people
 
@@ -83,7 +85,7 @@ Passkeys are tied to the site they were made on: `WEBAUTHN_RP_ID` (`spaghetti.da
 
 ## Push notifications
 
-The "how did it go?" nudges ([0016](decisions/0016-web-push-nudges.md)) are Web Push signed with a VAPID key pair. The public half is `VAPID_PUBLIC_KEY` in `cloudflare.config.ts` and `wrangler.jsonc` (not secret); the private half is the `VAPID_PRIVATE_KEY` secret on the Worker, which `wrangler deploy` keeps. Without it the app works as before (subscribing still works, nothing is sent). To make or replace the pair (replacing it makes every device's subscription useless: people turn notifications on again):
+The "how did it go?" nudges ([0016](decisions/0016-web-push-nudges.md)) are Web Push signed with a VAPID key pair. The public half is `VAPID_PUBLIC_KEY` in `cloudflare.config.ts` and `wrangler.jsonc` (not secret); the private half is the `VAPID_PRIVATE_KEY` secret on the Worker, which a deploy keeps (`cf deploy` uploads with the secrets kept, as `wrangler deploy` did). Without it the app works as before (subscribing still works, nothing is sent). To make or replace the pair (replacing it makes every device's subscription useless: people turn notifications on again):
 
 ```sh
 pnpm vapid:generate --out /tmp/vapid.key        # writes the private key to the file (mode 600) and prints the public key
@@ -97,7 +99,7 @@ The nudges run from a cron every 5 minutes (`*/5 * * * *`, next to the daily pur
 
 ## Webhooks
 
-Webhooks ([0025](decisions/0025-webhooks-signed-from-the-cron.md)) keep their signing secrets encrypted under a key made from the `WEBHOOK_SECRET_KEY` secret, and from nothing else (not the VAPID key, so redoing push can never break them). Without it the Agents page says "Webhooks need a key on the server; see docs/deploy.md" and every `/api/webhooks` endpoint answers `503 webhooks_unavailable`. Set it once, before the first webhook is added; this generates and sets it without ever printing it, and `wrangler deploy` keeps it. Never change it afterwards (webhooks made under another key fail until they are added again):
+Webhooks ([0025](decisions/0025-webhooks-signed-from-the-cron.md)) keep their signing secrets encrypted under a key made from the `WEBHOOK_SECRET_KEY` secret, and from nothing else (not the VAPID key, so redoing push can never break them). Without it the Agents page says "Webhooks need a key on the server; see docs/deploy.md" and every `/api/webhooks` endpoint answers `503 webhooks_unavailable`. Set it once, before the first webhook is added; this generates and sets it without ever printing it, and a deploy keeps it. Never change it afterwards (webhooks made under another key fail until they are added again):
 
 ```sh
 openssl rand -base64 32 | pnpm exec wrangler secret put WEBHOOK_SECRET_KEY

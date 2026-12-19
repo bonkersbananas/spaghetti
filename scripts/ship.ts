@@ -75,7 +75,17 @@ await writeNote(note ?? "");
 const migrationsBefore = readMigrations();
 step("Applying remote migrations", "pnpm", ["exec", "wrangler", "d1", "migrations", "apply", "DB", "--remote"]);
 // Wrangler can't deploy what Vite plugin 2 builds: `cf deploy` takes the build as it is.
-step("Deploying", "pnpm", ["exec", "cf", "deploy", "--prebuilt", ...(message ? ["--message", message] : [])]);
+// --force: under CI=1 `cf deploy` stops where `wrangler deploy` warned and went on (the Worker was last changed from the
+// dashboard or the API, a var shares a secret's name), which after the migrations would leave a new database under
+// the old Worker. It's the only switch for that: cf has none that skips just the "last deployed from" check.
+step("Deploying", "pnpm", [
+  "exec",
+  "cf",
+  "deploy",
+  "--prebuilt",
+  "--force",
+  ...(message ? ["--message", message] : []),
+]);
 const migrationsAfter = readMigrations();
 console.log("\n✓ Live at https://spaghetti.day");
 console.log(migrationsSummary(migrationsBefore, migrationsAfter));
