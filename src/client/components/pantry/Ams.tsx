@@ -300,10 +300,15 @@ export function AmsLoadout({ readOnly, onSlot, onAddSpool, slots: given, classNa
   };
   const drop = (slot: string, spoolId: string, fromSlot: string | null) => {
     const previous = slots[slot];
-    void loadSlot(queryClient, slot, spoolId).then(() => {
-      // Dragged from another slot onto a full one: they swap.
-      if (fromSlot && previous && previous !== spoolId) void loadSlot(queryClient, fromSlot, previous);
-    });
+    // Dragged from another slot onto a full one: they swap, in one request (a second one sent after the first's
+    // answer would be lost to a reload between them, leaving the other spool out of the AMS).
+    void loadSlot(
+      queryClient,
+      slot,
+      spoolId,
+      undefined,
+      fromSlot && previous && previous !== spoolId ? { slot: fromSlot, spoolId: previous } : undefined,
+    );
   };
 
   return (

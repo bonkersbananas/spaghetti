@@ -61,8 +61,13 @@ export async function loadSlot(
   queryClient: QueryClient,
   slot: string,
   spoolId: string | null,
-  /** Settles once a spool just added is on the server. */
-  after?: Promise<boolean>,
+  /**
+   * Settles once a spool just added is on the server. Its add request carried the slot (addSpool's `slot`), so no
+   * request of its own follows: a reload right after the tap can't lose it.
+   */
+  addedWith?: Promise<boolean>,
+  /** A spool dragged onto a full slot: what the slot held goes to `swap.slot`, the slot the dragged one came from. */
+  swap?: { slot: string; spoolId: string },
 ) {
   const noAms = !queryClient.getQueryData(printerQuery.queryKey);
   const cameEarly = !queryClient.getQueryData(printerQuery.queryKey) || !queryClient.getQueryData(spoolsQuery.queryKey);
@@ -72,12 +77,22 @@ export async function loadSlot(
     const next = spoolId ? withoutSpool(slots, spoolId) : { ...slots };
     if (spoolId) next[slot] = spoolId;
     else delete next[slot];
+    if (swap) next[swap.slot] = swap.spoolId;
     return next;
   });
   const shown = knownSlots(queryClient);
   try {
-    if (after && !(await after)) throw new SpoolNotAdded();
-    const saved = await api<PrinterResponse>(`/printer/slots/${slot}`, { method: "PUT", json: { spoolId } });
+    if (addedWith) {
+      if (!(await addedWith)) throw new SpoolNotAdded();
+      // The add's answer is the spool, not the AMS: ask for the AMS again, and for the spools (the add had seeded
+      // their cache, so a list still on its way from before it would otherwise replace the new spool).
+      askAgainIfMissing(queryClient, true);
+      return;
+    }
+    const saved = await api<PrinterResponse>(`/printer/slots/${slot}`, {
+      method: "PUT",
+      json: { spoolId, ...(swap && { displaceTo: swap.slot }) },
+    });
     // The answer is the whole AMS as of the server: it replaces ours only if no other slot was changed here since.
     // An AMS that arrived while this was in flight is the world from before it, not another change made here.
     const untouched = noAms || (!!shown && JSON.stringify(knownSlots(queryClient)) === JSON.stringify(shown));

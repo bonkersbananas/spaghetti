@@ -223,6 +223,7 @@ export function AddSpoolSheet({
         }),
       read?.placeholders,
       shoppingItemId,
+      slot,
     );
     setPhoto(null);
     kept.clear();

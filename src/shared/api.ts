@@ -1059,6 +1059,8 @@ export interface UpdateBridgeRequest {
 /** PUT /api/printer/slots/:slot. Loading a spool takes it out of the slot it was in. */
 export interface SetSlotRequest {
   spoolId: string | null;
+  /** A spool dragged onto a full slot: what that slot held goes into this slot, in the same write. */
+  displaceTo?: string;
 }
 
 /** PUT /api/items/:id/photos/order */

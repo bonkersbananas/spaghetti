@@ -74,6 +74,8 @@ export function addSpool(
   readPlaceholders?: Array<"material" | "netGrams">,
   /** The shopping-list thing this spool is for: the same request links it ("In the pantry"). */
   shoppingItemId?: string,
+  /** The AMS slot it is loaded into: the same request sets it (the caller's loadSlot sends nothing more). */
+  slot?: string | null,
 ): { spool: Spool; saved: Promise<boolean> } {
   const now = Date.now();
   const spool = {
@@ -133,6 +135,7 @@ export function addSpool(
           note: spool.note,
           createdAt: now,
           ...(shoppingItemId && { shoppingItemId }),
+          ...(slot && { slot }),
         },
       });
       if (keptPhoto) noteSpoolSaved(keptPhoto, stored.updatedAt);
