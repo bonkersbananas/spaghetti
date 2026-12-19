@@ -5,6 +5,7 @@ import { type Db, getDb } from "../db/index.ts";
 import { attempts, items, type PhotoReadRow, photoReads, photos } from "../db/schema.ts";
 import { photoKey } from "../photos.ts";
 import { askClaudeAboutPhoto, type ReadResult } from "./claude.ts";
+import { closeUpOfFrame, closeUpRect } from "./crop.ts";
 
 /** A worker that has had a read this long is taken to be gone (the Worker was recycled after the response). */
 export const STALE_MS = 4 * 60 * 1000;
@@ -197,6 +198,12 @@ export async function runRead(
     apiKey,
     {
       bytes,
+      // The bridge's frame (still `needs_resize`: no browser has touched it) is wide and the print small: Claude also gets
+      // a close-up. A person's photo, even one of the same size, stays whole.
+      closeUp:
+        found.photo.needsResize && closeUpRect(found.photo.width, found.photo.height)
+          ? closeUpOfFrame(bytes, contentType)
+          : null,
       contentType,
       title: found.title,
       attemptNote: found.attempt.note,

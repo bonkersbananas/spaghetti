@@ -1,4 +1,5 @@
 import { env } from "cloudflare:workers";
+import jpeg from "jpeg-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NewTokenResponse } from "../../src/shared/agents.ts";
 import type { AttemptResponse, FeaturesResponse, ItemResponse } from "../../src/shared/api.ts";
@@ -266,6 +267,46 @@ describe("reading a print from its photo", () => {
     await uploadPhoto(itemId, uuid(), cookie, { attemptId });
     await vi.waitFor(async () => expect((await rows()).some((r) => r.run_outcome === "cap")).toBe(true));
     expect(web.bodies).toHaveLength(0);
+  });
+
+  it("sends Claude a close-up of the plate with the printer camera's frame, and the photo alone otherwise", async () => {
+    const web = stubClaude();
+    const bridge = await makeToken(["read", "attempts", "printer"]);
+    const jpegOf = (width: number, height: number) => {
+      const data = new Uint8Array(width * height * 4).fill(120);
+      return new Uint8Array(jpeg.encode({ data, width, height }, 80).data);
+    };
+    const images = async (width: number, height: number, needsResize = "1") => {
+      const { itemId, attemptId } = await startPrint();
+      const form = new FormData();
+      for (const [key, value] of Object.entries({
+        width,
+        height,
+        color: "#808080",
+        attemptId,
+        ...(needsResize === "1" ? { needsResize } : {}),
+      }))
+        form.set(key, String(value));
+      form.set("large", new File([jpegOf(width, height)], "frame.jpg", { type: "image/jpeg" }));
+      form.set("thumb", new File([jpegOf(40, 20)], "frame.jpg", { type: "image/jpeg" }));
+      const before = web.bodies.length;
+      // The bridge sends its frame as it came; a person's browser has resized theirs (no needsResize).
+      const path = `/api/items/${itemId}/photos/${uuid()}`;
+      const put =
+        needsResize === "1"
+          ? asToken(bridge, path, { method: "PUT", body: form })
+          : asPerson(path, { method: "PUT", body: form });
+      expect((await put).status).toBe(201);
+      await settled(itemId, attemptId);
+      expect(web.bodies.length).toBe(before + 1);
+      const sent = web.bodies[before] as { messages: Array<{ content: Array<{ type: string }> }> };
+      return { count: sent.messages[0]?.content.filter((c) => c.type === "image").length, detail: await rows() };
+    };
+    expect((await images(1920, 1080)).count).toBe(2);
+    expect(JSON.stringify((await rows()).at(-1))).toContain("closeUp");
+    expect((await images(1600, 900)).count).toBe(1);
+    // A frame-sized photo a browser has already handled (a screenshot) isn't the printer's frame.
+    expect((await images(1920, 1080, "0")).count).toBe(1);
   });
 
   it("starts from a person's photo and from the bridge's, but not from other agents", async () => {
