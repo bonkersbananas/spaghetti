@@ -35,7 +35,11 @@ const setupSchema = z.object({
   slicing: slicingDefaults.nullable().optional(),
 });
 
-const setSlot = z.object({ spoolId: z.uuid().nullable() });
+const setSlot = z.object({
+  spoolId: z.uuid().nullable(),
+  /** A spool dragged onto a full slot: what that slot held goes into this slot (where the spool came from), in the same write. */
+  displaceTo: z.string().regex(SLOT_PATTERN).optional(),
+});
 
 const BRIDGE_ID = "bridge";
 const count = z.number().int().min(0).max(100_000).nullable().optional();
@@ -284,7 +288,7 @@ export const printerRoutes = new Hono<AppEnv>()
     const parsed = setSlot.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return apiError(c, 400, "invalid", "That couldn't be read.");
     const db = c.var.db;
-    const { spoolId } = parsed.data;
+    const { spoolId, displaceTo } = parsed.data;
     if (!spoolId) {
       await db.batch([
         db.delete(amsSlots).where(eq(amsSlots.slot, slot)),
@@ -300,6 +304,12 @@ export const printerRoutes = new Hono<AppEnv>()
       .get();
     if (!spool) return apiError(c, 404, "not_found", "That spool isn't on the shelf any more.");
     const now = new Date();
+    // A swap: what the slot held now goes where the spool came from (only when it came from there).
+    const held =
+      displaceTo && displaceTo !== slot
+        ? await db.select().from(amsSlots).where(eq(amsSlots.slot, slot)).get()
+        : undefined;
+    const displaced = held && held.spoolId !== spoolId ? held.spoolId : null;
     await db.batch([
       // Out of wherever it was, and whatever was in this slot comes out.
       db.delete(amsSlots).where(and(eq(amsSlots.spoolId, spoolId), ne(amsSlots.slot, slot))),
@@ -308,7 +318,16 @@ export const printerRoutes = new Hono<AppEnv>()
         .values({ slot, spoolId, updatedBy: c.var.user.id, updatedAt: now })
         .onConflictDoUpdate({ target: amsSlots.slot, set: { spoolId, updatedBy: c.var.user.id, updatedAt: now } }),
       recordChange(db, { entity: "slot", id: slot, action: "updated", actor: c.var.actor }),
-    ]);
+      ...(displaced && displaceTo
+        ? [
+            db
+              .insert(amsSlots)
+              .values({ slot: displaceTo, spoolId: displaced, updatedBy: c.var.user.id, updatedAt: now })
+              .onConflictDoNothing(),
+            recordChange(db, { entity: "slot", id: displaceTo, action: "updated", actor: c.var.actor }),
+          ]
+        : []),
+    ] as unknown as Parameters<typeof db.batch>[0]);
     return c.json<PrinterResponse>(await loadPrinter(db));
   });
 

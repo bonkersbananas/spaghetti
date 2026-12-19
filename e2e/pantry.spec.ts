@@ -749,3 +749,67 @@ test("a running-low spool whose add hung when the app was killed is on the shopp
   ).toBeVisible();
   await context.close();
 });
+
+/** Holds the answer of requests to `url` (their write reaches the server) until `release()`; `reached` settles when one got there. */
+async function holdAnswers(page: Page, url: string, method: string) {
+  let release: () => void = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let sent: () => void = () => {};
+  const reached = new Promise<void>((resolve) => {
+    sent = resolve;
+  });
+  await page.route(url, async (route) => {
+    if (route.request().method() !== method) return route.fallback();
+    const response = await route.fetch();
+    sent();
+    await held;
+    await route.fulfill({ response }).catch(() => {});
+  });
+  return { release, reached };
+}
+
+test("a spool added into an AMS slot is still loaded when the page is left before the save answers", {
+  tag: "@phone",
+}, async ({ page }) => {
+  await page.goto("/printer");
+  await page.getByRole("button", { name: /^A1 empty/ }).click();
+  await page.getByRole("dialog", { name: "Slot A1" }).getByRole("button", { name: "New spool" }).click();
+  const sheet = page.getByRole("dialog", { name: "New spool" });
+  await sheet.getByRole("radio", { name: "Jade white" }).click();
+  const hold = await holdAnswers(page, "**/api/spools", "POST");
+  await sheet.getByRole("button", { name: "Add to A1" }).click();
+  await hold.reached;
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  hold.release();
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await expect(page.getByRole("button", { name: /^A1 Jade white/ })).toBeVisible();
+  await expect
+    .poll(async () => Object.keys((await (await page.request.get("/api/printer")).json()).slots))
+    .toEqual(["A1"]);
+});
+
+test("two spools swapped by a drag stay swapped when the page is left before the first answer", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "dragging is for desktop");
+  const headers = { Origin: origin(page) };
+  const teal = await addSpoolByApi(page, { material: "PLA", colorName: "Teal", colorHex: "#2c8a87" });
+  const rose = await addSpoolByApi(page, { material: "PETG", colorName: "Rose", colorHex: "#d98a9a" });
+  await page.request.put("/api/printer/slots/A1", { headers, data: { spoolId: teal } });
+  await page.request.put("/api/printer/slots/A2", { headers, data: { spoolId: rose } });
+  await page.goto("/printer");
+  await expect(page.getByRole("button", { name: /^A2 Rose/ })).toBeVisible();
+  const hold = await holdAnswers(page, "**/api/printer/slots/*", "PUT");
+  await page.getByRole("button", { name: /^A1 Teal/ }).dragTo(page.getByRole("button", { name: /^A2 Rose/ }));
+  await hold.reached;
+  await page.reload();
+  hold.release();
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await expect
+    .poll(async () => (await (await page.request.get("/api/printer")).json()).slots)
+    .toEqual({ A1: rose, A2: teal });
+});

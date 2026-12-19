@@ -12,7 +12,7 @@ import {
   type SpoolUsageResponse,
 } from "../../shared/api.ts";
 import { gramsFromScale, levelOf, MAX_SPOOL_GRAMS, type SpoolGrams } from "../../shared/ledger.ts";
-import { REMAINING } from "../../shared/spools.ts";
+import { REMAINING, SLOT_PATTERN } from "../../shared/spools.ts";
 import { recordChange } from "../changes.ts";
 import type { Db } from "../db/index.ts";
 import { amsSlots, type LabelReadRow, type Spool, shoppingItems, spools, spoolWeighings } from "../db/schema.ts";
@@ -101,6 +101,8 @@ const createSpool = z.object({
   createdAt: z.number().int().positive().optional(),
   /** The shopping-list thing this spool is "Add to pantry" for: it gets the link in the same write. */
   shoppingItemId: z.uuid().optional(),
+  /** The AMS slot the spool is loaded into ("Add to A1"): set in the same write, whatever was in the slot comes out. */
+  slot: z.string().regex(SLOT_PATTERN).optional(),
 });
 const weightBody = z.object({ netGrams: grams.nullable().optional(), tareGrams: tare.nullable().optional() });
 const weighBody = z
@@ -227,7 +229,7 @@ export const spoolRoutes = new Hono<AppEnv>()
   .post("/", async (c) => {
     const parsed = createSpool.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return apiError(c, 400, "invalid", "That spool couldn't be read.");
-    const { id: spoolId, createdAt, driedAt, shoppingItemId, ...values } = parsed.data;
+    const { id: spoolId, createdAt, driedAt, shoppingItemId, slot, ...values } = parsed.data;
     const now = Date.now();
     const created = new Date(Math.min(createdAt ?? now, now));
     await c.var.db.batch([
@@ -243,6 +245,19 @@ export const spoolRoutes = new Hono<AppEnv>()
         })
         .onConflictDoNothing(),
       recordChange(c.var.db, { entity: "spool", id: spoolId, action: "created", actor: c.var.actor }),
+      // The slot it goes into, in the same batch: no second request for a reload to lose.
+      ...(slot
+        ? [
+            c.var.db
+              .insert(amsSlots)
+              .values({ slot, spoolId, updatedBy: c.var.user.id, updatedAt: new Date(now) })
+              .onConflictDoUpdate({
+                target: amsSlots.slot,
+                set: { spoolId, updatedBy: c.var.user.id, updatedAt: new Date(now) },
+              }),
+            recordChange(c.var.db, { entity: "slot", id: slot, action: "updated", actor: c.var.actor }),
+          ]
+        : []),
       // The list's mark goes in the same batch: no second request for a reload to lose.
       ...(shoppingItemId
         ? [
