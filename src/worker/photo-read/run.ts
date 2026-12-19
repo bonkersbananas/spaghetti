@@ -5,6 +5,7 @@ import { type Db, getDb } from "../db/index.ts";
 import { attempts, items, type PhotoReadRow, photoReads, photos } from "../db/schema.ts";
 import { photoKey } from "../photos.ts";
 import { askClaudeAboutPhoto, type ReadResult } from "./claude.ts";
+import { closeUpOfFrame, closeUpRect } from "./crop.ts";
 
 /** A worker that has had a read this long is taken to be gone (the Worker was recycled after the response). */
 export const STALE_MS = 4 * 60 * 1000;
@@ -197,6 +198,8 @@ export async function runRead(
     apiKey,
     {
       bytes,
+      // The printer camera's frame is wide and the print small: Claude also gets a close-up. People's photo stays whole.
+      closeUp: closeUpRect(found.photo.width, found.photo.height) ? closeUpOfFrame(bytes, contentType) : null,
       contentType,
       title: found.title,
       attemptNote: found.attempt.note,
