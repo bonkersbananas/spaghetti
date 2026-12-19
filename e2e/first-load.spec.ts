@@ -21,6 +21,14 @@ import { SEED_PASSWORD, SEED_USERS } from "../scripts/lib/local-app.ts";
  */
 
 /**
+ * 2026-12-18: ceilings lowered by what the dependency update (PR 911) took off every screen, about 10 kB gzip (nothing people see
+ * changed: the screenshots match main's). It is vite 8.3 -> 8.4, which brought its bundler (rolldown 1.2 -> 1.5): it folds the
+ * router's and query's small shared chunks (matchContext, store, link, queryOptions, removable and others, about 35 kB in all)
+ * into the entry, and the entry plus what is left comes to 10 kB less. Now /sign-in 173.7 /today 273.8 /ideas 248.4 /builds 243.4
+ * /journal 257.2 /search 257.8 /pantry 235.3 /printer 238.4: each ceiling is that plus 1.5 to 2 kB.
+ */
+
+/**
  * 2026-12-18: /today 286.5, /ideas 261.0 and /builds 255.4 sat on their ceilings. Won back, nothing people see moved: the chips'
  * arrow-key code (lib/roving-group.ts) loads after the first draw (it had become a chunk of its own in the first load); the
  * Journal's and Search's URL filters (lib/filters.ts) left lib/journal, which the route tree pulled into every screen; the
@@ -93,14 +101,14 @@ import { SEED_PASSWORD, SEED_USERS } from "../scripts/lib/local-app.ts";
  * about 1 kB gzip off every screen that says "via". /ideas 262.6 -> 259.8, /builds 258 -> 255.2 (ceilings /ideas 262, /builds 259).
  */
 const CEILING_KB = {
-  "/sign-in": 185,
-  "/today": 287,
-  "/ideas": 261,
-  "/builds": 256,
-  "/journal": 270,
-  "/search": 272,
-  "/pantry": 249,
-  "/printer": 252,
+  "/sign-in": 176,
+  "/today": 276,
+  "/ideas": 250,
+  "/builds": 245,
+  "/journal": 259,
+  "/search": 260,
+  "/pantry": 237,
+  "/printer": 240,
 } as const;
 
 /** Changes smaller than this don't make a screen heavier: a renamed chunk moves a few bytes in every screen. */

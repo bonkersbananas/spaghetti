@@ -65,9 +65,7 @@ export function finalPhoto<P extends CoverPhoto>(
  *    whoever shows it leaves the title out and doesn't say it twice.
  */
 export type Cover<P, F> =
-  | { kind: "photo"; photo: P }
-  | { kind: "plate"; file: F }
-  | { kind: "note"; text: string; fromTitle: boolean };
+  { kind: "photo"; photo: P } | { kind: "plate"; file: F } | { kind: "note"; text: string; fromTitle: boolean };
 
 interface CoverFile {
   id: string;

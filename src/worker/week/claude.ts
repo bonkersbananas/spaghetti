@@ -46,8 +46,7 @@ export interface WeekNoteDiagnosis {
 }
 
 export type WeekNoteResult =
-  | { ok: true; note: string | null; diagnosis: WeekNoteDiagnosis }
-  | { ok: false; diagnosis: WeekNoteDiagnosis };
+  { ok: true; note: string | null; diagnosis: WeekNoteDiagnosis } | { ok: false; diagnosis: WeekNoteDiagnosis };
 
 /** Asks Claude for the week's paragraph. Never throws: a failure is one of the honest reasons. */
 export async function askClaudeForWeek(
