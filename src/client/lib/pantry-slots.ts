@@ -84,8 +84,9 @@ export async function loadSlot(
   try {
     if (addedWith) {
       if (!(await addedWith)) throw new SpoolNotAdded();
-      // The add's answer is the spool, not the AMS: ask for the AMS again.
-      void queryClient.invalidateQueries({ queryKey: printerQuery.queryKey });
+      // The add's answer is the spool, not the AMS: ask for the AMS again, and for the spools (the add had seeded
+      // their cache, so a list still on its way from before it would otherwise replace the new spool).
+      askAgainIfMissing(queryClient, true);
       return;
     }
     const saved = await api<PrinterResponse>(`/printer/slots/${slot}`, {

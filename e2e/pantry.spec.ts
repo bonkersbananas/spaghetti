@@ -813,3 +813,34 @@ test("two spools swapped by a drag stay swapped when the page is left before the
     .poll(async () => (await (await page.request.get("/api/printer")).json()).slots)
     .toEqual({ A1: rose, A2: teal });
 });
+
+test("a spool added into a slot shows when the spool list that was on its way before it answers late", {
+  tag: "@phone",
+}, async ({ page }) => {
+  let release: () => void = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let asked = 0;
+  await page.route("**/api/spools", async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    asked += 1;
+    if (asked > 1) return route.fallback();
+    // The list as it was before the add, answered after it.
+    const response = await route.fetch();
+    await held;
+    await route.fulfill({ response }).catch(() => {});
+  });
+  await page.goto("/printer");
+  await page.getByRole("button", { name: /^A1 empty/ }).click();
+  await page.getByRole("dialog", { name: "Slot A1" }).getByRole("button", { name: "New spool" }).click();
+  const sheet = page.getByRole("dialog", { name: "New spool" });
+  await sheet.getByRole("radio", { name: "Jade white" }).click();
+  await sheet.getByRole("button", { name: "Add to A1" }).click();
+  await expect(sheet).toBeHidden();
+  await expect.poll(async () => (await (await page.request.get("/api/spools")).json()).spools.length).toBe(1);
+  release();
+  await expect(page.getByRole("button", { name: /^A1 Jade white/ })).toBeVisible();
+  await page.waitForTimeout(500);
+  await expect(page.getByRole("button", { name: /^A1 Jade white/ })).toBeVisible();
+});
