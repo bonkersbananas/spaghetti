@@ -198,8 +198,12 @@ export async function runRead(
     apiKey,
     {
       bytes,
-      // The printer camera's frame is wide and the print small: Claude also gets a close-up. People's photo stays whole.
-      closeUp: closeUpRect(found.photo.width, found.photo.height) ? closeUpOfFrame(bytes, contentType) : null,
+      // The bridge's frame (still `needs_resize`: no browser has touched it) is wide and the print small: Claude also gets
+      // a close-up. A person's photo, even one of the same size, stays whole.
+      closeUp:
+        found.photo.needsResize && closeUpRect(found.photo.width, found.photo.height)
+          ? closeUpOfFrame(bytes, contentType)
+          : null,
       contentType,
       title: found.title,
       attemptNote: found.attempt.note,

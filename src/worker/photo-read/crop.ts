@@ -6,14 +6,17 @@ import jpeg from "jpeg-js";
  * wider than about 1568 px, so a small print loses detail twice. This cuts a close-up of the plate's middle, which
  * goes to Claude next to the whole frame (never instead of it, and never stored: people keep the original).
  *
- * The rectangle was measured on the 47 frames the bridge had uploaded by Dec 19 (docs/decisions/0106): every print
- * the readings called small lay inside it; larger ones spill out and are seen whole in the frame beside it.
+ * The rectangle is the smallest that keeps whole every print of the 26 frames the bridge had uploaded by Dec 19 that
+ * Claude called unsure (by eye, with a margin): x 300-1520, y 350-940. It is 1220 px wide, shown at 1500, so a print
+ * has 1.5x the pixels across that it has in the whole frame as Claude sees it (0.82x); a tighter one cut prints
+ * (the penguin plate, the box at the left edge, the cubes at the front). Larger prints spill out and are seen whole in
+ * the frame beside it.
  */
 export const FRAME_WIDTH = 1920;
 export const FRAME_HEIGHT = 1080;
-export const CLOSE_UP = { x: 180, y: 320, width: 1440, height: 580 } as const;
-/** The close-up is enlarged to this width (near what Claude keeps of a wide image). */
-export const CLOSE_UP_WIDTH = 1560;
+export const CLOSE_UP = { x: 300, y: 350, width: 1220, height: 590 } as const;
+/** The close-up is enlarged to this width (about 1.1 MP in all, under the 1.15 MP Claude keeps of an image). */
+export const CLOSE_UP_WIDTH = 1500;
 const JPEG_QUALITY = 88;
 
 export interface Rect {
