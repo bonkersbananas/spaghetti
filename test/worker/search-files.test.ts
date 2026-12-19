@@ -1,3 +1,4 @@
+import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { AttemptResponse, ItemResponse, SearchResponse } from "../../src/shared/api.ts";
 import { addUser, request, resetDb, signIn } from "./helpers.ts";
@@ -150,5 +151,44 @@ describe("search finds a build by the files of its attempts", () => {
     expect((await search("toppers")).builds).toEqual([]);
     await request(`/api/attempts/${attempt.id}/file/restore`, { method: "POST", cookie });
     expect((await search("toppers")).builds.map((one) => one.item.id)).toEqual([item.id]);
+  });
+
+  it("keeps a removed attempt's file words in its own row through a rebuild, so restoring finds it again", async () => {
+    const { item, attempt } = await build();
+    const put = await request(`/api/attempts/${attempt.id}/file`, {
+      method: "PUT",
+      body: form("Kamino star toppers.gcode.3mf", [], uuid()),
+      cookie,
+    });
+    expect(put.ok).toBe(true);
+    expect((await request(`/api/attempts/${attempt.id}`, { method: "DELETE", cookie })).ok).toBe(true);
+    expect((await search("toppers")).builds).toEqual([]);
+    // Something rebuilds the removed attempt's row (a note edit, a coach run, a print's name).
+    await env.DB.prepare("UPDATE attempts SET note = 'edited' WHERE id = ?").bind(attempt.id).run();
+    expect((await request(`/api/attempts/${attempt.id}/restore`, { method: "POST", cookie })).ok).toBe(true);
+    const back = await search("toppers");
+    expect(back.builds.map((one) => one.item.id)).toEqual([item.id]);
+    expect(back.attempts.map((one) => one.attempt.id)).toEqual([attempt.id]);
+  });
+});
+
+describe("a file whose objects are not JSON", () => {
+  it("costs only its own object words: other writes and the file's name still work", async () => {
+    const idea = await makeItem({ title: "Gnome" });
+    const id = await addFile(idea.id, "Gnome-hat.3mf", ["Hat"]);
+    await env.DB.prepare("UPDATE item_files SET objects = 'not json {' WHERE id = ?").bind(id).run();
+    // Writes that rebuild the build's words, and a new file, still go through.
+    const other = await makeItem({ title: "Lamp", stage: "building" });
+    const logged = await request(`/api/items/${other.id}/attempts`, {
+      method: "POST",
+      cookie,
+      json: { id: uuid(), settings: {}, outcome: "success" },
+    });
+    expect(logged.status).toBe(201);
+    await addFile(idea.id, "Gnome-beard.3mf", ["Beard"]);
+    expect(await found("beard")).toEqual([idea.id]);
+    expect(await found("gnome")).toEqual([idea.id]);
+    expect(await found("hat")).toEqual([idea.id]); // from the file's name
+    expect(await found("hat")).toHaveLength(1);
   });
 });

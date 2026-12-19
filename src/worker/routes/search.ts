@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import type {
@@ -188,8 +188,20 @@ export function itemPhoto(itemPhotos: Photo[], itemAttempts: Attempt[], coverPho
 const unique = <T>(list: T[]) => [...new Set(list)];
 
 /** The names of model files and of the objects in them, for a result to say which one a word was found in. */
-const fileNamesOf = (files: Array<{ name: string; objects: string[] }>) =>
-  unique(files.flatMap((file) => [file.name, ...file.objects]).filter(Boolean));
+const fileNamesOf = (files: Array<{ name: string; objects: string | null }>) =>
+  unique(files.flatMap((file) => [file.name, ...objectNames(file.objects)]).filter(Boolean));
+
+/** The column as stored text, so one row that isn't JSON can't fail the whole search (drizzle would throw parsing it). */
+const rawObjects = (column: unknown) => sql<string | null>`${column}`;
+
+function objectNames(raw: string | null): string[] {
+  try {
+    const list: unknown = JSON.parse(raw ?? "[]");
+    return Array.isArray(list) ? list.filter((one): one is string => typeof one === "string") : [];
+  } catch {
+    return [];
+  }
+}
 
 /** Attempts (by id, in this order) with their number, their build and a photo. */
 export async function attemptHits(db: Db, ids: string[]): Promise<AttemptHit[]> {
@@ -208,7 +220,7 @@ export async function attemptHits(db: Db, ids: string[]): Promise<AttemptHit[]> 
   ]);
   const itemPhotos = await livePhotos(db, itemIds, new Set(siblings.map((row) => row.id)));
   const fileRows = await db
-    .select({ attemptId: attemptFiles.attemptId, name: attemptFiles.name, objects: attemptFiles.objects })
+    .select({ attemptId: attemptFiles.attemptId, name: attemptFiles.name, objects: rawObjects(attemptFiles.objects) })
     .from(attemptFiles)
     .where(and(inArray(attemptFiles.attemptId, ids), isNull(attemptFiles.deletedAt)));
   const byId = new Map(rows.map((row) => [row.id, row]));
@@ -287,11 +299,11 @@ async function itemHits(
   // Model files of the idea or build itself, and of its live attempts (by build, for the same 100-values reason).
   const [ownFiles, attemptFileRows] = await Promise.all([
     db
-      .select({ itemId: itemFiles.itemId, name: itemFiles.name, objects: itemFiles.objects })
+      .select({ itemId: itemFiles.itemId, name: itemFiles.name, objects: rawObjects(itemFiles.objects) })
       .from(itemFiles)
       .where(and(inArray(itemFiles.itemId, ids), isNull(itemFiles.deletedAt))),
     db
-      .select({ itemId: attempts.itemId, name: attemptFiles.name, objects: attemptFiles.objects })
+      .select({ itemId: attempts.itemId, name: attemptFiles.name, objects: rawObjects(attemptFiles.objects) })
       .from(attemptFiles)
       .innerJoin(attempts, eq(attempts.id, attemptFiles.attemptId))
       .where(and(inArray(attempts.itemId, ids), isNull(attemptFiles.deletedAt), isNull(attempts.deletedAt))),

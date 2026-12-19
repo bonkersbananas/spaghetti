@@ -7,28 +7,36 @@
 -- doesn't find everything. camelCase is not split (SQLite has no regex): "HouseSnowglobe" stays one word.
 --
 -- A build's row holds the words of its own files and of every live attempt's; an attempt's row those of its own.
--- A file counts while it is not removed (soft delete), so removing hides it and restoring finds it again.
-CREATE VIEW `search_file_words` AS
-SELECT f.item_id AS item_id, NULL AS attempt_id, f.id AS file_id,
+-- A file counts while it is not removed (soft delete), so removing hides it and restoring finds it again. A removed
+-- attempt's own row keeps its files' words; its build's row leaves them out until it is restored.
+-- One simple view for each table, not a UNION: SQLite flattens these, so a lookup by item_id or attempt_id uses the
+-- table's index instead of reading every file on every write. An attempt's view doesn't look at the attempt's
+-- deleted_at: its own row keeps its file words while it is removed (the build's row leaves them out, below).
+CREATE VIEW `search_item_file_words` AS
+SELECT f.item_id AS item_id, f.id AS file_id,
 	trim(
 		CASE
 			WHEN lower(f.name) LIKE '%.gcode.3mf' THEN substr(f.name, 1, length(f.name) - 10)
 			WHEN lower(f.name) LIKE '%.3mf' OR lower(f.name) LIKE '%.stl' THEN substr(f.name, 1, length(f.name) - 4)
 			ELSE f.name
-		END || ' ' || coalesce((SELECT group_concat(value, ' ') FROM json_each(f.objects)), '')
+		END || ' ' ||
+		-- A value that isn't JSON loses only its own object words, never a write.
+		CASE WHEN json_valid(f.objects) THEN coalesce((SELECT group_concat(value, ' ') FROM json_each(f.objects)), '') ELSE '' END
 	) AS words
-FROM item_files AS f WHERE f.deleted_at IS NULL
-UNION ALL
-SELECT a.item_id AS item_id, f.attempt_id AS attempt_id, f.id AS file_id,
+FROM item_files AS f WHERE f.deleted_at IS NULL;
+--> statement-breakpoint
+CREATE VIEW `search_attempt_file_words` AS
+SELECT f.attempt_id AS attempt_id, f.id AS file_id,
 	trim(
 		CASE
 			WHEN lower(f.name) LIKE '%.gcode.3mf' THEN substr(f.name, 1, length(f.name) - 10)
 			WHEN lower(f.name) LIKE '%.3mf' OR lower(f.name) LIKE '%.stl' THEN substr(f.name, 1, length(f.name) - 4)
 			ELSE f.name
-		END || ' ' || coalesce((SELECT group_concat(value, ' ') FROM json_each(f.objects)), '')
+		END || ' ' ||
+		-- A value that isn't JSON loses only its own object words, never a write.
+		CASE WHEN json_valid(f.objects) THEN coalesce((SELECT group_concat(value, ' ') FROM json_each(f.objects)), '') ELSE '' END
 	) AS words
-FROM attempt_files AS f JOIN attempts AS a ON a.id = f.attempt_id
-WHERE f.deleted_at IS NULL AND a.deleted_at IS NULL;
+FROM attempt_files AS f WHERE f.deleted_at IS NULL;
 --> statement-breakpoint
 DROP VIEW `search_item_printed`;
 --> statement-breakpoint
@@ -41,7 +49,12 @@ SELECT
 			FROM attempts AS a JOIN print_jobs AS j ON j.attempt_id = a.id
 			WHERE a.item_id = i.id AND a.deleted_at IS NULL AND j.name IS NOT NULL
 		), '') || ' ' ||
-		coalesce((SELECT group_concat(w.words, ' ') FROM search_file_words AS w WHERE w.item_id = i.id), '')
+		coalesce((SELECT group_concat(w.words, ' ') FROM search_item_file_words AS w WHERE w.item_id = i.id), '') || ' ' ||
+		coalesce((
+			SELECT group_concat(w.words, ' ')
+			FROM attempts AS a JOIN search_attempt_file_words AS w ON w.attempt_id = a.id
+			WHERE a.item_id = i.id AND a.deleted_at IS NULL
+		), '')
 	) AS printed
 FROM items AS i;
 --> statement-breakpoint
@@ -50,7 +63,7 @@ SELECT
 	a.id AS attempt_id,
 	trim(
 		coalesce((SELECT j.name FROM print_jobs AS j WHERE j.attempt_id = a.id), '') || ' ' ||
-		coalesce((SELECT group_concat(w.words, ' ') FROM search_file_words AS w WHERE w.attempt_id = a.id), '')
+		coalesce((SELECT group_concat(w.words, ' ') FROM search_attempt_file_words AS w WHERE w.attempt_id = a.id), '')
 	) AS printed
 FROM attempts AS a;
 --> statement-breakpoint
