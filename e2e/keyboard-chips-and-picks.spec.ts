@@ -317,8 +317,14 @@ test("Not tracked can be undone: the weight and every weighing come back", async
   await page.getByRole("button", { name: "Undo" }).click();
   await expect.poll(async () => (await spoolOf(page, id)).netGrams).toBe(1000);
   await expect.poll(async () => (await spoolOf(page, id)).gramsLeft).toBe(640);
-  const usage = await (await page.request.get(`/api/spools/${id}/usage`)).json();
-  expect(usage.weighings.map((w: { gramsLeft: number }) => w.gramsLeft).sort()).toEqual([640, 800]);
+  // The undo sends the weighings back one at a time, newest first: the grams read 640 as soon as the first has
+  // landed, while the 800 g one may still be on its way.
+  await expect
+    .poll(async () => {
+      const usage = await (await page.request.get(`/api/spools/${id}/usage`)).json();
+      return usage.weighings.map((w: { gramsLeft: number }) => w.gramsLeft).sort();
+    })
+    .toEqual([640, 800]);
 });
 
 test("Not tracked changes nothing when the weighings can't be read first", async ({ page }) => {
