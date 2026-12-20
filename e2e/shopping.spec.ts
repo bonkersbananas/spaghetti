@@ -276,6 +276,62 @@ test("shopping: the arrow keys on a handle sort the list, and the order is kept"
   await expect(names).toHaveText([a, b]);
 });
 
+for (const answeredFirst of ["the add", "the list"] as const)
+  test(`shopping: a line added before the list has loaded goes on top (${answeredFirst} answered first)`, async ({
+    page,
+  }) => {
+    await signIn(page);
+    const id = tag();
+    const [older, newer, mine] = [`Glue stick ${id}`, `PTFE tube ${id}`, `Hex keys ${id}`];
+    // Two things already on the list: the newer one is placed below every other (a negative place, say).
+    const origin = new URL(page.url()).origin;
+    for (const name of [older, newer])
+      await page.request.post("/api/shopping-items", {
+        headers: { Origin: origin },
+        data: { id: crypto.randomUUID(), name },
+      });
+    // The list's first answer is late, as on a slow phone: the line is typed and sent before it comes, and the list
+    // the server sends was read before the line landed.
+    let releaseList: () => void = () => {};
+    const listHeld = new Promise<void>((resolve) => {
+      releaseList = resolve;
+    });
+    let listShown: () => void = () => {};
+    const listDone = new Promise<void>((resolve) => {
+      listShown = resolve;
+    });
+    await page.route("**/api/shopping-items", async (route) => {
+      if (route.request().method() === "GET") {
+        const response = await route.fetch();
+        await listHeld;
+        await route.fulfill({ response });
+        listShown();
+        return;
+      }
+      // The add lands only once the list has been answered (the other way round, it is answered before the list).
+      if (answeredFirst === "the list") {
+        releaseList();
+        await listDone;
+        await page.waitForTimeout(300);
+      }
+      await route.continue();
+    });
+    await page.goto("/shopping");
+    const sent = page.waitForResponse(
+      (r) => r.url().endsWith("/api/shopping-items") && r.request().method() === "POST",
+    );
+    await add(page, mine);
+    if (answeredFirst === "the add") await sent;
+    releaseList();
+    await sent;
+    const names = toBuy(page).getByRole("button", { name: new RegExp(`^(${older}|${newer}|${mine})$`) });
+    // On top from the start: the change feed's next ask (10 s on) would put it right anyway, so it mustn't wait for that.
+    await expect(names).toHaveText([mine, newer, older], { timeout: 4000 });
+    await page.unroute("**/api/shopping-items");
+    await page.reload();
+    await expect(names).toHaveText([mine, newer, older]);
+  });
+
 test("shopping: what's added or ticked while an order is being saved stays", async ({ page }) => {
   // It waits out a slowed order on purpose, then reloads.
   test.setTimeout(60_000);

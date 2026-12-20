@@ -30,6 +30,8 @@ import { keepUnsent, unsent } from "./unsent";
 export const shoppingQuery = queryOptions({
   queryKey: ["shopping"] as const,
   queryFn: async ({ client }) => {
+    // An add answered from now on may be missing from this read of the list: it was read before the add landed.
+    const asked = answers;
     const { shoppingItems } = await api<ShoppingItemsResponse>("/shopping-items");
     const ids = new Set(shoppingItems.map((item) => item.id));
     // Adds no page here is making (a page went before their answer came, docs/decisions/0083): the list says whether
@@ -49,7 +51,7 @@ export const shoppingQuery = queryOptions({
           void deleteKept(send.id);
         }
       } else if (!send.back && !ids.has(send.id) && send.words !== undefined && claim(send.id)) {
-        void sendAdd(client, send, topPosition(shoppingItems));
+        void sendAdd(client, send, newLinePosition(shoppingItems));
       }
     }
     // Landed ones are settled, and the same line added later is a new thing. A line that went back into the field
@@ -61,9 +63,23 @@ export const shoppingQuery = queryOptions({
     }
     // The field may be free now: a line waiting behind comes in.
     takeWaitingLine(me);
-    // Adds on their way stay on the list until their own answer comes.
-    const unsent = [...unsentLines.values()].filter((item) => !ids.has(item.id));
-    return [...unsent, ...shoppingItems.filter((item) => !gone.has(item.id))];
+    // An add answered while the list was on its way: the server has it, this read of the list may not. The row here
+    // (the server's copy) stays.
+    const here = client.getQueryData<ShoppingItem[]>(["shopping"]) ?? [];
+    const landed = here.filter((item) => (answeredAt.get(item.id) ?? 0) > asked && !ids.has(item.id));
+    // Answered before the list was asked for: the server's list has them, or they have gone since.
+    for (const [id, at] of answeredAt) if (at <= asked) answeredAt.delete(id);
+    // Adds still on their way stay on the list until their own answer comes, on top (the latest first), as the server
+    // will put them.
+    let top = newLinePosition([...shoppingItems, ...landed]);
+    const unsent = [...unsentLines.values()]
+      .filter((item) => !ids.has(item.id))
+      .map((item) => {
+        const position = top--;
+        if (placedAt.has(item.id)) placedAt.set(item.id, position);
+        return { ...item, position };
+      });
+    return [...unsent, ...landed, ...shoppingItems.filter((item) => !gone.has(item.id))];
   },
   staleTime: 30_000,
 });
@@ -116,6 +132,23 @@ let latestOrder = 0;
 
 const topPosition = (items: ShoppingItem[]) =>
   Math.min(1, ...items.filter((item) => item.boughtAt === null).map((item) => item.position)) - 1;
+
+/**
+ * Where the server puts a new line: one before the smallest place in use, bought things too (routes/shopping-items.ts).
+ * The same rule here, so a line keeps its place when the server's copy comes back.
+ */
+const newLinePosition = (items: ShoppingItem[]) =>
+  items.length ? Math.min(...items.map((item) => item.position)) - 1 : 0;
+
+/**
+ * The place each add on its way was given here. A line added before the list had come has no real place yet (the top
+ * of an empty list): unless it was moved meanwhile, it takes the place the list or the server's answer gives it.
+ */
+const placedAt = new Map<string, number>();
+
+/** Adds answered so far, and when (by count): a read of the list asked for before an add's answer may not have it. */
+let answers = 0;
+const answeredAt = new Map<string, number>();
 
 // --- the add field: what is typed into it is kept on the device (a reload, a killed page) ---------
 
@@ -177,7 +210,7 @@ export async function addToShopping(
   const id = keptId(what, { words, by: userId, box: fromField });
   const before = queryClient.getQueryData<ShoppingItem[]>(shoppingQuery.queryKey) ?? [];
   const send = { id, what, words, by: userId, box: fromField, at: Date.now() };
-  return sendAdd(queryClient, send, topPosition(before), true);
+  return sendAdd(queryClient, send, newLinePosition(before), true);
 }
 
 /** Takes a line taken off the list here, whose page went before its add was answered, off the server's list too. */
@@ -219,6 +252,7 @@ async function sendAdd(queryClient: QueryClient, send: KeptSend, position: numbe
     updatedAt: send.at,
   };
   unsentLines.set(id, optimistic);
+  placedAt.set(id, position);
   queryClient.setQueryData<ShoppingItem[]>(shoppingQuery.queryKey, (items) =>
     items?.some((item) => item.id === id) ? items : [optimistic, ...(items ?? [])],
   );
@@ -258,16 +292,23 @@ async function sendAdd(queryClient: QueryClient, send: KeptSend, position: numbe
     // meanwhile stays too (the server has it bought only once its own tick follows the add): taking the new thing's
     // open state would put a bought row back on the list, and close what was opened from it ("Add to pantry").
     // Words changed meanwhile (a rename, a pasted link) stay too: the server's copy still has the first ones.
+    // The place: the row's own if it was moved here meanwhile, else the server's (they differ when the line was added
+    // before the list had come, or the list here was behind the server's).
+    const placed = placedAt.get(id);
+    placedAt.delete(id);
+    answeredAt.set(id, ++answers);
     patchList(queryClient, (items) =>
       items.map((item) => {
         if (item.id !== id) return item;
-        if (edits.has(id)) return { ...item, ...serverOwn(shoppingItem), updatedAt: shoppingItem.updatedAt };
-        return { ...shoppingItem, position: item.position, boughtAt: item.boughtAt, boughtBy: item.boughtBy };
+        const position = item.position === placed ? shoppingItem.position : item.position;
+        if (edits.has(id)) return { ...item, ...serverOwn(shoppingItem), position, updatedAt: shoppingItem.updatedAt };
+        return { ...shoppingItem, position, boughtAt: item.boughtAt, boughtBy: item.boughtBy };
       }),
     );
     if (!entry.name) void nameFromPage(queryClient, shoppingItem);
     return true;
   } catch (error) {
+    placedAt.delete(id);
     patchList(queryClient, (items) => items.filter((item) => item.id !== id));
     const answered = wasAnswered(error);
     // A line from the field stays kept until the person adds it again: it may wait for the field to be free.
