@@ -512,11 +512,11 @@ function itemEntry(
   const id = `item-${hit.item.id}`;
   const name = itemName(hit.item, hit.item.stage === "idea" ? "idea" : "build");
   const isIdea = hit.item.stage === "idea";
-  const file = printNameMatch(hit.printNames ?? [], [name, hit.item.note], terms);
+  const file = printNameMatch([...(hit.printNames ?? []), ...(hit.fileNames ?? [])], [name, hit.item.note], terms);
   const meta: ReactNode = isIdea
     ? `${hit.item.archivedAt ? "Archived idea" : "Idea"} · captured ${inlineTime(hit.item.createdAt)}`
     : `${stageWords[hit.item.stage]}${hit.attempts ? ` · ${hit.attempts} ${hit.attempts === 1 ? "attempt" : "attempts"}` : ""}`;
-  // Found only by the name the printer gave a print: the line says so, cut around the match.
+  // Found only by the name the printer gave a print or a model file's: the line says so, cut around the match.
   const subtitle: ReactNode = file ? <Highlight text={`${meta} · ${excerpt(file, terms, 26)}`} terms={terms} /> : meta;
   return {
     id,
@@ -573,7 +573,11 @@ function attemptEntry(
   if (!matched.length) matched.push(...tags.slice(0, 1));
   if (!matched.length && hits(hit.attempt.note)) matched.push(excerpt(hit.attempt.note, terms, 40));
   // Found only by the name the printer gave the print: say so, cut around the match (the row is one line).
-  const file = printNameMatch(hit.printName ? [hit.printName] : [], [name, hit.attempt.note, ...all], terms);
+  const file = printNameMatch(
+    [...(hit.printName ? [hit.printName] : []), ...(hit.fileNames ?? [])],
+    [name, hit.attempt.note, ...all],
+    terms,
+  );
   if (file) matched.push(excerpt(file, terms, 26));
   return {
     id,

@@ -24,6 +24,7 @@ import {
   IdeasIcon,
   PrinterIcon,
   ShelveIcon,
+  SlicerFileIcon,
 } from "@/components/ui/icons";
 import { PhotoRow } from "@/components/ui/PhotoRow";
 import { cn } from "@/lib/cn";
@@ -186,12 +187,22 @@ interface AttemptResultProps {
  * of its own, found by "v2" or "40mm"): without it a result looks like a wrong one. Cut around the match, so the
  * match stays in view on a phone.
  */
-function PrintNameLine({ name, terms }: { name: string | null; terms: readonly SearchTerm[] }) {
+function PrintNameLine({
+  name,
+  terms,
+  file,
+}: {
+  name: string | null;
+  terms: readonly SearchTerm[];
+  /** The name is a model file's (or an object in one), not what the printer called a print. */
+  file?: boolean;
+}) {
   if (!name) return null;
+  const Glyph = file ? SlicerFileIcon : PrinterIcon;
   return (
     <span className="text-small text-ink-faint flex items-center gap-1.5">
-      <PrinterIcon size={14} aria-hidden className="text-ink-faint shrink-0" />
-      <span className="sr-only">Printed as </span>
+      <Glyph size={14} aria-hidden className="text-ink-faint shrink-0" />
+      <span className="sr-only">{file ? "Model file " : "Printed as "}</span>
       <Highlight text={excerpt(name, terms, 28)} terms={terms} className="min-w-0 truncate" />
     </span>
   );
@@ -228,8 +239,9 @@ export const AttemptResult = forwardRef<HTMLAnchorElement, AttemptResultProps>(f
     .sort((x, y) => Number(matches(y)) - Number(matches(x)))
     // Beside a button the line is shorter: three, so it stays one line next to it.
     .slice(0, action ? 3 : 4);
+  const printNames = hit.printName ? [hit.printName] : [];
   const shownName = printNameMatch(
-    hit.printName ? [hit.printName] : [],
+    [...printNames, ...(hit.fileNames ?? [])],
     [
       title,
       attempt.note,
@@ -313,7 +325,7 @@ export const AttemptResult = forwardRef<HTMLAnchorElement, AttemptResultProps>(f
           ))}
         </TagRow>
       )}
-      <PrintNameLine name={shownName} terms={terms} />
+      <PrintNameLine name={shownName} terms={terms} file={!!shownName && !printNames.includes(shownName)} />
       {(filaments.length > 0 || settings.length > 0) && (
         <SettingsLine
           filaments={filaments}
@@ -454,7 +466,7 @@ export const ItemResult = forwardRef<HTMLAnchorElement, ItemResultProps>(functio
         : `Captured ${inlineTime(item.createdAt)}`
       : `Started ${inlineTime(item.startedAt ?? item.createdAt)}`;
   const shownName = printNameMatch(
-    hit.printNames ?? [],
+    [...(hit.printNames ?? []), ...(hit.fileNames ?? [])],
     [
       title ?? "",
       item.note,
@@ -540,7 +552,7 @@ export const ItemResult = forwardRef<HTMLAnchorElement, ItemResultProps>(functio
           <Highlight text={rest} terms={terms} className="text-body text-ink-soft line-clamp-2" />
         ))
       )}
-      <PrintNameLine name={shownName} terms={terms} />
+      <PrintNameLine name={shownName} terms={terms} file={!!shownName && !hit.printNames?.includes(shownName)} />
       <TagLine tags={shownTags} terms={terms} />
     </ResultRow>
   );
