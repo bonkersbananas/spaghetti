@@ -12,6 +12,20 @@ async function add(page: Page, text: string) {
 }
 
 const toBuy = (page: Page) => page.getByRole("list", { name: "To buy" });
+
+/**
+ * Waits until no row of the list is still sliding to its new place (Motion moves a row there with a transform, and
+ * takes the transform off when it has landed). A click on a row that starts its slide just then presses it in one place
+ * and lets go in another: no click at all.
+ */
+const landed = (page: Page) =>
+  expect
+    .poll(() =>
+      toBuy(page)
+        .getByRole("listitem")
+        .evaluateAll((rows) => rows.every((row) => ["none", ""].includes(getComputedStyle(row).transform))),
+    )
+    .toBe(true);
 const bought = (page: Page) => page.getByRole("list", { name: "Bought" });
 
 test("shopping: add a name and links, tick it off and back, edit it, delete with undo", async ({ page }) => {
@@ -53,6 +67,7 @@ test("shopping: add a name and links, tick it off and back, edit it, delete with
   await expect(toBuy(page).getByRole("listitem").first()).toContainText(name);
 
   // Edit: rename and clear the shop link; autosaved.
+  await landed(page);
   await toBuy(page).getByRole("button", { name, exact: true }).click();
   const sheet = page.getByRole("dialog");
   const renamed = `${name} 2`;
@@ -66,6 +81,7 @@ test("shopping: add a name and links, tick it off and back, edit it, delete with
   await page.getByRole("button", { name: "Undo" }).click();
   const back = toBuy(page).getByRole("listitem").filter({ hasText: renamed });
   await expect(back).toBeVisible();
+  await landed(page);
   await back.getByRole("button", { name: renamed, exact: true }).click();
   await expect(page.getByRole("dialog").getByRole("link", { name: /bambulab\.com/ })).toHaveCount(0);
   await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
