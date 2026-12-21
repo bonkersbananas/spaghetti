@@ -368,7 +368,7 @@ When two pull requests add a migration, the second to merge renumbers. Merge mai
 
 ### Add a binding (KV, queue, …)
 
-Declare it in `wrangler.jsonc`, run `pnpm types` to regenerate `worker-configuration.d.ts`, and commit both.
+Declare it in `cloudflare.config.ts` (the deployed Worker) and in `wrangler.jsonc` (the Wrangler commands and the Worker tests; `test/unit/config-match.test.ts` checks they agree), run `pnpm types` to regenerate `worker-configuration.d.ts`, and commit both.
 
 ### Add a component or token
 

@@ -20,6 +20,7 @@ on:
       # The slicing engine the build fetches (docs/slicer.md).
       - scripts/slicer/engine.json
       - wrangler.jsonc
+      - cloudflare.config.ts
       - migrations/**
       - scripts/start.ts
       - scripts/user-add.ts

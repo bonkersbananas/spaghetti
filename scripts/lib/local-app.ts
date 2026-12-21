@@ -2,6 +2,7 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { writeBuiltWranglerConfig } from "./built-config.ts";
 import { upsertUser } from "./users.ts";
 import { applyMigrations, root } from "./wrangler.ts";
 
@@ -34,7 +35,7 @@ export interface FakeClaude {
   claudeUrl?: string;
 }
 
-/** The built app's passkeys belong to localhost, not spaghetti.day (wrangler.jsonc): the same override the dev server gets. */
+/** The built app's passkeys belong to localhost, not spaghetti.day (cloudflare.config.ts): the same override the dev server gets. */
 export const localPasskeyVars = ["--var", "WEBAUTHN_RP_ID:localhost", "--var", "WEBAUTHN_ORIGINS:http://localhost:*"];
 
 export async function startBuiltServer({
@@ -53,6 +54,8 @@ export async function startBuiltServer({
       join(root, "node_modules/.bin/wrangler"),
       [
         "dev",
+        "-c",
+        writeBuiltWranglerConfig(),
         "--local",
         "--ip",
         "127.0.0.1",

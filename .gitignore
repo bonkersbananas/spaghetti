@@ -15,3 +15,6 @@ playwright-report/
 .slicer-build/
 .tanstack/
 *.tsbuildinfo
+
+# Build Output and generated types of the Vite plugin 2 / cf (cloudflare.config.ts).
+.cloudflare/
