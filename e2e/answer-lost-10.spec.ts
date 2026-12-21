@@ -115,9 +115,10 @@ test("a slicer file kept for an idea that was moved is sent on when the page fin
   });
   expect(moved.status()).toBe(200);
 
-  // Back on the idea (reloaded, as after a killed app): it is gone, and the kept file goes on to the build.
+  // Back on the idea (opened anew, as after a killed app): it is gone, and the kept file goes on to the build. Not a
+  // reload: the change feed may have told the page of the move already, and the page left the idea for Ideas.
   await page.unroute(`**/api/items/${ideaId}/files/*`);
-  await page.reload();
+  await page.goto(`/ideas/${ideaId}`);
   await expect
     .poll(async () => ((await itemOf(page, buildId)).files ?? []).map((f) => f.name), { timeout: 30_000 })
     .toEqual([SLICER_FILE_NAME]);
@@ -164,9 +165,10 @@ test("a slicer file kept for an idea that was deleted outright stays kept, and n
           };
         }),
     );
-  // Visits to the gone idea (three, more than the tries a file has) send nothing and keep the file.
+  // Visits to the gone idea (three, more than the tries a file has) send nothing and keep the file. Each opens the
+  // idea's page anew: the change feed may have told the page of the delete, and it left the idea for Ideas.
   for (let visit = 0; visit < 3; visit++) {
-    await page.reload();
+    await page.goto(`/ideas/${ideaId}`);
     await expect(page.getByText("This one boiled over")).toBeVisible();
     await page.waitForTimeout(1200);
   }
@@ -174,7 +176,7 @@ test("a slicer file kept for an idea that was deleted outright stays kept, and n
   // Brought back (Recently deleted): the file is still there to go with it.
   const restored = await page.request.post(`/api/items/${ideaId}/restore`, { headers: headers(page) });
   expect(restored.ok()).toBe(true);
-  await page.reload();
+  await page.goto(`/ideas/${ideaId}`);
   await expect
     .poll(async () => ((await itemOf(page, ideaId)).files ?? []).map((f) => f.name), { timeout: 30_000 })
     .toEqual([SLICER_FILE_NAME]);
