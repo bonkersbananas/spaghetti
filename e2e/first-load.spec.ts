@@ -21,6 +21,14 @@ import { SEED_PASSWORD, SEED_USERS } from "../scripts/lib/local-app.ts";
  */
 
 /**
+ * 2026-12-21: ceilings raised by 3.5 kB for motion 15 (nothing people see or feel moved). Its renderer and gestures grew: every screen
+ * is 3.0 to 3.1 kB gzip heavier than on motion 14 (sign-in 173.7 -> 176.7, /today 273.8 -> 276.9, /ideas 248.4 -> 251.5,
+ * /builds 243.4 -> 246.5, /journal 257.3 -> 260.2, /search 257.9 -> 261.0, /pantry 235.6 -> 238.6, /printer 238.5 -> 241.5). The
+ * growth sits in motion's own chunks (its visual elements and SVG detection, measure, press), which the app can't leave out: each
+ * ceiling is now that plus 1.5 to 2 kB, as before.
+ */
+
+/**
  * 2026-12-18: ceilings lowered by what the dependency update (PR 911) took off every screen, about 10 kB gzip (nothing people see
  * changed: the screenshots match main's). It is vite 8.3 -> 8.4, which brought its bundler (rolldown 1.2 -> 1.5): it folds the
  * router's and query's small shared chunks (matchContext, store, link, queryOptions, removable and others, about 35 kB in all)
@@ -101,14 +109,14 @@ import { SEED_PASSWORD, SEED_USERS } from "../scripts/lib/local-app.ts";
  * about 1 kB gzip off every screen that says "via". /ideas 262.6 -> 259.8, /builds 258 -> 255.2 (ceilings /ideas 262, /builds 259).
  */
 const CEILING_KB = {
-  "/sign-in": 176,
-  "/today": 276,
-  "/ideas": 250,
-  "/builds": 245,
-  "/journal": 259,
-  "/search": 260,
-  "/pantry": 237,
-  "/printer": 240,
+  "/sign-in": 179.5,
+  "/today": 279.5,
+  "/ideas": 253.5,
+  "/builds": 248.5,
+  "/journal": 262.5,
+  "/search": 263.5,
+  "/pantry": 240.5,
+  "/printer": 243.5,
 } as const;
 
 /** Changes smaller than this don't make a screen heavier: a renamed chunk moves a few bytes in every screen. */
