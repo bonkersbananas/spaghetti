@@ -53,5 +53,9 @@ export const afterChange = sql`changes() > 0`;
 /** The item an attempt belongs to, as a subquery, for statements that only know the attempt's id. */
 export const itemOfAttempt = (attemptId: string) => sql`(SELECT item_id FROM attempts WHERE id = ${attemptId})`;
 
-/** The id of an attempt's file (one at a time), as a subquery. */
-export const fileOfAttempt = (attemptId: string) => sql`(SELECT id FROM attempt_files WHERE attempt_id = ${attemptId})`;
+/**
+ * The id of an attempt's file, as a subquery: its live one, else the one removed last (what a removal just took off).
+ * A person's removed file can wait in Deleted beside an agent's, so the attempt may have more than one row.
+ */
+export const fileOfAttempt = (attemptId: string) =>
+  sql`(SELECT id FROM attempt_files WHERE attempt_id = ${attemptId} ORDER BY deleted_at IS NOT NULL, deleted_at DESC LIMIT 1)`;
