@@ -38,6 +38,8 @@ interface Web {
 }
 
 let asked: string[] = [];
+/** While set, the shop's picture is not answered: a test looks at the item before the background work lands. */
+let holdShopPicture: Promise<void> | undefined;
 function stubWeb(web: Web = {}) {
   asked = [];
   searches = [];
@@ -106,6 +108,7 @@ function stubWeb(web: Web = {}) {
       );
     }
     if (url.href === "https://www.kjell.com/img/pla.jpg") {
+      await holdShopPicture;
       const kind = web.shopImage ?? "jpeg";
       return new Response({ jpeg, png, gif }[kind](), { headers: { "Content-Type": `image/${kind}` } });
     }
@@ -324,8 +327,15 @@ describe("a shop link's picture", () => {
     await settled(added.id, (item) => item.picture?.source === "shop");
     await patch(added.id, { priceLink: PRODUCT });
     await settled(added.id, (item) => item.picture?.source === "prisjakt");
-    await patch(added.id, { priceLink: null });
-    expect((await get(added.id)).picture).toBeNull();
+    let release = () => {};
+    holdShopPicture = new Promise<void>((resolve) => (release = resolve));
+    try {
+      await patch(added.id, { priceLink: null });
+      expect((await get(added.id)).picture).toBeNull();
+    } finally {
+      holdShopPicture = undefined;
+      release();
+    }
     await settled(added.id, (item) => item.picture?.source === "shop");
   });
 });

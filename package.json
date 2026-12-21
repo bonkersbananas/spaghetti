@@ -70,7 +70,7 @@
   "devDependencies": {
     "@biomejs/biome": "^2.6.11",
     "@cloudflare/vite-plugin": "^2.2.0",
-    "@cloudflare/vitest-plugin": "~1.7.0",
+    "@cloudflare/vitest-plugin": "^1.13.0",
     "@playwright/test": "^1.66.0",
     "@seriousme/openapi-schema-validator": "^2.12.0",
     "@tailwindcss/vite": "^4.3.5",
