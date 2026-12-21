@@ -92,6 +92,37 @@ describe("an agent's token", () => {
     expect(await fileOf()).toBe("agent.stl");
   });
 
+  it("restores the removed file asked for, and names it in the change feed", async () => {
+    const { id, attemptId } = await build();
+    const mine = fileForm("mine.stl");
+    await request(`/api/attempts/${attemptId}/file`, { method: "PUT", body: mine.body, cookie });
+    await request(`/api/attempts/${attemptId}/file`, { method: "DELETE", cookie });
+    const token = await tokenWith(["attempts"]);
+    const theirs = fileForm("agent.stl");
+    await request(`/api/attempts/${attemptId}/file`, {
+      method: "PUT",
+      body: theirs.body,
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    // Both in Deleted now: the person's first, the agent's last.
+    await request(`/api/attempts/${attemptId}/file`, { method: "DELETE", cookie });
+    const picked = await request(`/api/attempts/${attemptId}/file/restore?file=${mine.id}`, {
+      method: "POST",
+      cookie,
+    });
+    expect(picked.status).toBe(200);
+    const { item } = await (await request(`/api/items/${id}`, { cookie })).json<ItemResponse>();
+    expect(item.attempts[0]?.file?.name).toBe("mine.stl");
+    const change = await env.DB.prepare(
+      "SELECT entity_id FROM changes WHERE entity = 'file' AND action = 'restored' ORDER BY seq DESC LIMIT 1",
+    ).first<{ entity_id: string }>();
+    expect(change?.entity_id).toBe(mine.id);
+    const removal = await env.DB.prepare(
+      "SELECT entity_id FROM changes WHERE entity = 'file' AND action = 'deleted' ORDER BY seq DESC LIMIT 1",
+    ).first<{ entity_id: string }>();
+    expect(removal?.entity_id).toBe(theirs.id);
+  });
+
   it("is still replaced whole by a person's new file, as before", async () => {
     const { id, attemptId } = await build();
     const first = fileForm("first.stl");

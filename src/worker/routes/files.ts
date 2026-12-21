@@ -505,12 +505,20 @@ export const attemptFileRoutes = new Hono<AppEnv>()
     const attemptId = c.req.param("id");
     const found = await liveAttempt(c, attemptId);
     if (!found) return apiError(c, 404, "not_found", "That attempt isn't here any more.");
-    // The file removed last comes back. An attempt keeps one file: one that came since (an agent's, sent while a
-    // person's waited in Deleted) goes to Deleted in its place, where restoring brings it back the same way.
+    // The file asked for (`?file=`, the Deleted page's pick), else the one removed last (an Undo). An attempt keeps
+    // one file: one that came since (an agent's, sent while a person's waited in Deleted) goes to Deleted in its
+    // place, where restoring brings it back the same way.
+    const asked = c.req.query("file");
     const removed = await c.var.db
       .select({ id: attemptFiles.id })
       .from(attemptFiles)
-      .where(and(eq(attemptFiles.attemptId, attemptId), isNotNull(attemptFiles.deletedAt)))
+      .where(
+        and(
+          eq(attemptFiles.attemptId, attemptId),
+          isNotNull(attemptFiles.deletedAt),
+          asked ? eq(attemptFiles.id, asked) : undefined,
+        ),
+      )
       .orderBy(desc(attemptFiles.deletedAt))
       .get();
     if (!removed) return apiError(c, 404, "not_found", "That file is gone for good.");
@@ -526,7 +534,7 @@ export const attemptFileRoutes = new Hono<AppEnv>()
         .returning({ id: attemptFiles.id }),
       recordChange(c.var.db, {
         entity: "file",
-        id: fileOfAttempt(attemptId),
+        id: removed.id,
         itemId: found.attempt.itemId,
         action: "restored",
         actor: c.var.actor,

@@ -92,7 +92,7 @@ function restorePath(thing: DeletedThing): string {
       return thing.from === "item"
         ? `/items/${thing.ownerId}/files/${thing.id}/restore`
         : thing.from === "attempt"
-          ? `/attempts/${thing.ownerId}/file/restore`
+          ? `/attempts/${thing.ownerId}/file/restore?file=${encodeURIComponent(thing.id)}`
           : `/twists/${thing.ownerId}/file/${thing.id}/restore`;
     case "twist":
       return `/twists/${thing.id}/restore`;

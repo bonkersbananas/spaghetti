@@ -10624,7 +10624,7 @@
     "/api/attempts/{id}/file/restore": {
       "post": {
         "operationId": "postAttemptsByIdFileRestore",
-        "summary": "Brings the slicer file back.",
+        "summary": "Brings a removed slicer file back: the one named by `file`, else the one removed last. A file there now goes to Deleted in its place.",
         "description": "Only a signed-in person, never an agent token.",
         "tags": [
           "attempts"
@@ -10636,6 +10636,16 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "file",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             }
           },
           {
@@ -10658,6 +10668,16 @@
                     "attempt"
                   ],
                   "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid: the request couldn't be read; the message says what is wrong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }

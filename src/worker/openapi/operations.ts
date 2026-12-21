@@ -792,7 +792,12 @@ export const operations: Record<string, Operation> = {
     response: "empty",
     status: 204,
   },
-  "POST /attempts/:id/file/restore": { summary: "Brings the slicer file back.", response: one("attempt", Attempt) },
+  "POST /attempts/:id/file/restore": {
+    summary:
+      "Brings a removed slicer file back: the one named by `file`, else the one removed last. A file there now goes to Deleted in its place.",
+    query: z.object({ file: z.uuid().optional() }),
+    response: one("attempt", Attempt),
+  },
   "PUT /items/:id/files/:fileId": {
     summary:
       "Keeps a file with an idea or build, with its plate thumbnail: a slicer file (.3mf or .gcode.3mf), or a model (kind model: an .stl or plain .3mf the app slices). Several may be kept; the same id again changes it.",
