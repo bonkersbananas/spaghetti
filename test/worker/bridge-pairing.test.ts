@@ -124,6 +124,23 @@ describe("pairing the printer bridge", () => {
     expect((await asToken(second.token, "/api/printer")).status).toBe(200);
   });
 
+  it("pairing ends a bridge the other person runs on a token made by hand", async () => {
+    await addUser("sam", "battery staple", "Sam Lee", "basil");
+    const sam = await signIn("sam", "battery staple");
+    const made = await request("/api/agents", {
+      method: "POST",
+      json: { name: "Pi bridge", scopes: ["read", "attempts", "printer"] },
+      cookie: sam,
+    });
+    const { token } = await made.json<{ token: string }>();
+    expect(
+      (await asToken(token, "/api/printer/bridge", { method: "PUT", json: { printerState: "idle" } })).status,
+    ).toBe(200);
+    const paired = await (await exchange((await makeCode()).code)).json<PairResponse>();
+    expect((await asToken(token, "/api/printer")).status).toBe(401);
+    expect((await asToken(paired.token, "/api/printer")).status).toBe(200);
+  });
+
   it("disconnecting ends the token and forgets the bridge", async () => {
     const paired = await (await exchange((await makeCode()).code)).json<PairResponse>();
     await asToken(paired.token, "/api/printer/bridge", {

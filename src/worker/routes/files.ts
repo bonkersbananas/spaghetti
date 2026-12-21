@@ -358,6 +358,8 @@ export async function idOfOtherFile(db: Db, id: string, own: FileTable | null): 
 const OTHERS_FILE = "That file id belongs to another file.";
 const PERSONS_FILE =
   "A person added the file that is there, and an agent can't replace it. Ask them to remove it in the app first.";
+const ANOTHER_AGENTS_FILE =
+  "Another agent added that file, and an agent replaces only its own: send it under a new id.";
 
 /**
  * /api/attempts/:id/file: the slicer file an attempt was printed from. The
@@ -396,8 +398,11 @@ export const attemptFileRoutes = new Hono<AppEnv>()
       return apiError(c, 409, "conflict", "That file belongs to another attempt.");
     }
     if (!existing && (await idOfOtherFile(db, fields.id, "attempt"))) return apiError(c, 409, "conflict", OTHERS_FILE);
-    // Nor does it send a person's file again under its own id: that would replace the bytes in place.
-    if (c.var.via && existing && !existing.createdVia) return apiError(c, 409, "conflict", PERSONS_FILE);
+    // Nor does it send someone else's file again under its id (a person's, another agent's): that would replace the
+    // bytes in place.
+    if (c.var.via && existing && existing.createdVia !== c.var.via) {
+      return apiError(c, 409, "conflict", existing.createdVia ? ANOTHER_AGENTS_FILE : PERSONS_FILE);
+    }
     // An agent doesn't destroy what a person added: it can replace its own work, not theirs.
     if (c.var.via) {
       const theirs = await db
@@ -428,20 +433,30 @@ export const attemptFileRoutes = new Hono<AppEnv>()
         : null,
     ]);
 
-    // The file it replaces, with its bytes. A person's file they removed stays in Deleted when an agent's comes in
-    // (a token never erases: restore brings it back, below); a person's own new file replaces everything, as before.
+    // The files it replaces. A person's new file replaces everything, as before: erased, row and bytes. A token
+    // erases only its own earlier files; anyone else's (a person's they removed, another agent's such as the bridge's)
+    // goes to Deleted, or stays there, where restore brings it back (below).
     const others = (await db.select().from(attemptFiles).where(eq(attemptFiles.attemptId, attemptId))).filter(
-      (row) => row.id !== fields.id && !(c.var.via && !row.createdVia),
+      (row) => row.id !== fields.id,
     );
-    if (others.length) {
-      await c.env.PHOTOS.delete(others.flatMap((row) => fileKeys(row.id)));
+    const erased = others.filter((row) => !c.var.via || row.createdVia === c.var.via);
+    const movedOut = others.filter((row) => !erased.includes(row) && !row.deletedAt);
+    if (erased.length) {
+      await c.env.PHOTOS.delete(erased.flatMap((row) => fileKeys(row.id)));
     }
 
     const values = uploadValues(fields, { stored, hasThumb }, existing);
     const itemId = found.attempt.itemId;
     const statements: BatchItem<"sqlite">[] = [
       // The files it replaces, then the new one, its change and the item's date: together.
-      ...others.map((row) => db.delete(attemptFiles).where(eq(attemptFiles.id, row.id))),
+      ...erased.map((row) => db.delete(attemptFiles).where(eq(attemptFiles.id, row.id))),
+      ...movedOut.flatMap((row) => [
+        db
+          .update(attemptFiles)
+          .set({ deletedAt: new Date() })
+          .where(and(eq(attemptFiles.id, row.id), isNull(attemptFiles.deletedAt))),
+        recordChange(db, { entity: "file", id: row.id, itemId, action: "deleted", actor: c.var.actor }),
+      ]),
       db
         .insert(attemptFiles)
         .values({
@@ -522,23 +537,42 @@ export const attemptFileRoutes = new Hono<AppEnv>()
       .orderBy(desc(attemptFiles.deletedAt))
       .get();
     if (!removed) return apiError(c, 404, "not_found", "That file is gone for good.");
-    const [, [row]] = await c.var.db.batch([
-      c.var.db
-        .update(attemptFiles)
-        .set({ deletedAt: new Date() })
-        .where(and(eq(attemptFiles.attemptId, attemptId), isNull(attemptFiles.deletedAt))),
-      c.var.db
+    const live = await c.var.db
+      .select({ id: attemptFiles.id })
+      .from(attemptFiles)
+      .where(and(eq(attemptFiles.attemptId, attemptId), isNull(attemptFiles.deletedAt)))
+      .get();
+    const db = c.var.db;
+    const [[row]] = await db.batch([
+      db
         .update(attemptFiles)
         .set({ deletedAt: null })
         .where(and(eq(attemptFiles.id, removed.id), isNotNull(attemptFiles.deletedAt)))
         .returning({ id: attemptFiles.id }),
-      recordChange(c.var.db, {
+      recordChange(db, {
         entity: "file",
         id: removed.id,
         itemId: found.attempt.itemId,
         action: "restored",
         actor: c.var.actor,
       }),
+      // Only once the restore matched a row (its change was recorded) does the file there make way, so a restore
+      // that finds nothing leaves the attempt's file alone; its own change says it went to Deleted.
+      ...(live && live.id !== removed.id
+        ? [
+            db
+              .update(attemptFiles)
+              .set({ deletedAt: new Date() })
+              .where(and(afterChange, eq(attemptFiles.id, live.id), isNull(attemptFiles.deletedAt))),
+            recordChange(db, {
+              entity: "file",
+              id: live.id,
+              itemId: found.attempt.itemId,
+              action: "deleted",
+              actor: c.var.actor,
+            }),
+          ]
+        : []),
     ]);
     if (!row) return apiError(c, 404, "not_found", "That file is gone for good.");
     return c.json<AttemptResponse>({ attempt: await loadAttempt(c.var.db, found.attempt) });

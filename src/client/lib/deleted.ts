@@ -124,18 +124,36 @@ export async function restoreDeletedThing(
   where: string | undefined,
   view: () => void,
 ) {
+  const listed = queryClient.getQueryData<Listed>(deletedQuery.queryKey)?.things ?? [];
   take(queryClient, "things", thing.id);
   try {
     await api(restorePath(thing), { method: "POST" });
     // Whatever shows it (an idea's photos, the pantry, the twists) fetches again when next looked at.
     void queryClient.invalidateQueries({ predicate: (query) => query.queryKey[0] !== deletedQuery.queryKey[0] });
-    // A twist keeps one model: bringing one back puts the one it had in its place, which is deleted now.
-    const swaps = thing.kind === "file" && thing.from === "twist";
+    // A twist keeps one model: bringing one back puts the one it had in its place, which is deleted now. An attempt
+    // keeps one file too, but usually has none when one comes back: the fresh list says whether one went the other
+    // way (an agent's, sent while this one waited here).
+    let swaps = thing.kind === "file" && thing.from === "twist";
     if (swaps) void queryClient.invalidateQueries({ queryKey: deletedQuery.queryKey });
+    if (thing.kind === "file" && thing.from === "attempt") {
+      const fresh = await queryClient.fetchQuery(deletedQuery).catch(() => null);
+      swaps = !!fresh?.things.some(
+        (other) =>
+          other.kind === "file" &&
+          other.from === "attempt" &&
+          other.ownerId === thing.ownerId &&
+          other.id !== thing.id &&
+          !listed.some((was) => was.id === other.id),
+      );
+    }
     // A comment kept on this device as deleted (its delete's answer was lost) isn't sent again to be deleted.
     if (thing.kind === "comment") updateKept(thing.id, { deleted: false });
     toast.action(
-      swaps ? "Model back, in place of the one before" : BACK[thing.kind],
+      swaps
+        ? thing.kind === "file" && thing.from === "twist"
+          ? "Model back, in place of the one before"
+          : "File back, in place of the one before"
+        : BACK[thing.kind],
       { label: "View", onClick: view },
       where,
     );

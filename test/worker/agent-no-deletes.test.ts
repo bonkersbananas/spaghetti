@@ -123,6 +123,56 @@ describe("an agent's token", () => {
     expect(removal?.entity_id).toBe(theirs.id);
   });
 
+  it("leaves the file there alone when the file asked for can't come back", async () => {
+    const { id, attemptId } = await build();
+    const mine = fileForm("mine.stl");
+    await request(`/api/attempts/${attemptId}/file`, { method: "PUT", body: mine.body, cookie });
+    const missing = await request(`/api/attempts/${attemptId}/file/restore?file=${crypto.randomUUID()}`, {
+      method: "POST",
+      cookie,
+    });
+    expect(missing.status).toBe(404);
+    const { item } = await (await request(`/api/items/${id}`, { cookie })).json<ItemResponse>();
+    expect(item.attempts[0]?.file?.name).toBe("mine.stl");
+  });
+
+  it("erases only its own earlier file: another agent's goes to Deleted, and comes back", async () => {
+    const { id, attemptId } = await build();
+    const bridge = await tokenWith(["attempts"]);
+    const helper = await tokenWith(["attempts"]);
+    const send = (token: string, form: { body: FormData }) =>
+      request(`/api/attempts/${attemptId}/file`, {
+        method: "PUT",
+        body: form.body,
+        headers: { Authorization: `Bearer ${token}` },
+      });
+    const printed = fileForm("printed.gcode.3mf");
+    expect((await send(bridge, printed)).status).toBe(201);
+    // Another agent can't send the bridge's file again under its id (that would replace its bytes)...
+    expect((await send(helper, fileForm("x.stl", printed.id))).status).toBe(409);
+    // ...and its own file puts the bridge's in Deleted, not out of existence.
+    const first = fileForm("first.stl");
+    expect((await send(helper, first)).status).toBe(201);
+    expect(await objectThere(`files/${printed.id}/file`)).toBe(true);
+    const moved = await env.DB.prepare(
+      "SELECT entity_id FROM changes WHERE entity = 'file' AND action = 'deleted' ORDER BY seq DESC LIMIT 1",
+    ).first<{ entity_id: string }>();
+    expect(moved?.entity_id).toBe(printed.id);
+    // Its own earlier file it replaces as before: erased.
+    const second = fileForm("second.stl");
+    expect((await send(helper, second)).status).toBe(201);
+    expect(await objectThere(`files/${first.id}/file`)).toBe(false);
+    expect(await objectThere(`files/${printed.id}/file`)).toBe(true);
+    // A person brings the bridge's back; the helper's goes to Deleted in its place.
+    expect(
+      (await request(`/api/attempts/${attemptId}/file/restore?file=${printed.id}`, { method: "POST", cookie })).status,
+    ).toBe(200);
+    const { item } = await (await request(`/api/items/${id}`, { cookie })).json<ItemResponse>();
+    expect(item.attempts[0]?.file?.name).toBe("printed.gcode.3mf");
+    const row = await env.DB.prepare("SELECT deleted_at FROM attempt_files WHERE id = ?").bind(second.id).first();
+    expect(row?.deleted_at).not.toBeNull();
+  });
+
   it("is still replaced whole by a person's new file, as before", async () => {
     const { id, attemptId } = await build();
     const first = fileForm("first.stl");
