@@ -1,4 +1,4 @@
-import { and, eq, isNotNull, isNull, lt, ne, or } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, lt, ne, or } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { type Context, Hono } from "hono";
 import { z } from "zod";
@@ -428,9 +428,10 @@ export const attemptFileRoutes = new Hono<AppEnv>()
         : null,
     ]);
 
-    // The file it replaces, with its bytes.
+    // The file it replaces, with its bytes. A person's file they removed stays in Deleted when an agent's comes in
+    // (a token never erases: restore brings it back, below); a person's own new file replaces everything, as before.
     const others = (await db.select().from(attemptFiles).where(eq(attemptFiles.attemptId, attemptId))).filter(
-      (row) => row.id !== fields.id,
+      (row) => row.id !== fields.id && !(c.var.via && !row.createdVia),
     );
     if (others.length) {
       await c.env.PHOTOS.delete(others.flatMap((row) => fileKeys(row.id)));
@@ -504,11 +505,24 @@ export const attemptFileRoutes = new Hono<AppEnv>()
     const attemptId = c.req.param("id");
     const found = await liveAttempt(c, attemptId);
     if (!found) return apiError(c, 404, "not_found", "That attempt isn't here any more.");
-    const [[row]] = await c.var.db.batch([
+    // The file removed last comes back. An attempt keeps one file: one that came since (an agent's, sent while a
+    // person's waited in Deleted) goes to Deleted in its place, where restoring brings it back the same way.
+    const removed = await c.var.db
+      .select({ id: attemptFiles.id })
+      .from(attemptFiles)
+      .where(and(eq(attemptFiles.attemptId, attemptId), isNotNull(attemptFiles.deletedAt)))
+      .orderBy(desc(attemptFiles.deletedAt))
+      .get();
+    if (!removed) return apiError(c, 404, "not_found", "That file is gone for good.");
+    const [, [row]] = await c.var.db.batch([
+      c.var.db
+        .update(attemptFiles)
+        .set({ deletedAt: new Date() })
+        .where(and(eq(attemptFiles.attemptId, attemptId), isNull(attemptFiles.deletedAt))),
       c.var.db
         .update(attemptFiles)
         .set({ deletedAt: null })
-        .where(and(eq(attemptFiles.attemptId, attemptId), isNotNull(attemptFiles.deletedAt)))
+        .where(and(eq(attemptFiles.id, removed.id), isNotNull(attemptFiles.deletedAt)))
         .returning({ id: attemptFiles.id }),
       recordChange(c.var.db, {
         entity: "file",

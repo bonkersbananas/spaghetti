@@ -56,7 +56,11 @@ async function robotsPermit(url: URL, signal: AbortSignal): Promise<boolean> {
           return true;
         }
         if (!/^https?:$/.test(next.protocol)) return false;
-        if (next.hostname !== at.hostname && (await nameMissing(next.hostname.replace(/\.$/, ""), signal))) return true;
+        const host = next.hostname.replace(/\.$/, "");
+        if (next.hostname !== at.hostname && (await nameMissing(host, signal))) return true;
+        // Every hop is held to the rules the page itself is (getHtml): a public https name, never a home network's
+        // address. A robots.txt that sends us anywhere else is one we can't read, so the page isn't read either.
+        if (!checkLinkUrl(next.href) || !(await resolvesPublic(host, signal))) return false;
         at = next;
         continue;
       }

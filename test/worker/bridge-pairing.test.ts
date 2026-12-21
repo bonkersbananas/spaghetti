@@ -113,6 +113,17 @@ describe("pairing the printer bridge", () => {
     expect((await asToken(second.token, "/api/printer")).status).toBe(200);
   });
 
+  it("pairing again ends the bridge the other person paired too: there is one printer", async () => {
+    const first = await (await exchange((await makeCode()).code)).json<PairResponse>();
+    await addUser("sam", "battery staple", "Sam Lee", "basil");
+    const sam = await signIn("sam", "battery staple");
+    const code = await (await request("/api/bridge/pairing", { method: "POST", cookie: sam })).json<PairingResponse>();
+    const second = await (await exchange(code.code, "203.0.113.8")).json<PairResponse>();
+    expect(second.agentId).not.toBe(first.agentId);
+    expect((await asToken(first.token, "/api/printer")).status).toBe(401);
+    expect((await asToken(second.token, "/api/printer")).status).toBe(200);
+  });
+
   it("disconnecting ends the token and forgets the bridge", async () => {
     const paired = await (await exchange((await makeCode()).code)).json<PairResponse>();
     await asToken(paired.token, "/api/printer/bridge", {

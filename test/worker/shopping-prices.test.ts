@@ -50,6 +50,13 @@ function stubWeb(web: Web = {}) {
     if (url.hostname === "cloudflare-dns.com") {
       // Bambu Lab's EU store sends its robots.txt to a name with no DNS at all.
       if (url.searchParams.get("name") === "www.kjell.combots.txt") return Response.json({ Status: 3 });
+      // A public name that points into a home network.
+      if (url.searchParams.get("name") === "printer.kjell.com") {
+        return Response.json({
+          Status: 0,
+          Answer: url.searchParams.get("type") === "A" ? [{ type: 1, data: "192.168.1.20" }] : [],
+        });
+      }
       return Response.json({
         Status: 0,
         Answer: url.searchParams.get("type") === "A" ? [{ type: 1, data: "93.184.216.34" }] : [],
@@ -288,6 +295,26 @@ describe("a shop link's picture", () => {
       expect((await get(added.id)).picture).toBeNull();
       expect(asked).not.toContain(SHOP);
     }
+  });
+
+  it("never follows a robots.txt redirect into a home network", async () => {
+    for (const target of [
+      "http://10.0.0.5:8080/robots.txt",
+      "https://127.0.0.1/robots.txt",
+      "https://printer.kjell.com/robots.txt",
+    ]) {
+      stubWeb({ robots: { redirect: target } });
+      const added = await add({ name: "PLA Basic", link: SHOP });
+      await settled(added.id, () => asked.some((url) => url.endsWith("/robots.txt")));
+      await vi.waitFor(() => expect(asked.length).toBeGreaterThan(1));
+      // Give the background lookup its time: it would have asked by now.
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      expect(asked).not.toContain(target);
+      expect(asked).not.toContain(SHOP);
+      expect((await get(added.id)).picture).toBeNull();
+    }
+    // The day's cap on Claude's page suggestions counts these adds: later tests start from none.
+    await env.DB.prepare("DELETE FROM shopping_searches").run();
   });
 
   it("keeps a PNG picture as a PNG", async () => {

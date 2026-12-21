@@ -551,7 +551,11 @@ export const operations: Record<string, Operation> = {
     multipart: { fields: itemPhotoFields, files: photoFiles, required: ["large", "thumb"] },
     response: one("photo", Photo),
     status: 201,
-    errors: { 413: "too_large: over 12 MB.", 415: "unsupported: not WebP or JPEG (or a PNG with needsResize)." },
+    errors: {
+      409: "conflict: the id is another thing's photo, or (for a token) a photo that was removed. A token's upload under a live photo's id writes nothing and answers that photo.",
+      413: "too_large: over 12 MB.",
+      415: "unsupported: not WebP or JPEG (or a PNG with needsResize).",
+    },
   },
   "POST /items/:id/attempts": {
     summary: "Starts a print attempt on a build, with its settings.",
@@ -777,7 +781,11 @@ export const operations: Record<string, Operation> = {
       },
     },
     response: one("attempt", Attempt),
-    errors: { 404: notFound("attempt"), 415: "unsupported: not a slicer file." },
+    errors: {
+      404: notFound("attempt"),
+      409: "conflict: (for a token) the attempt has a file a person added. One they removed stays in Deleted: the token's file doesn't erase it.",
+      415: "unsupported: not a slicer file.",
+    },
   },
   "DELETE /attempts/:id/file": {
     summary: "Removes an attempt's slicer file (it can be restored).",
@@ -946,6 +954,7 @@ export const operations: Record<string, Operation> = {
     summary: "Sets what a spool held when new and what the empty spool weighs, for tracking in grams.",
     body: weightBody,
     response: one("spool", Spool),
+    errors: { 403: "person_only: a token can't clear the net weight (that deletes the spool's weighings)." },
   },
   "POST /spools/:id/weighings": {
     summary: "Records a weighing: a fresh baseline for the grams left.",

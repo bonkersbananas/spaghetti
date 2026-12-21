@@ -47,6 +47,15 @@ async function bridgeAgentIds(db: Db, ownerId?: string): Promise<string[]> {
   return [...new Set([...rows.map((row) => row.agentId as string), ...(current?.agentId ? [current.agentId] : [])])];
 }
 
+/** The agents pairing made, whoever paired them (not an agent that only reported as the bridge). */
+async function pairedBridgeAgentIds(db: Db): Promise<string[]> {
+  const rows = await db
+    .selectDistinct({ agentId: bridgePairings.agentId })
+    .from(bridgePairings)
+    .where(isNotNull(bridgePairings.agentId));
+  return rows.map((row) => row.agentId as string);
+}
+
 /** Ends the bridge's tokens and forgets its last message: the Printer page goes back to "No printer bridge". */
 export async function disconnectBridge(db: Db, actor: ReturnType<typeof actorOf>) {
   const ids = await bridgeAgentIds(db);
@@ -145,6 +154,17 @@ export const bridgePairRoutes = new Hono<AppEnv>().post("/pair", async (c) => {
   const agentId = existing?.id ?? crypto.randomUUID();
   const issued = await issue(agentId, [...BRIDGE_SCOPES]);
   const writes: BatchItem<"sqlite">[] = [];
+  // There is one printer: a bridge the other person paired is replaced as well, so its token (which never lapses
+  // on its own) doesn't stay live on a machine nobody runs any more.
+  const others = (await pairedBridgeAgentIds(db)).filter((id) => id !== agentId);
+  if (others.length) {
+    writes.push(
+      db
+        .update(agentTokens)
+        .set({ revokedAt: now })
+        .where(and(inArray(agentTokens.agentId, others), isNull(agentTokens.revokedAt))),
+    );
+  }
   // The agent is the printer (decision 0076): its prints are the printer's, not this person's.
   if (existing) {
     writes.push(
