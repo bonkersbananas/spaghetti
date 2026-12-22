@@ -12133,6 +12133,22 @@ shots.push(
       cleanup: removeFiledPrints,
     },
     {
+      // Two plates of one file (decision 0107): the second joins the first's build and says it is the same file.
+      name: "build-reprints-plates",
+      path: "/builds",
+      prepare: async (page) => {
+        const first = await bridgeFiles(page, "Haarreif_2027_plate_1", { ago: 3 * 60 * 60_000 });
+        await bridgeFiles(page, "Haarreif_2027_plate_2", { ago: 25 * 60_000 });
+        await page.goto(`/builds/${first.ownId}`);
+        await page.getByRole("button", { name: "Which build?" }).first().waitFor();
+        await page
+          .getByRole("heading", { name: /^Attempts/ })
+          .evaluate((node) => node.scrollIntoView({ block: "start" }));
+        await page.waitForTimeout(600);
+      },
+      cleanup: removeFiledPrints,
+    },
+    {
       // The question answered (Yes, a pick or a move): all three prints are in the build it was, together.
       name: "build-reprints-answered",
       path: "/builds",

@@ -317,8 +317,11 @@ export const itemAttemptRoutes = new Hono<AppEnv>().post("/:id/attempts", async 
     ...(filing?.statements(body.id, c.var.actor) ?? []),
   ]);
   // A retry that raced the first request finds its attempt there.
-  const attempt = inserted ?? (await db.select().from(attempts).where(eq(attempts.id, body.id)).get());
-  if (!attempt || attempt.itemId !== target.id) {
+  // A print the batch put back in its own build (the build it was to join changed meanwhile) reads as it now is.
+  const attempt =
+    (filing && !filing.calibration ? undefined : inserted) ??
+    (await db.select().from(attempts).where(eq(attempts.id, body.id)).get());
+  if (!attempt || (attempt.itemId !== target.id && attempt.itemId !== item.id)) {
     return apiError(c, 409, "conflict", "That attempt belongs to something else.");
   }
   if (filing && body.settings && Object.keys(carryOver(body.settings)).length) {
@@ -591,12 +594,13 @@ export const attemptRoutes = new Hono<AppEnv>()
         .update(items)
         .set({ updatedAt: now })
         .where(and(sql`${items.id} = ${itemOfAttempt(attemptId)}`, afterChange)),
-      // The printer's build asks one question for all its identical prints: if this print held it, the oldest reprint
-      // that joined takes it (decision 0107), and the restore gives it back.
+      // The printer's build asks one question for all its identical prints: if this print held it (asked: a question a
+      // person answered unsure does not come back), the oldest reprint that joined takes it (decision 0107), and the
+      // restore gives it back.
       passQuestion(
         db,
         sql`${itemOfAttempt(attemptId)}`,
-        sql`EXISTS (SELECT 1 FROM print_jobs WHERE attempt_id = ${attemptId} AND (asking = 1 OR answered_unsure = 1) AND item_id = ${itemOfAttempt(attemptId)})`,
+        sql`EXISTS (SELECT 1 FROM print_jobs WHERE attempt_id = ${attemptId} AND asking = 1 AND item_id = ${itemOfAttempt(attemptId)})`,
       ),
     ]);
     if (!result) return apiError(c, 404, "not_found", notFound);

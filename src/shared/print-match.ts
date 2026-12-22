@@ -102,7 +102,7 @@ export type MatchReason =
   /** A file whose name shares most of its words with the print's. */
   | { kind: "like-file"; file: string }
   /** An earlier print in this build had the same name (copies and versions aside), or (`like`) one much like it. */
-  | { kind: "printed"; name: string; attempt: number; like?: boolean; exact?: true; own?: true }
+  | { kind: "printed"; name: string; attempt: number; like?: boolean; exact?: true; own?: true; plate?: number | null }
   /** Claude's pick when the matcher wasn't sure (decision 0080): never scored, never placed without a person's yes. */
   | { kind: "claude"; why: string }
   /** The build's title is the print's name. */
@@ -180,6 +180,16 @@ export const SUGGEST_SCORE = 25;
 export const MAX_SUGGESTIONS = 3;
 
 /** Names that say nothing about what is printed. */
+/** The plate number a job's name ends with ("Taca_-_amendoins_plate_2"), or null. */
+export function plateIn(name: string): number | null {
+  const bare = name
+    .trim()
+    .replace(/\.(gcode\.3mf|3mf|gcode|bgcode)$/i, "")
+    .replace(/\s*\(\d{1,3}\)$/, "");
+  const found = /[\s_-]*plate[\s_-]*(\d{1,3})$/i.exec(bare);
+  return found?.[1] ? Number(found[1]) : null;
+}
+
 const MEANINGLESS = new Set(["", "untitled", "model", "plate", "print", "project", "new project", "object", "part"]);
 
 /** The endings of the files a name may come from. */
@@ -558,6 +568,8 @@ export function scoreCandidate(print: PrintFacts, candidate: MatchCandidate): Sc
         // A distinctive name: `placePrint` files the print here when nothing else is firm anywhere.
         ...(best.exact && distinctTitle(looseKey(key)) ? { exact: true as const } : {}),
         ...(best.print.own ? { own: true as const } : {}),
+        // Another plate of the same file (printKey drops the plate): it joins, but it is not "the same print".
+        ...(best.exact && plateIn(best.print.name) !== plateIn(print.name!) ? { plate: plateIn(print.name!) } : {}),
       });
       score += best.like ? POINTS.likePrinted : POINTS.printed;
     }
@@ -849,7 +861,11 @@ export function filedWords(reasons: readonly MatchReason[]): string {
       break;
     case "printed":
       // The printer's own build that still asks (decision 0107): one short line, the question is that print's.
-      if (first.own) return `Same print as attempt ${first.attempt} · goes where it goes`;
+      if (first.own) {
+        const named = first.plate === undefined ? "Same print" : "Same file";
+        const plate = first.plate ? `, plate ${first.plate}` : first.plate === null ? ", another plate" : "";
+        return `${named} as attempt ${first.attempt}${plate} · goes where it goes`;
+      }
       lead = first.like
         ? `its name is much like attempt ${first.attempt}'s, ${shownName(first.name)}`
         : `attempt ${first.attempt} had the same name, ${shownName(first.name)}`;

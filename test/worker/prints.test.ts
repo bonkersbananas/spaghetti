@@ -1,4 +1,5 @@
 import { env } from "cloudflare:workers";
+import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { NewTokenResponse } from "../../src/shared/agents.ts";
 import type {
@@ -10,6 +11,9 @@ import type {
   PrintSuggestionsResponse,
 } from "../../src/shared/api.ts";
 import type { ChangesResponse } from "../../src/shared/changes.ts";
+import { getDb } from "../../src/worker/db/index.ts";
+import { attempts, items } from "../../src/worker/db/schema.ts";
+import { fileThePrint } from "../../src/worker/prints.ts";
 import { addUser, request, resetDb, signIn, uploadPhoto } from "./helpers.ts";
 
 let cookie: string;
@@ -1461,5 +1465,143 @@ describe("rides are tied to their own move, and the build's question never goes 
       .bind(second.attemptId)
       .first<{ asking: number }>();
     expect(row?.asking).toBe(0);
+  });
+});
+
+describe("review round on decision 0107", () => {
+  const unmove = (attemptId: string) => request(`/api/attempts/${attemptId}/unmove`, { method: "POST", cookie });
+  const attemptsIn = async (itemId: string) => ((await itemOf(itemId)).attempts ?? []).map((one) => one.id).sort();
+  const askingIn = async (itemId: string) =>
+    ((await itemOf(itemId)).attempts ?? []).filter((one) => one.print?.asking).map((one) => one.id);
+  const del = (attemptId: string) => request(`/api/attempts/${attemptId}`, { method: "DELETE", cookie });
+  const rows = (sqlText: string, ...binds: unknown[]) =>
+    env.DB.prepare(sqlText)
+      .bind(...binds)
+      .first<Record<string, unknown>>();
+
+  it("1: a print the app placed in the build never takes the question when the print that asks leaves", async () => {
+    const first = await bridgePrints("lotus_white_yellow");
+    const ago = Date.now() - 3 * 60 * 60_000;
+    await env.DB.prepare("UPDATE attempts SET created_at = ?, printed_at = ? WHERE id = ?")
+      .bind(ago, ago, first.attemptId)
+      .run();
+    const fileId = await keepFile(first.ownId, "lotus_holder_recessed.3mf", 9, 60_000);
+    await request(`/api/files/${fileId}/downloads`, { method: "POST", cookie });
+    const placed = await bridgePrints("lotus_holder_recessed");
+    expect(placed.attempt.itemId).toBe(first.ownId);
+    expect((await del(first.attemptId)).status).toBe(204);
+    expect(await askingIn(first.ownId)).toEqual([]);
+    const job = await rows("SELECT asking FROM print_jobs WHERE attempt_id = ?", placed.attemptId);
+    expect(job?.asking).toBe(0);
+  });
+
+  it("2: a deleted reprint keeps its build alive when the first print is answered, and restores into it", async () => {
+    const planter = await build("Herb planter");
+    await startedYesterday(planter);
+    const first = await bridgePrints("Haarreif_2027");
+    const second = await bridgePrints("Haarreif_2027");
+    expect((await del(second.attemptId)).status).toBe(204);
+    expect((await move(first.attemptId, { targetId: planter })).status).toBe(200);
+    // The build did not merge away with the deleted reprint in it.
+    expect((await request(`/api/items/${first.ownId}`, { cookie, redirect: "manual" })).status).toBe(200);
+    expect((await request(`/api/attempts/${second.attemptId}/restore`, { method: "POST", cookie })).status).toBe(200);
+    expect(await attemptsIn(first.ownId)).toEqual([second.attemptId]);
+  });
+
+  it("3: Undo leaves a reprint deleted meanwhile, and its photo, together where they are", async () => {
+    const planter = await build("Herb planter");
+    await startedYesterday(planter);
+    const first = await bridgePrints("Haarreif_2027");
+    const second = await bridgePrints("Haarreif_2027");
+    expect((await uploadPhoto(first.ownId, uuid(), cookie, { attemptId: second.attemptId })).status).toBe(201);
+    expect((await move(first.attemptId, { targetId: planter })).status).toBe(200);
+    expect((await del(second.attemptId)).status).toBe(204);
+    expect((await unmove(first.attemptId)).status).toBe(200);
+    const home = await rows("SELECT item_id FROM attempts WHERE id = ?", second.attemptId);
+    const photo = await rows("SELECT item_id FROM photos WHERE attempt_id = ?", second.attemptId);
+    expect(photo?.item_id).toBe(home?.item_id);
+    expect(home?.item_id).toBe(planter);
+  });
+
+  it("4: a reprint filed while the print that asks is answered is filed as a print of its own that asks", async () => {
+    const planter = await build("Herb planter");
+    await startedYesterday(planter);
+    const first = await bridgePrints("Haarreif_2027");
+    // The bridge's next print: its build made, the matcher read the build that still asks...
+    const ownId = uuid();
+    expect(
+      (await asBridge("/api/items", { method: "POST", json: { id: ownId, title: "Haarreif_2027", stage: "building" } }))
+        .status,
+    ).toBe(201);
+    const db = getDb(env.DB);
+    const item = await db.select().from(items).where(eq(items.id, ownId)).get();
+    const agent = await env.DB.prepare("SELECT agent_id FROM bridge").first<{ agent_id: string }>();
+    const filing = await fileThePrint(
+      db,
+      agent?.agent_id ?? "",
+      item as never,
+      { name: "Haarreif_2027" },
+      Date.now(),
+      new Date(),
+    );
+    expect(filing && !filing.calibration && filing.target.id).toBe(first.ownId);
+    // ...and then the answer lands: the first print goes to the herb planter, its build merges away.
+    expect((await move(first.attemptId, { targetId: planter })).status).toBe(200);
+    // The insert and the filing's statements now run.
+    const attemptId = uuid();
+    const user = await env.DB.prepare("SELECT id FROM users LIMIT 1").first<{ id: string }>();
+    if (!filing || filing.calibration) throw new Error("not filed");
+    await db.batch([
+      db.insert(attempts).values({
+        id: attemptId,
+        itemId: filing.target.id,
+        printedAt: new Date(),
+        createdVia: agent?.agent_id,
+        createdBy: user?.id ?? "",
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      }),
+      ...filing.statements(attemptId, { kind: "agent", id: agent?.agent_id ?? "" }),
+    ] as never);
+    const home = await rows("SELECT item_id FROM attempts WHERE id = ?", attemptId);
+    expect(home?.item_id).toBe(ownId);
+    const job = await rows("SELECT placed, asking, item_id FROM print_jobs WHERE attempt_id = ?", attemptId);
+    expect(job).toMatchObject({ placed: "new", asking: 1, item_id: ownId });
+    expect((await itemOf(ownId)).id).toBe(ownId);
+  });
+
+  it("5a: Undo of an answer gives the question back to one print, and answering it takes the rest", async () => {
+    const planter = await build("Herb planter");
+    await startedYesterday(planter);
+    const { first, second, third } = await (async () => {
+      const a = await bridgePrints("Haarreif_2027");
+      const b = await bridgePrints("Haarreif_2027");
+      const c = await bridgePrints("Haarreif_2027");
+      return { first: a, second: b, third: c };
+    })();
+    // A reprint holding the question beside the first, as a race leaves it.
+    await env.DB.prepare("UPDATE print_jobs SET asking = 1 WHERE attempt_id = ?").bind(second.attemptId).run();
+    expect((await move(first.attemptId, { targetId: planter })).status).toBe(200);
+    expect(await attemptsIn(planter)).toEqual([first.attemptId, second.attemptId, third.attemptId].sort());
+    expect((await unmove(first.attemptId)).status).toBe(200);
+    expect(await askingIn(first.ownId)).toEqual([first.attemptId]);
+  });
+
+  it("5b: deleting a print whose question was answered unsure does not bring the question back", async () => {
+    const first = await bridgePrints("Haarreif_2027");
+    const second = await bridgePrints("Haarreif_2027");
+    await env.DB.prepare("UPDATE print_jobs SET asking = 0, answered_unsure = 1 WHERE attempt_id = ?")
+      .bind(first.attemptId)
+      .run();
+    expect((await del(first.attemptId)).status).toBe(204);
+    expect(await askingIn(first.ownId)).toEqual([]);
+    expect(second.attempt.itemId).toBe(first.ownId);
+  });
+
+  it("5c: another plate of one file joins, and says so", async () => {
+    const first = await bridgePrints("Taca_-_amendoins_plate_1");
+    const second = await bridgePrints("Taca_-_amendoins_plate_2");
+    expect(second.attempt.itemId).toBe(first.ownId);
+    expect(second.attempt.print?.reasons[0]).toMatchObject({ kind: "printed", own: true, plate: 2 });
   });
 });

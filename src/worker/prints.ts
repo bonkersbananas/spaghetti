@@ -3,6 +3,8 @@
  * and builds in progress, their files, what was downloaded or opened in Bambu Studio), the printer's own build that
  * the bridge makes for a print, and what the attempt says about it on the way out (`print`, `moved`).
  */
+
+import type { AnyColumn } from "drizzle-orm";
 import { and, desc, eq, gte, inArray, isNotNull, isNull, lte, or, type SQL, sql } from "drizzle-orm";
 import type { AttemptMoved, AttemptPrint } from "../shared/api.ts";
 import { byPrintTime } from "../shared/attempts.ts";
@@ -428,12 +430,18 @@ export async function printViews(
   return views;
 }
 
+/** The job's reasons say it joined as the printer's own print repeated (decision 0107): a true reprint, nothing else. */
+export const ownReasonSql = (reasons: SQL | AnyColumn) =>
+  sql`EXISTS (SELECT 1 FROM json_each(${reasons}) WHERE json_extract(value, '$.kind') = 'printed' AND json_extract(value, '$.own') = 1)`;
 /** A print that joined the printer's build it was filed in (decision 0107), as `print_jobs` row `j` and attempt `a`. */
 const joinedIn = (itemId: string | SQL) =>
-  sql`j.item_id = ${itemId} AND a.item_id = ${itemId} AND a.deleted_at IS NULL AND j.placed = 'matched' AND j.own_item_id IS NOT NULL AND j.own_item_id <> ${itemId}`;
-/** The print that holds the question of the printer's build `itemId`: its own, asking or answered unsure. */
+  sql`j.item_id = ${itemId} AND a.item_id = ${itemId} AND a.deleted_at IS NULL AND j.placed = 'matched' AND j.own_item_id IS NOT NULL AND j.own_item_id <> ${itemId} AND ${ownReasonSql(sql`j.reasons`)}`;
+/** A deleted reprint still in the build (restorable): the build is not empty, and does not merge away with it lost. */
+export const deletedReprintIn = (itemId: string | SQL) =>
+  sql`EXISTS (SELECT 1 FROM print_jobs j JOIN attempts a ON a.id = j.attempt_id WHERE j.item_id = ${itemId} AND a.item_id = ${itemId} AND a.deleted_at IS NOT NULL AND j.placed = 'matched' AND j.own_item_id IS NOT NULL AND j.own_item_id <> ${itemId} AND ${ownReasonSql(sql`j.reasons`)})`;
+/** A print in the printer's build `itemId` that holds its question: the first print, or the reprint that took it over. */
 const holdsQuestion = (itemId: string | SQL) =>
-  sql`j.item_id = ${itemId} AND a.item_id = ${itemId} AND a.deleted_at IS NULL AND (j.asking = 1 OR j.answered_unsure = 1) AND (j.own_item_id IS NULL OR j.own_item_id = ${itemId})`;
+  sql`j.item_id = ${itemId} AND a.item_id = ${itemId} AND a.deleted_at IS NULL AND (j.asking = 1 OR j.answered_unsure = 1)`;
 
 /**
  * Hands the build's one question to its oldest reprint when no print in it holds it any more (the print that asked
@@ -663,6 +671,15 @@ export async function fileThePrint(
     fileId: facts.fileId ?? null,
     createdAt: now,
   };
+  // Still true when the batch runs: the build is live and, for a reprint of the printer's own print, its question is
+  // still held by a print in it.
+  const ownJoin =
+    placement.kind === "match" && placement.best.reasons.some((reason) => reason.kind === "printed" && reason.own);
+  const ok = sql`(EXISTS (SELECT 1 FROM items WHERE id = ${target?.id ?? ""} AND deleted_at IS NULL) AND ${
+    ownJoin
+      ? sql`EXISTS (SELECT 1 FROM print_jobs j JOIN attempts a ON a.id = j.attempt_id WHERE ${holdsQuestion(target?.id ?? "")})`
+      : sql`1`
+  })`;
   return {
     calibration: false as const,
     /** The matcher couldn't place it: the print asks, and Claude may be asked for a second opinion (decision 0080). */
@@ -676,7 +693,7 @@ export async function fileThePrint(
             db
               .update(items)
               .set({ deletedAt: now, mergedInto: target.id })
-              .where(and(eq(items.id, item.id), isNull(items.deletedAt))),
+              .where(and(eq(items.id, item.id), isNull(items.deletedAt), ok)),
             recordChange(db, { entity: "item", id: item.id, itemId: item.id, action: "deleted", actor }),
             db
               .insert(printJobs)
@@ -698,7 +715,7 @@ export async function fileThePrint(
               .onConflictDoNothing(),
             // A reprint joining the printer's build whose first print was answered unsure asks that build's question
             // again, once, on that print (decision 0107): the join settles nothing, and nobody is left unasked.
-            ...(placement.best.reasons.some((reason) => reason.kind === "printed" && reason.own)
+            ...(ownJoin
               ? [
                   db
                     .update(printJobs)
@@ -708,6 +725,7 @@ export async function fileThePrint(
                         eq(printJobs.itemId, target.id),
                         eq(printJobs.answeredUnsure, true),
                         eq(printJobs.asking, false),
+                        ok,
                         or(isNull(printJobs.ownItemId), eq(printJobs.ownItemId, target.id)),
                         // Only a print still in the build (a move keeps `item_id` and the unsure flag), and only while
                         // nobody there holds the question already.
@@ -717,6 +735,26 @@ export async function fileThePrint(
                     ),
                 ]
               : []),
+            // Between the read that placed this print and this batch, the build it was to join may have gone (merged
+            // away by an answer) or lost the print that holds its question (answered, moved, deleted). Then the print
+            // stays in the build the printer made for it, as a print of its own that asks.
+            db
+              .update(printJobs)
+              .set({
+                placed: "new",
+                reasons: [],
+                itemId: item.id,
+                ownItemId: null,
+                asking: true,
+                startedIdea: false,
+                ideaUpNext: null,
+              })
+              .where(and(eq(printJobs.attemptId, attemptId), sql`NOT ${ok}`)),
+            db
+              .update(attempts)
+              .set({ itemId: item.id })
+              .where(and(eq(attempts.id, attemptId), sql`NOT ${ok}`)),
+            recordChange(db, { entity: "attempt", id: attemptId, itemId: item.id, action: "updated", actor }),
           ]
         : [
             ...(retitle

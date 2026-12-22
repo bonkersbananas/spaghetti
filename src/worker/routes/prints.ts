@@ -33,7 +33,17 @@ import type { AppEnv } from "../env.ts";
 import { apiError } from "../http.ts";
 import { fillPrinterAttempt } from "../print-fill.ts";
 import { withClaudesPick } from "../print-match/run.ts";
-import { latestMove, loadCandidates, ownBuildOf, passQuestion, printerAgents, printFactsOf } from "../prints.ts";
+import {
+  deletedReprintIn,
+  latestMove,
+  loadCandidates,
+  ownBuildOf,
+  ownReasonSql,
+  passQuestion,
+  printerAgents,
+  printFactsOf,
+  takeQuestionBack,
+} from "../prints.ts";
 import { loadAttempt } from "./attempts.ts";
 import { loadItem, stageDates } from "./items.ts";
 
@@ -104,8 +114,7 @@ async function joinedPrints(db: Db, itemId: string, leader: string) {
         eq(printJobs.placed, "matched"),
         isNotNull(printJobs.ownItemId),
         ne(printJobs.ownItemId, itemId),
-        eq(printJobs.asking, false),
-        sql`EXISTS (SELECT 1 FROM json_each(${printJobs.reasons}) WHERE json_extract(value, '$.kind') = 'printed' AND json_extract(value, '$.own') = 1)`,
+        ownReasonSql(printJobs.reasons),
       ),
     )
     .orderBy(attempts.printedAt, attempts.createdAt);
@@ -126,6 +135,8 @@ async function bare(
   if (item.note.trim() || item.forWhom || item.twistId) return false;
   const leaving = [attemptId, ...along];
   const found = await Promise.all([
+    // A deleted reprint (restorable) is still something in it.
+    db.all(sql`SELECT 1 AS x WHERE ${deletedReprintIn(item.id)}`).then((rows) => rows[0]),
     db
       .select({ id: attempts.id })
       .from(attempts)
@@ -212,7 +223,7 @@ const attemptIn = (attemptId: string, itemId: string) =>
   sql`EXISTS (SELECT 1 FROM attempts WHERE id = ${attemptId} AND item_id = ${itemId} AND deleted_at IS NULL)`;
 const moveRow = (moveId: string) => sql`EXISTS (SELECT 1 FROM attempt_moves WHERE id = ${moveId})`;
 const nothingPrintedIn = (itemId: string) =>
-  sql`NOT EXISTS (SELECT 1 FROM attempts WHERE item_id = ${itemId} AND deleted_at IS NULL)`;
+  sql`NOT EXISTS (SELECT 1 FROM attempts WHERE item_id = ${itemId} AND deleted_at IS NULL) AND NOT ${deletedReprintIn(itemId)}`;
 
 export const attemptPrintRoutes = new Hono<AppEnv>()
   /** The builds and ideas a print (or any attempt) may belong to, best first, with why. */
@@ -523,7 +534,13 @@ export const attemptPrintRoutes = new Hono<AppEnv>()
       .select()
       .from(attemptMoves)
       .where(and(eq(attemptMoves.withMoveId, move.id), eq(attemptMoves.toItemId, move.toItemId)))) {
-      if ((await latestMove(db, ride.attemptId))?.id === ride.id) rode.push(ride);
+      // Only a live reprint comes back: a deleted one stays where it is, with its photos, so nothing is half-moved.
+      const live = await db
+        .select({ id: attempts.id })
+        .from(attempts)
+        .where(and(eq(attempts.id, ride.attemptId), isNull(attempts.deletedAt)))
+        .get();
+      if (live && (await latestMove(db, ride.attemptId))?.id === ride.id) rode.push(ride);
     }
     const goesAgain =
       !!made &&
@@ -580,7 +597,15 @@ export const attemptPrintRoutes = new Hono<AppEnv>()
         db
           .update(attempts)
           .set({ itemId: from.id, parts: ride.parts, updatedAt: now })
-          .where(and(eq(attempts.id, ride.attemptId), eq(attempts.itemId, toId), back, moveRow(ride.id))),
+          .where(
+            and(
+              eq(attempts.id, ride.attemptId),
+              eq(attempts.itemId, toId),
+              isNull(attempts.deletedAt),
+              back,
+              moveRow(ride.id),
+            ),
+          ),
         recordChange(db, { entity: "attempt", id: ride.attemptId, itemId: from.id, action: "updated", actor }),
         db
           .update(photos)
@@ -631,6 +656,8 @@ export const attemptPrintRoutes = new Hono<AppEnv>()
           .where(and(eq(printJobs.attemptId, attempt.id), back)),
       );
     }
+    // One question per build after the undo: a reprint that took it meanwhile gives it back.
+    statements.push(takeQuestionBack(db, from.id, attempt.id));
     statements.push(db.delete(attemptMoves).where(and(eq(attemptMoves.id, move.id), attemptIn(attempt.id, from.id))));
     await db.batch(statements as Batch);
 

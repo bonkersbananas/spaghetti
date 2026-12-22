@@ -1227,6 +1227,11 @@ describe("an identical reprint joins the printer's build that still asks (decisi
       "Same print as attempt 1 · goes where it goes",
     );
   });
+  it("says another plate of the file is the same file, not the same print", () => {
+    expect(
+      filedWords([{ kind: "printed", name: "Haarreif_plate_1", attempt: 1, exact: true, own: true, plate: 2 }]),
+    ).toBe("Same file as attempt 1, plate 2 · goes where it goes");
+  });
   it("lists the build among the offers when asked, with the print named", () => {
     const [offer] = scorePrint({ name: "Haarreif_2027", startedAt: START }, [asking()]);
     expect(offer?.reasons).toContainEqual(
