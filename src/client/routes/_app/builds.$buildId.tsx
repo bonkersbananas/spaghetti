@@ -11,7 +11,7 @@ import { fullTime, inlineTime } from "@shared/time";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { AnimatePresence } from "motion/react";
-import { startTransition, useEffect, useRef, useState } from "react";
+import { type ReactNode, startTransition, useEffect, useRef, useState } from "react";
 import { AttemptEntry } from "@/components/builds/AttemptEntry";
 import { AttemptRow } from "@/components/builds/AttemptRow";
 import { AttemptSheet } from "@/components/builds/AttemptSheet";
@@ -380,7 +380,12 @@ function Build({ item }: { item: ItemView }) {
   );
   const folds = story.length > FOLD_AFTER && !showEarlier;
   if (folds && selectedIndex >= SHOWN_ATTEMPTS) setShowEarlier(true);
-  const shownStory = folds ? story.slice(0, SHOWN_ATTEMPTS) : story;
+  // A print that still asks which build it is never folds away: its reprints say they go where it goes (decision 0107).
+  const shownStory = folds
+    ? story.filter((attempt, index) => index < SHOWN_ATTEMPTS || asksWhichBuild(item, attempt))
+    : story;
+  const foldedCount = story.length - shownStory.length;
+  const asksBelowFold = shownStory.length > SHOWN_ATTEMPTS;
   const entryRefs = useRef(new Map<string, HTMLLIElement>());
   // The attempt to bring into view once it is on screen: a picked attempt that was folded away only mounts after the
   // render that unfolds the story, so the scroll waits for it here rather than looking it up at once.
@@ -969,95 +974,101 @@ function Build({ item }: { item: ItemView }) {
                     ) : (
                       <ol aria-label="Attempts, newest first" className="flex flex-col">
                         <AnimatePresence initial={false}>
-                          {shownStory.map((attempt, index) => {
-                            const ref = (el: HTMLLIElement | null) => {
-                              if (el) entryRefs.current.set(attempt.id, el);
-                              else entryRefs.current.delete(attempt.id);
-                            };
-                            const photos = item.photos.filter((photo) => photo.attemptId === attempt.id);
-                            const person = byId.get(creditedTo(attempt) ?? "");
-                            const onCompare = comparePredecessor(attempt.id)
-                              ? () => openCompare(attempt.id)
-                              : undefined;
-                            const onSaveRecipe =
-                              recipeSource(attempt) &&
-                              !allRecipes.some((recipe) => recipe.source?.attemptId === attempt.id)
-                                ? () => setSavingRecipe(recipeSource(attempt) ?? null)
+                          {shownStory
+                            .map((attempt, index) => {
+                              const ref = (el: HTMLLIElement | null) => {
+                                if (el) entryRefs.current.set(attempt.id, el);
+                                else entryRefs.current.delete(attempt.id);
+                              };
+                              const photos = item.photos.filter((photo) => photo.attemptId === attempt.id);
+                              const person = byId.get(creditedTo(attempt) ?? "");
+                              const onCompare = comparePredecessor(attempt.id)
+                                ? () => openCompare(attempt.id)
                                 : undefined;
-                            const onMove = readOnly || attempt.pending ? undefined : () => setMoving(attempt.id);
-                            if (!isCard(attempt))
+                              const onSaveRecipe =
+                                recipeSource(attempt) &&
+                                !allRecipes.some((recipe) => recipe.source?.attemptId === attempt.id)
+                                  ? () => setSavingRecipe(recipeSource(attempt) ?? null)
+                                  : undefined;
+                              const onMove = readOnly || attempt.pending ? undefined : () => setMoving(attempt.id);
+                              if (!isCard(attempt))
+                                return (
+                                  <AttemptRow
+                                    key={attempt.id}
+                                    ref={ref}
+                                    attempt={attempt}
+                                    photos={photos}
+                                    person={person}
+                                    selected={attempt.id === selected}
+                                    onExpand={() => {
+                                      focusAfter.current = attempt.id;
+                                      openRow(attempt.id);
+                                    }}
+                                    onCompare={onCompare}
+                                    onSaveRecipe={onSaveRecipe}
+                                    onMove={onMove}
+                                  />
+                                );
+                              const fold = !alwaysCard(attempt);
                               return (
-                                <AttemptRow
+                                <AttemptEntry
                                   key={attempt.id}
                                   ref={ref}
                                   attempt={attempt}
+                                  partsLabel={attemptPartsLabel(attempt, item.parts)}
                                   photos={photos}
+                                  heroId={leadPhotoId}
+                                  onFold={
+                                    fold
+                                      ? () => {
+                                          focusAfter.current = attempt.id;
+                                          setOpened((ids) => ids.filter((id) => id !== attempt.id));
+                                        }
+                                      : undefined
+                                  }
+                                  onPhotos={
+                                    readOnly ? undefined : (files) => addPhotosToItem(item.id, files, attempt.id)
+                                  }
+                                  readOnly={readOnly || attempt.pending}
                                   person={person}
+                                  via={via(attempt.createdVia)}
                                   selected={attempt.id === selected}
-                                  onExpand={() => {
-                                    focusAfter.current = attempt.id;
-                                    openRow(attempt.id);
+                                  first={index === 0}
+                                  onOpen={() => {
+                                    setSelected(attempt.id);
+                                    openSheet(attempt.id);
                                   }}
+                                  onFinish={(outcome) => openSheet(attempt.id, outcome)}
+                                  askOnCard={isDesktop}
+                                  askShortcut={shortcutCaps("buildLog")}
                                   onCompare={onCompare}
                                   onSaveRecipe={onSaveRecipe}
+                                  item={item}
                                   onMove={onMove}
                                 />
                               );
-                            const fold = !alwaysCard(attempt);
-                            return (
-                              <AttemptEntry
-                                key={attempt.id}
-                                ref={ref}
-                                attempt={attempt}
-                                partsLabel={attemptPartsLabel(attempt, item.parts)}
-                                photos={photos}
-                                heroId={leadPhotoId}
-                                onFold={
-                                  fold
-                                    ? () => {
-                                        focusAfter.current = attempt.id;
-                                        setOpened((ids) => ids.filter((id) => id !== attempt.id));
-                                      }
-                                    : undefined
-                                }
-                                onPhotos={readOnly ? undefined : (files) => addPhotosToItem(item.id, files, attempt.id)}
-                                readOnly={readOnly || attempt.pending}
-                                person={person}
-                                via={via(attempt.createdVia)}
-                                selected={attempt.id === selected}
-                                first={index === 0}
-                                onOpen={() => {
-                                  setSelected(attempt.id);
-                                  openSheet(attempt.id);
-                                }}
-                                onFinish={(outcome) => openSheet(attempt.id, outcome)}
-                                askOnCard={isDesktop}
-                                askShortcut={shortcutCaps("buildLog")}
-                                onCompare={onCompare}
-                                onSaveRecipe={onSaveRecipe}
-                                item={item}
-                                onMove={onMove}
-                              />
-                            );
-                          })}
+                            })
+                            .flatMap((entry, index) =>
+                              // The one that asks sits below the fold, in its place in the story.
+                              asksBelowFold && foldedCount > 0 && index === SHOWN_ATTEMPTS
+                                ? [
+                                    <li key="folded" className="list-none">
+                                      <FoldedAttempts onOpen={() => setShowEarlier(true)}>
+                                        {foldedCount} more
+                                      </FoldedAttempts>
+                                    </li>,
+                                    entry,
+                                  ]
+                                : [entry],
+                            )}
                         </AnimatePresence>
                       </ol>
                     )}
 
-                    {folds && (
-                      // On the rail like the line under it, so it reads as part of the story, not a stray button.
-                      <div className="mb-1 flex items-center gap-3 pl-0.5">
-                        <span className="bg-ink/10 size-3 shrink-0 rounded-full" aria-hidden />
-                        <Button
-                          variant="quiet"
-                          size="sm"
-                          icon={ExpandIcon}
-                          onClick={() => setShowEarlier(true)}
-                          className="-ml-2"
-                        >
-                          {story.length - SHOWN_ATTEMPTS} earlier attempts
-                        </Button>
-                      </div>
+                    {foldedCount > 0 && !asksBelowFold && (
+                      <FoldedAttempts onOpen={() => setShowEarlier(true)}>
+                        {foldedCount} earlier attempts
+                      </FoldedAttempts>
                     )}
                     <div className="text-small text-ink-faint mt-1 flex items-center gap-3 pl-0.5">
                       <span className="bg-ink/10 flex size-3 items-center justify-center rounded-full" aria-hidden />
@@ -1202,6 +1213,18 @@ function Build({ item }: { item: ItemView }) {
         )}
       </article>
     </PullToGo>
+  );
+}
+
+/** The attempts folded out of a long story, as one line on its rail, so it reads as part of it, not a stray button. */
+function FoldedAttempts({ onOpen, children }: { onOpen: () => void; children: ReactNode }) {
+  return (
+    <div className="mb-1 flex items-center gap-3 pl-0.5">
+      <span className="bg-ink/10 size-3 shrink-0 rounded-full" aria-hidden />
+      <Button variant="quiet" size="sm" icon={ExpandIcon} onClick={onOpen} className="-ml-2">
+        {children}
+      </Button>
+    </div>
   );
 }
 
