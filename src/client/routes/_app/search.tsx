@@ -61,7 +61,7 @@ const DEBOUNCE_MS = 140;
 type Result =
   | { kind: "fix"; hit: FixHit; link: LinkProps }
   | { kind: "item"; hit: ItemHit; link: LinkProps }
-  | { kind: "attempt"; hit: AttemptHit; link: LinkProps }
+  | { kind: "attempt"; hit: AttemptHit; link: LinkProps; alike?: number[] }
   | { kind: "recipe"; hit: Recipe }
   | { kind: "twist"; hit: Twist; link: LinkProps }
   | { kind: "spool"; hit: Spool; link: LinkProps };
@@ -182,7 +182,9 @@ function Search() {
     // wrong), and recipes, twists and the rest follow as quiet rows. Any other word is a name: that build or idea leads.
     // Identical prints of one build are one answer until "Show all".
     const once = (rows: typeof attempts) =>
-      foldSame(rows, ({ hit }) => samePrintKey(hit.attempt, hit.printName)).map(({ head }) => head);
+      foldSame(rows, ({ hit }) => samePrintKey(hit.attempt, hit.printName)).map(({ head, same }) =>
+        same.length ? { ...head, alike: [head, ...same].map((one) => one.hit.number) } : head,
+      );
     const named = !(
       filters.outcome ||
       filters.tag ||
@@ -354,6 +356,7 @@ function Search() {
         ) : result.kind === "attempt" ? (
           <AttemptResult
             hit={result.hit}
+            alike={result.alike}
             {...common}
             action={
               didWork(result) && (

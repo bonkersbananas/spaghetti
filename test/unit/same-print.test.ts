@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { foldSame, samePrintKey } from "../../src/shared/same-print.ts";
+import { foldSame, runWords, samePrintKey } from "../../src/shared/same-print.ts";
 
 const print = {
   itemId: "build",
@@ -39,6 +39,14 @@ describe("samePrintKey", () => {
     ])
       expect(samePrintKey({ ...print, ...own }, "headband")).toBeNull();
     expect(samePrintKey(print, null)).toBeNull();
+  });
+});
+
+describe("runWords", () => {
+  it("names a run by its ends, and counts one with others between", () => {
+    expect(runWords([3])).toBe("attempt 3");
+    expect(runWords([7, 6, 5])).toBe("attempts 5–7");
+    expect(runWords([7, 5, 2])).toBe("3 prints alike");
   });
 });
 

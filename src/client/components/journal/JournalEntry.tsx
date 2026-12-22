@@ -78,7 +78,7 @@ export const JournalEntry = forwardRef<HTMLAnchorElement, JournalEntryProps>(fun
     return (
       <div className="flex flex-col gap-1.5">
         <AttemptCard {...props} ref={ref} />
-        <Suspense fallback={<div aria-hidden className="h-28" />}>
+        <Suspense fallback={<div aria-hidden className="h-32" />}>
           <SamePrints entries={props.same} item={props.item} at={props.entry.at} />
         </Suspense>
       </div>

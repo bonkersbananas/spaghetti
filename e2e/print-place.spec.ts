@@ -779,6 +779,7 @@ test("the same file printed again and again is one card in the Journal, each pri
   await page.goto("/search?q=lantern");
   const worked = page.getByRole("region", { name: "What worked" });
   await expect(worked.getByRole("listitem")).toHaveCount(2);
+  await expect(worked.getByText(/attempts 1–4/)).toBeVisible();
   await worked.getByRole("button", { name: "Show all 5" }).click();
   await expect(worked.getByRole("listitem")).toHaveCount(5);
 });

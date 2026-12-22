@@ -11,21 +11,22 @@ const weekday = (time: number) => dateFormat({ weekday: "short", day: "numeric" 
 
 /**
  * The other prints of a run of identical ones, under the newest one's card in the Journal: how many, then each as the
- * two things that differ, its picture and when, leading to that attempt in its build.
+ * two things that differ, its picture and when, leading to that attempt in its build. One row on a phone, which scrolls
+ * sideways when the run is longer than the screen is wide.
  */
 export function SamePrints({ entries, item, at }: { entries: readonly Entry[]; item: Item; at: number }) {
   const sameDay = entries.every((entry) => new Date(entry.at).toDateString() === new Date(at).toDateString());
   return (
-    <div className="flex flex-col gap-2 px-1.5 pt-1 pb-2">
+    <div className="flex flex-col gap-2 px-1.5 pt-1 pb-4">
       <p className="text-small text-ink-soft">
         {entries.length === 1 ? "And once more, the same print" : `And ${entries.length} more, the same print`}
       </p>
-      <ul className="flex flex-wrap gap-x-2 gap-y-3">
+      <ul className="no-scrollbar fade-ends-x -mx-1.5 -my-1 flex gap-2 overflow-x-auto px-1.5 py-1 md:flex-wrap md:overflow-visible md:mask-none">
         {entries.map((entry) => {
           const number = item.attempts.findIndex((one) => one.id === entry.attemptId) + 1;
           const photo = item.photos.find((one) => one.attemptId === entry.attemptId);
           return (
-            <li key={entry.key}>
+            <li key={entry.key} className="shrink-0">
               <Link
                 to="/builds/$buildId"
                 params={{ buildId: item.id }}

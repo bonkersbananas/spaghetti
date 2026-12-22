@@ -128,6 +128,13 @@ const tugboat = item("sample-tugboat", { title: "Bath tugboat", photos: [photo("
 const finished = item("sample-finished", { title: "Headphone stand", stage: "done", finishedAt: now - HOUR });
 finished.attempts = [attempt("sample-finished-1", finished.id, {})];
 
+// One file printed nine times: the newest is the card, the others a row under it, one without a picture.
+const run = item("sample-run", { title: "Party headband" });
+run.attempts = Array.from({ length: 9 }, (_, index) =>
+  attempt(`sample-run-${index + 1}`, run.id, { fromPrinter: true, printedAt: now - (9 - index) * HOUR }),
+);
+run.photos = run.attempts.slice(1).map((one) => photo("sample-dragon-photo", one.id));
+
 const entry = (kind: Entry["kind"], target: Item, attemptId: string | null = null): Entry => ({
   key: `${kind}:${target.id}`,
   kind,
@@ -200,6 +207,16 @@ export function JournalSection() {
           <div className="flex min-w-0 flex-col gap-4">
             <Label>Attempt cards: plate preview and progress, photo, neither</Label>
             {rows(false)}
+          </div>
+          <div className="flex min-w-0 flex-col gap-4">
+            <Label>The same print again: once more, and a longer run</Label>
+            {[1, 8].map((more) => {
+              const [newest, ...same] = [...run.attempts]
+                .reverse()
+                .slice(0, more + 1)
+                .map((one) => ({ ...entry("attempt", run, one.id), key: one.id, at: one.printedAt }));
+              return newest && <JournalEntry key={more} entry={newest} item={run} when="time" same={same} />;
+            })}
           </div>
           <div className="grid gap-8 lg:grid-cols-2">
             <div className="flex min-w-0 flex-col gap-3">

@@ -1,5 +1,5 @@
 import type { Person } from "@shared/api";
-import { foldSame } from "@shared/same-print";
+import { foldSame, runWords } from "@shared/same-print";
 import type { WeekPrint } from "@shared/week";
 import { OutcomeChip } from "@/components/builds/Outcome";
 import { Card } from "@/components/ui/Card";
@@ -62,13 +62,7 @@ export function WeekPhotos({ prints, people }: WeekPhotosProps) {
   );
 }
 
-/** "Attempt 3", "Attempts 2–7" for a run of identical prints, "6 prints alike" when others came between them. */
-function whichAttempts(print: WeekPrint, same: readonly WeekPrint[]): string {
-  if (!same.length) return `Attempt ${print.attempt}`;
-  const numbers = [print, ...same].map((one) => one.attempt);
-  const [first, last] = [Math.min(...numbers), Math.max(...numbers)];
-  return last - first === same.length ? `Attempts ${first}–${last}` : `${numbers.length} prints alike`;
-}
+const capitalized = (words: string) => words[0]?.toUpperCase() + words.slice(1);
 
 function PrintCard({
   print,
@@ -97,7 +91,7 @@ function PrintCard({
       }}
       title={title}
       chips={<OutcomeChip outcome={print.outcome} />}
-      meta={whichAttempts(print, same)}
+      meta={capitalized(runWords([print, ...same].map((one) => one.attempt)))}
       person={print.by ? people.get(print.by) : undefined}
       printer={print.fromPrinter}
       link={{ to: "/builds/$buildId", params: { buildId: print.itemId }, search: { attempt: print.attemptId } }}

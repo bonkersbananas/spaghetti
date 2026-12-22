@@ -39,6 +39,13 @@ export function samePrintKey(print: MaybeSamePrint, name: string | null | undefi
   ]);
 }
 
+/** The attempts one card or row stands for: "attempts 2–7" for a run, "6 prints alike" when others came between them. */
+export function runWords(numbers: readonly number[]): string {
+  const [first, last] = [Math.min(...numbers), Math.max(...numbers)];
+  if (numbers.length === 1) return `attempt ${first}`;
+  return last - first === numbers.length - 1 ? `attempts ${first}–${last}` : `${numbers.length} prints alike`;
+}
+
 /** Each thing once, in its place, with the later ones in the list that are the same under it. */
 export function foldSame<T>(list: readonly T[], keyOf: (one: T) => string | null): Array<{ head: T; same: T[] }> {
   const folded: Array<{ head: T; same: T[] }> = [];
