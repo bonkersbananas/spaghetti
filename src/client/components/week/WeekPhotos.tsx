@@ -1,4 +1,5 @@
 import type { Person } from "@shared/api";
+import { foldSame } from "@shared/same-print";
 import type { WeekPrint } from "@shared/week";
 import { OutcomeChip } from "@/components/builds/Outcome";
 import { Card } from "@/components/ui/Card";
@@ -24,23 +25,33 @@ export function WeekPhotos({ prints, people }: WeekPhotosProps) {
   const desktop = useIsDesktop();
   const pictured = prints.filter((print) => print.photo);
   if (!pictured.length) return null;
-  const shown = pictured.slice(0, WEEK_PHOTOS_SHOWN);
+  // Identical prints of one build are one card, which says which ones it stands for.
+  const cards = foldSame(pictured, (print) => print.same ?? null);
+  const shown = cards.slice(0, WEEK_PHOTOS_SHOWN);
   const [lead, ...rest] = shown;
-  const more = pictured.length - shown.length;
+  const more = cards.slice(WEEK_PHOTOS_SHOWN).reduce((sum, { same }) => sum + 1 + same.length, 0);
   const orphan = rest.length % 2 === 1;
   return (
     <Section id="week-prints" title="The prints" size="overline">
       <div className="flex flex-col gap-3 md:gap-4">
-        {lead?.photo && <PrintCard print={lead} lead people={people} />}
+        {lead && <PrintCard print={lead.head} same={lead.same} lead people={people} />}
         {rest.length > 0 && (
           <ul className="m-0 grid list-none grid-cols-2 items-stretch gap-3 p-0 md:grid-cols-3 md:gap-4">
-            {rest.map((print) => (
+            {rest.map(({ head: print, same }) => (
               <li
                 key={print.attemptId}
                 // An odd count would leave one card alone at half width on a phone: the last one spans both columns.
-                className={cn("flex min-w-0 *:h-full", orphan && print === rest.at(-1) && "col-span-2 md:col-span-1")}
+                className={cn(
+                  "flex min-w-0 *:h-full",
+                  orphan && print === rest.at(-1)?.head && "col-span-2 md:col-span-1",
+                )}
               >
-                <PrintCard print={print} wide={orphan && print === rest.at(-1) && !desktop} people={people} />
+                <PrintCard
+                  print={print}
+                  same={same}
+                  wide={orphan && print === rest.at(-1)?.head && !desktop}
+                  people={people}
+                />
               </li>
             ))}
           </ul>
@@ -51,13 +62,23 @@ export function WeekPhotos({ prints, people }: WeekPhotosProps) {
   );
 }
 
+/** "Attempt 3", "Attempts 2–7" for a run of identical prints, "6 prints alike" when others came between them. */
+function whichAttempts(print: WeekPrint, same: readonly WeekPrint[]): string {
+  if (!same.length) return `Attempt ${print.attempt}`;
+  const numbers = [print, ...same].map((one) => one.attempt);
+  const [first, last] = [Math.min(...numbers), Math.max(...numbers)];
+  return last - first === same.length ? `Attempts ${first}–${last}` : `${numbers.length} prints alike`;
+}
+
 function PrintCard({
   print,
+  same,
   lead = false,
   wide = false,
   people,
 }: {
   print: WeekPrint;
+  same: readonly WeekPrint[];
   lead?: boolean;
   wide?: boolean;
   people: Map<string, Person>;
@@ -76,7 +97,7 @@ function PrintCard({
       }}
       title={title}
       chips={<OutcomeChip outcome={print.outcome} />}
-      meta={`Attempt ${print.attempt}`}
+      meta={whichAttempts(print, same)}
       person={print.by ? people.get(print.by) : undefined}
       printer={print.fromPrinter}
       link={{ to: "/builds/$buildId", params: { buildId: print.itemId }, search: { attempt: print.attemptId } }}

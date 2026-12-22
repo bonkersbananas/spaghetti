@@ -1,6 +1,7 @@
 import type { AttemptHit, FixHit, ItemHit, Recipe, Spool, Twist } from "@shared/api";
 import { tagLabel } from "@shared/attempts";
 import { isFailure } from "@shared/fixes";
+import { foldSame, samePrintKey } from "@shared/same-print";
 import { searchTerms } from "@shared/search";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, type LinkProps, useNavigate } from "@tanstack/react-router";
@@ -179,6 +180,9 @@ function Search() {
     };
     // Words of a material, setting, tag, outcome or a question: the prints answer first (what worked, or what went
     // wrong), and recipes, twists and the rest follow as quiet rows. Any other word is a name: that build or idea leads.
+    // Identical prints of one build are one answer until "Show all".
+    const once = (rows: typeof attempts) =>
+      foldSame(rows, ({ hit }) => samePrintKey(hit.attempt, hit.printName)).map(({ head }) => head);
     const named = !(
       filters.outcome ||
       filters.tag ||
@@ -205,7 +209,7 @@ function Search() {
       {
         label: "What worked",
         tone: "basil",
-        rows: allWorked ? workedRows : workedRows.slice(0, ATTEMPTS_FOLDED),
+        rows: allWorked ? workedRows : once(workedRows).slice(0, ATTEMPTS_FOLDED),
         total: workedRows.length,
       },
       { label: "Recipes", rows: shown.recipes.map((hit) => ({ kind: "recipe" as const, hit })) },

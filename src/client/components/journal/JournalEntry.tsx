@@ -57,6 +57,8 @@ interface JournalEntryProps {
   when: "time" | "date";
   /** One quiet row for every kind of entry, attempts included: Today's "Lately" uses it. */
   compact?: boolean;
+  /** The identical prints this one stands for (shared/same-print.ts), newest first: under its card, one tap each. */
+  same?: Entry[];
 }
 
 /**
@@ -72,6 +74,15 @@ export const JournalEntry = forwardRef<HTMLAnchorElement, JournalEntryProps>(fun
     props.item,
     props.item.attempts.find((one) => one.id === props.entry.attemptId),
   );
+  if (props.same?.length)
+    return (
+      <div className="flex flex-col gap-1.5">
+        <AttemptCard {...props} ref={ref} />
+        <Suspense fallback={<div aria-hidden className="h-28" />}>
+          <SamePrints entries={props.same} item={props.item} at={props.entry.at} />
+        </Suspense>
+      </div>
+    );
   if (!asking) return <AttemptCard {...props} ref={ref} />;
   // Still asking which build it is (decision 0076): the same line as on its card on the bed, right under this one (a
   // link can't hold its buttons). Its code comes only with such a print.
@@ -84,6 +95,8 @@ export const JournalEntry = forwardRef<HTMLAnchorElement, JournalEntryProps>(fun
     </div>
   );
 });
+
+const SamePrints = lazy(() => import("./SamePrints").then((m) => ({ default: m.SamePrints })));
 
 const JournalAsk = lazy(() => import("@/components/builds/print-place-lazy").then((entry) => entry.loadJournalAsk()));
 

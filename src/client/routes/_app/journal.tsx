@@ -10,6 +10,7 @@ import {
   summaryLine,
   weekLabel,
 } from "@shared/journal";
+import { foldSame, samePrintKey } from "@shared/same-print";
 import { localDay } from "@shared/today";
 import { mondayOfDay, weekRangeLabel } from "@shared/week";
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
@@ -180,13 +181,20 @@ function Journal() {
   const waiting = showNow && (loading || (!Now && !nowFailed && kept === undefined));
   const rest = useFramesAfter(!waiting) || returning;
 
-  // J and K walk through the entries, Enter opens one (desktop).
+  // J and K walk through the entries drawn (one card for a run of identical prints), Enter opens one (desktop).
+  const cards = useMemo(
+    () =>
+      months.flatMap((month) =>
+        month.groups.flatMap((group) => foldSame(group.entries, (entry) => samePrint(entry, items)).map((f) => f.head)),
+      ),
+    [months, items],
+  );
   const [selected, setSelected] = useState<string | null>(null);
   const refs = useRef(new Map<string, HTMLAnchorElement>());
   const move = (by: number) => {
-    const index = shown.findIndex((entry) => entry.key === selected);
+    const index = cards.findIndex((entry) => entry.key === selected);
     const next =
-      shown[index === -1 ? (by > 0 ? 0 : shown.length - 1) : Math.max(0, Math.min(shown.length - 1, index + by))];
+      cards[index === -1 ? (by > 0 ? 0 : cards.length - 1) : Math.max(0, Math.min(cards.length - 1, index + by))];
     if (!next) return;
     setSelected(next.key);
     refs.current.get(next.key)?.scrollIntoView({ block: "nearest", behavior: scrollBehavior() });
@@ -319,6 +327,12 @@ function Journal() {
   );
 }
 
+/** What makes an entry the same print as another of its day: null for one with something of its own to say. */
+const samePrint = (entry: Entry, items: Map<string, Item>) => {
+  const attempt = entry.attemptId && items.get(entry.itemId)?.attempts.find((one) => one.id === entry.attemptId);
+  return attempt && !attempt.print?.asking ? samePrintKey(attempt, attempt.print?.name) : null;
+};
+
 /** The Monday (workspace calendar) of the day a group starts on: its start is local time, so read the local calendar day. */
 const weekOf = (start: number | undefined) => (start === undefined ? null : mondayOfDay(localDay(start)));
 
@@ -401,7 +415,7 @@ function Group({
         <h3 className="text-small text-ink-faint mb-3 font-sans font-semibold">{weekLabel(group.start, group.end)}</h3>
       )}
       <ol className="flex flex-col gap-3 md:gap-4">
-        {group.entries.map((entry) => {
+        {foldSame(group.entries, (entry) => samePrint(entry, items)).map(({ head: entry, same }) => {
           const item = items.get(entry.itemId);
           if (!item) return null;
           // Who started or finished a build isn't recorded: only attempts and ideas show a person.
@@ -423,6 +437,7 @@ function Group({
                 via={via(entry.via)}
                 selected={selected === entry.key}
                 when={group.kind === "day" ? "time" : "date"}
+                same={same}
               />
             </li>
           );

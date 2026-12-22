@@ -148,6 +148,8 @@ export interface WeekPhoto {
   color: string;
   width: number;
   height: number;
+  /** A frame from the printer's own camera, which a photo someone took goes before. */
+  fromPrinter?: boolean;
 }
 
 /** A print of the week: one attempt, with the final photo of it when it has one. */
@@ -165,6 +167,8 @@ export interface WeekPrint {
   by: string | null;
   /** The printer bridge recorded it (decision 0076). */
   fromPrinter?: boolean;
+  /** What it shares with the identical prints of its build (shared/same-print.ts): the page shows those once. */
+  same?: string | null;
   photo: WeekPhoto | null;
 }
 
