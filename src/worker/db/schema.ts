@@ -859,8 +859,8 @@ export const bridgePairings = sqliteTable("bridge_pairings", {
 /**
  * The slicer file an attempt was printed from (.3mf or .gcode.3mf): what the
  * browser read from it (`prefill`), its plate's thumbnail, and the file itself
- * in R2 (`files/<id>/file`, `/thumb`) when it was under the size cap. One per
- * attempt; deleting is soft (undo), and the purge removes the bytes.
+ * in R2 (`files/<id>/file`, `/thumb`) when it was under the size cap. One live per
+ * attempt (a soft-deleted one may remain beside it); deleting is soft (undo), and the purge removes the bytes.
  */
 export const attemptFiles = sqliteTable(
   "attempt_files",
