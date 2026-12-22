@@ -751,3 +751,34 @@ test("an identical reprint joins the build that still asks, which stays one ques
       .toEqual({ itemId: first.ownId, asking: attemptId === first.attemptId });
   }
 });
+
+test("the same file printed again and again is one card in the Journal, each print a tap away, and one answer in Search", {
+  tag: "@phone",
+}, async ({ page }) => {
+  const prints = [];
+  for (let n = 0; n < 4; n++) prints.push(await bridgeFiles(page, "Paper_lantern_2027x"));
+  const [first] = prints;
+  if (!first) throw new Error("Four prints");
+  for (const { attemptId } of prints)
+    await page.request.patch(`/api/attempts/${attemptId}`, {
+      headers: { Origin: origin(page) },
+      data: { outcome: "success" },
+    });
+  // One more with something to say keeps a card of its own.
+  const noted = await bridgeFiles(page, "Paper_lantern_2027x");
+  await page.request.patch(`/api/attempts/${noted.attemptId}`, {
+    headers: { Origin: origin(page) },
+    data: { outcome: "success", note: "Turned it off early" },
+  });
+  await page.goto("/journal");
+  await expect(page.getByText("And 3 more, the same print")).toBeVisible();
+  await expect(page.getByText("Turned it off early")).toBeVisible();
+  await page.getByRole("link", { name: /^Attempt 1, / }).click();
+  await expect(page).toHaveURL(new RegExp(`/builds/${first.ownId}\\?attempt=${first.attemptId}`));
+
+  await page.goto("/search?q=lantern");
+  const worked = page.getByRole("region", { name: "What worked" });
+  await expect(worked.getByRole("listitem")).toHaveCount(2);
+  await worked.getByRole("button", { name: "Show all 5" }).click();
+  await expect(worked.getByRole("listitem")).toHaveCount(5);
+});
