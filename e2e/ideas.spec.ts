@@ -63,10 +63,22 @@ test("captures a note, which lands at the top of the inbox and stays", async ({ 
 
 // The first idea gets its moment even when the app is still waiting for the list of ideas.
 test("the first idea's toast shows when the ideas answer after the capture @phone", async ({ page, isMobile }) => {
+  // The list's answer is held until the idea is saved, so it always comes after the capture, on a fast runner too
+  // (a timed hold could run out before the test's last step and fail the test when the page had gone: "Fetch response
+  // has been disposed"), and the test waits for the answer to be delivered before it ends.
+  let answerNow = () => {};
+  const held = new Promise<void>((resolve) => {
+    answerNow = resolve;
+  });
+  let delivered = () => {};
+  const answered = new Promise<void>((resolve) => {
+    delivered = resolve;
+  });
   await page.route(/\/api\/items\?stage=idea/, async (route) => {
     const answer = await route.fetch();
-    await new Promise((resolve) => setTimeout(resolve, 2500));
+    await held;
     await route.fulfill({ response: answer });
+    delivered();
   });
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
@@ -75,7 +87,9 @@ test("the first idea's toast shows when the ideas answer after the capture @phon
   const sheet = await openCapture(page, isMobile);
   await sheet.getByRole("textbox", { name: "Note" }).fill("A hook for the AMS");
   await sheet.getByRole("button", { name: "Save idea" }).click();
+  answerNow();
   await expect(page.getByText("First one in the pot")).toBeVisible();
+  await answered;
 });
 
 test("captures a photo from a file, uploads it in the background and keeps its capture time", async ({
