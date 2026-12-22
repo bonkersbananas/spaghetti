@@ -9755,6 +9755,8 @@ export const shots: Shot[] = [
   { name: "styleguide-search", path: "/styleguide", selector: "#search" },
   { name: "styleguide-spools", path: "/styleguide", selector: "#pantry" },
   { name: "styleguide-recipes", path: "/styleguide", selector: "#recipes" },
+  // Journal entries, a run of identical prints among them, one longer than a phone is wide.
+  { name: "styleguide-journal", path: "/styleguide", selector: "#journal" },
   {
     name: "styleguide-twists",
     path: "/styleguide",
