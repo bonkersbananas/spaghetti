@@ -3,7 +3,9 @@
  * and builds in progress, their files, what was downloaded or opened in Bambu Studio), the printer's own build that
  * the bridge makes for a print, and what the attempt says about it on the way out (`print`, `moved`).
  */
-import { and, desc, eq, gte, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
+
+import type { AnyColumn } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, isNull, lte, or, type SQL, sql } from "drizzle-orm";
 import type { AttemptMoved, AttemptPrint } from "../shared/api.ts";
 import { byPrintTime } from "../shared/attempts.ts";
 import { isAutoCalibration } from "../shared/calibration.ts";
@@ -160,6 +162,7 @@ export async function loadCandidates(
         jobName: printJobs.name,
         jobAsking: sql<boolean>`(${printJobs.asking} OR ${printJobs.answeredUnsure})`.mapWith(Boolean),
         jobItemId: printJobs.itemId,
+        jobOwnItemId: printJobs.ownItemId,
       })
       .from(attempts)
       .innerJoin(items, eq(items.id, attempts.itemId))
@@ -258,6 +261,7 @@ export async function loadCandidates(
     );
     const personal = candidate.files.filter((file) => byPerson.has(file.id) && (file.addedAt ?? 0) > askedSince);
     const reopened = askedSince !== Infinity && personal.length > 0;
+    const ownAsks = askedSince !== Infinity;
     for (const row of ordered) {
       const attempt = numberOf.get(row.id) ?? 0;
       // A print still asking in the printer's own build says nothing yet about what this build is.
@@ -268,9 +272,14 @@ export async function loadCandidates(
         // has a word in common with the next print's (the matcher asks for both).
         askedAt = Math.max(askedAt, row.printedAt);
       }
-      // The name the printer gave it (wherever it was filed first), newest first like the files.
-      if (row.jobName && !asking && !prints.some((one) => one.attempt === attempt)) {
-        prints.unshift({ name: row.jobName, attempt });
+      // A reprint that joined this build (decision 0107) has the name of the print that asks: that one says it.
+      const joined = !!row.jobOwnItemId && row.jobOwnItemId !== row.itemId && row.jobItemId === row.itemId;
+      // The name the printer gave it (wherever it was filed first), newest first like the files. The print that asks
+      // is the printer's own: its name counts for nothing, but for an exact reprint soon after (decision 0107).
+      if (row.jobName && !prints.some((one) => one.attempt === attempt) && (asking || !(joined && ownAsks))) {
+        prints.unshift(
+          asking ? { name: row.jobName, attempt, own: true, at: row.printedAt } : { name: row.jobName, attempt },
+        );
       }
       if (row.fileId && row.fileName && !(reopened && asking)) {
         files.unshift({ id: row.fileId, name: row.fileName, estimatedMinutes: estimateOf(row.prefill), attempt });
@@ -403,6 +412,7 @@ export async function printViews(
             asking: here && job.asking,
             ownItemId: ownBuildOf(job),
             ownTitle: job.ownTitle,
+            unsure: here && job.answeredUnsure,
           }
         : null,
       moved:
@@ -418,6 +428,54 @@ export async function printViews(
     });
   }
   return views;
+}
+
+/** The job's reasons say it joined as the printer's own print repeated (decision 0107): a true reprint, nothing else. */
+export const ownReasonSql = (reasons: SQL | AnyColumn) =>
+  sql`EXISTS (SELECT 1 FROM json_each(${reasons}) WHERE json_extract(value, '$.kind') = 'printed' AND json_extract(value, '$.own') = 1)`;
+/** A print that joined the printer's build it was filed in (decision 0107), as `print_jobs` row `j` and attempt `a`. */
+const joinedIn = (itemId: string | SQL) =>
+  sql`j.item_id = ${itemId} AND a.item_id = ${itemId} AND a.deleted_at IS NULL AND j.placed = 'matched' AND j.own_item_id IS NOT NULL AND j.own_item_id <> ${itemId} AND ${ownReasonSql(sql`j.reasons`)}`;
+/** A deleted reprint still in the build (restorable): the build is not empty, and does not merge away with it lost. */
+export const deletedReprintIn = (itemId: string | SQL) =>
+  sql`EXISTS (SELECT 1 FROM print_jobs j JOIN attempts a ON a.id = j.attempt_id WHERE j.item_id = ${itemId} AND a.item_id = ${itemId} AND a.deleted_at IS NOT NULL AND j.placed = 'matched' AND j.own_item_id IS NOT NULL AND j.own_item_id <> ${itemId} AND ${ownReasonSql(sql`j.reasons`)})`;
+/** A print in the printer's build `itemId` that holds its question: the first print, or the reprint that took it over. */
+const holdsQuestion = (itemId: string | SQL) =>
+  sql`j.item_id = ${itemId} AND a.item_id = ${itemId} AND a.deleted_at IS NULL AND (j.asking = 1 OR j.answered_unsure = 1)`;
+
+/**
+ * Hands the build's one question to its oldest reprint when no print in it holds it any more (the print that asked
+ * was deleted or moved away, decision 0107). `guard` says the question was really held, and this runs after.
+ */
+export function passQuestion(db: Db, itemId: string | SQL, guard: SQL) {
+  return db
+    .update(printJobs)
+    .set({ asking: true, settledAt: null, settledBy: null })
+    .where(
+      and(
+        sql`${printJobs.attemptId} = (SELECT j.attempt_id FROM print_jobs j JOIN attempts a ON a.id = j.attempt_id WHERE ${joinedIn(itemId)} ORDER BY a.printed_at, a.created_at LIMIT 1)`,
+        sql`NOT EXISTS (SELECT 1 FROM print_jobs j JOIN attempts a ON a.id = j.attempt_id WHERE ${holdsQuestion(itemId)})`,
+        guard,
+      ),
+    );
+}
+
+/** The undo of `passQuestion` when the print that asked is back (a deleted attempt restored): one question again. */
+export function takeQuestionBack(db: Db, itemId: string | SQL, restoredId: string) {
+  return db
+    .update(printJobs)
+    .set({ asking: false })
+    .where(
+      and(
+        sql`${printJobs.itemId} = ${itemId}`,
+        eq(printJobs.asking, true),
+        // Another print than the restored one, and a newer one: the oldest asking print keeps the one question.
+        sql`${printJobs.attemptId} <> ${restoredId}`,
+        sql`(SELECT printed_at FROM attempts WHERE id = ${restoredId}) <= (SELECT printed_at FROM attempts WHERE id = ${printJobs.attemptId})`,
+        sql`${printJobs.attemptId} IN (SELECT j.attempt_id FROM print_jobs j JOIN attempts a ON a.id = j.attempt_id WHERE ${joinedIn(itemId)})`,
+        sql`EXISTS (SELECT 1 FROM print_jobs j JOIN attempts a ON a.id = j.attempt_id WHERE j.attempt_id = ${restoredId} AND ${holdsQuestion(itemId)})`,
+      ),
+    );
 }
 
 /** The printer's own build for a print: where a new one was placed, or (matched) the one it made and merged away. */
@@ -616,6 +674,15 @@ export async function fileThePrint(
     fileId: facts.fileId ?? null,
     createdAt: now,
   };
+  // Still true when the batch runs: the build is live and, for a reprint of the printer's own print, its question is
+  // still held by a print in it.
+  const ownJoin =
+    placement.kind === "match" && placement.best.reasons.some((reason) => reason.kind === "printed" && reason.own);
+  const ok = sql`(EXISTS (SELECT 1 FROM items WHERE id = ${target?.id ?? ""} AND deleted_at IS NULL) AND ${
+    ownJoin
+      ? sql`EXISTS (SELECT 1 FROM print_jobs j JOIN attempts a ON a.id = j.attempt_id WHERE ${holdsQuestion(target?.id ?? "")})`
+      : sql`1`
+  })`;
   return {
     calibration: false as const,
     /** The matcher couldn't place it: the print asks, and Claude may be asked for a second opinion (decision 0080). */
@@ -629,7 +696,7 @@ export async function fileThePrint(
             db
               .update(items)
               .set({ deletedAt: now, mergedInto: target.id })
-              .where(and(eq(items.id, item.id), isNull(items.deletedAt))),
+              .where(and(eq(items.id, item.id), isNull(items.deletedAt), ok)),
             recordChange(db, { entity: "item", id: item.id, itemId: item.id, action: "deleted", actor }),
             db
               .insert(printJobs)
@@ -649,6 +716,48 @@ export async function fileThePrint(
                 ideaUpNext: target.stage === "idea" ? target.upNext : null,
               })
               .onConflictDoNothing(),
+            // A reprint joining the printer's build whose first print was answered unsure asks that build's question
+            // again, once, on that print (decision 0107): the join settles nothing, and nobody is left unasked.
+            ...(ownJoin
+              ? [
+                  db
+                    .update(printJobs)
+                    .set({ asking: true, settledAt: null, settledBy: null, settledByAnswer: false })
+                    .where(
+                      and(
+                        eq(printJobs.itemId, target.id),
+                        eq(printJobs.answeredUnsure, true),
+                        eq(printJobs.asking, false),
+                        ok,
+                        or(isNull(printJobs.ownItemId), eq(printJobs.ownItemId, target.id)),
+                        // Only a print still in the build (a move keeps `item_id` and the unsure flag), and only while
+                        // nobody there holds the question already.
+                        sql`${printJobs.attemptId} IN (SELECT id FROM attempts WHERE item_id = ${target.id} AND deleted_at IS NULL)`,
+                        sql`NOT EXISTS (SELECT 1 FROM print_jobs j JOIN attempts a ON a.id = j.attempt_id WHERE j.item_id = ${target.id} AND a.item_id = ${target.id} AND a.deleted_at IS NULL AND j.asking = 1 AND (j.own_item_id IS NULL OR j.own_item_id = ${target.id}))`,
+                      ),
+                    ),
+                ]
+              : []),
+            // Between the read that placed this print and this batch, the build it was to join may have gone (merged
+            // away by an answer) or lost the print that holds its question (answered, moved, deleted). Then the print
+            // stays in the build the printer made for it, as a print of its own that asks.
+            db
+              .update(printJobs)
+              .set({
+                placed: "new",
+                reasons: [],
+                itemId: item.id,
+                ownItemId: null,
+                asking: true,
+                startedIdea: false,
+                ideaUpNext: null,
+              })
+              .where(and(eq(printJobs.attemptId, attemptId), sql`NOT ${ok}`)),
+            db
+              .update(attempts)
+              .set({ itemId: item.id })
+              .where(and(eq(attempts.id, attemptId), sql`NOT ${ok}`)),
+            recordChange(db, { entity: "attempt", id: attemptId, itemId: item.id, action: "updated", actor }),
           ]
         : [
             ...(retitle

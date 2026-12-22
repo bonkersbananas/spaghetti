@@ -1165,3 +1165,77 @@ describe("a reprint named like a print already in a build files itself (decision
     expect(placed("Taca - amendoins", [peanut(), kin])).toMatchObject({ kind: "match", best: { itemId: "peanut" } });
   });
 });
+
+describe("an identical reprint joins the printer's build that still asks (decision 0107, Dec 19: Haarreif_2027)", () => {
+  const asking = (over: Partial<MatchCandidate> = {}) =>
+    build({
+      id: "own",
+      title: "Haarreif 2027",
+      attempts: 1,
+      unplaced: true,
+      prints: [{ name: "Haarreif_2027", attempt: 1, own: true, at: START - 20 * MINUTE }],
+      ...over,
+    });
+  const placed = (name: string, candidates: MatchCandidate[], unplaced = ["own"]) =>
+    placePrint(scorePrint({ name, startedAt: START }, candidates), new Set(unplaced));
+
+  it("files the print there, with the reason kept as the printer's own", () => {
+    const result = placed("Haarreif_2027", [asking(), tugboat]);
+    expect(result).toMatchObject({ kind: "match", best: { itemId: "own" } });
+    expect(result.kind === "match" && result.best.reasons).toContainEqual(
+      expect.objectContaining({ kind: "printed", exact: true, own: true }),
+    );
+  });
+  it("is not thrown by a copy number or a file ending, as in 0096", () => {
+    for (const name of ["Haarreif_2027(2)", "Haarreif_2027.gcode.3mf"]) {
+      expect(placed(name, [asking()])).toMatchObject({ kind: "match", best: { itemId: "own" } });
+    }
+  });
+  it("asks about a name that is only like it, and a one-word name", () => {
+    expect(placed("Haarreif_2028", [asking()]).kind).not.toBe("match");
+    const ring = asking({ prints: [{ name: "Ring", attempt: 1, own: true, at: START - MINUTE }] });
+    expect(placed("Ring", [ring]).kind).not.toBe("match");
+  });
+  it("asks after the question's own life: a name soon after counts, a week and more later does not", () => {
+    const soon = asking({
+      prints: [{ name: "Haarreif_2027", attempt: 1, own: true, at: START - 6 * 24 * 60 * MINUTE }],
+    });
+    expect(placed("Haarreif_2027", [soon]).kind).toBe("match");
+    const late = asking({
+      prints: [{ name: "Haarreif_2027", attempt: 1, own: true, at: START - 8 * 24 * 60 * MINUTE }],
+    });
+    expect(placed("Haarreif_2027", [late]).kind).not.toBe("match");
+  });
+  it("asks when another build has anything firm going for the print, or holds the name too", () => {
+    const withFile = build({ id: "f", title: "Other", files: [{ id: "x", name: "Haarreif_2027.3mf" }] });
+    expect(placed("Haarreif_2027", [asking(), withFile]).kind).toBe("ask");
+    const twin = asking({ id: "twin" });
+    expect(placed("Haarreif_2027", [asking(), twin], ["own", "twin"]).kind).toBe("ask");
+    const placedTwin = build({ id: "p", title: "Headband", prints: [{ name: "Haarreif_2027", attempt: 1 }] });
+    expect(placed("Haarreif_2027", [asking(), placedTwin]).kind).toBe("ask");
+  });
+  it("is not rivalled by a word in common", () => {
+    const kin = build({ id: "k", title: "Haarreif holder", attempts: 0 });
+    expect(placed("Haarreif_2027", [asking(), kin])).toMatchObject({ kind: "match", best: { itemId: "own" } });
+  });
+  it("counts nothing for a print that is not its own: a print a person put there, the name of an unplaced build", () => {
+    const moved = asking({ prints: [{ name: "Haarreif_2027", attempt: 1 }] });
+    expect(placed("Haarreif_2027", [moved]).kind).not.toBe("match");
+  });
+  it("says it goes where the print that asks goes", () => {
+    expect(filedWords([{ kind: "printed", name: "Haarreif_2027", attempt: 1, exact: true, own: true }])).toBe(
+      "Same print as attempt 1 · goes where it goes",
+    );
+  });
+  it("says another plate of the file is the same file, not the same print", () => {
+    expect(
+      filedWords([{ kind: "printed", name: "Haarreif_plate_1", attempt: 1, exact: true, own: true, plate: 2 }]),
+    ).toBe("Same file as attempt 1, plate 2 · goes where it goes");
+  });
+  it("lists the build among the offers when asked, with the print named", () => {
+    const [offer] = scorePrint({ name: "Haarreif_2027", startedAt: START }, [asking()]);
+    expect(offer?.reasons).toContainEqual(
+      expect.objectContaining({ kind: "printed", name: "Haarreif_2027", attempt: 1, own: true }),
+    );
+  });
+});

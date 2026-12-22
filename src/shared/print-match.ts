@@ -78,7 +78,20 @@ export interface MatchCandidate {
 export interface CandidatePrint {
   name: string;
   attempt: number;
+  /**
+   * The printer's own print in the build it made for it, which still asks which build that is (decision 0107): its name
+   * is no evidence for the build, except for a reprint of exactly that name soon after, which joins it.
+   */
+  own?: true;
+  /** When it began: an `own` print only counts as repeated within `OWN_REPRINT_WITHIN_MS`. */
+  at?: number;
 }
+
+/**
+ * How long after a print that still asks which build it is an exact reprint joins its build (decision 0107): about the
+ * life of the question on Today. A reprint after longer may be another thing from a file of the same name.
+ */
+export const OWN_REPRINT_WITHIN_MS = 7 * 24 * 60 * 60_000;
 
 /** One reason a print may belong to a build, as a person would check it. */
 export type MatchReason =
@@ -89,7 +102,7 @@ export type MatchReason =
   /** A file whose name shares most of its words with the print's. */
   | { kind: "like-file"; file: string }
   /** An earlier print in this build had the same name (copies and versions aside), or (`like`) one much like it. */
-  | { kind: "printed"; name: string; attempt: number; like?: boolean; exact?: true }
+  | { kind: "printed"; name: string; attempt: number; like?: boolean; exact?: true; own?: true; plate?: number | null }
   /** Claude's pick when the matcher wasn't sure (decision 0080): never scored, never placed without a person's yes. */
   | { kind: "claude"; why: string }
   /** The build's title is the print's name. */
@@ -165,6 +178,16 @@ export const MATCH_LEAD = 30;
 /** A suggestion needs this many points; at most this many are offered. */
 export const SUGGEST_SCORE = 25;
 export const MAX_SUGGESTIONS = 3;
+
+/** The plate number a job's name ends with ("Taca_-_amendoins_plate_2"), or null. */
+export function plateIn(name: string): number | null {
+  const bare = name
+    .trim()
+    .replace(/\.(gcode\.3mf|3mf|gcode|bgcode)$/i, "")
+    .replace(/\s*\(\d{1,3}\)$/, "");
+  const found = /[\s_-]*plate[\s_-]*(\d{1,3})$/i.exec(bare);
+  return found?.[1] ? Number(found[1]) : null;
+}
 
 /** Names that say nothing about what is printed. */
 const MEANINGLESS = new Set(["", "untitled", "model", "plate", "print", "project", "new project", "object", "part"]);
@@ -522,6 +545,16 @@ export function scoreCandidate(print: PrintFacts, candidate: MatchCandidate): Sc
       if (meaningless(earlierKey)) continue;
       // The same key to the letter, not a copy or a version of it (decision 0096): a reprint of the same plate.
       const exact = earlierKey === key;
+      // The printer's own print in a build nobody has placed says nothing, but when it is the very same plate, soon
+      // after, with a name of its own (decision 0107): nothing else about it counts.
+      // A build a person put a model in is judged by what they added alone (decision 0093), so its own print says nothing.
+      if (
+        earlier.own &&
+        (candidate.reopened ||
+          !(exact && distinctTitle(looseKey(key)) && print.startedAt - (earlier.at ?? 0) <= OWN_REPRINT_WITHIN_MS))
+      ) {
+        continue;
+      }
       const how = nameMatch(key, earlierKey, 0.75);
       // The newest of the best: they come newest first.
       if (how && (!best || (best.like && how !== "like"))) best = { print: earlier, like: how === "like", exact };
@@ -534,6 +567,9 @@ export function scoreCandidate(print: PrintFacts, candidate: MatchCandidate): Sc
         ...(best.like ? { like: true } : {}),
         // A distinctive name: `placePrint` files the print here when nothing else is firm anywhere.
         ...(best.exact && distinctTitle(looseKey(key)) ? { exact: true as const } : {}),
+        ...(best.print.own ? { own: true as const } : {}),
+        // Another plate of the same file (printKey drops the plate): it joins, but it is not "the same print".
+        ...(best.exact && plateIn(best.print.name) !== plateIn(print.name!) ? { plate: plateIn(print.name!) } : {}),
       });
       score += best.like ? POINTS.likePrinted : POINTS.printed;
     }
@@ -706,8 +742,15 @@ export function placePrint(scored: readonly ScoredCandidate[], unplaced: Readonl
   });
   if (exact && open.every((one) => one === exact || firmScore(one) === 0)) return { kind: "match", best: exact };
   // A build whose earlier print had the print's name to the letter (a reprint, decision 0096), under the same terms.
-  const reprint = open.find((one) => one.reasons.some((reason) => reason.kind === "printed" && reason.exact));
-  if (reprint && open.every((one) => one === reprint || firmScore(one) === 0)) return { kind: "match", best: reprint };
+  // The printer's own build for such a print counts too while its question is open (decision 0107): the reprint joins
+  // it, and the build's one question stays. It rivals any other build holding the name, as every build does.
+  const own = scored.filter(
+    (one) => unplaced.has(one.itemId) && one.reasons.some((reason) => reason.kind === "printed" && reason.own),
+  );
+  const rivals = [...open, ...own];
+  const reprint = rivals.find((one) => one.reasons.some((reason) => reason.kind === "printed" && reason.exact));
+  if (reprint && rivals.every((one) => one === reprint || firmScore(one) === 0))
+    return { kind: "match", best: reprint };
   const suggestions = scored.filter((candidate) => candidate.score >= SUGGEST_SCORE).slice(0, MAX_SUGGESTIONS);
   return suggestions.length ? { kind: "ask", suggestions } : { kind: "none" };
 }
@@ -817,6 +860,12 @@ export function filedWords(reasons: readonly MatchReason[]): string {
       lead = `its file is named much like ${shownName(first.file)}, this build's`;
       break;
     case "printed":
+      // The printer's own build that still asks (decision 0107): one short line, the question is that print's.
+      if (first.own) {
+        const named = first.plate === undefined ? "Same print" : "Same file";
+        const plate = first.plate ? `, plate ${first.plate}` : first.plate === null ? ", another plate" : "";
+        return `${named} as attempt ${first.attempt}${plate} · goes where it goes`;
+      }
       lead = first.like
         ? `its name is much like attempt ${first.attempt}'s, ${shownName(first.name)}`
         : `attempt ${first.attempt} had the same name, ${shownName(first.name)}`;

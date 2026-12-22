@@ -859,8 +859,8 @@ export const bridgePairings = sqliteTable("bridge_pairings", {
 /**
  * The slicer file an attempt was printed from (.3mf or .gcode.3mf): what the
  * browser read from it (`prefill`), its plate's thumbnail, and the file itself
- * in R2 (`files/<id>/file`, `/thumb`) when it was under the size cap. One per
- * attempt; deleting is soft (undo), and the purge removes the bytes.
+ * in R2 (`files/<id>/file`, `/thumb`) when it was under the size cap. One live per
+ * attempt (a soft-deleted one may remain beside it); deleting is soft (undo), and the purge removes the bytes.
  */
 export const attemptFiles = sqliteTable(
   "attempt_files",
@@ -1063,6 +1063,11 @@ export const attemptMoves = sqliteTable(
     movedAt: integer("moved_at", { mode: "timestamp_ms" }).notNull(),
     /** The idea's place in Up next before the move started it, given back by the undo. */
     toUpNext: integer("to_up_next"),
+    /**
+     * The move of the print that was answered, when this one went along with it (decision 0107): the printer's build
+     * held an identical reprint, which goes where the print goes. That move's undo brings back exactly these rows.
+     */
+    withMoveId: text("with_move_id"),
   },
   (table) => [index("attempt_moves_attempt_idx").on(table.attemptId, table.movedAt)],
 );

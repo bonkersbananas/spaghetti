@@ -15,7 +15,7 @@ import { cn } from "@/lib/cn";
 import { handOffFocus } from "@/lib/focus-handoff";
 import { type AttemptView, type ItemView, useBuilds, useIdeas } from "@/lib/items";
 import { type Cover, coverOf } from "@/lib/previews";
-import { suggestionsQuery, useMoveAttempt } from "@/lib/print-moves";
+import { reprintsOf, suggestionsQuery, useMoveAttempt } from "@/lib/print-moves";
 import { peopleQuery } from "@/lib/queries";
 import { useReadOnly } from "@/lib/read-only";
 import { itemName } from "@/lib/recent";
@@ -195,6 +195,7 @@ function WhichBuild({ item, attempt, onMore, follow, readOnly, glyph, brief }: W
   return (
     <WhichBuildLine
       loading={isPending}
+      reprints={reprintsOf(item, attempt).length}
       printName={said ? null : printName}
       guesses={offered.map(({ build }) => ({
         id: build.id,
@@ -256,6 +257,8 @@ interface WhichBuildLineProps {
   disabled?: boolean;
   /** The printer's glyph before the question: off where the card shows the printer's mark already. */
   glyph?: boolean;
+  /** Identical reprints that joined this print's build: they go where it goes (decision 0107), said in one quiet line. */
+  reprints?: number;
   /** When nothing matched: the answers alone, the words kept for screen readers (PrintPlace's `brief`). */
   brief?: boolean;
 }
@@ -273,7 +276,11 @@ export function WhichBuildLine({
   disabled,
   glyph = true,
   brief = false,
+  reprints = 0,
 }: WhichBuildLineProps) {
+  const goWith = reprints ? (
+    <span>{reprints === 1 ? "Its reprint goes with it" : `Its ${reprints} reprints go with it`}</span>
+  ) : null;
   const icon = glyph ? PrinterIcon : undefined;
   // The magnifier only where the sheet opens on a field to search in (the desktop's).
   const isDesktop = useIsDesktop();
@@ -289,6 +296,7 @@ export function WhichBuildLine({
       <AskLine
         icon={icon}
         wordsHidden={brief}
+        detail={goWith ? <MetaList>{goWith}</MetaList> : undefined}
         actions={
           <>
             {another("Which build?", "secondary")}
@@ -311,7 +319,7 @@ export function WhichBuildLine({
     <AskLine
       icon={icon}
       detail={
-        ideaWord || why ? (
+        ideaWord || why || goWith ? (
           <MetaList>
             {ideaWord && <span>{ideaWord}</span>}
             {why && (
@@ -323,6 +331,7 @@ export function WhichBuildLine({
                 <KeepNames text={why} names={names} />
               </span>
             )}
+            {goWith}
           </MetaList>
         ) : undefined
       }

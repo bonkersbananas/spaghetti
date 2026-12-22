@@ -64,6 +64,7 @@ export type MoveTarget = { item: ItemView } | { newBuild: { title: string | null
  */
 function goesWith(from: ItemView, attempt: AttemptView): boolean {
   const print = attempt.print;
+  const along = new Set(reprintsOf(from, attempt).map((one) => one.id));
   return (
     !!print &&
     print.ownItemId === from.id &&
@@ -74,8 +75,23 @@ function goesWith(from: ItemView, attempt: AttemptView): boolean {
     !from.parts.length &&
     !from.files?.length &&
     !from.reactions?.length &&
-    from.attempts.every((other) => other.id === attempt.id) &&
-    from.photos.every((photo) => photo.attemptId === attempt.id)
+    from.attempts.every((other) => other.id === attempt.id || along.has(other.id)) &&
+    from.photos.every((photo) => photo.attemptId === attempt.id || along.has(photo.attemptId ?? ""))
+  );
+}
+
+/**
+ * The identical reprints that joined a printer's build for a print that still asks (decision 0107): the build's one
+ * question is that print's, and they go where it goes (the server moves them in the same request).
+ */
+export function reprintsOf(from: ItemView, attempt: AttemptView): AttemptView[] {
+  if (!attempt.print?.asking && !attempt.print?.unsure) return [];
+  return from.attempts.filter(
+    (one) =>
+      one.id !== attempt.id &&
+      one.print?.placed === "matched" &&
+      one.print.ownItemId !== from.id &&
+      one.print.reasons.some((reason) => reason.kind === "printed" && reason.own),
   );
 }
 
@@ -155,11 +171,21 @@ export function moveAttempt(
   const fromBefore = cachedItem(queryClient, from.id) ?? (from as Item);
   const toBefore = "item" in to ? (cachedItem(queryClient, to.item.id) ?? (to.item as Item)) : null;
   const fromGoes = goesWith(from, attempt);
+  const along = reprintsOf(from, attempt);
+  const alongIds = new Set(along.map((one) => one.id));
 
   // The attempt and its photos, as they will be in the build they go to.
   const photos = from.photos.filter((photo) => photo.attemptId === attempt.id);
   const base = (toBefore?.photos ?? []).reduce((top, photo) => Math.max(top, photo.position), -1) + 1;
   const moving = photos.map((photo, index) => ({ ...photo, itemId: targetId, position: base + index }));
+  // The reprints go along, their photos after the print's.
+  const alongPhotos = from.photos
+    .filter((photo) => photo.attemptId && alongIds.has(photo.attemptId))
+    .map((photo, index) => ({ ...photo, itemId: targetId, position: base + moving.length + index }));
+  const alongMoved = along.map((one) => {
+    const { number: _n, pending: _p, finishQueued: _q, ...rest } = one;
+    return { ...rest, itemId: targetId, parts: [], file: one.file } as Item["attempts"][number];
+  });
   const { number: _number, pending: _pending, finishQueued: _queued, ...plain } = attempt;
   // Answered: the question goes at once, on whichever card shows the print now (the server says the same).
   const print = plain.print ? { ...plain.print, asking: false, reasons: [] } : plain.print;
@@ -170,8 +196,10 @@ export function moveAttempt(
     else {
       patchCachedItem(queryClient, from.id, (cached) => ({
         ...cached,
-        attempts: cached.attempts.filter((one) => one.id !== attempt.id),
-        photos: cached.photos.filter((photo) => photo.attemptId !== attempt.id),
+        attempts: cached.attempts.filter((one) => one.id !== attempt.id && !alongIds.has(one.id)),
+        photos: cached.photos.filter(
+          (photo) => photo.attemptId !== attempt.id && !(photo.attemptId && alongIds.has(photo.attemptId)),
+        ),
       }));
     }
     if (toBefore) {
@@ -181,12 +209,15 @@ export function moveAttempt(
         ...(cached.stage === "idea"
           ? { stage: "building", startedAt: Date.now(), upNext: null, archivedAt: null }
           : {}),
-        attempts: [...cached.attempts.filter((one) => one.id !== attempt.id), moved],
-        photos: [...cached.photos, ...moving],
+        attempts: [...cached.attempts.filter((one) => one.id !== attempt.id), moved, ...alongMoved],
+        photos: [...cached.photos, ...moving, ...alongPhotos],
         updatedAt: Date.now(),
       }));
     } else {
-      insertCachedItem(queryClient, { ...newBuildItem(targetId, newTitle, attempt, moving), attempts: [moved] });
+      insertCachedItem(queryClient, {
+        ...newBuildItem(targetId, newTitle, attempt, [...moving, ...alongPhotos]),
+        attempts: [moved, ...alongMoved],
+      });
     }
   };
   const putBack = () => {

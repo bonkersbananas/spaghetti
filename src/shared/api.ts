@@ -158,6 +158,8 @@ export interface AttemptPrint {
   reasons: MatchReason[];
   /** A build of its own that still asks "which build is this?", until someone answers. */
   asking: boolean;
+  /** Answered how it went while the matcher had a guess: the build still holds its question (decision 0104, 0107). */
+  unsure?: boolean;
   /**
    * The build the printer made for it: its own, or (matched) the one it would have had, which "a new build" brings
    * back rather than making another.
