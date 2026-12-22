@@ -762,6 +762,18 @@ test("a long build that still asks keeps its question in view: only the prints b
   await expect(asked.getByRole("button", { name: "Which build?" })).toBeVisible();
   const list = page.getByRole("list", { name: "Attempts, newest first" });
   await expect(list.locator("[data-attempt-id]")).toHaveCount(4);
+  // Opening its sheet leaves the rest folded: it was on screen already.
+  // By its corner: the question's own buttons sit over the middle.
+  await asked.getByRole("button", { name: /^Attempt 1: / }).click({ position: { x: 6, y: 20 } });
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(list.locator("[data-attempt-id]")).toHaveCount(4);
+  // Answered, it stays where it was.
+  await asked.getByRole("button", { name: "Keep it as its own" }).click();
+  await expect(asked.getByRole("button", { name: "Which build?" })).toHaveCount(0);
+  await expect(asked).toBeVisible();
+  await expect(list.locator("[data-attempt-id]")).toHaveCount(4);
   await list.getByRole("button", { name: "Attempts 2–4" }).click();
   await expect(list.locator("[data-attempt-id]")).toHaveCount(7);
 });

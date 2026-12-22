@@ -375,15 +375,19 @@ function Build({ item }: { item: ItemView }) {
   const selectedIndex = story.findIndex((attempt) => attempt.id === selected);
   // A long build shows its newest attempts and folds the earlier ones behind one line, so the conversation under the
   // story stays near. An attempt picked by J/K, the summary's dots or a link unfolds them.
-  const [showEarlier, setShowEarlier] = useState(
-    () => !!linkedAttempt && story.findIndex((attempt) => attempt.id === linkedAttempt) >= SHOWN_ATTEMPTS,
-  );
+  const [showEarlier, setShowEarlier] = useState(false);
   const folds = story.length > FOLD_AFTER && !showEarlier;
-  if (folds && selectedIndex >= SHOWN_ATTEMPTS) setShowEarlier(true);
   // A print that still asks which build it is never folds away: its reprints say they go where it goes (decision 0107).
+  // Once answered it stays where it was until the page is left, rather than vanish from under the finger.
+  const [asked, setAsked] = useState<readonly string[]>([]);
+  const newlyAsking = story.filter((attempt) => asksWhichBuild(item, attempt) && !asked.includes(attempt.id));
+  if (newlyAsking.length) setAsked([...asked, ...newlyAsking.map((attempt) => attempt.id)]);
   const shownStory = folds
-    ? story.filter((attempt, index) => index < SHOWN_ATTEMPTS || asksWhichBuild(item, attempt))
+    ? story.filter((attempt, index) => index < SHOWN_ATTEMPTS || asked.includes(attempt.id))
     : story;
+  // Only a picked attempt that is folded away unfolds the story: one on screen already leaves it as it is.
+  if (folds && !newlyAsking.length && selectedIndex >= 0 && !shownStory.some((attempt) => attempt.id === selected))
+    setShowEarlier(true);
   // The folded attempts in the gap above a shown one, and those older than every shown one.
   const foldedAbove = (index: number) =>
     folds && index >= SHOWN_ATTEMPTS
