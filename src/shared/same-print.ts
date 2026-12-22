@@ -17,9 +17,12 @@ interface MaybeSamePrint {
   startedBy?: string | null;
 }
 
-/** What two such prints share, or null for a print with something of its own to say. `name` is the printer's for the job. */
-export function samePrintKey(print: MaybeSamePrint, name: string | null | undefined): string | null {
-  if (!print.fromPrinter || !name || print.outcome !== "success") return null;
+/** What two such prints share, or null for a print with something of its own to say. `job` is the printer's. */
+export function samePrintKey(
+  print: MaybeSamePrint,
+  job: { name: string | null; plate?: number | null } | null | undefined,
+): string | null {
+  if (!print.fromPrinter || !job?.name || print.outcome !== "success") return null;
   if (print.note.trim() || print.failureTags.length || print.successNotes.length || print.parts?.length) return null;
   // How long it took, what it weighed and which slot fed it are results: the rest is what someone may have changed.
   const {
@@ -32,10 +35,12 @@ export function samePrintKey(print: MaybeSamePrint, name: string | null | undefi
   return JSON.stringify([
     print.itemId,
     // A copy is still the same file: "headband(2)".
-    name.trim().replace(/\s*\(\d+\)$/, ""),
+    job.name.trim().replace(/\s*\(\d+\)$/, ""),
+    // Another plate of the file is another thing.
+    job.plate ?? null,
     print.startedBy ?? null,
     Object.entries(chosen).sort(([a], [b]) => (a < b ? -1 : 1)),
-    filaments.map((one) => [one.type, one.colorHex]),
+    filaments.map((one) => [one.type, one.colorHex, one.brand, one.profile]),
   ]);
 }
 

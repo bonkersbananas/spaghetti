@@ -330,7 +330,7 @@ function Journal() {
 /** What makes an entry the same print as another of its day: null for one with something of its own to say. */
 const samePrint = (entry: Entry, items: Map<string, Item>) => {
   const attempt = entry.attemptId && items.get(entry.itemId)?.attempts.find((one) => one.id === entry.attemptId);
-  return attempt && !attempt.print?.asking ? samePrintKey(attempt, attempt.print?.name) : null;
+  return attempt && !attempt.print?.asking ? samePrintKey(attempt, attempt.print) : null;
 };
 
 /** The Monday (workspace calendar) of the day a group starts on: its start is local time, so read the local calendar day. */

@@ -110,7 +110,7 @@ function Today() {
         (entry) => {
           const item = page?.items.find((one) => one.id === entry.itemId);
           const attempt = item?.attempts.find((one) => one.id === entry.attemptId);
-          return attempt ? samePrintKey(attempt, attempt.print?.name) : null;
+          return attempt ? samePrintKey(attempt, attempt.print) : null;
         },
       ).map(({ head }) => head),
     [page, onBedIds],

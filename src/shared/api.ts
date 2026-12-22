@@ -154,6 +154,8 @@ export interface Attempt {
 export interface AttemptPrint {
   /** The job's name as the printer said it ("UOBF-fit-test-ring(2)"). */
   name: string | null;
+  /** The plate of the file it printed, when the printer said. */
+  plate?: number | null;
   /** "matched": put in a build because it fitted; "new": a build of its own. */
   placed: "matched" | "new";
   /** Why it was put in the build it is in: empty once someone moved it, and for a build of its own. */
@@ -714,6 +716,8 @@ export interface AttemptHit {
   coachIdea?: string | null;
   /** The name the printer gave this attempt's print ("gnome_hat(2)-7"), when it came from the printer: search shows it when only it matched. */
   printName?: string | null;
+  /** The plate of that print's file, when the printer said: another plate is another thing (shared/same-print.ts). */
+  printPlate?: number | null;
   /** The names of this attempt's model files and of the objects in them: search shows one when only it matched. */
   fileNames?: string[];
 }

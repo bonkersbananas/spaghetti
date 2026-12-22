@@ -86,6 +86,7 @@ export async function loadWeek(
       successNotes: attempts.successNotes,
       parts: attempts.parts,
       printName: printJobs.name,
+      printPlate: printJobs.plate,
       createdBy: attempts.createdBy,
       createdVia: attempts.createdVia,
       startedBy: attempts.startedBy,
@@ -164,7 +165,10 @@ export async function loadWeek(
       at: row.printedAt.getTime(),
       by: creditedTo({ createdBy: row.createdBy, startedBy: row.startedBy, fromPrinter }),
       fromPrinter,
-      same: samePrintKey({ ...row, note: row.attemptNote, fromPrinter }, row.printName),
+      same: samePrintKey(
+        { ...row, note: row.attemptNote, fromPrinter },
+        { name: row.printName, plate: row.printPlate },
+      ),
       photo: finalPhoto.get(row.id) ?? null,
     };
   });

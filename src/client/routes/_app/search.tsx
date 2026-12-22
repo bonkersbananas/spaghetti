@@ -182,7 +182,9 @@ function Search() {
     // wrong), and recipes, twists and the rest follow as quiet rows. Any other word is a name: that build or idea leads.
     // Identical prints of one build are one answer until "Show all".
     const once = (rows: typeof attempts) =>
-      foldSame(rows, ({ hit }) => samePrintKey(hit.attempt, hit.printName)).map(({ head, same }) =>
+      foldSame(rows, ({ hit }) =>
+        samePrintKey(hit.attempt, { name: hit.printName ?? null, plate: hit.printPlate }),
+      ).map(({ head, same }) =>
         same.length ? { ...head, alike: [head, ...same].map((one) => one.hit.number) } : head,
       );
     const named = !(

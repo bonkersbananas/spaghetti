@@ -179,7 +179,7 @@ describe("GET /api/weeks/:monday", () => {
     const bare = await attempt(tug, wed + 5000);
     const result = await week(MONDAY);
     const withPhoto = result.made.find((print) => print.attemptId === printed);
-    expect(withPhoto?.photo).toEqual({ id: final, color: "#aabbcc", width: 800, height: 600 });
+    expect(withPhoto?.photo).toEqual({ id: final, color: "#aabbcc", width: 800, height: 600, fromPrinter: false });
     // The print with a picture leads, within its outcome.
     expect(result.made.map((print) => print.attemptId)).toEqual([printed, bare]);
     expect(result.made[1]?.photo).toBeNull();

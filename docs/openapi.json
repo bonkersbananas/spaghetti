@@ -20744,6 +20744,19 @@
                       "null"
                     ]
                   },
+                  "plate": {
+                    "description": "The plate of the file it printed, when known.",
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "placed": {
                     "type": "string",
                     "enum": [
