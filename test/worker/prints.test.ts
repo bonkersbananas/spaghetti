@@ -1587,6 +1587,23 @@ describe("review round on decision 0107", () => {
     expect(await askingIn(first.ownId)).toEqual([first.attemptId]);
   });
 
+  it("restoring a reprint that took the question over keeps it asking, and demotes only newer askers", async () => {
+    const first = await bridgePrints("Haarreif_2027");
+    const second = await bridgePrints("Haarreif_2027");
+    const third = await bridgePrints("Haarreif_2027");
+    // Distinct start times, oldest first (the matcher orders by them).
+    for (const [i, one] of [first, second, third].entries()) {
+      await env.DB.prepare("UPDATE attempts SET printed_at = ? WHERE id = ?")
+        .bind(Date.now() - (3 - i) * 60 * 60_000, one.attemptId)
+        .run();
+    }
+    expect((await del(first.attemptId)).status).toBe(204);
+    expect((await del(second.attemptId)).status).toBe(204);
+    expect(await askingIn(first.ownId)).toEqual([third.attemptId]);
+    expect((await request(`/api/attempts/${second.attemptId}/restore`, { method: "POST", cookie })).status).toBe(200);
+    expect(await askingIn(first.ownId)).toEqual([second.attemptId]);
+  });
+
   it("5b: deleting a print whose question was answered unsure does not bring the question back", async () => {
     const first = await bridgePrints("Haarreif_2027");
     const second = await bridgePrints("Haarreif_2027");

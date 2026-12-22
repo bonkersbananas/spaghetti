@@ -179,7 +179,6 @@ export const MATCH_LEAD = 30;
 export const SUGGEST_SCORE = 25;
 export const MAX_SUGGESTIONS = 3;
 
-/** Names that say nothing about what is printed. */
 /** The plate number a job's name ends with ("Taca_-_amendoins_plate_2"), or null. */
 export function plateIn(name: string): number | null {
   const bare = name
@@ -190,6 +189,7 @@ export function plateIn(name: string): number | null {
   return found?.[1] ? Number(found[1]) : null;
 }
 
+/** Names that say nothing about what is printed. */
 const MEANINGLESS = new Set(["", "untitled", "model", "plate", "print", "project", "new project", "object", "part"]);
 
 /** The endings of the files a name may come from. */

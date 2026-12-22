@@ -469,6 +469,9 @@ export function takeQuestionBack(db: Db, itemId: string | SQL, restoredId: strin
       and(
         sql`${printJobs.itemId} = ${itemId}`,
         eq(printJobs.asking, true),
+        // Another print than the restored one, and a newer one: the oldest asking print keeps the one question.
+        sql`${printJobs.attemptId} <> ${restoredId}`,
+        sql`(SELECT printed_at FROM attempts WHERE id = ${restoredId}) <= (SELECT printed_at FROM attempts WHERE id = ${printJobs.attemptId})`,
         sql`${printJobs.attemptId} IN (SELECT j.attempt_id FROM print_jobs j JOIN attempts a ON a.id = j.attempt_id WHERE ${joinedIn(itemId)})`,
         sql`EXISTS (SELECT 1 FROM print_jobs j JOIN attempts a ON a.id = j.attempt_id WHERE j.attempt_id = ${restoredId} AND ${holdsQuestion(itemId)})`,
       ),
