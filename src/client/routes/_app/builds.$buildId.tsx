@@ -384,8 +384,15 @@ function Build({ item }: { item: ItemView }) {
   const shownStory = folds
     ? story.filter((attempt, index) => index < SHOWN_ATTEMPTS || asksWhichBuild(item, attempt))
     : story;
-  const foldedCount = story.length - shownStory.length;
-  const asksBelowFold = shownStory.length > SHOWN_ATTEMPTS;
+  // The folded attempts in the gap above a shown one, and those older than every shown one.
+  const foldedAbove = (index: number) =>
+    folds && index >= SHOWN_ATTEMPTS
+      ? story.slice(
+          story.indexOf(shownStory[index - 1] as AttemptView) + 1,
+          story.indexOf(shownStory[index] as AttemptView),
+        )
+      : [];
+  const foldedLast = story.length - 1 - story.indexOf(shownStory.at(-1) as AttemptView);
   const entryRefs = useRef(new Map<string, HTMLLIElement>());
   // The attempt to bring into view once it is on screen: a picked attempt that was folded away only mounts after the
   // render that unfolds the story, so the scroll waits for it here rather than looking it up at once.
@@ -1048,26 +1055,30 @@ function Build({ item }: { item: ItemView }) {
                                 />
                               );
                             })
-                            .flatMap((entry, index) =>
-                              // The one that asks sits below the fold, in its place in the story.
-                              asksBelowFold && foldedCount > 0 && index === SHOWN_ATTEMPTS
+                            .flatMap((entry, index) => {
+                              // The one that asks keeps its place in the story: a line for what is folded above it.
+                              const above = foldedAbove(index);
+                              const [newest, oldest] = [above[0], above.at(-1)];
+                              return newest && oldest
                                 ? [
-                                    <li key="folded" className="list-none">
-                                      <FoldedAttempts onOpen={() => setShowEarlier(true)}>
-                                        {foldedCount} more
+                                    <li key={`folded-${newest.id}`} className="list-none">
+                                      <FoldedAttempts between onOpen={() => setShowEarlier(true)}>
+                                        {newest === oldest
+                                          ? `Attempt ${newest.number}`
+                                          : `Attempts ${oldest.number}–${newest.number}`}
                                       </FoldedAttempts>
                                     </li>,
                                     entry,
                                   ]
-                                : [entry],
-                            )}
+                                : [entry];
+                            })}
                         </AnimatePresence>
                       </ol>
                     )}
 
-                    {foldedCount > 0 && !asksBelowFold && (
+                    {foldedLast > 0 && (
                       <FoldedAttempts onOpen={() => setShowEarlier(true)}>
-                        {foldedCount} earlier attempts
+                        {foldedLast} earlier {foldedLast === 1 ? "attempt" : "attempts"}
                       </FoldedAttempts>
                     )}
                     <div className="text-small text-ink-faint mt-1 flex items-center gap-3 pl-0.5">
@@ -1216,14 +1227,32 @@ function Build({ item }: { item: ItemView }) {
   );
 }
 
-/** The attempts folded out of a long story, as one line on its rail, so it reads as part of it, not a stray button. */
-function FoldedAttempts({ onOpen, children }: { onOpen: () => void; children: ReactNode }) {
+/**
+ * The attempts folded out of a long story, as one line on its rail, so it reads as part of it, not a stray button.
+ * `between` two attempts it is on the thread as they are, with the room they keep; else it ends the story.
+ */
+function FoldedAttempts({ between, onOpen, children }: { between?: boolean; onOpen: () => void; children: ReactNode }) {
+  const button = (
+    <Button variant="quiet" size="sm" icon={ExpandIcon} onClick={onOpen} className="-ml-2">
+      {children}
+    </Button>
+  );
+  if (between)
+    return (
+      <div className="relative flex gap-3.5 md:gap-4">
+        <div className="relative flex w-3 shrink-0 items-center justify-center pb-4 md:pb-5" aria-hidden>
+          <span className="bg-ink/10 absolute top-0 bottom-0 w-0.5" />
+          <span className="bg-paper relative size-3 rounded-full">
+            <span className="bg-ink/10 block size-full rounded-full" />
+          </span>
+        </div>
+        <div className="pb-4 md:pb-5">{button}</div>
+      </div>
+    );
   return (
     <div className="mb-1 flex items-center gap-3 pl-0.5">
       <span className="bg-ink/10 size-3 shrink-0 rounded-full" aria-hidden />
-      <Button variant="quiet" size="sm" icon={ExpandIcon} onClick={onOpen} className="-ml-2">
-        {children}
-      </Button>
+      {button}
     </div>
   );
 }

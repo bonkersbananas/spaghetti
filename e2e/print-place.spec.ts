@@ -762,6 +762,6 @@ test("a long build that still asks keeps its question in view: only the prints b
   await expect(asked.getByRole("button", { name: "Which build?" })).toBeVisible();
   const list = page.getByRole("list", { name: "Attempts, newest first" });
   await expect(list.locator("[data-attempt-id]")).toHaveCount(4);
-  await list.getByRole("button", { name: "3 more" }).click();
+  await list.getByRole("button", { name: "Attempts 2–4" }).click();
   await expect(list.locator("[data-attempt-id]")).toHaveCount(7);
 });
