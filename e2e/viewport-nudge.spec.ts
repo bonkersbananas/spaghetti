@@ -29,7 +29,15 @@ async function open(page: Page, standalone: boolean) {
   await page.waitForTimeout(200);
 }
 
-/** Makes the page 3000 px taller, scrolls down it, and takes the extra height away again. */
+/** Resolves once the page has drawn a frame: ResizeObserver reports only what a frame has laid out. */
+const drawn = (page: Page) =>
+  page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+
+/**
+ * Makes the page 3000 px taller, scrolls down it, and takes the extra height away again. The tall page is drawn
+ * first: the evaluates are a few ms apart, and with no frame between them the page's observer never saw the tall
+ * page, so the shrink was no shrink to it (on a slow runner; a person's page is drawn while they scroll down it).
+ */
 async function growScrollShrink(page: Page, by: number) {
   await page.evaluate(() => {
     const spacer = document.createElement("div");
@@ -38,7 +46,9 @@ async function growScrollShrink(page: Page, by: number) {
     document.body.append(spacer);
     (window as unknown as { __scrolls: number[] }).__scrolls.length = 0;
   });
+  await drawn(page);
   await page.evaluate(() => window.scrollTo(0, 2000));
+  await drawn(page);
   await page.evaluate(() => {
     (window as unknown as { __scrolls: number[] }).__scrolls.length = 0;
   });

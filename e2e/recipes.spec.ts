@@ -129,6 +129,82 @@ test("R saves the attempt that worked as a recipe", async ({ page, isMobile }) =
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
+/** A promise and the function that settles it. */
+function gate() {
+  let open = () => {};
+  const opened = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  return { open, opened };
+}
+
+// The build page asks for the recipes as it opens. On a busy machine that answer can reach the page only after a save
+// made meanwhile: it was read before the save landed, and must not take the saved recipe back off the card.
+for (const order of ["after the save's answer", "while the save is on its way"] as const) {
+  test(`a list of recipes asked before a save and answered ${order} keeps the saved one`, async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, "The race is the same on a phone");
+    await signIn(page);
+    const { buildId } = await seed(page);
+    const list = gate();
+    const listAnswered = gate();
+    const save = gate();
+    let held = false;
+    await page.route("**/api/recipes", async (route) => {
+      const request = route.request();
+      if (request.method() === "GET" && !held) {
+        held = true;
+        const response = await route.fetch();
+        await list.opened;
+        await route.fulfill({ response });
+        listAnswered.open();
+      } else if (request.method() === "POST") {
+        const response = await route.fetch();
+        await save.opened;
+        await route.fulfill({ response });
+      } else if (request.method() === "GET") {
+        // Any later read (the change feed asks again once it hears of the save) would put the recipe back: only the
+        // held read speaks here.
+        await route.abort();
+      } else await route.continue();
+    });
+    const asked = page.waitForRequest(
+      (request) => request.url().endsWith("/api/recipes") && request.method() === "GET",
+    );
+    await page.goto(`/builds/${buildId}`);
+    await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("Recipe tugboat");
+    await asked;
+
+    const card = page.getByRole("region", { name: "What worked" });
+    await card.getByRole("button", { name: "Save as recipe" }).click();
+    const sheet = page.getByRole("dialog", { name: "Save as a recipe" });
+    await sheet.getByRole("textbox", { name: "Name it" }).fill("Held list");
+    const saved = page.waitForResponse(
+      (response) => response.url().endsWith("/api/recipes") && response.request().method() === "POST",
+    );
+    await sheet.getByRole("button", { name: "Save recipe" }).click();
+    if (order === "after the save's answer") {
+      save.open();
+      await saved;
+      list.open();
+    } else {
+      list.open();
+      await listAnswered.opened;
+      save.open();
+      await saved;
+    }
+    await listAnswered.opened;
+    await expect(sheet).toBeHidden();
+    await expect(card.getByText("Saved as a recipe")).toBeVisible();
+    await expect(card.getByRole("button", { name: /Held list/ })).toBeVisible();
+    // Still there a moment after the held list has reached the page.
+    await page.waitForTimeout(500);
+    await expect(card.getByText("Saved as a recipe")).toBeVisible();
+  });
+}
+
 test("a build with no attempt that worked says so in the What worked place, with the closest try one tap away", async ({
   page,
 }) => {

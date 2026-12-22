@@ -38,6 +38,8 @@ interface Web {
 }
 
 let asked: string[] = [];
+/** While set, the shop's picture is not answered: a test looks at the item before the background work lands. */
+let holdShopPicture: Promise<void> | undefined;
 function stubWeb(web: Web = {}) {
   asked = [];
   searches = [];
@@ -48,6 +50,13 @@ function stubWeb(web: Web = {}) {
     if (url.hostname === "cloudflare-dns.com") {
       // Bambu Lab's EU store sends its robots.txt to a name with no DNS at all.
       if (url.searchParams.get("name") === "www.kjell.combots.txt") return Response.json({ Status: 3 });
+      // A public name that points into a home network.
+      if (url.searchParams.get("name") === "printer.kjell.com") {
+        return Response.json({
+          Status: 0,
+          Answer: url.searchParams.get("type") === "A" ? [{ type: 1, data: "192.168.1.20" }] : [],
+        });
+      }
       return Response.json({
         Status: 0,
         Answer: url.searchParams.get("type") === "A" ? [{ type: 1, data: "93.184.216.34" }] : [],
@@ -106,6 +115,7 @@ function stubWeb(web: Web = {}) {
       );
     }
     if (url.href === "https://www.kjell.com/img/pla.jpg") {
+      await holdShopPicture;
       const kind = web.shopImage ?? "jpeg";
       return new Response({ jpeg, png, gif }[kind](), { headers: { "Content-Type": `image/${kind}` } });
     }
@@ -287,6 +297,26 @@ describe("a shop link's picture", () => {
     }
   });
 
+  it("never follows a robots.txt redirect into a home network", async () => {
+    for (const target of [
+      "http://10.0.0.5:8080/robots.txt",
+      "https://127.0.0.1/robots.txt",
+      "https://printer.kjell.com/robots.txt",
+    ]) {
+      stubWeb({ robots: { redirect: target } });
+      const added = await add({ name: "PLA Basic", link: SHOP });
+      await settled(added.id, () => asked.some((url) => url.endsWith("/robots.txt")));
+      await vi.waitFor(() => expect(asked.length).toBeGreaterThan(1));
+      // Give the background lookup its time: it would have asked by now.
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      expect(asked).not.toContain(target);
+      expect(asked).not.toContain(SHOP);
+      expect((await get(added.id)).picture).toBeNull();
+    }
+    // The day's cap on Claude's page suggestions counts these adds: later tests start from none.
+    await env.DB.prepare("DELETE FROM shopping_searches").run();
+  });
+
   it("keeps a PNG picture as a PNG", async () => {
     stubWeb({ shopImage: "png" });
     const added = await add({ name: "Liquid glue", link: SHOP });
@@ -324,8 +354,15 @@ describe("a shop link's picture", () => {
     await settled(added.id, (item) => item.picture?.source === "shop");
     await patch(added.id, { priceLink: PRODUCT });
     await settled(added.id, (item) => item.picture?.source === "prisjakt");
-    await patch(added.id, { priceLink: null });
-    expect((await get(added.id)).picture).toBeNull();
+    let release = () => {};
+    holdShopPicture = new Promise<void>((resolve) => (release = resolve));
+    try {
+      await patch(added.id, { priceLink: null });
+      expect((await get(added.id)).picture).toBeNull();
+    } finally {
+      holdShopPicture = undefined;
+      release();
+    }
     await settled(added.id, (item) => item.picture?.source === "shop");
   });
 });

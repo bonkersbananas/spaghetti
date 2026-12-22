@@ -6,6 +6,7 @@ import { toast } from "@/components/ui/Toast";
 import { couldnt } from "@/lib/couldnt";
 import { ApiError, api } from "./api";
 import { patchCachedItem } from "./items";
+import { modelAsked } from "./twist-model-writes";
 import { twistsQuery } from "./twists-query";
 
 export { twistsQuery };
@@ -160,6 +161,7 @@ export async function updateTwist(queryClient: QueryClient, id: string, changes:
   const waited = making.get(id);
   await waited?.catch(() => undefined);
   const askedModel = shownModel(queryClient, id)?.id;
+  const asked = modelAsked(id);
   const { twist } = await api<TwistResponse>(`/twists/${id}`, { method: "PATCH", json: changes });
   if (waited) void queryClient.invalidateQueries({ queryKey: twistsQuery.queryKey });
   // A model still on its way to the server isn't in its answer yet: it stays on the page. Changed again since: that
@@ -171,9 +173,12 @@ export async function updateTwist(queryClient: QueryClient, id: string, changes:
         edits.get(id) !== mine
           ? keepShown(t, twist)
           : { ...twist, model: twist.model ?? (t.model && "pending" in t.model ? t.model : null) };
-      // The model was kept, replaced or taken off since this was asked (its own request is on its way or has
-      // answered): the answer may still name the one before, and it mustn't put that back over the page.
-      return (t.model?.id ?? null) === (askedModel ?? null) ? next : { ...next, model: t.model };
+      // The model was kept, replaced or taken off since this was asked, or its write was still on its way then (the
+      // server may read this change first): the answer may still name the one before, and it mustn't put that back
+      // over the page. Nor may it take the place of a model still on its way, which the server can't know yet.
+      const sameModel = (t.model?.id ?? null) === (askedModel ?? null);
+      const onItsWay = t.model && "pending" in t.model && twist.model?.id !== t.model.id;
+      return sameModel && asked.trusted() && !onItsWay ? next : { ...next, model: t.model };
     }),
   );
 }

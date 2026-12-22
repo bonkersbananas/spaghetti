@@ -6159,6 +6159,16 @@
               }
             }
           },
+          "409": {
+            "description": "conflict: the id is another thing's photo, or (for a token) a photo that was removed. A token's upload under a live photo's id writes nothing and answers that photo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "413": {
             "description": "too_large: over 12 MB.",
             "content": {
@@ -10525,6 +10535,16 @@
               }
             }
           },
+          "409": {
+            "description": "conflict: (for a token) the attempt has a file a person added. One they removed stays in Deleted: the token's file doesn't erase it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "415": {
             "description": "unsupported: not a slicer file.",
             "content": {
@@ -10604,7 +10624,7 @@
     "/api/attempts/{id}/file/restore": {
       "post": {
         "operationId": "postAttemptsByIdFileRestore",
-        "summary": "Brings the slicer file back.",
+        "summary": "Brings a removed slicer file back: the one named by `file`, else the one removed last. A file there now goes to Deleted in its place.",
         "description": "Only a signed-in person, never an agent token.",
         "tags": [
           "attempts"
@@ -10616,6 +10636,16 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "file",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             }
           },
           {
@@ -10638,6 +10668,16 @@
                     "attempt"
                   ],
                   "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid: the request couldn't be read; the message says what is wrong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -13769,7 +13809,7 @@
             }
           },
           "403": {
-            "description": "missing_scope or person_only: the token lacks the scope, or only a signed-in person may.",
+            "description": "person_only: a token can't clear the net weight (that deletes the spool's weighings).",
             "content": {
               "application/json": {
                 "schema": {

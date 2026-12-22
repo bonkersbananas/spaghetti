@@ -6,7 +6,7 @@ import { toast } from "@/components/ui/Toast";
 import { couldnt } from "@/lib/couldnt";
 import { ApiError, api } from "./api";
 import { spoolsQuery } from "./pantry-queries";
-import { recipesQuery } from "./recipes-query";
+import { recipesQuery, unwritten, writing, written } from "./recipes-query";
 
 export { recipesQuery };
 
@@ -72,6 +72,7 @@ export async function saveRecipe(
     createdAt: now,
     updatedAt: now,
   };
+  writing(id, "saved");
   queryClient.setQueryData<Recipe[]>(recipesQuery.queryKey, (recipes) => [optimistic, ...(recipes ?? [])]);
   try {
     const sending = api<RecipeResponse>("/recipes", {
@@ -80,6 +81,7 @@ export async function saveRecipe(
     });
     saving.set(id, sending);
     const { recipe } = await sending.finally(() => saving.delete(id));
+    written(id);
     // Renamed meanwhile: the new words stay.
     patchRecipes(queryClient, (recipes) =>
       recipes.map((r) => (r.id === id ? (touched.has(id) ? { ...recipe, name: r.name, note: r.note } : recipe) : r)),
@@ -89,6 +91,7 @@ export async function saveRecipe(
     toast.success("Saved as a recipe", name);
     return true;
   } catch (error) {
+    unwritten(id);
     patchRecipes(queryClient, (recipes) => recipes.filter((r) => r.id !== id));
     couldnt(error, "Couldn't save the recipe", error instanceof ApiError ? error.message : "Try again in a moment.");
     return false;
@@ -111,11 +114,16 @@ export async function updateRecipe(queryClient: QueryClient, id: string, changes
 /** Deletes a recipe at once, with Undo. */
 export function deleteRecipe(queryClient: QueryClient, recipe: Recipe) {
   const before = queryClient.getQueryData<Recipe[]>(recipesQuery.queryKey);
+  writing(recipe.id, "deleted");
   patchRecipes(queryClient, (recipes) => recipes.filter((r) => r.id !== recipe.id));
   const deleted = api(`/recipes/${recipe.id}`, { method: "DELETE" }).then(
-    () => refreshElsewhere(queryClient),
+    () => {
+      written(recipe.id);
+      refreshElsewhere(queryClient);
+    },
     (error) => {
-      if (error instanceof ApiError && error.status === 404) return;
+      if (error instanceof ApiError && error.status === 404) return written(recipe.id);
+      unwritten(recipe.id);
       if (before) queryClient.setQueryData(recipesQuery.queryKey, before);
       couldnt(error, "Couldn't delete that recipe", "It's back where it was.");
     },
@@ -124,11 +132,14 @@ export function deleteRecipe(queryClient: QueryClient, recipe: Recipe) {
     description: recipe.name,
     onUndo: async () => {
       await deleted;
+      writing(recipe.id, "saved");
       patchRecipes(queryClient, (recipes) => [recipe, ...recipes.filter((r) => r.id !== recipe.id)]);
       try {
         await api<RecipeResponse>(`/recipes/${recipe.id}/restore`, { method: "POST" });
+        written(recipe.id);
         refreshElsewhere(queryClient);
       } catch (error) {
+        unwritten(recipe.id);
         couldnt(error, "Couldn't bring the recipe back", "Try again in a moment.");
       }
     },

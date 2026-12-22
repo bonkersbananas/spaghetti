@@ -5,6 +5,7 @@ import { couldnt } from "@/lib/couldnt";
 import { api } from "./api";
 import { discardUpload, dropUpload, setUpload } from "./big-upload";
 import { keepFile } from "./item-files";
+import { modelWrite } from "./twist-model-writes";
 import { twistsQuery } from "./twists-query";
 
 /** The model a twist keeps (decision 0053): saved with the twist, then sliced on this device like an idea's. */
@@ -46,11 +47,17 @@ export async function keepTwistModel(queryClient: QueryClient, twistId: string, 
     createdAt: Date.now(),
     pending: true,
   };
+  // From here until the server has it (or refused it), a twist's PATCH answer may name the model before.
+  let landed = () => {};
+  void modelWrite(twistId, new Promise<void>((resolve) => (landed = resolve)));
   withModel(queryClient, twistId, () => shown);
   // The old model's slicing and upload stop here; its row stays on the server for the undo.
   if (replaced) cleanUp(replaced);
   // The jobs' code comes with the first model, not with the app.
-  const jobs = await import("./slicing/jobs");
+  const jobs = await import("./slicing/jobs").catch((error) => {
+    landed();
+    throw error;
+  });
   void jobs.startSlice(queryClient, { fileId: id, name: file.name, source: file, target: { twistId } });
   const form = new FormData();
   form.set("name", file.name);
@@ -70,6 +77,7 @@ export async function keepTwistModel(queryClient: QueryClient, twistId: string, 
       couldnt(error, "Couldn't keep that model", "Check the connection and try again.");
     },
   });
+  void kept.then(landed, landed);
   // Never silent: the model it replaced comes back with one tap (the server makes way for it).
   if (replaced && !("pending" in replaced)) {
     toast.undo("Model replaced", {
@@ -81,8 +89,8 @@ export async function keepTwistModel(queryClient: QueryClient, twistId: string, 
         if (current?.id !== id) return;
         cleanUp(current);
         withModel(queryClient, twistId, () => replaced);
-        await api(`/twists/${twistId}/file/${replaced.id}/restore`, { method: "POST" }).catch((error) =>
-          couldnt(error, "Couldn't bring the model back"),
+        await modelWrite(twistId, api(`/twists/${twistId}/file/${replaced.id}/restore`, { method: "POST" })).catch(
+          (error) => couldnt(error, "Couldn't bring the model back"),
         );
       },
     });
@@ -102,13 +110,15 @@ function cleanUp(file: AttemptFile) {
 export function removeTwistModel(queryClient: QueryClient, twistId: string, file: AttemptFile) {
   cleanUp(file);
   withModel(queryClient, twistId, () => null);
-  const deleted = api(`/twists/${twistId}/file/${file.id}`, { method: "DELETE" }).catch(() => undefined);
+  const deleted = modelWrite(twistId, api(`/twists/${twistId}/file/${file.id}`, { method: "DELETE" })).catch(
+    () => undefined,
+  );
   toast.undo("Model removed", {
     description: file.name,
     onUndo: async () => {
       await deleted;
       withModel(queryClient, twistId, () => file);
-      await api(`/twists/${twistId}/file/${file.id}/restore`, { method: "POST" }).catch((error) =>
+      await modelWrite(twistId, api(`/twists/${twistId}/file/${file.id}/restore`, { method: "POST" })).catch((error) =>
         couldnt(error, "Couldn't bring the model back"),
       );
     },

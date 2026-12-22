@@ -1393,6 +1393,14 @@ export const itemRoutes = new Hono<AppEnv>()
       return apiError(c, 409, "conflict", "That photo belongs to something else.");
     }
 
+    // A token sends new photos. Under an id that is already a photo it writes nothing: a live one (its own upload
+    // sent again after a lost answer) is answered as it is, never with new pixels over a person's; one a person
+    // removed stays removed (bringing it back is for people, POST /photos/:id/restore).
+    if (c.var.via && existing) {
+      if (existing.deletedAt) return apiError(c, 409, "conflict", "That photo was removed: send it under a new id.");
+      return c.json<PhotoResponse>({ photo: toApiPhoto(existing) });
+    }
+
     const actor = c.var.actor;
     const unresized = fields.data.needsResize;
     // A retry of an upload that couldn't resize, after a browser already did: what the browser made stays.

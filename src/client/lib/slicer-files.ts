@@ -202,9 +202,10 @@ export function removeSlicerFile(queryClient: QueryClient, itemId: string, attem
         ...item,
         attempts: item.attempts.map((a) => (a.id === attempt.id ? { ...a, file: saved } : a)),
       }));
-      await api(`/attempts/${attempt.id}/file/restore`, { method: "POST" }).catch((error) =>
-        couldnt(error, "Couldn't bring the file back"),
-      );
+      // Exactly the file it removed: a remove that never landed gives a harmless 404, never another file swapped in.
+      await api(`/attempts/${attempt.id}/file/restore?file=${encodeURIComponent(saved.id)}`, {
+        method: "POST",
+      }).catch((error) => couldnt(error, "Couldn't bring the file back"));
     },
   });
 }

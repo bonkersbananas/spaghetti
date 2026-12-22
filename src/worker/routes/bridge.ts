@@ -145,6 +145,18 @@ export const bridgePairRoutes = new Hono<AppEnv>().post("/pair", async (c) => {
   const agentId = existing?.id ?? crypto.randomUUID();
   const issued = await issue(agentId, [...BRIDGE_SCOPES]);
   const writes: BatchItem<"sqlite">[] = [];
+  // There is one printer: a bridge the other person paired, or one running on a token made by hand (the agent the
+  // bridge row names, docs/bridge.md), is replaced as well, as disconnecting ends them, so its token (which never
+  // lapses on its own) doesn't stay live on a machine nobody runs any more.
+  const others = (await bridgeAgentIds(db)).filter((id) => id !== agentId);
+  if (others.length) {
+    writes.push(
+      db
+        .update(agentTokens)
+        .set({ revokedAt: now })
+        .where(and(inArray(agentTokens.agentId, others), isNull(agentTokens.revokedAt))),
+    );
+  }
   // The agent is the printer (decision 0076): its prints are the printer's, not this person's.
   if (existing) {
     writes.push(

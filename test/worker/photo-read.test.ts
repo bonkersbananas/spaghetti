@@ -18,12 +18,17 @@ const spaghetti = {
 };
 
 /** Stubs the Anthropic API; Responses are made inside the stub (a Response can't cross requests). */
-function stubClaude(answer: Answer | (() => Answer) = { json: spaghetti }) {
+function stubClaude(answer: Answer | (() => Answer) = { json: spaghetti }, { held = false } = {}) {
   const bodies: Array<Record<string, unknown>> = [];
+  // With `held`, Claude's answer waits for `release()`: the read stays "reading" for as long as a test wants to look at it,
+  // whenever the upload's background work starts (a plugin version may finish it before the response is read).
+  let release = () => {};
+  const gate = held ? new Promise<void>((resolve) => (release = resolve)) : undefined;
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = new URL(input instanceof Request ? input.url : String(input));
     if (url.hostname !== "api.anthropic.com") return new Response("nope", { status: 404 });
     bodies.push(JSON.parse(String(init?.body)));
+    await gate;
     const next = typeof answer === "function" ? answer() : answer;
     if (next.status)
       return Response.json({ type: "error", error: { type: "api_error", message: "no" } }, { status: next.status });
@@ -38,7 +43,7 @@ function stubClaude(answer: Answer | (() => Answer) = { json: spaghetti }) {
       usage: { input_tokens: 10, output_tokens: 10 },
     });
   });
-  return { bodies };
+  return { bodies, release };
 }
 
 let cookie: string;
@@ -84,12 +89,13 @@ const rows = async () => (await env.DB.prepare("SELECT * FROM photo_reads").all(
 
 describe("reading a print from its photo", () => {
   it("suggests an outcome, tags and a reason, and never sets the outcome itself", async () => {
-    const web = stubClaude();
+    const web = stubClaude(undefined, { held: true });
     const { itemId, attemptId } = await startPrint();
     const upload = await uploadPhoto(itemId, uuid(), cookie, { attemptId });
     expect(upload.status).toBe(201);
-    // At once the attempt says it is looking.
+    // At once the attempt says it is looking (Claude's answer is held until we let it go).
     expect((await getAttempt(itemId, attemptId))?.photoRead?.status).toBe("reading");
+    web.release();
     const attempt = await settled(itemId, attemptId);
     expect(attempt?.photoRead).toMatchObject({
       status: "read",

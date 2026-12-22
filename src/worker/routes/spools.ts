@@ -361,6 +361,10 @@ export const spoolRoutes = new Hono<AppEnv>()
   .put("/:id/weight", async (c) => {
     const parsed = weightBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return apiError(c, 400, "invalid", "That weight couldn't be read.");
+    // Clearing the net weight deletes the spool's weighings for good: a token never deletes.
+    if (c.var.via && parsed.data.netGrams === null) {
+      return apiError(c, 403, "person_only", "Only a signed-in person can stop counting a spool in grams.");
+    }
     const spoolId = c.req.param("id");
     const marked =
       parsed.data.netGrams !== undefined

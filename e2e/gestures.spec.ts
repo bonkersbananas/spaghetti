@@ -81,7 +81,7 @@ test.describe("reordering rows with a finger on the drag handle", () => {
     expect(await order()).toEqual([0, 1, 2]);
     await page.goto("/wishlist");
     const list = page.getByRole("list", { name: "Your wishlist" });
-    const handle = (name: string) => list.getByRole("button", { name: new RegExp(`^Move ${name}`) });
+    const handle = (name: string) => list.getByRole("button", { name: new RegExp(`^Move ${name},`) });
     await expect(handle("Soap dish")).toBeVisible();
     await page.waitForTimeout(600);
 
@@ -98,7 +98,9 @@ test.describe("reordering rows with a finger on the drag handle", () => {
   test("a shopping row dragged by its handle takes its new place on the server", { tag: "@phone" }, async ({
     page,
   }) => {
-    const names = ["Glue stick", "Nozzle wipes", "Spare belt"];
+    // Names of their own: other specs leave "Glue stick …" rows on the shared list, and a prefix match would find several.
+    const unique = Math.random().toString(36).slice(2, 7);
+    const names = [`Glue stick ${unique}`, `Nozzle wipes ${unique}`, `Spare belt ${unique}`];
     for (const name of names) {
       const id = crypto.randomUUID();
       shopping.push(id);
@@ -116,8 +118,8 @@ test.describe("reordering rows with a finger on the drag handle", () => {
     expect(before.length).toBe(3);
     await page.goto("/shopping");
     const list = page.getByRole("list", { name: "To buy" });
-    const handle = (name: string) => list.getByRole("button", { name: new RegExp(`^Move ${name}`) });
-    await expect(handle("Glue stick")).toBeVisible();
+    const handle = (name: string) => list.getByRole("button", { name: new RegExp(`^Move ${name},`) });
+    await expect(handle(names[0] as string)).toBeVisible();
     await page.waitForTimeout(600);
     const first = before[0] as number;
     const last = before[2] as number;
