@@ -97,7 +97,7 @@ export async function seedReprints({
       }),
       "a photo",
     );
-    sql.push(`UPDATE photos SET created_at = ${at} WHERE id = '${photo}';`);
+    sql.push(`UPDATE photos SET created_at = ${at}, from_printer = ${place.attemptId ? 1 : 0} WHERE id = '${photo}';`);
   };
   // The idea's own pictures: bright, and each another look at the thing.
   const looks: PhotoVariant[] = [

@@ -51,6 +51,7 @@ export function toApiPhoto(photo: Photo): ApiPhoto {
     takenAt: photo.takenAt?.getTime() ?? null,
     attemptId: photo.attemptId,
     needsResize: photo.needsResize,
+    fromPrinter: photo.fromPrinter,
     createdBy: photo.createdBy,
     createdAt: photo.createdAt.getTime(),
   };

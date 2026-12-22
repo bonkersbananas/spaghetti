@@ -199,7 +199,12 @@ describe("a print the bridge files", () => {
     const sent = await asBridge(`/api/items/${ownId}/photos/${photoId}`, { method: "PUT", body: form });
     expect(sent.status).toBe(201);
     const item = await itemOf(glass.id);
-    expect(item.photos.find((photo) => photo.id === photoId)).toMatchObject({ itemId: glass.id, attemptId });
+    expect(item.photos.find((photo) => photo.id === photoId)).toMatchObject({
+      itemId: glass.id,
+      attemptId,
+      // The printer's camera frame, not a photo a person took (decision 0088, amended).
+      fromPrinter: true,
+    });
 
     // A retry of the whole start (the answer to the attempt lost on the way) finds the build it went into, then the
     // same attempt where it is now.

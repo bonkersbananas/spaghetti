@@ -764,11 +764,14 @@ function Build({ item }: { item: ItemView }) {
                     largeTitle={itemName(item, "build")}
                     withStrip
                   />
-                  {item.stage === "done" && hero && gallery[photoIndex]?.id === hero.id && (
-                    <Chip tone="basil" icon={FinishIcon} className="shadow-soft absolute top-3 left-3">
-                      Final print
-                    </Chip>
-                  )}
+                  {item.stage === "done" &&
+                    hero &&
+                    (hero.attemptId || item.coverPhotoId) &&
+                    gallery[photoIndex]?.id === hero.id && (
+                      <Chip tone="basil" icon={FinishIcon} className="shadow-soft absolute top-3 left-3">
+                        Final print
+                      </Chip>
+                    )}
                 </div>
               ) : null}
               {gallery.length > 0 && (
