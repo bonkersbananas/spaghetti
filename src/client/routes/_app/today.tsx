@@ -1,6 +1,7 @@
 import type { Item, Person } from "@shared/api";
 import { monthLabel, summaryLine } from "@shared/journal";
 import { isOffTheBed } from "@shared/print-progress";
+import { foldSame, isPhotographed, samePrintKey } from "@shared/same-print";
 import { backBurnerIdea } from "@shared/today";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, redirect, useNavigate } from "@tanstack/react-router";
@@ -102,7 +103,16 @@ function Today() {
   const burner = useMemo(() => backBurnerIdea(ideas.items, now), [ideas.items, now]);
   // The newest entries, without the print already shown on the bed.
   const entries = useMemo(
-    () => (page?.entries ?? []).filter((entry) => !(entry.attemptId && onBedIds.has(entry.attemptId))),
+    () =>
+      foldSame(
+        (page?.entries ?? []).filter((entry) => !(entry.attemptId && onBedIds.has(entry.attemptId))),
+        // A run of identical prints is one row, the newest.
+        (entry) => {
+          const item = page?.items.find((one) => one.id === entry.itemId);
+          const attempt = item?.attempts.find((one) => one.id === entry.attemptId);
+          return item && attempt ? samePrintKey(attempt, attempt.print, isPhotographed(item.photos, attempt.id)) : null;
+        },
+      ).map(({ head }) => head),
     [page, onBedIds],
   );
 

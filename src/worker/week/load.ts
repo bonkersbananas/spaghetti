@@ -2,6 +2,7 @@ import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, sql } from "dr
 import { creditedTo, type Outcome } from "../../shared/attempts.ts";
 import { itemName } from "../../shared/item-name.ts";
 import { isRunningLow } from "../../shared/ledger.ts";
+import { isPhotographed, samePrintKey } from "../../shared/same-print.ts";
 import { spoolColors, spoolName } from "../../shared/spools.ts";
 import {
   attemptGrams,
@@ -18,7 +19,7 @@ import {
   weekBounds,
 } from "../../shared/week.ts";
 import { type Db, getDb } from "../db/index.ts";
-import { attempts, comments, items, photos, spools, weeks } from "../db/schema.ts";
+import { attempts, comments, items, type Photo, photos, printJobs, spools, weeks } from "../db/schema.ts";
 import { gramsFor } from "../ledger.ts";
 import { linkTitles } from "../link-titles.ts";
 import { printerAgents } from "../prints.ts";
@@ -80,6 +81,12 @@ export async function loadWeek(
       outcome: attempts.outcome,
       printedAt: attempts.printedAt,
       settings: attempts.settings,
+      attemptNote: attempts.note,
+      failureTags: attempts.failureTags,
+      successNotes: attempts.successNotes,
+      parts: attempts.parts,
+      printName: printJobs.name,
+      printPlate: printJobs.plate,
       createdBy: attempts.createdBy,
       createdVia: attempts.createdVia,
       startedBy: attempts.startedBy,
@@ -90,6 +97,7 @@ export async function loadWeek(
     })
     .from(attempts)
     .innerJoin(items, eq(items.id, attempts.itemId))
+    .leftJoin(printJobs, eq(printJobs.attemptId, attempts.id))
     .where(
       and(
         isNull(attempts.deletedAt),
@@ -120,11 +128,13 @@ export async function loadWeek(
   // The final photo of each finished print: its newest.
   const finishedIds = rows.filter((row) => row.outcome).map((row) => row.id);
   const finalPhoto = new Map<string, WeekPhoto>();
+  const pictured: Photo[] = [];
   for (let i = 0; i < finishedIds.length; i += 50) {
     const pictures = await db
       .select()
       .from(photos)
       .where(and(inArray(photos.attemptId, finishedIds.slice(i, i + 50)), isNull(photos.deletedAt)));
+    pictured.push(...pictures);
     const sorted = pictures.sort(
       (a, b) => (b.takenAt ?? b.createdAt).getTime() - (a.takenAt ?? a.createdAt).getTime() || b.position - a.position,
     );
@@ -135,6 +145,7 @@ export async function loadWeek(
           color: photo.color,
           width: photo.width,
           height: photo.height,
+          fromPrinter: photo.fromPrinter,
         });
       }
     }
@@ -156,6 +167,11 @@ export async function loadWeek(
       at: row.printedAt.getTime(),
       by: creditedTo({ createdBy: row.createdBy, startedBy: row.startedBy, fromPrinter }),
       fromPrinter,
+      same: samePrintKey(
+        { ...row, note: row.attemptNote, fromPrinter },
+        { name: row.printName, plate: row.printPlate },
+        isPhotographed(pictured, row.id),
+      ),
       photo: finalPhoto.get(row.id) ?? null,
     };
   });
@@ -166,6 +182,8 @@ export async function loadWeek(
         OUTCOME_ORDER[a.outcome as Outcome] - OUTCOME_ORDER[b.outcome as Outcome] ||
         // Those with a picture lead within an outcome: the page is photos first.
         Number(b.photo !== null) - Number(a.photo !== null) ||
+        // A photo someone took before a frame from the printer's camera.
+        Number(!!a.photo?.fromPrinter) - Number(!!b.photo?.fromPrinter) ||
         b.at - a.at,
     );
   const onTheBed = prints.filter((print) => !print.outcome);

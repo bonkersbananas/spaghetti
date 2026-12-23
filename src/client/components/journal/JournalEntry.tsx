@@ -57,6 +57,8 @@ interface JournalEntryProps {
   when: "time" | "date";
   /** One quiet row for every kind of entry, attempts included: Today's "Lately" uses it. */
   compact?: boolean;
+  /** The identical prints this one stands for (shared/same-print.ts), newest first: under its card, one tap each. */
+  same?: Entry[];
 }
 
 /**
@@ -72,6 +74,21 @@ export const JournalEntry = forwardRef<HTMLAnchorElement, JournalEntryProps>(fun
     props.item,
     props.item.attempts.find((one) => one.id === props.entry.attemptId),
   );
+  if (props.same?.length)
+    return (
+      // One surface: the others belong to this card, and the rows after it don't.
+      <div className="bg-cream shadow-soft flex flex-col rounded-lg">
+        <AttemptCard {...props} ref={ref} />
+        <Suspense fallback={<div aria-hidden className={props.when === "date" ? "h-36" : "h-32"} />}>
+          <SamePrints
+            entries={props.same}
+            item={props.item}
+            at={props.entry.at}
+            group={props.when === "date" ? "week" : "day"}
+          />
+        </Suspense>
+      </div>
+    );
   if (!asking) return <AttemptCard {...props} ref={ref} />;
   // Still asking which build it is (decision 0076): the same line as on its card on the bed, right under this one (a
   // link can't hold its buttons). Its code comes only with such a print.
@@ -85,10 +102,12 @@ export const JournalEntry = forwardRef<HTMLAnchorElement, JournalEntryProps>(fun
   );
 });
 
+const SamePrints = lazy(() => import("./SamePrints").then((m) => ({ default: m.SamePrints })));
+
 const JournalAsk = lazy(() => import("@/components/builds/print-place-lazy").then((entry) => entry.loadJournalAsk()));
 
 const AttemptCard = forwardRef<HTMLAnchorElement, JournalEntryProps>(function AttemptCard(
-  { entry, item, person, via, selected, when },
+  { entry, item, person, via, selected, when, same },
   ref,
 ) {
   const failureOptions = useTagOptions("failure");
@@ -116,7 +135,8 @@ const AttemptCard = forwardRef<HTMLAnchorElement, JournalEntryProps>(function At
       onClick={(event) => heroClick(event, photo?.id)}
       aria-current={selected || undefined}
       className={cn(
-        "group bg-cream shadow-soft hover:shadow-raised hover:bg-lifted pressable focus-ring rounded-lg p-1.5",
+        "group bg-cream hover:bg-lifted pressable focus-ring rounded-lg p-1.5",
+        !same?.length && "shadow-soft hover:shadow-raised",
         // A render isn't the result: on a phone it is a small picture beside the title, under a top row that says what
         // it is, with the progress and settings full width below; from md it is the card's picture at the left.
         plate

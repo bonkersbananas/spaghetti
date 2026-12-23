@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PushMessage } from "../../src/shared/push.ts";
+import { foldSame } from "../../src/shared/same-print.ts";
 import { mondayOf, type Week, type WeekResponse } from "../../src/shared/week.ts";
 import { sendWeekPush } from "../../src/worker/push/week.ts";
 import { WEEK_NOTES_PER_DAY, writeWeekNote } from "../../src/worker/week/note.ts";
@@ -170,6 +171,43 @@ describe("GET /api/weeks/:monday", () => {
     ]);
   });
 
+  it("folds identical prints into one, keeps a photographed one apart, and puts people's photos before frames", async () => {
+    const agent = uuid();
+    await env.DB.prepare("INSERT INTO agents (id, name, owner_id, created_at, printer) VALUES (?, 'Printer', ?, ?, 1)")
+      .bind(agent, alex, wed)
+      .run();
+    const headband = await item({ title: "Headband" });
+    const settings = { estimatedMinutes: 52, weightGrams: 18 };
+    const printed = async (when: number, taken: boolean) => {
+      const id = await attempt(headband, when, { settings });
+      await env.DB.batch([
+        env.DB.prepare("UPDATE attempts SET created_via = ? WHERE id = ?").bind(agent, id),
+        env.DB.prepare(
+          "INSERT INTO print_jobs (attempt_id, name, plate, placed, item_id, created_at) VALUES (?, 'headband', 1, 'matched', ?, ?)",
+        ).bind(id, headband, when),
+      ]);
+      const frame = await photo(headband, id, when + 1);
+      await env.DB.prepare("UPDATE photos SET from_printer = 1 WHERE id = ?").bind(frame).run();
+      if (taken) await photo(headband, id, when + 2);
+      return id;
+    };
+    const taken = await printed(wed, true);
+    const first = await printed(wed + 1000, false);
+    const second = await printed(wed + 2000, false);
+    const vase = await attempt(await item({ title: "Vase" }), wed - 1000);
+    await photo((await week(MONDAY)).made.find((print) => print.attemptId === vase)?.itemId ?? "", vase, wed);
+
+    const { made } = await week(MONDAY);
+    // The older prints with a person's photo lead; the frames follow, newest first.
+    expect(made.map((print) => print.attemptId)).toEqual([taken, vase, second, first]);
+    const folded = foldSame(made, (print) => print.same ?? null);
+    expect(folded.map(({ head, same }) => [head.attemptId, same.map((one) => one.attemptId)])).toEqual([
+      [taken, []],
+      [vase, []],
+      [second, [first]],
+    ]);
+  });
+
   it("shows each finished print's final photo, newest first, and leaves out deleted ones", async () => {
     const tug = await item();
     const printed = await attempt(tug, wed);
@@ -179,7 +217,7 @@ describe("GET /api/weeks/:monday", () => {
     const bare = await attempt(tug, wed + 5000);
     const result = await week(MONDAY);
     const withPhoto = result.made.find((print) => print.attemptId === printed);
-    expect(withPhoto?.photo).toEqual({ id: final, color: "#aabbcc", width: 800, height: 600 });
+    expect(withPhoto?.photo).toEqual({ id: final, color: "#aabbcc", width: 800, height: 600, fromPrinter: false });
     // The print with a picture leads, within its outcome.
     expect(result.made.map((print) => print.attemptId)).toEqual([printed, bare]);
     expect(result.made[1]?.photo).toBeNull();
