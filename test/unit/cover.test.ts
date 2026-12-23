@@ -72,6 +72,19 @@ describe("the printer's camera frames", () => {
     expect(finalPhoto(photos, tries)?.id).toBe("taken");
   });
 
+  it("still go before a photo of a print that failed, as does the build's own photo", () => {
+    const failedThenWorked = [
+      { id: "a1", outcome: "failed" },
+      { id: "a2", outcome: "success" },
+    ];
+    const photos = [photo("nest", "a1", 5), frame("f2", "a2", 2)];
+    expect(finalPhoto(photos, failedThenWorked)?.id).toBe("f2");
+    expect(bestPhoto(photos, failedThenWorked, null)?.id).toBe("f2");
+    // With a photo of the build's own there is no final photo: it keeps the cover it has.
+    expect(finalPhoto([photo("own", null, 0), ...photos], failedThenWorked)).toBeUndefined();
+    expect(bestPhoto([photo("own", null, 0), ...photos], failedThenWorked, null)?.id).toBe("own");
+  });
+
   it("lead when there is nothing else, and when someone picked one", () => {
     expect(bestPhoto(frames, tries, null)?.id).toBe("f2");
     expect(finalPhoto(frames, tries)?.id).toBe("f2");
