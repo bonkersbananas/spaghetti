@@ -41,6 +41,8 @@ function Year() {
   const choosing = builds.isLoading || ideas.isLoading;
   const current = new Date().getFullYear();
   const year = shownYear(asked, current, years);
+  // This year, or none, asked for: which year that means isn't known yet, and the title mustn't say the wrong one.
+  const undecided = choosing && (asked ?? current) === current;
   const { data } = useQuery({ ...insightsQuery(year), enabled: !choosing });
 
   const { previous, next } = choosing ? {} : neighbourYears(year, years);
@@ -59,7 +61,7 @@ function Year() {
   return (
     <>
       <PageHeader
-        title={`${year}${year === current ? " so far" : ""}`}
+        title={undecided ? "The year" : `${year}${year === current ? " so far" : ""}`}
         subtitle="What the prints add up to, and what helped."
       />
       {(goPrevious || goNext) && (
