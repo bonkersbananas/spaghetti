@@ -1,6 +1,13 @@
 import { expect, type Page, test } from "@playwright/test";
 import { signIn } from "./helpers";
 
+// Leave nothing behind: the next test in this worker shares the list.
+test.afterEach(async ({ page }) => {
+  const { shoppingItems } = await (await page.request.get("/api/shopping-items")).json();
+  for (const item of shoppingItems)
+    await page.request.delete(`/api/shopping-items/${item.id}`, { headers: { Origin: new URL(page.url()).origin } });
+});
+
 /** Names unique to this run: the e2e tests share one database. */
 const tag = () => Math.random().toString(36).slice(2, 7);
 

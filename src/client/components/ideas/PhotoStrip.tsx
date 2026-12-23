@@ -1,11 +1,12 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Reorder, useDragControls } from "motion/react";
+import { Reorder } from "motion/react";
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { ActionMenu, ActionMenuItem } from "@/components/ui/ActionMenu";
 import { CameraIcon, ImageIcon, MakeCoverIcon, PlusIcon, TrashIcon } from "@/components/ui/icons";
 import { PhotoMenuDot } from "@/components/ui/PhotoMenuDot";
 import { AddPhotoTile, PhotoThumb, useFilePicker } from "@/components/ui/PhotoTiles";
 import { cn } from "@/lib/cn";
+import { useHandleDrag } from "@/lib/handle-drag";
 import { useHasCamera } from "@/lib/has-camera";
 import { addPhotosToItem, type PhotoView, removePhoto, reorderPhotos } from "@/lib/items";
 import { useLongPress } from "@/lib/long-press";
@@ -378,7 +379,7 @@ function OwnPhoto({
   onDragEnd: () => void;
   children: ReactNode;
 }) {
-  const controls = useDragControls();
+  const controls = useHandleDrag();
   const taken = useRef(false);
   const letGo = () => {
     taken.current = false;
