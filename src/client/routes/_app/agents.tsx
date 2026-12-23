@@ -2,7 +2,7 @@ import type { AgentInfo, AgentTokenInfo } from "@shared/agents";
 import { SCOPE_INFO } from "@shared/agents";
 import type { PersonColor } from "@shared/people";
 import { displayName } from "@shared/people";
-import { relativeTime } from "@shared/time";
+import { inlineTime } from "@shared/time";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { lazy, Suspense, useState } from "react";
@@ -186,11 +186,7 @@ function TokenRow({ agent, token, readOnly }: { agent: AgentInfo; token: AgentTo
         ))}
       </ul>
       <span className="text-small text-ink-faint max-md:flex-1">
-        {revoking
-          ? "Revoked"
-          : token.lastUsedAt
-            ? `Used ${relativeTime(token.lastUsedAt).toLowerCase()}`
-            : "Never used"}
+        {revoking ? "Revoked" : token.lastUsedAt ? `Used ${inlineTime(token.lastUsedAt)}` : "Never used"}
       </span>
       <Button
         variant="quiet"
@@ -244,7 +240,7 @@ function ConnectedCard({
           {ending
             ? "Disconnected"
             : connection.lastUsedAt
-              ? `Used ${relativeTime(connection.lastUsedAt).toLowerCase()}`
+              ? `Used ${inlineTime(connection.lastUsedAt)}`
               : "Not used yet"}
         </span>
         <Button

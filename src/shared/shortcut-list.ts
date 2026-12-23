@@ -13,6 +13,7 @@ export const SHORTCUT_GROUPS = [
   "attempt",
   "journal",
   "week",
+  "year",
   "search",
   "pantry",
   "spool",
@@ -30,6 +31,7 @@ export const GROUP_LABELS: Record<ShortcutGroup, string> = {
   attempt: "In the attempt sheet",
   journal: "In the journal",
   week: "On a week",
+  year: "On the year",
   search: "In search",
   pantry: "In the pantry",
   spool: "On a spool",
@@ -38,7 +40,7 @@ export const GROUP_LABELS: Record<ShortcutGroup, string> = {
 
 /** How the overlay lays the groups out in three columns of about the same height. */
 export const SHORTCUT_COLUMNS: readonly (readonly ShortcutGroup[])[] = [
-  ["anywhere", "search", "week", "pantry"],
+  ["anywhere", "search", "week", "year", "pantry"],
   ["build", "attempt", "journal"],
   ["lists", "idea", "twist", "spool", "shopping", "palette"],
 ];
@@ -109,6 +111,8 @@ const LIST: readonly { id: ShortcutId; group: ShortcutGroup; label: string }[] =
   { id: "journalClear", group: "journal", label: "Let go of the picked entry" },
   { id: "weekPrevious", group: "week", label: "Previous week" },
   { id: "weekNext", group: "week", label: "Next week" },
+  { id: "yearPrevious", group: "year", label: "Previous year" },
+  { id: "yearNext", group: "year", label: "Next year" },
   { id: "searchNext", group: "search", label: "Next result" },
   { id: "searchPrevious", group: "search", label: "Previous result" },
   { id: "searchOpen", group: "search", label: "Open the picked result" },

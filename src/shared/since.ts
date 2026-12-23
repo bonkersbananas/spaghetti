@@ -4,6 +4,7 @@
  */
 import type { Item, JournalEntry } from "./api.ts";
 import { itemName } from "./item-name.ts";
+import { needsYear } from "./time.ts";
 
 export { AWAY_MS, CATCH_UP_MS } from "./since-times.ts";
 
@@ -19,7 +20,8 @@ export function sinceLabel(from: number, now: number): string {
   if (days <= 0) return "Since earlier today";
   if (days === 1) return "Since yesterday";
   if (days < 7) return `Since ${new Date(from).toLocaleDateString(undefined, { weekday: "long" })}`;
-  return `Since ${new Date(from).toLocaleDateString(undefined, { month: "long", day: "numeric" })}`;
+  const year = needsYear(from, now) ? ({ year: "numeric" } as const) : {};
+  return `Since ${new Date(from).toLocaleDateString(undefined, { month: "long", day: "numeric", ...year })}`;
 }
 
 export interface SinceLine {

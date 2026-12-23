@@ -1,7 +1,9 @@
 import { OUTCOME_LABELS, type Outcome } from "@shared/attempts";
 import { fixSentence, type Insights, type LongBuild, type RateRow } from "@shared/insights";
-import { useQuery } from "@tanstack/react-query";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { neighbourYears, shownYear, yearsWithPrints } from "@shared/years";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useEffect } from "react";
 import { outcomeDots } from "@/components/builds/Outcome";
 import { OutcomeStrip } from "@/components/builds/OutcomeStrip";
 import { OpenNotebook } from "@/components/illustrations/OpenNotebook";
@@ -13,7 +15,10 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Photo } from "@/components/ui/Photo";
 import { Section } from "@/components/ui/Section";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { StepNav } from "@/components/ui/StepNav";
+import { useHotkeys } from "@/lib/hotkeys";
 import { insightsQuery } from "@/lib/insights";
+import { buildsQuery, ideasQuery } from "@/lib/items";
 import { photoSrc } from "@/lib/previews";
 
 export const Route = createFileRoute("/_app/year")({
@@ -26,23 +31,73 @@ export const Route = createFileRoute("/_app/year")({
 
 function Year() {
   const { year: asked } = Route.useSearch();
-  const year = asked ?? new Date().getFullYear();
-  const { data } = useQuery(insightsQuery(year));
-  const current = year === new Date().getFullYear();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  // Which years have prints comes from the builds and ideas the app already holds: their attempts say when.
+  const builds = useQuery(buildsQuery);
+  const ideas = useQuery(ideasQuery);
+  const years = yearsWithPrints([...(builds.data ?? []), ...(ideas.data ?? [])]);
+  // Wait for them before choosing, unless they aren't coming (offline with nothing saved).
+  const choosing = builds.isLoading || ideas.isLoading;
+  const current = new Date().getFullYear();
+  const year = shownYear(asked, current, years);
+  // This year, or none, asked for: which year that means isn't known yet, and the title mustn't say the wrong one.
+  const undecided = choosing && (asked ?? current) === current;
+  const { data } = useQuery({ ...insightsQuery(year), enabled: !choosing });
+
+  const { previous, next } = choosing ? {} : neighbourYears(year, years);
+  const go = (to: number) => void navigate({ to: "/year", search: { year: to } });
+  const goPrevious = previous === undefined ? undefined : () => go(previous);
+  const goNext = next === undefined ? undefined : () => go(next);
+  useHotkeys({ yearPrevious: goPrevious, yearNext: goNext });
+
+  // The years either side, once this one is up: ← and → then answer at once.
+  const loaded = !!data;
+  useEffect(() => {
+    if (!loaded) return;
+    for (const other of [previous, next]) if (other !== undefined) void queryClient.prefetchQuery(insightsQuery(other));
+  }, [loaded, queryClient, previous, next]);
+
+  // In the header on a laptop, where it takes no room from the pictures; a row of its own under it on a phone.
+  const steps = (className: string) =>
+    (goPrevious || goNext) && (
+      <StepNav
+        label="Years"
+        at={year}
+        previous={goPrevious}
+        next={goNext}
+        previousText={{ label: String(previous), name: `Previous year, ${previous}` }}
+        nextText={{ label: String(next), name: `Next year, ${next}` }}
+        previousShortcut="yearPrevious"
+        nextShortcut="yearNext"
+        className={className}
+      />
+    );
+
   return (
     <>
-      <PageHeader title={`${year}${current ? " so far" : ""}`} subtitle="What the prints add up to, and what helped." />
+      <PageHeader
+        title={undecided ? "The year" : `${year}${year === current ? " so far" : ""}`}
+        subtitle="What the prints add up to, and what helped."
+        actions={steps("[&>span]:hidden")}
+      />
+      {steps("mb-10 md:hidden")}
       {!data ? (
         <div className="flex flex-col gap-8" aria-hidden>
           <Skeleton className="h-16 w-72 max-w-full" />
           <Skeleton className="h-44 w-full rounded-xl md:max-w-3xl" />
         </div>
       ) : data.prints === 0 ? (
-        <EmptyState illustration={<OpenNotebook />} title="Nothing printed yet this year">
-          Once there are prints with a verdict, this page adds them up.
+        <EmptyState
+          illustration={<OpenNotebook />}
+          title={year < current ? `Nothing printed in ${year}` : "Nothing printed yet this year"}
+        >
+          {year < current
+            ? "No print that year got a verdict."
+            : "Once there are prints with a verdict, this page adds them up."}
         </EmptyState>
       ) : (
-        <Story insights={data} current={current} />
+        <Story insights={data} finished={year < current} />
       )}
     </>
   );
@@ -52,9 +107,9 @@ const sentenceLink = "text-ink decoration-ink/30 hover:decoration-ink underline 
 
 const percent = (insights: Insights) => Math.round((insights.outcomes.success / insights.prints) * 100);
 
-function Story({ insights, current }: { insights: Insights; current: boolean }) {
+function Story({ insights, finished }: { insights: Insights; finished: boolean }) {
   const { outcomes } = insights;
-  const through = current ? new Date().getMonth() : 11;
+  const through = finished ? 11 : new Date().getMonth();
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-12 pb-10 md:pb-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] lg:gap-x-20 lg:gap-y-16">
       <section
@@ -62,17 +117,23 @@ function Story({ insights, current }: { insights: Insights; current: boolean }) 
         className="flex flex-row flex-wrap items-end gap-x-8 gap-y-5 md:gap-16 lg:col-span-2"
       >
         <Figure value={String(insights.prints)} words={insights.prints === 1 ? "print" : "prints"} />
-        <Figure value={`${percent(insights)}%`} words="worked" tone="basil" dot="success" />
-        <p className="text-lead text-ink-soft w-full text-balance">
-          <Link to="/journal" search={{ outcome: "partial" }} className={sentenceLink}>
-            <Count outcome="partial" count={outcomes.partial} /> came out {OUTCOME_LABELS.partial.toLowerCase()}
-          </Link>
-          , and{" "}
-          <Link to="/journal" search={{ outcome: "failed" }} className={sentenceLink}>
-            <Count outcome="failed" count={outcomes.failed} /> turned to spaghetti
-          </Link>
-          .
-        </p>
+        <Figure value={`${percent(insights)}%`} words="worked" tone={percent(insights) > 0 ? "basil" : undefined} />
+        {(outcomes.partial > 0 || outcomes.failed > 0) && (
+          <p className="text-lead text-ink-soft w-full text-balance">
+            {outcomes.partial > 0 && (
+              <Link to="/journal" search={{ outcome: "partial" }} className={sentenceLink}>
+                <Count outcome="partial" count={outcomes.partial} /> came out {OUTCOME_LABELS.partial.toLowerCase()}
+              </Link>
+            )}
+            {outcomes.partial > 0 && outcomes.failed > 0 && ", and "}
+            {outcomes.failed > 0 && (
+              <Link to="/journal" search={{ outcome: "failed" }} className={sentenceLink}>
+                <Count outcome="failed" count={outcomes.failed} /> turned to spaghetti
+              </Link>
+            )}
+            .
+          </p>
+        )}
       </section>
 
       {insights.made.length > 0 && (
@@ -206,16 +267,13 @@ function Count({ outcome, count }: { outcome: Outcome; count: number }) {
   );
 }
 
-function Figure({ value, words, tone, dot }: { value: string; words: string; tone?: "basil"; dot?: Outcome }) {
+function Figure({ value, words, tone }: { value: string; words: string; tone?: "basil" }) {
   return (
     <p className="flex items-baseline gap-3">
       <span className={`font-display tabular text-figure ${tone === "basil" ? "text-basil-ink" : "text-ink"}`}>
         {value}
       </span>
-      <span className="text-lead text-ink-soft">
-        {dot && <Dot outcome={dot} />}
-        {words}
-      </span>
+      <span className="text-lead text-ink-soft">{words}</span>
     </p>
   );
 }

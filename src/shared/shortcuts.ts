@@ -74,6 +74,8 @@ const SHORTCUT_KEYS = {
   journalClear: ["escape"],
   weekPrevious: ["arrowleft"],
   weekNext: ["arrowright"],
+  yearPrevious: ["arrowleft"],
+  yearNext: ["arrowright"],
   searchNext: ["arrowdown"],
   searchPrevious: ["arrowup"],
   searchOpen: ["enter"],
