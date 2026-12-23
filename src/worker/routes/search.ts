@@ -28,6 +28,7 @@ import { tagKey } from "../../shared/idea-tags.ts";
 import { OUTCOME_FILTERS, outcomesFor } from "../../shared/journal.ts";
 import { attemptPartsLabel } from "../../shared/parts.ts";
 import { recipesFor } from "../../shared/recipes.ts";
+import { isPhotographed } from "../../shared/same-print.ts";
 import {
   ftsQuery,
   highlight,
@@ -275,6 +276,7 @@ export async function attemptHits(db: Db, ids: string[]): Promise<AttemptHit[]> 
         photo: photo ? toApiPhoto(photo) : null,
         printName: jobRows.find((job) => job.attemptId === attempt.id)?.name || null,
         printPlate: jobRows.find((job) => job.attemptId === attempt.id)?.plate ?? null,
+        photographed: isPhotographed(ownPhotos, attempt.id),
         fileNames: fileNamesOf(fileRows.filter((file) => file.attemptId === attempt.id)),
       },
     ];

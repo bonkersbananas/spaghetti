@@ -288,7 +288,7 @@ export const AttemptResult = forwardRef<HTMLAnchorElement, AttemptResultProps>(f
           <span className="whitespace-nowrap">
             <span className={cn(!!action && "max-md:hidden")}>· </span>
             {runWords(alike ?? [hit.number])}
-            {action && ` · ${relativeTime(attempt.printedAt)}`}
+            {action && ` · ${alike ? `last ${inlineTime(attempt.printedAt)}` : relativeTime(attempt.printedAt)}`}
           </span>
         </span>
         {hit.partsLabel && (

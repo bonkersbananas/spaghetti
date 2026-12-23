@@ -718,6 +718,8 @@ export interface AttemptHit {
   printName?: string | null;
   /** The plate of that print's file, when the printer said: another plate is another thing (shared/same-print.ts). */
   printPlate?: number | null;
+  /** A person took a photo of this attempt (not only the printer's camera): it is never folded with others like it. */
+  photographed?: boolean;
   /** The names of this attempt's model files and of the objects in them: search shows one when only it matched. */
   fileNames?: string[];
 }

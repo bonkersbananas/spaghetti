@@ -10,7 +10,7 @@ import {
   summaryLine,
   weekLabel,
 } from "@shared/journal";
-import { foldSame, samePrintKey } from "@shared/same-print";
+import { foldSame, isPhotographed, samePrintKey } from "@shared/same-print";
 import { localDay } from "@shared/today";
 import { mondayOfDay, weekRangeLabel } from "@shared/week";
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
@@ -329,8 +329,11 @@ function Journal() {
 
 /** What makes an entry the same print as another of its day: null for one with something of its own to say. */
 const samePrint = (entry: Entry, items: Map<string, Item>) => {
-  const attempt = entry.attemptId && items.get(entry.itemId)?.attempts.find((one) => one.id === entry.attemptId);
-  return attempt && !attempt.print?.asking ? samePrintKey(attempt, attempt.print) : null;
+  const item = items.get(entry.itemId);
+  const attempt = item?.attempts.find((one) => one.id === entry.attemptId);
+  return item && attempt && !attempt.print?.asking
+    ? samePrintKey(attempt, attempt.print, isPhotographed(item.photos, attempt.id))
+    : null;
 };
 
 /** The Monday (workspace calendar) of the day a group starts on: its start is local time, so read the local calendar day. */

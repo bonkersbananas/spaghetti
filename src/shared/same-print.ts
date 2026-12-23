@@ -17,21 +17,20 @@ interface MaybeSamePrint {
   startedBy?: string | null;
 }
 
-/** What two such prints share, or null for a print with something of its own to say. `job` is the printer's. */
+/**
+ * What two such prints share, or null for a print with something of its own to say. `job` is the printer's;
+ * `photographed` says a person took a photo of it (one that isn't the printer's frame), which is never folded away.
+ */
 export function samePrintKey(
   print: MaybeSamePrint,
   job: { name: string | null; plate?: number | null } | null | undefined,
+  photographed: boolean,
 ): string | null {
-  if (!print.fromPrinter || !job?.name || print.outcome !== "success") return null;
+  if (!print.fromPrinter || !job?.name || print.outcome !== "success" || photographed) return null;
   if (print.note.trim() || print.failureTags.length || print.successNotes.length || print.parts?.length) return null;
-  // How long it took, what it weighed and which slot fed it are results: the rest is what someone may have changed.
-  const {
-    actualMinutes: _took,
-    estimatedMinutes: _estimate,
-    weightGrams: _weight,
-    filaments = [],
-    ...chosen
-  } = print.settings;
+  // What the print measured is left out: how long it took and which slot fed it. What the slicer said stays, to the
+  // digit: a model scaled under the same name takes another time and weight, and identical prints say the same.
+  const { actualMinutes: _took, filaments = [], ...chosen } = print.settings;
   return JSON.stringify([
     print.itemId,
     // A copy is still the same file: "headband(2)".
@@ -40,16 +39,19 @@ export function samePrintKey(
     job.plate ?? null,
     print.startedBy ?? null,
     Object.entries(chosen).sort(([a], [b]) => (a < b ? -1 : 1)),
-    filaments.map((one) => [one.type, one.colorHex, one.brand, one.profile]),
+    filaments.map((one) => [one.type, one.colorHex, one.colorName, one.brand, one.profile, one.grams]),
   ]);
 }
 
-/** The attempts one card or row stands for: "attempts 2–7" for a run, "6 prints alike" when others came between them. */
-export function runWords(numbers: readonly number[]): string {
-  const [first, last] = [Math.min(...numbers), Math.max(...numbers)];
-  if (numbers.length === 1) return `attempt ${first}`;
-  return last - first === numbers.length - 1 ? `attempts ${first}–${last}` : `${numbers.length} prints alike`;
-}
+/** Whether a person took a photo of this attempt: any live one that isn't the printer's frame. */
+export const isPhotographed = (
+  photos: readonly { attemptId: string | null; fromPrinter?: boolean }[],
+  attemptId: string,
+): boolean => photos.some((photo) => photo.attemptId === attemptId && !photo.fromPrinter);
+
+/** What one card or row stands for: "attempt 3", or "7 prints alike" (attempts are tries: "1–7" would read as six failures). */
+export const runWords = (numbers: readonly number[]): string =>
+  numbers.length === 1 ? `attempt ${numbers[0]}` : `${numbers.length} prints alike`;
 
 /** Each thing once, in its place, with the later ones in the list that are the same under it. */
 export function foldSame<T>(list: readonly T[], keyOf: (one: T) => string | null): Array<{ head: T; same: T[] }> {

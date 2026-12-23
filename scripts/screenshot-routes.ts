@@ -12580,7 +12580,30 @@ const reprintShots = (asking: boolean): Shot[] => {
     },
   ];
 };
-shots.push(...reprintShots(false), ...reprintShots(true));
+shots.push(...reprintShots(false), ...reprintShots(true), {
+  // Two weeks back, where the Journal groups by week: the small pictures say their day, and the time where two share it.
+  name: "reprints-journal-week",
+  path: "/journal",
+  selector: "section[aria-label^='Oct 5']",
+  prepare: async (page) => {
+    const browser = page.context().browser();
+    if (!browser) throw new Error("The reprints need a browser to draw their photos");
+    await removeModelItems(page);
+    reprints = undefined;
+    const origin = new URL(page.url()).origin;
+    const now = SEED_NOW - 14 * 24 * 3_600_000;
+    modelItems.push(await seedReprints({ browser, request: page.request, origin, stateDir: shotApp.stateDir, now }));
+    await page.reload({ waitUntil: "networkidle" });
+    const week = page.locator("section[aria-label^='Oct 5']");
+    for (let step = 0; step < 12 && !(await week.isVisible()); step++) {
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      await page.waitForTimeout(400);
+    }
+    await week.getByText("the same print").waitFor();
+    await page.waitForTimeout(600);
+  },
+  cleanup: removeModelItems,
+});
 
 // Last: the queued finish stays offline and unsent, so nothing after it would work.
 shots.push(

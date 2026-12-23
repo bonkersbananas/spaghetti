@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 import { SEED_USERS } from "../scripts/lib/local-app.ts";
 import { middayZone } from "./clock.ts";
@@ -770,16 +771,36 @@ test("the same file printed again and again is one card in the Journal, each pri
     headers: { Origin: origin(page) },
     data: { outcome: "success", note: "Turned it off early" },
   });
+  // And one somebody photographed.
+  const photographed = await bridgeFiles(page, "Paper_lantern_2027x");
+  await page.request.patch(`/api/attempts/${photographed.attemptId}`, {
+    headers: { Origin: origin(page) },
+    data: { outcome: "success" },
+  });
+  const picture = { name: "lantern.jpg", mimeType: "image/jpeg", buffer: readFileSync("e2e/fixtures/tugboat.jpg") };
+  const sent = await page.request.put(`/api/items/${photographed.itemId}/photos/${crypto.randomUUID()}`, {
+    headers: { Origin: origin(page) },
+    multipart: {
+      width: "1600",
+      height: "1200",
+      color: "#aabbcc",
+      attemptId: photographed.attemptId,
+      large: picture,
+      thumb: picture,
+    },
+  });
+  expect(sent.ok()).toBe(true);
+
   await page.goto("/journal");
-  await expect(page.getByText("And 3 more, the same print")).toBeVisible();
+  await expect(page.getByText(/^And 3 more (today|that day), the same print$/)).toBeVisible();
   await expect(page.getByText("Turned it off early")).toBeVisible();
   await page.getByRole("link", { name: /^Attempt 1, / }).click();
   await expect(page).toHaveURL(new RegExp(`/builds/${first.ownId}\\?attempt=${first.attemptId}`));
 
   await page.goto("/search?q=lantern");
   const worked = page.getByRole("region", { name: "What worked" });
-  await expect(worked.getByRole("listitem")).toHaveCount(2);
-  await expect(worked.getByText(/attempts 1–4/)).toBeVisible();
-  await worked.getByRole("button", { name: "Show all 5" }).click();
-  await expect(worked.getByRole("listitem")).toHaveCount(5);
+  await expect(worked.getByRole("listitem")).toHaveCount(3);
+  await expect(worked.getByText(/4 prints alike · last /)).toBeVisible();
+  await worked.getByRole("button", { name: "Show all 6" }).click();
+  await expect(worked.getByRole("listitem")).toHaveCount(6);
 });

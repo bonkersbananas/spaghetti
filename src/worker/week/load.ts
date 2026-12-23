@@ -2,7 +2,7 @@ import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, sql } from "dr
 import { creditedTo, type Outcome } from "../../shared/attempts.ts";
 import { itemName } from "../../shared/item-name.ts";
 import { isRunningLow } from "../../shared/ledger.ts";
-import { samePrintKey } from "../../shared/same-print.ts";
+import { isPhotographed, samePrintKey } from "../../shared/same-print.ts";
 import { spoolColors, spoolName } from "../../shared/spools.ts";
 import {
   attemptGrams,
@@ -19,7 +19,7 @@ import {
   weekBounds,
 } from "../../shared/week.ts";
 import { type Db, getDb } from "../db/index.ts";
-import { attempts, comments, items, photos, printJobs, spools, weeks } from "../db/schema.ts";
+import { attempts, comments, items, type Photo, photos, printJobs, spools, weeks } from "../db/schema.ts";
 import { gramsFor } from "../ledger.ts";
 import { linkTitles } from "../link-titles.ts";
 import { printerAgents } from "../prints.ts";
@@ -128,11 +128,13 @@ export async function loadWeek(
   // The final photo of each finished print: its newest.
   const finishedIds = rows.filter((row) => row.outcome).map((row) => row.id);
   const finalPhoto = new Map<string, WeekPhoto>();
+  const pictured: Photo[] = [];
   for (let i = 0; i < finishedIds.length; i += 50) {
     const pictures = await db
       .select()
       .from(photos)
       .where(and(inArray(photos.attemptId, finishedIds.slice(i, i + 50)), isNull(photos.deletedAt)));
+    pictured.push(...pictures);
     const sorted = pictures.sort(
       (a, b) => (b.takenAt ?? b.createdAt).getTime() - (a.takenAt ?? a.createdAt).getTime() || b.position - a.position,
     );
@@ -168,6 +170,7 @@ export async function loadWeek(
       same: samePrintKey(
         { ...row, note: row.attemptNote, fromPrinter },
         { name: row.printName, plate: row.printPlate },
+        isPhotographed(pictured, row.id),
       ),
       photo: finalPhoto.get(row.id) ?? null,
     };

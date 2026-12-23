@@ -183,7 +183,7 @@ function Search() {
     // Identical prints of one build are one answer until "Show all".
     const once = (rows: typeof attempts) =>
       foldSame(rows, ({ hit }) =>
-        samePrintKey(hit.attempt, { name: hit.printName ?? null, plate: hit.printPlate }),
+        samePrintKey(hit.attempt, { name: hit.printName ?? null, plate: hit.printPlate }, !!hit.photographed),
       ).map(({ head, same }) =>
         same.length ? { ...head, alike: [head, ...same].map((one) => one.hit.number) } : head,
       );
