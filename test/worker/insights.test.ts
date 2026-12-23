@@ -72,6 +72,23 @@ describe("GET /api/insights", () => {
     expect(insights.longestBuilds.map((long) => long.title)).toEqual(["Pegboard hook for the hose"]);
   });
 
+  it("never pictures a build with a photo of a deleted attempt", async () => {
+    const id = await build("Vase");
+    for (let i = 0; i < 3; i++) await attempt(id, "partial", { filaments: [{ type: "PLA" }] });
+    const gone = await attempt(id, "partial", { filaments: [{ type: "PLA" }] });
+    const form = new FormData();
+    for (const [key, value] of Object.entries({ width: "800", height: "600", color: "#aabbcc", attemptId: gone.id }))
+      form.set(key, value);
+    for (const name of ["large", "thumb"])
+      form.set(name, new File([new Uint8Array([0xff, 0xd8, 1])], "p.jpg", { type: "image/jpeg" }));
+    const sent = await request(`/api/items/${id}/photos/${crypto.randomUUID()}`, { method: "PUT", cookie, body: form });
+    expect(sent.status).toBe(201);
+    expect((await request(`/api/attempts/${gone.id}`, { method: "DELETE", cookie })).ok).toBe(true);
+    const year = new Date().getUTCFullYear();
+    const { insights } = await (await request(`/api/insights?year=${year}`, { cookie })).json<InsightsResponse>();
+    expect(insights.longestBuilds).toMatchObject([{ itemId: id, attempts: 3, photo: null }]);
+  });
+
   it("refuses a year that makes no sense", async () => {
     expect((await request("/api/insights?year=abc", { cookie })).status).toBe(400);
   });

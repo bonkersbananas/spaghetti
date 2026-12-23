@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { attemptPhoto, bestPhoto, pickCover } from "../../src/shared/cover.ts";
+import { attemptPhoto, bestPhoto, finalPhoto, pickCover } from "../../src/shared/cover.ts";
 
 const photo = (id: string, attemptId: string | null, createdAt: number) => ({
   id,
@@ -46,6 +46,49 @@ describe("bestPhoto", () => {
 
   it("is an idea's first photo", () => {
     expect(bestPhoto([photo("first", null, 2), photo("second", null, 1)], [], null)?.id).toBe("first");
+  });
+});
+
+describe("the printer's camera frames", () => {
+  const frame = (id: string, attemptId: string, createdAt: number) => ({
+    ...photo(id, attemptId, createdAt),
+    fromPrinter: true,
+  });
+  const tries = [
+    { id: "a1", outcome: "success" },
+    { id: "a2", outcome: "success" },
+  ];
+  const frames = [frame("f1", "a1", 1), frame("f2", "a2", 2)];
+
+  it("never lead a build that has a photo of its own, finished or not", () => {
+    const photos = [photo("own", null, 0), ...frames];
+    expect(bestPhoto(photos, tries, null)?.id).toBe("own");
+    expect(finalPhoto(photos, tries)).toBeUndefined();
+  });
+
+  it("give way to a photo a person took of any print that worked", () => {
+    const photos = [photo("own", null, 0), photo("taken", "a1", 1), ...frames];
+    expect(bestPhoto(photos, tries, null)?.id).toBe("taken");
+    expect(finalPhoto(photos, tries)?.id).toBe("taken");
+  });
+
+  it("still go before a photo of a print that failed, as does the build's own photo", () => {
+    const failedThenWorked = [
+      { id: "a1", outcome: "failed" },
+      { id: "a2", outcome: "success" },
+    ];
+    const photos = [photo("nest", "a1", 5), frame("f2", "a2", 2)];
+    expect(finalPhoto(photos, failedThenWorked)?.id).toBe("f2");
+    expect(bestPhoto(photos, failedThenWorked, null)?.id).toBe("f2");
+    // With a photo of the build's own there is no final photo: it keeps the cover it has.
+    expect(finalPhoto([photo("own", null, 0), ...photos], failedThenWorked)).toBeUndefined();
+    expect(bestPhoto([photo("own", null, 0), ...photos], failedThenWorked, null)?.id).toBe("own");
+  });
+
+  it("lead when there is nothing else, and when someone picked one", () => {
+    expect(bestPhoto(frames, tries, null)?.id).toBe("f2");
+    expect(finalPhoto(frames, tries)?.id).toBe("f2");
+    expect(bestPhoto([photo("own", null, 0), ...frames], tries, "f1")?.id).toBe("f1");
   });
 });
 

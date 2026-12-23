@@ -24,6 +24,7 @@ import { SEED_IDS } from "./seed/ideas.ts";
 import { SEED_NOW } from "./seed/index.ts";
 import { SEED_SPOOL_IDS } from "./seed/pantry.ts";
 import { SEED_RECIPE_IDS } from "./seed/recipes.ts";
+import { REPRINTS, seedReprints } from "./seed/reprints.ts";
 import { gridfinityBin } from "./seed/stl-bin.ts";
 import { SEED_TWIST_IDS } from "./seed/twists.ts";
 
@@ -12516,6 +12517,68 @@ async function startedBy(page: Page, attemptId: string, username: string) {
   const person = people.find((one) => one.username === username);
   await page.request.put(`/api/attempts/${attemptId}/started-by`, { headers, data: { startedBy: person?.id ?? null } });
 }
+
+// Seven prints of one thing (scripts/seed/reprints.ts, decision 0107) on every screen that shows them; `-asking` is the
+// same with the third print still asking which build it is and the last one printing now.
+let reprints: { id: string; asking: boolean; stateDir: string } | undefined;
+const reprintShots = (asking: boolean): Shot[] => {
+  const name = (screen: string) => `reprints-${screen}${asking ? "-asking" : ""}`;
+  /** Makes the build (once for each app: the shots only look at it), then opens `path` (given its id). */
+  const at = (path: (id: string) => string) => async (page: Page) => {
+    if (reprints?.asking !== asking || reprints.stateDir !== shotApp.stateDir) {
+      if (reprints?.stateDir === shotApp.stateDir) await removeModelItems(page);
+      const browser = page.context().browser();
+      if (!browser) throw new Error("The reprints need a browser to draw their photos");
+      const id = await seedReprints({
+        browser,
+        request: page.request,
+        origin: new URL(page.url()).origin,
+        stateDir: shotApp.stateDir,
+        now: SEED_NOW,
+        asking,
+      });
+      modelItems.push(id);
+      reprints = { id, asking, stateDir: shotApp.stateDir };
+    }
+    await page.goto(path(reprints.id), { waitUntil: "networkidle" });
+    await page.getByText(REPRINTS.title).first().waitFor({ state: "attached" });
+    await page.waitForTimeout(800);
+  };
+  return [
+    { name: name("build"), path: "/builds", fullPage: true, prepare: at((id) => `/builds/${id}`) },
+    { name: name("builds"), path: "/builds", fullPage: true, prepare: at(() => "/builds") },
+    {
+      name: name("journal"),
+      path: "/journal",
+      selector: "section[aria-label^='Today']",
+      prepare: at(() => "/journal"),
+    },
+    {
+      name: name("week"),
+      path: "/week/2026-10-19",
+      fullPage: true,
+      prepare: at(() => "/week/2026-10-19"),
+    },
+    {
+      name: name("today"),
+      path: "/today",
+      width: 1440,
+      why: "Today is desktop-only",
+      fullPage: true,
+      prepare: at(() => "/today"),
+    },
+    {
+      name: name("search"),
+      path: "/search",
+      fullPage: true,
+      prepare: async (page) => {
+        await at(() => "/search?q=headband")(page);
+        await page.getByRole("searchbox", { name: "Search" }).blur();
+      },
+    },
+  ];
+};
+shots.push(...reprintShots(false), ...reprintShots(true));
 
 // Last: the queued finish stays offline and unsent, so nothing after it would work.
 shots.push(

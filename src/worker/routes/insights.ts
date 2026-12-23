@@ -53,11 +53,15 @@ export const insightRoutes = new Hono<AppEnv>().get("/", async (c) => {
         id: photos.id,
         itemId: photos.itemId,
         attemptId: photos.attemptId,
+        fromPrinter: photos.fromPrinter,
         color: photos.color,
         createdAt: photos.createdAt,
       })
       .from(photos)
-      .where(isNull(photos.deletedAt)),
+      .leftJoin(attempts, eq(attempts.id, photos.attemptId))
+      // A deleted attempt's photos go with it, as everywhere (bestPhoto asks for it).
+      .where(and(isNull(photos.deletedAt), isNull(attempts.deletedAt)))
+      .orderBy(photos.position),
     db.select({ kind: tags.kind, slug: tags.slug, label: tags.label }).from(tags),
   ]);
 

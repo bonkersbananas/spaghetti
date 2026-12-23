@@ -498,6 +498,13 @@
       "when": 1797722915979,
       "tag": "0070_reprints-move-with-their-print",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "6",
+      "when": 1797980870980,
+      "tag": "0071_photos-from-printer",
+      "breakpoints": true
     }
   ]
 }

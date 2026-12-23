@@ -4,9 +4,13 @@
  * (`worker/previews.ts`, what a shared link unfurls with) both pick it here, so they never disagree.
  *
  * 1. the build's final photo (`coverPhotoId`, set when it is done);
- * 2. else the newest photo of the latest attempt that worked (decision 0088);
+ * 2. else the newest photo a person took of the latest attempt that worked and has one (decision 0088);
  * 3. else its own first photo (an idea's, kept when it was started);
- * 4. else the newest photo of any attempt.
+ * 4. else the printer's camera frame of the latest attempt that worked;
+ * 5. else the newest photo of any attempt.
+ *
+ * The printer's own frame (`fromPrinter`) is a dim record of the bed: it leads a print on the bed, and a build with
+ * nothing better, never one that has a picture somebody chose.
  *
  * An idea has only its own photos, so this is simply its first one. Without any photo a thing shows its newest plate
  * picture, then its note card (`pickCover`).
@@ -16,6 +20,8 @@ interface CoverPhoto {
   id: string;
   attemptId: string | null;
   createdAt: number;
+  /** A frame from the printer's camera, not a photo a person took. */
+  fromPrinter?: boolean;
 }
 
 const newest = <P extends CoverPhoto>(photos: readonly P[]) =>
@@ -32,10 +38,17 @@ export function bestPhoto<P extends CoverPhoto>(
 ): P | undefined {
   const cover = coverPhotoId ? photos.find((photo) => photo.id === coverPhotoId) : undefined;
   if (cover) return cover;
-  const worked = attempts.findLast((attempt) => attempt.outcome === "success");
-  const workedPhoto = worked ? newest(photos.filter((photo) => photo.attemptId === worked.id)) : undefined;
-  if (workedPhoto) return workedPhoto;
-  return photos.find((photo) => !photo.attemptId) ?? finalPhoto(photos, attempts);
+  return finalPhoto(photos, attempts) ?? photos.find((photo) => !photo.attemptId);
+}
+
+/** The newest of these photos that shows the latest attempt that worked and has one of them. */
+function newestOfWorked<P extends CoverPhoto>(
+  photos: readonly P[],
+  attempts: readonly { id: string; outcome: string | null }[],
+): P | undefined {
+  const pictured = new Set(photos.map((photo) => photo.attemptId));
+  const worked = attempts.findLast((attempt) => attempt.outcome === "success" && pictured.has(attempt.id));
+  return worked && newest(photos.filter((photo) => photo.attemptId === worked.id));
 }
 
 /** The newest photo of one print (the printer's camera frame, or one a person took): a bed card's own picture. */
@@ -43,14 +56,22 @@ export function attemptPhoto<P extends CoverPhoto>(photos: readonly P[], attempt
   return newest(photos.filter((photo) => photo.attemptId === attemptId));
 }
 
-/** The newest photo of the latest attempt that worked, else the newest of any attempt: a done build's final photo. */
+/**
+ * A done build's final photo: the newest photo a person took of the latest attempt that worked and has one. Without
+ * one, a build with a photo of its own has none and keeps the cover it has; any other takes the printer's frame of the
+ * latest that worked, else the newest photo there is. A failure never goes before a print that worked, or before the
+ * build's own photo.
+ */
 export function finalPhoto<P extends CoverPhoto>(
   photos: readonly P[],
   attempts: readonly { id: string; outcome: string | null }[],
 ): P | undefined {
-  const worked = attempts.findLast((attempt) => attempt.outcome === "success");
-  const workedPhotos = worked ? photos.filter((photo) => photo.attemptId === worked.id) : [];
-  return newest(workedPhotos) ?? newest(photos.filter((photo) => photo.attemptId)) ?? photos[0];
+  const taken = newestOfWorked(
+    photos.filter((photo) => !photo.fromPrinter),
+    attempts,
+  );
+  if (taken || photos.some((photo) => !photo.attemptId)) return taken;
+  return newestOfWorked(photos, attempts) ?? newest(photos);
 }
 
 /**
