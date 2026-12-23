@@ -38,14 +38,7 @@ export function bestPhoto<P extends CoverPhoto>(
 ): P | undefined {
   const cover = coverPhotoId ? photos.find((photo) => photo.id === coverPhotoId) : undefined;
   if (cover) return cover;
-  return (
-    newestOfWorked(
-      photos.filter((photo) => !photo.fromPrinter),
-      attempts,
-    ) ??
-    photos.find((photo) => !photo.attemptId) ??
-    finalPhoto(photos, attempts)
-  );
+  return finalPhoto(photos, attempts) ?? photos.find((photo) => !photo.attemptId);
 }
 
 /** The newest of these photos that shows the latest attempt that worked and has one of them. */
@@ -64,20 +57,21 @@ export function attemptPhoto<P extends CoverPhoto>(photos: readonly P[], attempt
 }
 
 /**
- * A done build's final photo: the newest photo of the latest attempt that worked, else the newest of any attempt. A
- * photo a person took comes before the printer's frames; with only frames beside photos of the build's own there is
- * none, and the build keeps the cover it has.
+ * A done build's final photo: the newest photo a person took of the latest attempt that worked and has one. Without
+ * one, a build with a photo of its own has none and keeps the cover it has; any other takes the printer's frame of the
+ * latest that worked, else the newest photo there is. A failure never goes before a print that worked, or before the
+ * build's own photo.
  */
 export function finalPhoto<P extends CoverPhoto>(
   photos: readonly P[],
   attempts: readonly { id: string; outcome: string | null }[],
 ): P | undefined {
-  const prints = photos.filter((photo) => photo.attemptId);
-  const taken = prints.filter((photo) => !photo.fromPrinter);
-  const own = photos.find((photo) => !photo.attemptId);
-  if (!taken.length && prints.length && own) return undefined;
-  const pool = taken.length ? taken : prints;
-  return newestOfWorked(pool, attempts) ?? newest(pool) ?? own;
+  const taken = newestOfWorked(
+    photos.filter((photo) => !photo.fromPrinter),
+    attempts,
+  );
+  if (taken || photos.some((photo) => !photo.attemptId)) return taken;
+  return newestOfWorked(photos, attempts) ?? newest(photos);
 }
 
 /**
