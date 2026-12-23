@@ -864,7 +864,7 @@ export function filedWords(reasons: readonly MatchReason[]): string {
       if (first.own) {
         const named = first.plate === undefined ? "Same print" : "Same file";
         const plate = first.plate ? `, plate ${first.plate}` : first.plate === null ? ", another plate" : "";
-        return `${named} as attempt ${first.attempt}${plate} · goes where it goes`;
+        return `${named} as attempt ${first.attempt}${plate}. It moves with that one.`;
       }
       lead = first.like
         ? `its name is much like attempt ${first.attempt}'s, ${shownName(first.name)}`

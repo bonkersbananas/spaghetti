@@ -11,7 +11,7 @@ import { fullTime, inlineTime } from "@shared/time";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { AnimatePresence } from "motion/react";
-import { startTransition, useEffect, useRef, useState } from "react";
+import { type ReactNode, startTransition, useEffect, useRef, useState } from "react";
 import { AttemptEntry } from "@/components/builds/AttemptEntry";
 import { AttemptRow } from "@/components/builds/AttemptRow";
 import { AttemptSheet } from "@/components/builds/AttemptSheet";
@@ -375,12 +375,29 @@ function Build({ item }: { item: ItemView }) {
   const selectedIndex = story.findIndex((attempt) => attempt.id === selected);
   // A long build shows its newest attempts and folds the earlier ones behind one line, so the conversation under the
   // story stays near. An attempt picked by J/K, the summary's dots or a link unfolds them.
-  const [showEarlier, setShowEarlier] = useState(
-    () => !!linkedAttempt && story.findIndex((attempt) => attempt.id === linkedAttempt) >= SHOWN_ATTEMPTS,
-  );
+  const [showEarlier, setShowEarlier] = useState(false);
   const folds = story.length > FOLD_AFTER && !showEarlier;
-  if (folds && selectedIndex >= SHOWN_ATTEMPTS) setShowEarlier(true);
-  const shownStory = folds ? story.slice(0, SHOWN_ATTEMPTS) : story;
+  // A print that still asks which build it is never folds away: its reprints say they go where it goes (decision 0107).
+  // Once answered it stays where it was until the page is left, rather than vanish from under the finger.
+  const [asked, setAsked] = useState<readonly string[]>([]);
+  const newlyAsking = story.filter((attempt) => asksWhichBuild(item, attempt) && !asked.includes(attempt.id));
+  if (newlyAsking.length) setAsked([...asked, ...newlyAsking.map((attempt) => attempt.id)]);
+  const inView = story.map((attempt, index) => !folds || index < SHOWN_ATTEMPTS || asked.includes(attempt.id));
+  // One alone in a gap is drawn as its row: a line in its place would say less in nearly the same room.
+  const alone = (index: number) => inView[index - 1] !== false && inView[index + 1] !== false;
+  const shownStory = story.filter((_, index) => inView[index] || alone(index));
+  // Only a picked attempt that is folded away unfolds the story: one on screen already leaves it as it is.
+  if (folds && !newlyAsking.length && selectedIndex >= 0 && !shownStory.some((attempt) => attempt.id === selected))
+    setShowEarlier(true);
+  // The folded attempts in the gap above a shown one, and those older than every shown one.
+  const foldedAbove = (index: number) =>
+    folds && index >= SHOWN_ATTEMPTS
+      ? story.slice(
+          story.indexOf(shownStory[index - 1] as AttemptView) + 1,
+          story.indexOf(shownStory[index] as AttemptView),
+        )
+      : [];
+  const foldedLast = story.length - 1 - story.indexOf(shownStory.at(-1) as AttemptView);
   const entryRefs = useRef(new Map<string, HTMLLIElement>());
   // The attempt to bring into view once it is on screen: a picked attempt that was folded away only mounts after the
   // render that unfolds the story, so the scroll waits for it here rather than looking it up at once.
@@ -969,95 +986,101 @@ function Build({ item }: { item: ItemView }) {
                     ) : (
                       <ol aria-label="Attempts, newest first" className="flex flex-col">
                         <AnimatePresence initial={false}>
-                          {shownStory.map((attempt, index) => {
-                            const ref = (el: HTMLLIElement | null) => {
-                              if (el) entryRefs.current.set(attempt.id, el);
-                              else entryRefs.current.delete(attempt.id);
-                            };
-                            const photos = item.photos.filter((photo) => photo.attemptId === attempt.id);
-                            const person = byId.get(creditedTo(attempt) ?? "");
-                            const onCompare = comparePredecessor(attempt.id)
-                              ? () => openCompare(attempt.id)
-                              : undefined;
-                            const onSaveRecipe =
-                              recipeSource(attempt) &&
-                              !allRecipes.some((recipe) => recipe.source?.attemptId === attempt.id)
-                                ? () => setSavingRecipe(recipeSource(attempt) ?? null)
+                          {shownStory
+                            .map((attempt, index) => {
+                              const ref = (el: HTMLLIElement | null) => {
+                                if (el) entryRefs.current.set(attempt.id, el);
+                                else entryRefs.current.delete(attempt.id);
+                              };
+                              const photos = item.photos.filter((photo) => photo.attemptId === attempt.id);
+                              const person = byId.get(creditedTo(attempt) ?? "");
+                              const onCompare = comparePredecessor(attempt.id)
+                                ? () => openCompare(attempt.id)
                                 : undefined;
-                            const onMove = readOnly || attempt.pending ? undefined : () => setMoving(attempt.id);
-                            if (!isCard(attempt))
+                              const onSaveRecipe =
+                                recipeSource(attempt) &&
+                                !allRecipes.some((recipe) => recipe.source?.attemptId === attempt.id)
+                                  ? () => setSavingRecipe(recipeSource(attempt) ?? null)
+                                  : undefined;
+                              const onMove = readOnly || attempt.pending ? undefined : () => setMoving(attempt.id);
+                              if (!isCard(attempt))
+                                return (
+                                  <AttemptRow
+                                    key={attempt.id}
+                                    ref={ref}
+                                    attempt={attempt}
+                                    photos={photos}
+                                    person={person}
+                                    selected={attempt.id === selected}
+                                    onExpand={() => {
+                                      focusAfter.current = attempt.id;
+                                      openRow(attempt.id);
+                                    }}
+                                    onCompare={onCompare}
+                                    onSaveRecipe={onSaveRecipe}
+                                    onMove={onMove}
+                                  />
+                                );
+                              const fold = !alwaysCard(attempt);
                               return (
-                                <AttemptRow
+                                <AttemptEntry
                                   key={attempt.id}
                                   ref={ref}
                                   attempt={attempt}
+                                  partsLabel={attemptPartsLabel(attempt, item.parts)}
                                   photos={photos}
+                                  heroId={leadPhotoId}
+                                  onFold={
+                                    fold
+                                      ? () => {
+                                          focusAfter.current = attempt.id;
+                                          setOpened((ids) => ids.filter((id) => id !== attempt.id));
+                                        }
+                                      : undefined
+                                  }
+                                  onPhotos={
+                                    readOnly ? undefined : (files) => addPhotosToItem(item.id, files, attempt.id)
+                                  }
+                                  readOnly={readOnly || attempt.pending}
                                   person={person}
+                                  via={via(attempt.createdVia)}
                                   selected={attempt.id === selected}
-                                  onExpand={() => {
-                                    focusAfter.current = attempt.id;
-                                    openRow(attempt.id);
+                                  first={index === 0}
+                                  onOpen={() => {
+                                    setSelected(attempt.id);
+                                    openSheet(attempt.id);
                                   }}
+                                  onFinish={(outcome) => openSheet(attempt.id, outcome)}
+                                  askOnCard={isDesktop}
+                                  askShortcut={shortcutCaps("buildLog")}
                                   onCompare={onCompare}
                                   onSaveRecipe={onSaveRecipe}
+                                  item={item}
                                   onMove={onMove}
                                 />
                               );
-                            const fold = !alwaysCard(attempt);
-                            return (
-                              <AttemptEntry
-                                key={attempt.id}
-                                ref={ref}
-                                attempt={attempt}
-                                partsLabel={attemptPartsLabel(attempt, item.parts)}
-                                photos={photos}
-                                heroId={leadPhotoId}
-                                onFold={
-                                  fold
-                                    ? () => {
-                                        focusAfter.current = attempt.id;
-                                        setOpened((ids) => ids.filter((id) => id !== attempt.id));
-                                      }
-                                    : undefined
-                                }
-                                onPhotos={readOnly ? undefined : (files) => addPhotosToItem(item.id, files, attempt.id)}
-                                readOnly={readOnly || attempt.pending}
-                                person={person}
-                                via={via(attempt.createdVia)}
-                                selected={attempt.id === selected}
-                                first={index === 0}
-                                onOpen={() => {
-                                  setSelected(attempt.id);
-                                  openSheet(attempt.id);
-                                }}
-                                onFinish={(outcome) => openSheet(attempt.id, outcome)}
-                                askOnCard={isDesktop}
-                                askShortcut={shortcutCaps("buildLog")}
-                                onCompare={onCompare}
-                                onSaveRecipe={onSaveRecipe}
-                                item={item}
-                                onMove={onMove}
-                              />
-                            );
-                          })}
+                            })
+                            .flatMap((entry, index) => {
+                              // The one that asks keeps its place in the story: a line for what is folded above it.
+                              const above = foldedAbove(index);
+                              const [newest] = above;
+                              return newest
+                                ? [
+                                    <li key={`folded-${newest.id}`} className="list-none">
+                                      <FoldedAttempts between onOpen={() => setShowEarlier(true)}>
+                                        {above.length} attempts between
+                                      </FoldedAttempts>
+                                    </li>,
+                                    entry,
+                                  ]
+                                : [entry];
+                            })}
                         </AnimatePresence>
                       </ol>
                     )}
 
-                    {folds && (
-                      // On the rail like the line under it, so it reads as part of the story, not a stray button.
-                      <div className="mb-1 flex items-center gap-3 pl-0.5">
-                        <span className="bg-ink/10 size-3 shrink-0 rounded-full" aria-hidden />
-                        <Button
-                          variant="quiet"
-                          size="sm"
-                          icon={ExpandIcon}
-                          onClick={() => setShowEarlier(true)}
-                          className="-ml-2"
-                        >
-                          {story.length - SHOWN_ATTEMPTS} earlier attempts
-                        </Button>
-                      </div>
+                    {foldedLast > 0 && (
+                      <FoldedAttempts onOpen={() => setShowEarlier(true)}>{foldedLast} earlier attempts</FoldedAttempts>
                     )}
                     <div className="text-small text-ink-faint mt-1 flex items-center gap-3 pl-0.5">
                       <span className="bg-ink/10 flex size-3 items-center justify-center rounded-full" aria-hidden />
@@ -1202,6 +1225,36 @@ function Build({ item }: { item: ItemView }) {
         )}
       </article>
     </PullToGo>
+  );
+}
+
+/**
+ * The attempts folded out of a long story, as one line on its rail, so it reads as part of it, not a stray button.
+ * `between` two attempts it is on the thread as they are, with the room they keep; else it ends the story.
+ */
+function FoldedAttempts({ between, onOpen, children }: { between?: boolean; onOpen: () => void; children: ReactNode }) {
+  const button = (
+    <Button variant="quiet" size="sm" icon={ExpandIcon} onClick={onOpen} className="-ml-2">
+      {children}
+    </Button>
+  );
+  if (between)
+    return (
+      <div className="relative flex gap-3.5 md:gap-4">
+        <div className="relative flex w-3 shrink-0 items-center justify-center pb-4 md:pb-5" aria-hidden>
+          <span className="bg-ink/10 absolute top-0 bottom-0 w-0.5" />
+          <span className="bg-paper relative size-3 rounded-full">
+            <span className="bg-ink/10 block size-full rounded-full" />
+          </span>
+        </div>
+        <div className="pb-4 md:pb-5">{button}</div>
+      </div>
+    );
+  return (
+    <div className="mb-1 flex items-center gap-3 pl-0.5">
+      <span className="bg-ink/10 size-3 shrink-0 rounded-full" aria-hidden />
+      {button}
+    </div>
   );
 }
 
