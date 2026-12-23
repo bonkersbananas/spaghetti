@@ -148,8 +148,12 @@ export const AttemptEntry = forwardRef<HTMLLIElement, AttemptEntryProps>(functio
   const holdsHero = !!heroId && photos.some((photo) => photo.id === heroId);
   // The same print as an earlier attempt, with only the printer's frame of it: nothing new to see large. The print that
   // asks which build it is has no such reason, and leads with its picture.
+  // Another plate of the file (its reason says which) shows another thing, and leads as any print does.
   const reprintFrames =
-    !!attempt.print?.reasons.some((reason) => reason.kind === "printed" && (reason.own || reason.exact)) &&
+    photos.length > 0 &&
+    !!attempt.print?.reasons.some(
+      (reason) => reason.kind === "printed" && (reason.own || reason.exact) && reason.plate === undefined,
+    ) &&
     photos.every((photo) => photo.fromPrinter);
   const thumbsOnly = reprintFrames || (holdsHero && (isDesktop || photos.length === 1));
   // On a phone the hero is far up the page: lead with a photo it isn't showing.

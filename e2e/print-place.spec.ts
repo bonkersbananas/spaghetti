@@ -84,7 +84,7 @@ async function buildKeeping(
 }
 
 /** What the bridge does when a print starts: a build of its own, then the attempt with what the printer said. */
-async function bridgeFiles(page: Page, name: string) {
+async function bridgeFiles(page: Page, name: string, plate = 1) {
   const headers = { Origin: origin(page), Authorization: `Bearer ${await bridgeToken(page)}` };
   const ownId = crypto.randomUUID();
   const attemptId = crypto.randomUUID();
@@ -96,7 +96,7 @@ async function bridgeFiles(page: Page, name: string) {
     data: {
       id: attemptId,
       printedAt: Date.now() - 5 * 60_000,
-      print: { name, gcodeFile: "Metadata/plate_1.gcode", plate: 1, estimateMinutes: 40 },
+      print: { name, gcodeFile: `Metadata/plate_${plate}.gcode`, plate, estimateMinutes: 40 },
     },
   });
   expect(filed.ok()).toBe(true);
@@ -791,7 +791,8 @@ test("one attempt alone beside the print that asks keeps its row, and a reprint'
       data: { id: crypto.randomUUID(), outcome: "partial", printedAt: Date.now() - days * DAYS },
     });
   const reprints = [];
-  for (let n = 0; n < 4; n++) reprints.push(await bridgeFiles(page, "Party_sash_2027x"));
+  // The third is another plate of the file: another thing, so its frame leads.
+  for (const plate of [1, 1, 2, 1]) reprints.push(await bridgeFiles(page, "Party_sash_2027x", plate));
   const newest = reprints[3];
   if (!newest) throw new Error("Four reprints");
   expect(newest.itemId).toBe(asks.ownId);
@@ -802,6 +803,7 @@ test("one attempt alone beside the print that asks keeps its row, and a reprint'
     [headers, null],
     [bridge, asks.attemptId],
     [bridge, reprints[1]?.attemptId],
+    [bridge, reprints[2]?.attemptId],
   ] as const) {
     const sent = await page.request.put(`/api/items/${asks.ownId}/photos/${crypto.randomUUID()}`, {
       headers: as,
@@ -827,6 +829,9 @@ test("one attempt alone beside the print that asks keeps its row, and a reprint'
     (await list.locator(`[data-attempt-id="${attemptId}"] [data-photo-id]`).boundingBox())?.width ?? 0;
   expect(await widthOf(reprints[1]?.attemptId)).toBeLessThan(100);
   expect(await widthOf(asks.attemptId)).toBeGreaterThan(200);
+  expect(await widthOf(reprints[2]?.attemptId)).toBeGreaterThan(200);
+  // A reprint without a picture has no empty row in its place.
+  await expect(list.locator(`[data-attempt-id="${newest.attemptId}"] div:empty`)).toHaveCount(0);
   await expect(
     list
       .locator(`[data-attempt-id="${newest.attemptId}"]`)
