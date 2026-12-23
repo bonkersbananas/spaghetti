@@ -1,5 +1,6 @@
 import { MonthBars } from "@/components/insights/MonthBars";
 import { RateRows } from "@/components/insights/RateRows";
+import { StepNav } from "@/components/ui/StepNav";
 import { Panel, Section } from "./shared";
 
 const months = [
@@ -22,8 +23,17 @@ export function YearSection() {
     <Section
       id="year"
       title="Year so far"
-      note="The year as large figures and sentences, with two quiet components: MonthBars (stacked outcome colors, counts above the bars, no legend) and RateRows (a basil bar and its figure in words)."
+      note="The year as large figures and sentences, with two quiet components: MonthBars (stacked outcome colors, counts above the bars, no legend) and RateRows (a basil bar and its figure in words). StepNav is the Previous and Next of the years and the weeks."
     >
+      <Panel>
+        <StepNav
+          label="Years"
+          previous={() => {}}
+          next={() => {}}
+          previousShortcut="yearPrevious"
+          nextShortcut="yearNext"
+        />
+      </Panel>
       <div className="grid min-w-0 gap-6 md:grid-cols-2">
         <Panel className="flex min-w-0 flex-col gap-3">
           <MonthBars months={months} through={6} />

@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { SEED_PASSWORD, SEED_USERS } from "../scripts/lib/local-app.ts";
+import { recently } from "./clock.ts";
 import { clearIdeas, signIn as signInAnywhere, smallTargets } from "./helpers";
 
 const user = SEED_USERS[0];
@@ -11,6 +12,9 @@ async function signIn(page: Page) {
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
 }
+
+// The workspace's own zone, so a print seeded a minute ago is in this day and this year for the browser too.
+test.use({ timezoneId: "Europe/Stockholm" });
 
 // Leave nothing behind: other specs (the week, the journal) count every build on this server.
 test.afterEach(async ({ page }) => {
@@ -34,7 +38,7 @@ test("opens the year from the journal and says what fixed a failure", async ({ p
         outcome,
         failureTags,
         settings: settings(bed),
-        printedAt: Date.now() - ago * 60_000,
+        printedAt: recently(ago * 60_000),
       },
     });
     expect(response.ok()).toBe(true);
@@ -151,4 +155,53 @@ test("phones: a material row on the year is one 44 px tap, not just the name", {
     return points.map(([x, y]) => document.elementFromPoint(x, y)?.closest("a") === link);
   });
   expect(hits).toEqual([true, true, true]);
+});
+
+// The turn into 2026, not the coming one: the server takes no print from its own future, and this stays in the past.
+test("on January 1 the year opens on the one just ended, and steps to the new one and back", { tag: "@phone" }, async ({
+  page,
+}) => {
+  await signInAnywhere(page);
+  await clearIdeas(page);
+  const headers = { Origin: new URL(page.url()).origin };
+  const id = crypto.randomUUID();
+  await page.request.post("/api/items", { headers, data: { id, title: "New Year cube", stage: "building" } });
+  const print = async (at: string) => {
+    const response = await page.request.post(`/api/items/${id}/attempts`, {
+      headers,
+      data: { id: crypto.randomUUID(), outcome: "success", printedAt: Date.parse(at) },
+    });
+    expect(response.ok()).toBe(true);
+  };
+  await print("2025-11-28T12:00:00+01:00");
+  await print("2025-12-31T23:55:00+01:00");
+  await page.clock.setFixedTime(new Date("2026-01-01T00:10:00+01:00"));
+
+  const title = (name: string) => page.getByRole("heading", { level: 1, name, exact: true });
+  const months = page.getByRole("list", { name: "Prints by month" }).locator("li");
+  const steps = page.getByRole("navigation", { name: "Years" });
+  // Nothing printed in 2026 yet: the page is 2025, finished, and there is nowhere to step to.
+  await page.goto("/year");
+  await expect(title("2025")).toBeVisible();
+  await expect(months).toHaveCount(12);
+  await expect(steps).toHaveCount(0);
+  // Asked for by name, as the Journal's January heading does, the empty new year still opens on 2025.
+  await page.goto("/year?year=2026");
+  await expect(title("2025")).toBeVisible();
+
+  await print("2026-01-01T00:05:00+01:00");
+  // A few minutes later, so the saved copy of the builds is old enough to be asked for again.
+  await page.clock.setFixedTime(new Date("2026-01-01T00:20:00+01:00"));
+  await page.goto("/year");
+  await expect(title("2026 so far")).toBeVisible();
+  await expect(steps.getByRole("button", { name: "Next" })).toHaveCount(0);
+  await steps.getByRole("button", { name: "Previous" }).click();
+  await expect(title("2025")).toBeVisible();
+  await expect(steps.getByRole("button", { name: "Previous" })).toHaveCount(0);
+  await steps.getByRole("button", { name: "Next" }).click();
+  await expect(title("2026 so far")).toBeVisible();
+  await page.keyboard.press("ArrowLeft");
+  await expect(title("2025")).toBeVisible();
+  await page.keyboard.press("ArrowRight");
+  await expect(title("2026 so far")).toBeVisible();
 });

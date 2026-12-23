@@ -28,10 +28,15 @@ export const LATELY_ENTRIES = 3;
  */
 export function Lately({ label, summary, entries, items, people, via }: LatelyProps) {
   if (!entries.length && !summary) return null;
+  // In a month's first days the newest entries are still the month before's: those rows say their date, not just a
+  // time of day, and with nothing from this month at all the block isn't headed with it.
+  const today = new Date();
+  const monthStart = new Date(today.getFullYear(), today.getMonth(), 1).getTime();
+  const earlierOnly = summary === "" && entries.every((entry) => entry.at < monthStart);
   return (
     <Section
       id="today-lately"
-      title={label}
+      title={earlierOnly ? "Lately" : label}
       size="overline"
       aside={
         <Link
@@ -62,7 +67,7 @@ export function Lately({ label, summary, entries, items, people, via }: LatelyPr
                 item={item}
                 person={people.get((attempt ? creditedTo(attempt) : entry.by) ?? "")}
                 via={via(entry.via)}
-                when="time"
+                when={entry.at < monthStart ? "date" : "time"}
                 compact
               />
             </div>
