@@ -382,9 +382,10 @@ function Build({ item }: { item: ItemView }) {
   const [asked, setAsked] = useState<readonly string[]>([]);
   const newlyAsking = story.filter((attempt) => asksWhichBuild(item, attempt) && !asked.includes(attempt.id));
   if (newlyAsking.length) setAsked([...asked, ...newlyAsking.map((attempt) => attempt.id)]);
-  const shownStory = folds
-    ? story.filter((attempt, index) => index < SHOWN_ATTEMPTS || asked.includes(attempt.id))
-    : story;
+  const inView = story.map((attempt, index) => !folds || index < SHOWN_ATTEMPTS || asked.includes(attempt.id));
+  // One alone in a gap is drawn as its row: a line in its place would say less in nearly the same room.
+  const alone = (index: number) => inView[index - 1] !== false && inView[index + 1] !== false;
+  const shownStory = story.filter((_, index) => inView[index] || alone(index));
   // Only a picked attempt that is folded away unfolds the story: one on screen already leaves it as it is.
   if (folds && !newlyAsking.length && selectedIndex >= 0 && !shownStory.some((attempt) => attempt.id === selected))
     setShowEarlier(true);
@@ -1062,14 +1063,12 @@ function Build({ item }: { item: ItemView }) {
                             .flatMap((entry, index) => {
                               // The one that asks keeps its place in the story: a line for what is folded above it.
                               const above = foldedAbove(index);
-                              const [newest, oldest] = [above[0], above.at(-1)];
-                              return newest && oldest
+                              const [newest] = above;
+                              return newest
                                 ? [
                                     <li key={`folded-${newest.id}`} className="list-none">
                                       <FoldedAttempts between onOpen={() => setShowEarlier(true)}>
-                                        {newest === oldest
-                                          ? `Attempt ${newest.number}`
-                                          : `Attempts ${oldest.number}–${newest.number}`}
+                                        {above.length} attempts between
                                       </FoldedAttempts>
                                     </li>,
                                     entry,
@@ -1081,9 +1080,7 @@ function Build({ item }: { item: ItemView }) {
                     )}
 
                     {foldedLast > 0 && (
-                      <FoldedAttempts onOpen={() => setShowEarlier(true)}>
-                        {foldedLast} earlier {foldedLast === 1 ? "attempt" : "attempts"}
-                      </FoldedAttempts>
+                      <FoldedAttempts onOpen={() => setShowEarlier(true)}>{foldedLast} earlier attempts</FoldedAttempts>
                     )}
                     <div className="text-small text-ink-faint mt-1 flex items-center gap-3 pl-0.5">
                       <span className="bg-ink/10 flex size-3 items-center justify-center rounded-full" aria-hidden />

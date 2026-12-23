@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 import { SEED_USERS } from "../scripts/lib/local-app.ts";
 import { middayZone } from "./clock.ts";
@@ -774,6 +775,61 @@ test("a long build that still asks keeps its question in view: only the prints b
   await expect(asked.getByRole("button", { name: "Which build?" })).toHaveCount(0);
   await expect(asked).toBeVisible();
   await expect(list.locator("[data-attempt-id]")).toHaveCount(4);
-  await list.getByRole("button", { name: "Attempts 2–4" }).click();
+  await list.getByRole("button", { name: "3 attempts between" }).click();
   await expect(list.locator("[data-attempt-id]")).toHaveCount(7);
+});
+
+test("one attempt alone beside the print that asks keeps its row, and a reprint's frame stays small while that print's leads", {
+  tag: "@phone",
+}, async ({ page }) => {
+  const headers = { Origin: origin(page) };
+  const asks = await bridgeFiles(page, "Party_sash_2027x");
+  // Two older tries, a person's: the print that asks is attempt 3 of what will be seven.
+  for (const days of [3, 2])
+    await page.request.post(`/api/items/${asks.ownId}/attempts`, {
+      headers,
+      data: { id: crypto.randomUUID(), outcome: "partial", printedAt: Date.now() - days * DAYS },
+    });
+  const reprints = [];
+  for (let n = 0; n < 4; n++) reprints.push(await bridgeFiles(page, "Party_sash_2027x"));
+  const newest = reprints[3];
+  if (!newest) throw new Error("Four reprints");
+  expect(newest.itemId).toBe(asks.ownId);
+  const picture = { name: "frame.jpg", mimeType: "image/jpeg", buffer: readFileSync("e2e/fixtures/tugboat.jpg") };
+  const bridge = { ...headers, Authorization: `Bearer ${await bridgeToken(page)}` };
+  // A person's photo leads the page; each of the two prints has the printer's frame.
+  for (const [as, attemptId] of [
+    [headers, null],
+    [bridge, asks.attemptId],
+    [bridge, reprints[1]?.attemptId],
+  ] as const) {
+    const sent = await page.request.put(`/api/items/${asks.ownId}/photos/${crypto.randomUUID()}`, {
+      headers: as,
+      multipart: {
+        width: "1600",
+        height: "900",
+        color: "#4b453c",
+        ...(attemptId ? { attemptId } : {}),
+        large: picture,
+        thumb: picture,
+      },
+    });
+    expect(sent.ok()).toBe(true);
+  }
+
+  await page.goto(`/builds/${asks.ownId}`);
+  const list = page.getByRole("list", { name: "Attempts, newest first" });
+  await expect(list.getByRole("heading", { name: "Attempt 4" })).toBeVisible();
+  await expect(list.locator("[data-attempt-id]")).toHaveCount(5);
+  await expect(page.getByRole("button", { name: "2 earlier attempts" })).toBeVisible();
+
+  const widthOf = async (attemptId = "") =>
+    (await list.locator(`[data-attempt-id="${attemptId}"] [data-photo-id]`).boundingBox())?.width ?? 0;
+  expect(await widthOf(reprints[1]?.attemptId)).toBeLessThan(100);
+  expect(await widthOf(asks.attemptId)).toBeGreaterThan(200);
+  await expect(
+    list
+      .locator(`[data-attempt-id="${newest.attemptId}"]`)
+      .getByText("Same print as attempt 3. It moves with that one."),
+  ).toBeVisible();
 });

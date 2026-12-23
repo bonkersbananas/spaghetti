@@ -279,7 +279,7 @@ export function WhichBuildLine({
   reprints = 0,
 }: WhichBuildLineProps) {
   const goWith = reprints ? (
-    <span>{reprints === 1 ? "Its reprint goes with it" : `Its ${reprints} reprints go with it`}</span>
+    <span>{reprints === 1 ? "Its reprint goes with it." : `Its ${reprints} reprints go with it.`}</span>
   ) : null;
   const icon = glyph ? PrinterIcon : undefined;
   // The magnifier only where the sheet opens on a field to search in (the desktop's).

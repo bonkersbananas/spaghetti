@@ -146,7 +146,12 @@ export const AttemptEntry = forwardRef<HTMLLIElement, AttemptEntryProps>(functio
   const filaments = attempt.settings.filaments ?? [];
   const isDesktop = useIsDesktop();
   const holdsHero = !!heroId && photos.some((photo) => photo.id === heroId);
-  const thumbsOnly = holdsHero && (isDesktop || photos.length === 1);
+  // The same print as an earlier attempt, with only the printer's frame of it: nothing new to see large. The print that
+  // asks which build it is has no such reason, and leads with its picture.
+  const reprintFrames =
+    !!attempt.print?.reasons.some((reason) => reason.kind === "printed" && (reason.own || reason.exact)) &&
+    photos.every((photo) => photo.fromPrinter);
+  const thumbsOnly = reprintFrames || (holdsHero && (isDesktop || photos.length === 1));
   // On a phone the hero is far up the page: lead with a photo it isn't showing.
   const other = holdsHero && !thumbsOnly ? photos.find((photo) => photo.id !== heroId) : undefined;
   const [lead, ...rest] = other ? [other, ...photos.filter((photo) => photo !== other)] : photos;
@@ -286,7 +291,7 @@ export const AttemptEntry = forwardRef<HTMLLIElement, AttemptEntryProps>(functio
             {attempt.note && <p className="text-lead md:text-body text-ink break-words">{attempt.note}</p>}
 
             {thumbsOnly ? (
-              // The page already leads with one of these photos: here they are all thumbnails, each once.
+              // The page already leads with one of these photos, or it is a reprint's frame: all thumbnails here, each once.
               <div className="flex gap-2">
                 {photos.slice(0, 4).map((photo, index) => (
                   <EntryPhoto
