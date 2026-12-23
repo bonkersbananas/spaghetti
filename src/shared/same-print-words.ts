@@ -5,7 +5,8 @@
 import { dateFormat } from "./date-format.ts";
 
 const clock = (time: number) => dateFormat({ hour: "numeric", minute: "2-digit" }).format(time);
-const weekday = (time: number) => dateFormat({ weekday: "short", day: "numeric" }).format(time);
+/** "Wed 7": put together here, as English asked for the two together writes "7 Wed". */
+const weekday = (time: number) => `${dateFormat({ weekday: "short" }).format(time)} ${new Date(time).getDate()}`;
 const dayOf = (time: number) => new Date(time).toDateString();
 
 /** "And 5 more today, the same print": the group's own span is said, as other prints of the run may be outside it. */

@@ -20,8 +20,8 @@ describe("runCaptions", () => {
 
   it("is the day under a week, with the time where two share one, the card's own print counted", () => {
     const [shared, alone] = runCaptions([at(7, 9), at(5, 9)], at(7, 10), "week");
-    expect(shared).toMatchObject({ day: expect.stringContaining("7"), time: expect.stringContaining("05") });
-    expect(alone?.day).toContain("5");
+    expect(shared).toMatchObject({ day: "Wed 7", time: expect.stringContaining("05") });
+    expect(alone?.day).toBe("Mon 5");
     expect(alone?.time).toBeUndefined();
   });
 });
