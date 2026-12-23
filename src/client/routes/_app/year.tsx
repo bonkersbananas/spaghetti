@@ -58,22 +58,30 @@ function Year() {
     for (const other of [previous, next]) if (other !== undefined) void queryClient.prefetchQuery(insightsQuery(other));
   }, [loaded, queryClient, previous, next]);
 
+  // In the header on a laptop, where it takes no room from the pictures; a row of its own under it on a phone.
+  const steps = (className: string) =>
+    (goPrevious || goNext) && (
+      <StepNav
+        label="Years"
+        at={year}
+        previous={goPrevious}
+        next={goNext}
+        previousText={{ label: String(previous), name: `Previous year, ${previous}` }}
+        nextText={{ label: String(next), name: `Next year, ${next}` }}
+        previousShortcut="yearPrevious"
+        nextShortcut="yearNext"
+        className={className}
+      />
+    );
+
   return (
     <>
       <PageHeader
         title={undecided ? "The year" : `${year}${year === current ? " so far" : ""}`}
         subtitle="What the prints add up to, and what helped."
+        actions={steps("[&>span]:hidden")}
       />
-      {(goPrevious || goNext) && (
-        <StepNav
-          label="Years"
-          previous={goPrevious}
-          next={goNext}
-          previousShortcut="yearPrevious"
-          nextShortcut="yearNext"
-          className="mb-10 md:mb-12"
-        />
-      )}
+      {steps("mb-10 md:hidden")}
       {!data ? (
         <div className="flex flex-col gap-8" aria-hidden>
           <Skeleton className="h-16 w-72 max-w-full" />
@@ -109,17 +117,23 @@ function Story({ insights, finished }: { insights: Insights; finished: boolean }
         className="flex flex-row flex-wrap items-end gap-x-8 gap-y-5 md:gap-16 lg:col-span-2"
       >
         <Figure value={String(insights.prints)} words={insights.prints === 1 ? "print" : "prints"} />
-        <Figure value={`${percent(insights)}%`} words="worked" tone="basil" dot="success" />
-        <p className="text-lead text-ink-soft w-full text-balance">
-          <Link to="/journal" search={{ outcome: "partial" }} className={sentenceLink}>
-            <Count outcome="partial" count={outcomes.partial} /> came out {OUTCOME_LABELS.partial.toLowerCase()}
-          </Link>
-          , and{" "}
-          <Link to="/journal" search={{ outcome: "failed" }} className={sentenceLink}>
-            <Count outcome="failed" count={outcomes.failed} /> turned to spaghetti
-          </Link>
-          .
-        </p>
+        <Figure value={`${percent(insights)}%`} words="worked" tone={percent(insights) > 0 ? "basil" : undefined} />
+        {(outcomes.partial > 0 || outcomes.failed > 0) && (
+          <p className="text-lead text-ink-soft w-full text-balance">
+            {outcomes.partial > 0 && (
+              <Link to="/journal" search={{ outcome: "partial" }} className={sentenceLink}>
+                <Count outcome="partial" count={outcomes.partial} /> came out {OUTCOME_LABELS.partial.toLowerCase()}
+              </Link>
+            )}
+            {outcomes.partial > 0 && outcomes.failed > 0 && ", and "}
+            {outcomes.failed > 0 && (
+              <Link to="/journal" search={{ outcome: "failed" }} className={sentenceLink}>
+                <Count outcome="failed" count={outcomes.failed} /> turned to spaghetti
+              </Link>
+            )}
+            .
+          </p>
+        )}
       </section>
 
       {insights.made.length > 0 && (
@@ -132,7 +146,7 @@ function Story({ insights, finished }: { insights: Insights; finished: boolean }
       )}
 
       <Section id="by-month" title="Prints by month" size="overline" className="lg:col-span-2 lg:row-start-2">
-        <MonthBars months={insights.months} through={through} whole={finished} />
+        <MonthBars months={insights.months} through={through} />
       </Section>
 
       <div className="contents lg:col-start-1 lg:row-start-3 lg:flex lg:flex-col lg:gap-16">
@@ -253,16 +267,13 @@ function Count({ outcome, count }: { outcome: Outcome; count: number }) {
   );
 }
 
-function Figure({ value, words, tone, dot }: { value: string; words: string; tone?: "basil"; dot?: Outcome }) {
+function Figure({ value, words, tone }: { value: string; words: string; tone?: "basil" }) {
   return (
     <p className="flex items-baseline gap-3">
       <span className={`font-display tabular text-figure ${tone === "basil" ? "text-basil-ink" : "text-ink"}`}>
         {value}
       </span>
-      <span className="text-lead text-ink-soft">
-        {dot && <Dot outcome={dot} />}
-        {words}
-      </span>
+      <span className="text-lead text-ink-soft">{words}</span>
     </p>
   );
 }

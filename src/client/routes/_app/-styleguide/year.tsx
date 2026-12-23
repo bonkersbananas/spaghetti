@@ -28,8 +28,11 @@ export function YearSection() {
       <Panel>
         <StepNav
           label="Years"
+          at={2027}
           previous={() => {}}
           next={() => {}}
+          previousText={{ label: "2026", name: "Previous year, 2026" }}
+          nextText={{ label: "2028", name: "Next year, 2028" }}
           previousShortcut="yearPrevious"
           nextShortcut="yearNext"
         />

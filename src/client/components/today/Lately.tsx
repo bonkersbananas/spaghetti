@@ -32,7 +32,8 @@ export function Lately({ label, summary, entries, items, people, via }: LatelyPr
   // time of day, and with nothing from this month at all the block isn't headed with it.
   const today = new Date();
   const monthStart = new Date(today.getFullYear(), today.getMonth(), 1).getTime();
-  const earlierOnly = summary === "" && entries.every((entry) => entry.at < monthStart);
+  // Said by the entries alone, without waiting for the sentence, so the heading doesn't change under the eye.
+  const earlierOnly = !summary && entries.every((entry) => entry.at < monthStart);
   return (
     <Section
       id="today-lately"
@@ -47,7 +48,7 @@ export function Lately({ label, summary, entries, items, people, via }: LatelyPr
         </Link>
       }
       description={
-        summary === null ? (
+        summary === null && !earlierOnly ? (
           <Skeleton className="h-6 w-64 max-w-full" />
         ) : (
           summary && <p className="font-display text-title text-ink">{summary}</p>

@@ -227,11 +227,11 @@ function PaletteBody({ close, choose }: { close: () => void; choose: (run: () =>
       action(
         "go-/year",
         "Go to",
-        "Year so far",
+        "The year",
         CalendarIcon,
         () => void navigate({ to: "/year" }),
         undefined,
-        "go to open year review insights statistics success rate",
+        "go to open year review insights statistics success rate so far",
       ),
     );
     // The look back at a week: this one so far, and the one before.

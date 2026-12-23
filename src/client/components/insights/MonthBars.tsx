@@ -5,6 +5,8 @@ import { cn } from "@/lib/cn";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
+const MIN_PEAK = 5;
+
 const total = (bar: MonthBar) => bar.success + bar.partial + bar.failed;
 
 /** "March: 14 prints, 10 worked, 1 partly, 3 spaghetti". */
@@ -19,8 +21,6 @@ interface MonthBarsProps {
   months: MonthBar[];
   /** The month the year has reached: later ones are drawn as faint ticks, not zero-height bars. */
   through?: number;
-  /** A finished year: all twelve months, the empty ones before the first print too. */
-  whole?: boolean;
   className?: string;
 }
 
@@ -30,12 +30,13 @@ interface MonthBarsProps {
  * each month its count above its bar, and the figures under it say it all in words for
  * screen readers. Not interactive.
  */
-export function MonthBars({ months: all, through = 11, whole, className }: MonthBarsProps) {
-  // While the year runs, start at the first month with anything in it (but keep at least four months), so a year
-  // that began in July doesn't open with six empty bars.
+export function MonthBars({ months: all, through = 11, className }: MonthBarsProps) {
+  // Start at the first month with anything in it (but keep at least four months), so a year that
+  // began in July doesn't open with six empty bars.
   const first = all.findIndex((bar) => total(bar) > 0);
-  const months = first > 0 && !whole ? all.slice(Math.min(first, Math.max(0, all.length - 4))) : all;
-  const peak = Math.max(1, ...months.map(total));
+  const months = first > 0 ? all.slice(Math.min(first, Math.max(0, all.length - 4))) : all;
+  // Never less than this many prints to the full height: one print is a small bar, not as tall as a busy month.
+  const peak = Math.max(MIN_PEAK, ...months.map(total));
   const busiest = months.reduce(
     (best, bar) => (total(bar) > total(best) ? bar : best),
     months[0] ?? { month: 0, success: 0, partial: 0, failed: 0 },

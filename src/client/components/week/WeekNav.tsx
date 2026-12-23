@@ -9,6 +9,7 @@ export function WeekNav({ monday }: { monday: string }) {
   return (
     <StepNav
       label="Weeks"
+      at={monday}
       previous={() => go(addWeeks(monday, -1))}
       next={monday < mondayOf(Date.now()) ? () => go(addWeeks(monday, 1)) : undefined}
       previousShortcut="weekPrevious"

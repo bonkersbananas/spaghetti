@@ -183,7 +183,8 @@ test("on January 1 the year opens on the one just ended, and steps to the new on
   // Nothing printed in 2026 yet: the page is 2025, finished, and there is nowhere to step to.
   await page.goto("/year");
   await expect(title("2025")).toBeVisible();
-  await expect(months).toHaveCount(12);
+  // The chart starts at the first month with prints, four months at least.
+  await expect(months).toHaveCount(4);
   await expect(steps).toHaveCount(0);
   // Asked for by name, as the Journal's January heading does, the empty new year still opens on 2025.
   await page.goto("/year?year=2026");
@@ -194,14 +195,22 @@ test("on January 1 the year opens on the one just ended, and steps to the new on
   await page.clock.setFixedTime(new Date("2026-01-01T00:20:00+01:00"));
   await page.goto("/year");
   await expect(title("2026 so far")).toBeVisible();
-  await expect(steps.getByRole("button", { name: "Next" })).toHaveCount(0);
-  await steps.getByRole("button", { name: "Previous" }).click();
+  const back = steps.getByRole("button", { name: "Previous year, 2025" });
+  const forth = steps.getByRole("button", { name: "Next year, 2026" });
+  await expect(forth).toHaveCount(0);
+  // A button that its own press takes away hands the focus to the one that is left.
+  await back.click();
   await expect(title("2025")).toBeVisible();
-  await expect(steps.getByRole("button", { name: "Previous" })).toHaveCount(0);
-  await steps.getByRole("button", { name: "Next" }).click();
+  await expect(back).toHaveCount(0);
+  await expect(forth).toBeFocused();
+  await forth.click();
   await expect(title("2026 so far")).toBeVisible();
+  await expect(back).toBeFocused();
+  // The arrow keys move no focus.
+  await back.blur();
   await page.keyboard.press("ArrowLeft");
   await expect(title("2025")).toBeVisible();
+  await expect(forth).not.toBeFocused();
   await page.keyboard.press("ArrowRight");
   await expect(title("2026 so far")).toBeVisible();
 });
