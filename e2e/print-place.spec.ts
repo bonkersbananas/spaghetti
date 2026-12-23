@@ -84,7 +84,7 @@ async function buildKeeping(
 }
 
 /** What the bridge does when a print starts: a build of its own, then the attempt with what the printer said. */
-async function bridgeFiles(page: Page, name: string, plate = 1) {
+async function bridgeFiles(page: Page, name: string) {
   const headers = { Origin: origin(page), Authorization: `Bearer ${await bridgeToken(page)}` };
   const ownId = crypto.randomUUID();
   const attemptId = crypto.randomUUID();
@@ -96,7 +96,7 @@ async function bridgeFiles(page: Page, name: string, plate = 1) {
     data: {
       id: attemptId,
       printedAt: Date.now() - 5 * 60_000,
-      print: { name, gcodeFile: `Metadata/plate_${plate}.gcode`, plate, estimateMinutes: 40 },
+      print: { name, gcodeFile: "Metadata/plate_1.gcode", plate: 1, estimateMinutes: 40 },
     },
   });
   expect(filed.ok()).toBe(true);
@@ -792,7 +792,7 @@ test("one attempt alone beside the print that asks keeps its row, and a reprint'
     });
   const reprints = [];
   // The third is another plate of the file: another thing, so its frame leads.
-  for (const plate of [1, 1, 2, 1]) reprints.push(await bridgeFiles(page, "Party_sash_2027x", plate));
+  for (const plate of ["", "", "_plate_2", ""]) reprints.push(await bridgeFiles(page, `Party_sash_2027x${plate}`));
   const newest = reprints[3];
   if (!newest) throw new Error("Four reprints");
   expect(newest.itemId).toBe(asks.ownId);
@@ -823,7 +823,7 @@ test("one attempt alone beside the print that asks keeps its row, and a reprint'
   const list = page.getByRole("list", { name: "Attempts, newest first" });
   await expect(list.getByRole("heading", { name: "Attempt 4" })).toBeVisible();
   await expect(list.locator("[data-attempt-id]")).toHaveCount(5);
-  await expect(page.getByRole("button", { name: "2 earlier attempts" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "2 earlier attempts", exact: true })).toBeVisible();
 
   const widthOf = async (attemptId = "") =>
     (await list.locator(`[data-attempt-id="${attemptId}"] [data-photo-id]`).boundingBox())?.width ?? 0;
