@@ -7,7 +7,7 @@ import { Toaster } from "@/components/ui/Toast";
 import { useWhenIdle } from "@/lib/when-idle";
 
 const loadMotionFeatures = () => import("@/lib/motion-features").then((module) => module.default);
-const loadMotionMax = () => import("@/lib/motion-max").then((module) => module.default);
+const loadMotionMax = () => import("@/lib/motion-max").then((module) => module.loadMax());
 
 /**
  * Layout animations and drag, once the app is idle. A second LazyMotion registers the features for the whole app
