@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
 import { boxes, withoutWords } from "./box";
 import { cachedItem } from "./items";
 import { forgetLanded, keptId, sentId, subscribeKept, waitingWords } from "./kept-ids";
-import { saveParts } from "./parts";
+import { isTakenOff, saveParts } from "./parts";
 import { putBack, takeWaiting } from "./put-back";
 import { keepUnsent, unsent } from "./unsent";
 
@@ -65,7 +65,8 @@ export async function addPart(queryClient: QueryClient, itemId: string, typed: s
     await saveParts(queryClient, itemId, [{ id, name, quantity: 1 }]);
     sentId(id, true);
   } catch {
-    // saveParts has said so. Another page may have settled it first.
-    if (sentId(id, false)) putBack(field, fieldOf(itemId), id, name);
+    // saveParts has said so. Another page may have settled it first, and a part taken off meanwhile isn't wanted back.
+    const gone = isTakenOff(id);
+    if (sentId(id, gone) && !gone) putBack(field, fieldOf(itemId), id, name);
   }
 }

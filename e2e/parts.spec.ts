@@ -202,14 +202,15 @@ test("takes parts from the slicer file, and preselects a plate's parts", async (
 // --- a part that can't be saved: its name isn't lost (docs/decisions/0083) ---------------------------------------
 
 const saves = (page: Page, id: string) => ({
-  /** Every save of parts waits, then is refused, until `stop()`. */
-  async refuse() {
+  /** Every save of parts (or of the part `name` alone) waits, then is refused, until `stop()`. */
+  async refuse(name?: string) {
     let refuse = () => {};
     const gate = new Promise<void>((resolve) => {
       refuse = resolve;
     });
     const url = `**/api/items/${id}/parts`;
     await page.route(url, async (route) => {
+      if (name && !route.request().postData()?.includes(name)) return route.fallback();
       await gate;
       await route.fulfill({ status: 400, json: { error: { code: "invalid", message: "No." } } });
     });
@@ -268,9 +269,7 @@ test("a part whose save landed but lost its answer is one part when it is added 
   const id = await makeBuild(page, "Parts test lost answer");
   await page.goto(`/builds/${id}`);
   // The feed is silent: the build isn't asked for again before the name is sent again.
-  await page.route("**/api/changes*", (route) =>
-    route.fulfill({ json: { changes: [], cursor: 1, more: false, reset: false } }),
-  );
+  await silentFeed(page);
   await page.getByRole("button", { name: "Add parts" }).click();
   const lost = await loseAnswer(page, `**/api/items/${id}/parts`, { method: "PUT" });
   await newPartField(page).fill("Hull half");
@@ -287,4 +286,78 @@ test("a part whose save landed but lost its answer is one part when it is added 
   await expect(newPartField(page)).toHaveValue("");
   await expect(page.getByRole("textbox", { name: "Name of Hull half" })).toBeVisible();
   await expect.poll(async () => (await getItem(page, id)).parts.length).toBe(1);
+});
+
+test("a part taken off while its save is on its way doesn't come back in the field when that fails", async ({
+  page,
+}) => {
+  const id = await makeBuild(page, "Parts test taken off");
+  await page.goto(`/builds/${id}`);
+  await page.getByRole("button", { name: "Add parts" }).click();
+  const save = await saves(page, id).refuse();
+  await newPartField(page).fill("Hull half");
+  await newPartField(page).press("Enter");
+  const taken = page.waitForResponse((response) => response.request().method() === "DELETE");
+  await page.getByRole("button", { name: "Remove Hull half" }).click();
+  await expect(page.getByText("Hull half removed")).toBeVisible();
+  save.refuse();
+  // It goes after the add, and finds nothing to remove: that is what was asked.
+  expect((await taken).status()).toBe(404);
+  await newPartField(page).focus();
+  await newPartField(page).blur();
+  await expect(newPartField(page)).toHaveValue("");
+  await expect(page.getByRole("textbox", { name: "Name of Hull half" })).toHaveCount(0);
+  await expect(page.getByText(/^Couldn't/)).toHaveCount(0);
+  // Its Undo brings it back, as ever.
+  await save.stop();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByRole("textbox", { name: "Name of Hull half" })).toBeVisible();
+  await expect.poll(async () => (await getItem(page, id)).parts.length).toBe(1);
+});
+
+/** The feed says nothing, so the build isn't asked for again, until the returned `speak()`. */
+async function silentFeed(page: Page) {
+  const url = "**/api/changes*";
+  await page.route(url, (route) => route.fulfill({ json: { changes: [], cursor: 1, more: false, reset: false } }));
+  return async () => {
+    await page.unroute(url);
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  };
+}
+
+test("a part that can't be saved takes no other part with it", async ({ page }) => {
+  const id = await makeBuild(page, "Parts test two at once");
+  await silentFeed(page);
+  await page.goto(`/builds/${id}`);
+  await page.getByRole("button", { name: "Add parts" }).click();
+  const save = await saves(page, id).refuse("Hull half");
+  await newPartField(page).fill("Hull half");
+  await newPartField(page).press("Enter");
+  await expect(page.getByRole("textbox", { name: "Name of Hull half" })).toBeVisible();
+  await newPartField(page).fill("Deck");
+  const saved = page.waitForResponse((response) => response.request().method() === "PUT" && response.ok());
+  await newPartField(page).press("Enter");
+  await saved;
+  save.refuse();
+  await expect(page.getByText("Couldn't save that part")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Name of Hull half" })).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Name of Deck" })).toBeVisible();
+});
+
+test("a name back in the field leaves it once the build shows its part was saved", async ({ page }) => {
+  const id = await makeBuild(page, "Parts test landed");
+  const speak = await silentFeed(page);
+  await page.goto(`/builds/${id}`);
+  await page.getByRole("button", { name: "Add parts" }).click();
+  const lost = await loseAnswer(page, `**/api/items/${id}/parts`, { method: "PUT" });
+  await newPartField(page).fill("Hull half");
+  const back = page.waitForResponse((response) => response.url().endsWith("/api/health"));
+  await newPartField(page).press("Enter");
+  await lost.landed(2);
+  await newPartField(page).blur();
+  await expect(newPartField(page)).toHaveValue("Hull half");
+  await back;
+  await speak();
+  await expect(page.getByRole("textbox", { name: "Name of Hull half" })).toBeVisible();
+  await expect(newPartField(page)).toHaveValue("");
 });
