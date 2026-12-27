@@ -177,6 +177,36 @@ for (const first of ["the tick", "the list"] as const)
     await expect(row(page, "To buy", name)).toHaveCount(1);
   });
 
+test("a line that never went, ticked off and back before the tick's refusal comes, stays to buy", async ({ page }) => {
+  const id = tag();
+  const [ahead, name] = [`Ahead ${id}`, `Nozzle ${id}`];
+  await page.goto("/shopping");
+  const held = await holdAnswer(page, LIST, { method: "POST" });
+  await add(page, ahead);
+  await held.landed;
+  await add(page, name);
+  await expect(row(page, "To buy", name)).toBeVisible();
+  await page.goto("about:blank");
+  await held.lose();
+  const release = await holdReads(page, LIST);
+  // The tick gets there before the line does: refused, and the refusal is slow to come back.
+  const tick = await holdAnswer(page, "**/api/shopping-items/*", { method: "PATCH" });
+  await page.goto("/shopping");
+  const box = page.getByRole("checkbox", { name: `Bought: ${name}` });
+  await box.click();
+  await tick.landed;
+  release();
+  await expect.poll(() => said(page, name)).toEqual([`${name}: to buy`]);
+  await expect(row(page, "Bought", name)).toBeVisible();
+  const unticked = page.waitForResponse((r) => r.request().method() === "PATCH" && r.ok());
+  await box.click();
+  await unticked;
+  await tick.release();
+  await page.waitForTimeout(800);
+  expect(await said(page, name)).toEqual([`${name}: to buy`]);
+  await expect(row(page, "To buy", name)).toHaveCount(1);
+});
+
 test("a comment edited on another device before the thread answers, its first words written again, is a new comment", async ({
   page,
 }) => {

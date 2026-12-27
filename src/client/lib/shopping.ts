@@ -546,9 +546,11 @@ export async function setBought(
       // The list sent it again meanwhile: the tick goes after it. (Under a new key: the old one holds the refusal.)
       const again = crypto.randomUUID();
       if (adding.has(item.id) || answeredAt.has(item.id)) {
-        if (latestTick.get(item.id) === call) keepTick(item.id, { bought, key: again });
+        const newest = () => latestTick.get(item.id) === call;
+        if (newest()) keepTick(item.id, { bought, key: again });
         await afterAdd(item.id);
-        return send(again);
+        // Ticked the other way meanwhile: that newer tick is the one that counts.
+        return newest() ? send(again) : undefined;
       }
       const unsent = keptSend(item.id);
       if (!unsent || unsent.deleted) throw error;
