@@ -394,3 +394,35 @@ test("a part taken off as the connection goes stays off, and its Undo still adds
   await expect(page.getByRole("textbox", { name: "Name of Hull half" })).toBeVisible();
   await expect.poll(async () => (await getItem(page, id)).parts.length).toBe(1);
 });
+
+test("a part that shows again after its delete was lost says so when a change to it can't be saved", async ({
+  page,
+}) => {
+  const id = await makeBuild(page, "Parts test shows again");
+  const speak = await silentFeed(page);
+  await page.goto(`/builds/${id}`);
+  await page.getByRole("button", { name: "Add parts" }).click();
+  // The add lands and its answers are lost; the delete after it never gets there.
+  let deletes = 0;
+  const oneOff = `**/api/items/${id}/parts/*`;
+  await page.route(oneOff, async (route) => {
+    await route.abort("connectionreset");
+    deletes += 1;
+  });
+  const lost = await loseAnswer(page, `**/api/items/${id}/parts`, { method: "PUT" });
+  const back = page.waitForResponse((response) => response.url().endsWith("/api/health"));
+  await newPartField(page).fill("Hull half");
+  await newPartField(page).press("Enter");
+  await page.getByRole("button", { name: "Remove Hull half" }).click();
+  await lost.landed(2);
+  await expect.poll(() => deletes).toBe(2);
+  await lost.stop();
+  await page.unroute(oneOff);
+  await back;
+  await speak();
+  await expect(page.getByRole("textbox", { name: "Name of Hull half" })).toBeVisible();
+  const save = await saves(page, id).refuse();
+  save.refuse();
+  await page.getByRole("button", { name: "Hull half, needed: one more" }).click();
+  await expect(page.getByText("Couldn't save that part")).toBeVisible();
+});

@@ -23,7 +23,7 @@ const sorted = (parts: Part[]) =>
 
 /** The new parts on their way to the server: taking one off goes after its add, which would bring it back. */
 const adding = new Map<string, Promise<unknown>>();
-/** Parts taken off on this page (and not brought back). */
+/** Parts being taken off on this page, until the server has answered: one that shows again after that is like any other. */
 const takenOff = new Set<string>();
 export const isTakenOff = (id: string) => takenOff.has(id);
 
@@ -113,17 +113,16 @@ export function removePart(queryClient: QueryClient, itemId: string, part: Part)
         couldnt(error, `Couldn't remove ${part.name}`);
         return true;
       }
-      takenOff.delete(part.id);
       patchCachedItem(queryClient, itemId, (item) => ({ ...item, parts: sorted([...item.parts, part]) }));
       couldnt(error, `Couldn't remove ${part.name}`, "It's back where it was.");
       return false;
     },
   );
+  void removed.then(() => takenOff.delete(part.id));
   toast.undo(`${part.name} removed`, {
     description: "Attempts that printed it keep their counts.",
     onUndo: async () => {
       if (!(await removed)) return;
-      takenOff.delete(part.id);
       patchCachedItem(queryClient, itemId, (item) => ({ ...item, parts: sorted([...item.parts, part]) }));
       try {
         await api<ItemResponse>(`/items/${itemId}/parts`, {
