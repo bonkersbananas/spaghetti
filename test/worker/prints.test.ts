@@ -1321,7 +1321,7 @@ describe("an identical reprint joins the printer's build for the print it repeat
     expect(await attemptsIn(planter)).toContain(second.attemptId);
   });
 
-  it("asks when two builds of the printer's still ask for a print of that name: there is no telling them apart", async () => {
+  it("joins the oldest when two builds of the printer's still ask for a print of that name (decision 0108)", async () => {
     const a = await bridgePrints("Haarreif_2027");
     // Long ago, so the second print asks for a build of its own instead of joining; then both are recent.
     await env.DB.prepare("UPDATE attempts SET printed_at = ? WHERE id = ?")
@@ -1333,8 +1333,10 @@ describe("an identical reprint joins the printer's build for the print it repeat
       .bind(Date.now() - 3 * 24 * 60 * 60_000, a.attemptId)
       .run();
     const c = await bridgePrints("Haarreif_2027");
-    expect(c.attempt.itemId).toBe(c.ownId);
-    expect(c.attempt.print).toMatchObject({ placed: "new", asking: true });
+    expect(c.attempt.itemId).toBe(a.ownId);
+    expect(c.attempt.print).toMatchObject({ placed: "matched", asking: false });
+    expect(await askingIn(a.ownId)).toEqual([a.attemptId]);
+    expect(await askingIn(b.ownId)).toEqual([b.attemptId]);
   });
 
   it("never files a reprint into a build a person has not placed when that is a different build from the printer's own", async () => {
