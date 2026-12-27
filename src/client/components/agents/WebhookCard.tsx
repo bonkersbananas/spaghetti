@@ -1,4 +1,4 @@
-import { relativeTime } from "@shared/time";
+import { inlineTime, relativeTime } from "@shared/time";
 import type { DeliveryInfo, WebhookInfo } from "@shared/webhooks";
 import { WEBHOOK_KIND_LABELS } from "@shared/webhooks";
 import { Button } from "@/components/ui/Button";
@@ -167,13 +167,11 @@ export function WebhookCard({
         {failing ? (
           <span>
             {webhook.lastError ?? "No answer."}
-            {webhook.lastErrorAt ? ` Gave up ${relativeTime(webhook.lastErrorAt, now).toLowerCase()}.` : ""}
+            {webhook.lastErrorAt ? ` Gave up ${inlineTime(webhook.lastErrorAt, now)}.` : ""}
           </span>
         ) : (
           <span className="text-ink-faint">
-            {webhook.lastDeliveredAt
-              ? `Last delivery ${relativeTime(webhook.lastDeliveredAt, now).toLowerCase()}`
-              : "Nothing sent yet"}
+            {webhook.lastDeliveredAt ? `Last delivery ${inlineTime(webhook.lastDeliveredAt, now)}` : "Nothing sent yet"}
           </span>
         )}
       </p>

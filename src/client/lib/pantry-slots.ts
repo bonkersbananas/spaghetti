@@ -40,12 +40,35 @@ export function patchSlots(
   patchSpools(queryClient, (spools) => spools.map((spool) => ({ ...spool, slot: bySpool.get(spool.id) ?? null })));
 }
 
+/** Slot writes still on their way to the server, and whether to ask for the AMS and the spools again after the last. */
+let writing = 0;
+let askAgain = false;
+
 /**
- * A query that was still on its way when a write changed what it holds answers with the world as it was before: ask
- * again once the write has settled, so what stays on screen is what the server has.
+ * A read of the AMS or the spools asked for before a write (the change feed, coming back to the tab) answers with the
+ * world as it was before it, and would put that back over the write: one that has something on screen already is called
+ * off, and asked again once the writes have settled. One whose first answer is still awaited is let through (called
+ * off, its screen would wait for nothing), and asked again too.
  */
-function askAgainIfMissing(queryClient: QueryClient, missing: boolean) {
-  if (!missing) return;
+function callOffReads(queryClient: QueryClient) {
+  for (const { queryKey } of [printerQuery, spoolsQuery]) {
+    const state = queryClient.getQueryState<unknown>(queryKey);
+    if (state?.data === undefined) askAgain = true;
+    else if (state.fetchStatus !== "idle") {
+      askAgain = true;
+      void queryClient.cancelQueries({ queryKey, exact: true });
+    }
+  }
+}
+
+/** A slot write is over: after the last one, what stays on screen is what the server has. */
+function settled(queryClient: QueryClient) {
+  writing -= 1;
+  // A read asked for while a write was on its way may be from before it too.
+  if ([printerQuery, spoolsQuery].some(({ queryKey }) => queryClient.isFetching({ queryKey, exact: true })))
+    askAgain = true;
+  if (writing || !askAgain) return;
+  askAgain = false;
   void queryClient.invalidateQueries({ queryKey: printerQuery.queryKey });
   void queryClient.invalidateQueries({ queryKey: spoolsQuery.queryKey });
 }
@@ -70,7 +93,8 @@ export async function loadSlot(
   swap?: { slot: string; spoolId: string },
 ) {
   const noAms = !queryClient.getQueryData(printerQuery.queryKey);
-  const cameEarly = !queryClient.getQueryData(printerQuery.queryKey) || !queryClient.getQueryData(spoolsQuery.queryKey);
+  writing += 1;
+  callOffReads(queryClient);
   const was = knownSlots(queryClient) ?? {};
   const wasIn = spoolId ? Object.entries(was).find(([, id]) => id === spoolId)?.[0] : undefined;
   patchSlots(queryClient, (slots) => {
@@ -86,7 +110,7 @@ export async function loadSlot(
       if (!(await addedWith)) throw new SpoolNotAdded();
       // The add's answer is the spool, not the AMS: ask for the AMS again, and for the spools (the add had seeded
       // their cache, so a list still on its way from before it would otherwise replace the new spool).
-      askAgainIfMissing(queryClient, true);
+      askAgain = true;
       return;
     }
     const saved = await api<PrinterResponse>(`/printer/slots/${slot}`, {
@@ -100,7 +124,8 @@ export async function loadSlot(
       printer ? { ...saved, setup: printer.setup, slots: untouched ? saved.slots : printer.slots } : saved,
     );
     patchSlots(queryClient, (slots) => slots);
-    askAgainIfMissing(queryClient, cameEarly);
+    // Something else moved the slots meanwhile (another write here, or a read from before this one): the server says.
+    if (!untouched) askAgain = true;
   } catch (error) {
     // Only this change is undone: the two slots it touched go back, whatever was done to the others meanwhile.
     patchSlots(queryClient, (slots) => {
@@ -110,9 +135,10 @@ export async function loadSlot(
       if (spoolId && wasIn) next[wasIn] = spoolId;
       return next;
     });
-    askAgainIfMissing(queryClient, cameEarly);
     // The add has said what went wrong already; no slot request was sent.
     if (!(error instanceof SpoolNotAdded)) couldnt(error, "Couldn't change the AMS", "It's back the way it was.");
+  } finally {
+    settled(queryClient);
   }
 }
 

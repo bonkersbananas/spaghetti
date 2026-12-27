@@ -435,29 +435,51 @@ test("taking a spool out of the printer keeps the keyboard on the spool's page",
   await expect(page.getByRole("button", { name: "Load it" })).toBeFocused();
 });
 
+/**
+ * Holds every GET of these addresses that reaches the server from now on, each with the answer the server gave at that
+ * moment, until `release`: the world as it was, arriving late (a phone on slow signal). GETs after it go through.
+ */
+async function holdReads(page: Page, ...paths: string[]) {
+  const read = new Map(paths.map((path) => [path, 0]));
+  const delivered: Promise<void>[] = [];
+  let open = false;
+  let release: () => void = () => {};
+  const held = new Promise<void>((done) => {
+    release = done;
+  });
+  for (const path of paths)
+    await page.route(`**${path}`, async (route) => {
+      if (open || route.request().method() !== "GET") return route.fallback();
+      const response = await route.fetch();
+      read.set(path, (read.get(path) ?? 0) + 1);
+      const handed = held.then(() => route.fulfill({ response }));
+      // A read the app called off has nobody to hand it to.
+      delivered.push(handed.catch(() => undefined));
+      await handed.catch(() => undefined);
+    });
+  return {
+    /** Every address was read at least once, so each has an old answer waiting. */
+    allRead: () => expect.poll(() => [...read.values()].every((count) => count > 0)).toBe(true),
+    release: async () => {
+      open = true;
+      release();
+      await Promise.all(delivered);
+    },
+  };
+}
+
 test("Take out holds when the AMS reaches the page after it, on the page and on the Printer screen", async ({
   page,
 }) => {
   const teal = await addSpoolByApi(page, { material: "PLA", colorName: "Teal", colorHex: "#2c8a87" });
   await page.request.put("/api/printer/slots/A1", { headers: { Origin: origin(page) }, data: { spoolId: teal } });
-  // The AMS answer is read from the server before Take out is pressed, and handed to the page after it: it is the
-  // world as it was (Teal in A1), arriving late (a phone on slow signal).
-  let releaseAms: () => void = () => {};
-  const amsHeld = new Promise<void>((done) => {
-    releaseAms = done;
-  });
+  // Ideas asks for the AMS once it is idle: leave it first, or its request is held in place of the spool page's.
+  await page.goto("about:blank");
+  // The AMS is read from the server before Take out is pressed, and handed to the page after it (Teal still in A1).
+  const ams = await holdReads(page, "/api/printer");
   let releaseWrite: () => void = () => {};
   const writeHeld = new Promise<void>((done) => {
     releaseWrite = done;
-  });
-  let asked = 0;
-  await page.route("**/api/printer", async (route) => {
-    if (route.request().method() !== "GET") return route.fallback();
-    asked += 1;
-    if (asked > 1) return route.fallback();
-    const response = await route.fetch();
-    await amsHeld;
-    await route.fulfill({ response });
   });
   // The write is held too, so the late AMS lands while it is in flight (before its answer).
   await page.route("**/api/printer/slots/A1", async (route) => {
@@ -467,10 +489,10 @@ test("Take out holds when the AMS reaches the page after it, on the page and on 
   });
   await page.goto(`/pantry/${teal}`);
   await expect(page.getByText("Loaded in A1")).toBeVisible();
-  await expect.poll(() => asked).toBe(1);
+  await ams.allRead();
   await page.getByRole("button", { name: "Take out", exact: true }).click();
   await expect(page.getByText("Not loaded")).toBeVisible();
-  releaseAms();
+  await ams.release();
   await page.waitForTimeout(300);
   await expect(page.getByText("Not loaded")).toBeVisible();
   releaseWrite();
@@ -480,6 +502,46 @@ test("Take out holds when the AMS reaches the page after it, on the page and on 
   await expect.poll(async () => (await (await page.request.get("/api/printer")).json()).slots).toEqual({});
   await page.goto("/printer");
   await expect(page.getByText("Teal")).toHaveCount(0);
+});
+
+test("Take out holds when the page was asking for the pantry again as it was pressed", async ({ page }) => {
+  const teal = await addSpoolByApi(page, { material: "PLA", colorName: "Teal", colorHex: "#2c8a87" });
+  await page.request.put("/api/printer/slots/A1", { headers: { Origin: origin(page) }, data: { spoolId: teal } });
+  const feedStarted = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/changes");
+  const amsArrived = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/printer");
+  await page.goto("/printer");
+  const bay = page.getByRole("button", { name: /^A1\b.*Teal/ });
+  await expect(bay).toBeVisible();
+  // To the spool's page without a reload, so the AMS and the spools are both here already.
+  await page.evaluate((path) => {
+    history.pushState(null, "", path);
+    dispatchEvent(new PopStateEvent("popstate"));
+  }, `/pantry/${teal}`);
+  await expect(page.getByText("Loaded in A1")).toBeVisible();
+  await Promise.all([feedStarted, amsArrived]);
+
+  // The other person adds a spool: the change feed has the page ask again, and those answers are slow.
+  const reads = await holdReads(page, "/api/printer", "/api/spools");
+  await addSpoolByApi(page, { material: "PETG", colorName: "Sunflower", colorHex: "#f0b323" });
+  await expect(async () => {
+    await page.evaluate(() => dispatchEvent(new Event("focus")));
+    await reads.allRead();
+  }).toPass();
+  // From here the feed says nothing more: its next word would put a wrong screen right, seconds later.
+  await page.route("**/api/changes?*", (route) => route.abort());
+
+  const written = page.waitForResponse((response) => response.request().method() === "PUT");
+  await page.getByRole("button", { name: "Take out", exact: true }).click();
+  await expect(page.getByText("Not loaded")).toBeVisible();
+  await written;
+  // Teal in A1, as it was when they were read.
+  await reads.release();
+  await page.waitForTimeout(500);
+  await expect(page.getByText("Not loaded")).toBeVisible();
+  await expect(page.getByText("Loaded in A1")).toHaveCount(0);
+  await page.goBack();
+  await expect(page.getByRole("button", { name: /^A1\b/ })).toBeVisible();
+  await expect(bay).toHaveCount(0);
 });
 
 test("running-low spools go on the shopping list in one tap, and only once", { tag: "@phone" }, async ({ page }) => {

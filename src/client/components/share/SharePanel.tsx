@@ -1,5 +1,6 @@
 import { dateFormat } from "@shared/date-format";
 import type { ShareKind } from "@shared/shares";
+import { needsYear } from "@shared/time";
 import { useQueryClient } from "@tanstack/react-query";
 import { type RefObject, useState } from "react";
 import { PopoverAnchor, PopoverPanel, PopoverRoot } from "@/components/ui/Popover";
@@ -23,7 +24,8 @@ interface SharePanelProps {
   anchor: RefObject<HTMLButtonElement | null>;
 }
 
-const since = (time: number) => `Since ${dateFormat({ day: "numeric", month: "short" }).format(time)}`;
+const since = (time: number) =>
+  `Since ${dateFormat({ day: "numeric", month: "short", ...(needsYear(time) ? { year: "numeric" } : {}) }).format(time)}`;
 
 /**
  * The share button's panel (lazy, decision 0075): a popover under the button on desktop, a sheet on phones, with the

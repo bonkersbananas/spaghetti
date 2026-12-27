@@ -1,5 +1,5 @@
 import { bridgeLine } from "@shared/bridge";
-import { relativeTime } from "@shared/time";
+import { inlineTime } from "@shared/time";
 import { useQuery } from "@tanstack/react-query";
 import { lazy, Suspense, useState } from "react";
 import { Button } from "@/components/ui/Button";
@@ -25,7 +25,7 @@ export function BridgeCard({ className }: { className?: string }) {
   const [open, setOpen] = useState(false);
   if (!printer.data) return null;
   const bridge = printer.data.bridge;
-  const { state, text } = bridgeLine(bridge, now, (time) => relativeTime(time, now));
+  const { state, text } = bridgeLine(bridge, now, (time) => inlineTime(time, now));
   const details = bridge
     ? [bridge.version && `Version ${bridge.version}`, bridge.platform].filter(Boolean).join(" · ")
     : "";

@@ -5,6 +5,8 @@ import { cn } from "@/lib/cn";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
+const MIN_PEAK = 5;
+
 const total = (bar: MonthBar) => bar.success + bar.partial + bar.failed;
 
 /** "March: 14 prints, 10 worked, 1 partly, 3 spaghetti". */
@@ -33,7 +35,8 @@ export function MonthBars({ months: all, through = 11, className }: MonthBarsPro
   // began in July doesn't open with six empty bars.
   const first = all.findIndex((bar) => total(bar) > 0);
   const months = first > 0 ? all.slice(Math.min(first, Math.max(0, all.length - 4))) : all;
-  const peak = Math.max(1, ...months.map(total));
+  // Never less than this many prints to the full height: one print is a small bar, not as tall as a busy month.
+  const peak = Math.max(MIN_PEAK, ...months.map(total));
   const busiest = months.reduce(
     (best, bar) => (total(bar) > total(best) ? bar : best),
     months[0] ?? { month: 0, success: 0, partial: 0, failed: 0 },

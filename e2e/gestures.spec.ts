@@ -95,12 +95,10 @@ test.describe("reordering rows with a finger on the drag handle", () => {
     await expect(handle("Soap dish")).toHaveAccessibleName(/at 1$/);
   });
 
-  test("a shopping row dragged by its handle takes its new place on the server", { tag: "@phone" }, async ({
-    page,
-  }) => {
-    // Names of their own: other specs leave "Glue stick …" rows on the shared list, and a prefix match would find several.
+  /** Three things of this test's own at the top of the list, and what tells their order on the server and their handles. */
+  async function threeThings(page: Page) {
     const unique = Math.random().toString(36).slice(2, 7);
-    const names = [`Glue stick ${unique}`, `Nozzle wipes ${unique}`, `Spare belt ${unique}`];
+    const names = [`Dragged tape ${unique}`, `Dragged wipes ${unique}`, `Dragged belt ${unique}`];
     for (const name of names) {
       const id = crypto.randomUUID();
       shopping.push(id);
@@ -110,24 +108,64 @@ test.describe("reordering rows with a finger on the drag handle", () => {
     }
     const order = async () => {
       const { shoppingItems } = (await (await page.request.get("/api/shopping-items")).json()) as {
-        shoppingItems: { id: string; boughtAt?: unknown; bought?: boolean }[];
+        shoppingItems: { id: string }[];
       };
       return shoppingItems.map((item) => shopping.indexOf(item.id)).filter((n) => n >= 0);
     };
     const before = await order();
     expect(before.length).toBe(3);
-    await page.goto("/shopping");
     const list = page.getByRole("list", { name: "To buy" });
-    const handle = (name: string) => list.getByRole("button", { name: new RegExp(`^Move ${name},`) });
-    await expect(handle(names[0] as string)).toBeVisible();
+    const handle = (index: number) => list.getByRole("button", { name: new RegExp(`^Move ${names[index]},`) });
+    const [first, middle, last] = before as [number, number, number];
+    return { order, handle, first, middle, last };
+  }
+
+  test("a shopping row dragged by its handle takes its new place on the server", { tag: "@phone" }, async ({
+    page,
+  }) => {
+    const { order, handle, first, middle, last } = await threeThings(page);
+    await page.goto("/shopping");
+    await expect(handle(first)).toBeVisible();
     await page.waitForTimeout(600);
-    const first = before[0] as number;
-    const last = before[2] as number;
-    const named = (index: number) => names[index] as string;
-    const from = await centre(handle(named(last)));
-    const to = await centre(handle(named(first)));
+    const from = await centre(handle(last));
+    const to = await centre(handle(first));
     await swipe(page, from, { x: to.x, y: to.y - 8 });
-    await expect.poll(order).toEqual([last, first, before[1]]);
+    await expect.poll(order).toEqual([last, first, middle]);
+  });
+
+  test("a row grabbed before the drag code has come lifts once it does", { tag: "@phone" }, async ({ page }) => {
+    const { order, handle, first, middle, last } = await threeThings(page);
+    // The app's idle load brings the drag code too: only the list's own request for it is in play here.
+    await page.route(/\/assets\/motion-max-[\w-]+\.js$/, (route) => route.abort());
+    let release: () => void = () => {};
+    const held = new Promise<void>((done) => {
+      release = done;
+    });
+    let asked = false;
+    await page.route(/\/assets\/drag-measure-[\w-]+\.js$/, async (route) => {
+      asked = true;
+      await held;
+      await route.continue();
+    });
+    await page.goto("/shopping");
+    await expect(handle(first)).toBeVisible();
+    await expect.poll(() => asked).toBe(true);
+    await page.waitForTimeout(600);
+    const from = await centre(handle(last));
+    const to = await centre(handle(first));
+    // The finger is down and has moved a little when the code arrives, and carries on from there.
+    const session = await swipe(page, from, { x: from.x, y: from.y - 10 }, { steps: 2, release: false });
+    const arrived = page.waitForResponse(/\/assets\/drag-measure-/);
+    release();
+    await (await arrived).finished();
+    await page.waitForTimeout(300);
+    for (let step = 1; step <= 12; step++) {
+      await touch(session, "touchMove", from.x, from.y - 10 + ((to.y - 8 - from.y + 10) * step) / 12);
+      await page.waitForTimeout(25);
+    }
+    await page.waitForTimeout(150);
+    await touch(session, "touchEnd");
+    await expect.poll(order).toEqual([last, first, middle]);
   });
 });
 

@@ -1,5 +1,5 @@
 import { type BridgeStatus, bridgeLine } from "@shared/bridge";
-import { relativeTime } from "@shared/time";
+import { inlineTime } from "@shared/time";
 import { useQuery } from "@tanstack/react-query";
 import { cn } from "@/lib/cn";
 import { printerQuery } from "@/lib/pantry-queries";
@@ -13,7 +13,7 @@ export const BRIDGE_DOCS = "https://github.com/bonkersbananas/spaghetti/blob/mai
  */
 export function BridgeLine({ status, className }: { status?: BridgeStatus | null; className?: string }) {
   const now = useNow();
-  const { state, text } = bridgeLine(status, now, (time) => relativeTime(time, now));
+  const { state, text } = bridgeLine(status, now, (time) => inlineTime(time, now));
   return (
     <p className={cn("text-small text-ink-faint mt-1 flex items-center gap-2", className)} data-bridge={state}>
       <span

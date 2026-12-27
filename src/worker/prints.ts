@@ -656,7 +656,7 @@ export async function fileThePrint(
   })();
   const candidates = await loadCandidates(db, [item.id], facts.startedAt);
   const unplaced = new Set(candidates.filter((one) => one.unplaced && !one.reopened).map((one) => one.id));
-  const placement = placePrint(scorePrint(facts, candidates), unplaced);
+  const placement = placePrint(scorePrint(facts, candidates), unplaced, candidates);
   const target =
     placement.kind === "match"
       ? await db

@@ -5,8 +5,19 @@ const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
 /**
+ * How long a date from another year can go without saying which: through one winter "24 Dec" can't be taken for any
+ * other December.
+ */
+const YEARLESS_DAYS = 90;
+
+/** Whether a date must be written with its year: another year's, and long enough ago to be taken for this one's. */
+export function needsYear(time: number, now = Date.now()): boolean {
+  return new Date(time).getFullYear() !== new Date(now).getFullYear() && Math.abs(now - time) >= YEARLESS_DAYS * DAY;
+}
+
+/**
  * Short, calm times for cards and detail: "Just now", "12 min ago",
- * "3 h ago", "Yesterday", "4 days ago", then a date ("12 Oct", "3 Mar 2025").
+ * "3 h ago", "Yesterday", "4 days ago", then a date ("12 Oct", "3 Mar 2025": see `needsYear`).
  */
 export function relativeTime(time: number, now = Date.now()): string {
   const diff = Math.max(0, now - time);
@@ -22,7 +33,7 @@ export function relativeTime(time: number, now = Date.now()): string {
   return dateFormat({
     day: "numeric",
     month: "short",
-    ...(date.getFullYear() !== today.getFullYear() ? { year: "numeric" } : {}),
+    ...(needsYear(time, now) ? { year: "numeric" } : {}),
   }).format(date);
 }
 
