@@ -1,0 +1,142 @@
+import { readFileSync } from "node:fs";
+import { expect, type Page, test } from "@playwright/test";
+import { holdAnswer } from "./fixtures/answer-lost";
+import { clearIdeas, signIn } from "./helpers";
+
+/**
+ * A page asks for its idea or build as it opens. A tap made before that answer comes (slow signal) is on screen at
+ * once, and the answer, read by the server before the tap reached it, must not take it back (lib/older-answers.ts).
+ */
+const DAY = 24 * 60 * 60 * 1000;
+const jpeg = readFileSync("e2e/fixtures/tugboat.jpg");
+const headers = (page: Page) => ({ Origin: new URL(page.url()).origin });
+const NEWS = "Renamed on the other phone";
+
+test.beforeEach(async ({ page }) => {
+  await signIn(page);
+  await clearIdeas(page);
+});
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await clearIdeas(page);
+});
+
+async function make(page: Page, fields: Record<string, unknown>, photos = 0) {
+  const id = crypto.randomUUID();
+  const data = { id, note: "", createdAt: Date.now() - 40 * DAY, ...fields };
+  expect((await page.request.post("/api/items", { headers: headers(page), data })).ok()).toBe(true);
+  for (let position = 0; position < photos; position++) {
+    const put = await page.request.put(`/api/items/${id}/photos/${crypto.randomUUID()}`, {
+      headers: headers(page),
+      multipart: {
+        width: "400",
+        height: "300",
+        color: "#8a7766",
+        position: String(position),
+        large: { name: "l.jpg", mimeType: "image/jpeg", buffer: jpeg },
+        thumb: { name: "t.jpg", mimeType: "image/jpeg", buffer: jpeg },
+      },
+    });
+    expect(put.ok()).toBe(true);
+  }
+  return id;
+}
+
+/**
+ * Opens the item from its list with the page's own GET answered by the server but held on its way back, does `write`
+ * and waits until the server has it, then lets the old answer in. The feed is silent, so nothing else puts right what
+ * that answer undoes. The other phone renamed the item before the GET: once the new title shows, the answer is in.
+ */
+async function writeBeforeTheAnswer(page: Page, id: string, write: () => Promise<unknown>, method: string) {
+  await page.route("**/api/changes*", (route) =>
+    route.fulfill({ json: { changes: [], cursor: 1, more: false, reset: false } }),
+  );
+  const { item } = await (await page.request.get(`/api/items/${id}`)).json();
+  const list = item.stage === "idea" ? "ideas" : "builds";
+  await page.goto(`/${list}`);
+  const card = page.locator(`main a[href="/${list}/${id}"]`).first();
+  await expect(card).toBeVisible();
+  await page.request.patch(`/api/items/${id}`, { headers: headers(page), data: { title: NEWS } });
+  const old = await holdAnswer(page, `**/api/items/${id}`, { method: "GET" });
+  await card.click();
+  await old.landed;
+  await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue(item.title);
+  const saved = page.waitForResponse((response) => response.request().method() === method && response.ok());
+  await write();
+  await saved;
+  await old.release();
+  await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue(NEWS);
+}
+
+test("a tag suggestion put away before the idea's answer comes stays away", async ({ page }) => {
+  await make(page, { title: "Spice rack", tags: ["Kitchen"] });
+  const id = await make(page, { title: "Jar lid", note: "Kitchen jar, 70 mm" });
+  await writeBeforeTheAnswer(page, id, () => page.getByRole("button", { name: "Not Kitchen" }).click(), "PUT");
+  await expect(page.getByRole("button", { name: "Add tag Kitchen, suggested" })).toHaveCount(0);
+});
+
+test("a tag taken off before the idea's answer comes stays off", async ({ page }) => {
+  const id = await make(page, { title: "Jar lid", tags: ["Kitchen"] });
+  await writeBeforeTheAnswer(page, id, () => page.getByRole("button", { name: "Take off Kitchen" }).click(), "DELETE");
+  await expect(page.getByRole("button", { name: "Take off Kitchen" })).toHaveCount(0);
+});
+
+test("a tag added before the idea's answer comes stays on", async ({ page }) => {
+  await make(page, { title: "Spice rack", tags: ["Kitchen"] });
+  const id = await make(page, { title: "Jar lid", note: "Kitchen jar, 70 mm" });
+  const offer = page.getByRole("button", { name: "Add tag Kitchen, suggested" });
+  await writeBeforeTheAnswer(page, id, () => offer.click(), "PUT");
+  await expect(page.getByRole("button", { name: "Take off Kitchen" })).toBeVisible();
+});
+
+test("Up next picked before the idea's answer comes stays picked", async ({ page }) => {
+  const id = await make(page, { title: "Jar lid" });
+  const chip = page.getByRole("button", { name: "Up next", pressed: false });
+  await writeBeforeTheAnswer(page, id, () => chip.click(), "PATCH");
+  await expect(page.getByRole("button", { name: "Up next", pressed: true })).toBeVisible();
+});
+
+test("a reaction given before the idea's answer comes stays", async ({ page }) => {
+  const id = await make(page, { title: "Jar lid" });
+  const give = async () => {
+    await page.getByRole("button", { name: "React to this idea" }).click();
+    await page.getByRole("group", { name: "Reactions" }).getByRole("button", { name: "🤌" }).click();
+  };
+  await writeBeforeTheAnswer(page, id, give, "PUT");
+  await expect(
+    page.getByRole("list", { name: "Reactions" }).getByRole("button", { name: /🤌, from You/ }),
+  ).toBeVisible();
+});
+
+test("a photo removed before the idea's answer comes stays removed", async ({ page }) => {
+  const id = await make(page, { title: "Jar lid" }, 2);
+  const remove = async () => {
+    await page.getByRole("button", { name: "Photo 1, the cover" }).click();
+    const menu = page.getByRole("dialog", { name: "Photo 1 of 2" });
+    await menu.getByRole("button", { name: "Remove photo" }).click();
+  };
+  await writeBeforeTheAnswer(page, id, remove, "DELETE");
+  await expect(page.getByRole("figure")).toHaveCount(1);
+});
+
+test("a build shelved before its answer comes stays shelved", async ({ page }) => {
+  const id = await make(page, { title: "Jar lid", stage: "building" });
+  await writeBeforeTheAnswer(
+    page,
+    id,
+    () => page.getByRole("button", { name: "Shelve", exact: true }).click(),
+    "PATCH",
+  );
+  await expect(page.getByRole("button", { name: "Pick up again" })).toBeVisible();
+});
+
+test("a part added before the build's answer comes stays", async ({ page }) => {
+  const id = await make(page, { title: "Jar lid", stage: "building" });
+  const add = async () => {
+    await page.getByRole("button", { name: "Add parts" }).click();
+    await page.getByRole("textbox", { name: "New part" }).fill("Hull half");
+    await page.keyboard.press("Enter");
+  };
+  await writeBeforeTheAnswer(page, id, add, "PUT");
+  await expect(page.getByRole("textbox", { name: "Name of Hull half" })).toBeVisible();
+});

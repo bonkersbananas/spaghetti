@@ -2,6 +2,7 @@ import type { ApiErrorBody } from "@shared/api";
 import { IDEMPOTENCY_KEY_HEADER, REPLAYED_HEADER, UNKEYED } from "@shared/idempotency";
 import { reportReachable, reportUnreachable } from "./connection";
 import { reserveKeepalive, wantsKeepalive } from "./keepalive";
+import { writeStarts } from "./older-answers";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -93,10 +94,19 @@ function afterThisFrame() {
  * been done by an earlier send: that answer is as of then, and a screen should fetch the thing again rather than
  * take it.
  */
-export async function api<T>(
-  path: string,
-  init: RequestInit & { json?: unknown; onReplayed?: () => void; idempotencyKey?: string } = {},
-): Promise<T> {
+export async function api<T>(path: string, init: ApiInit = {}): Promise<T> {
+  // Reads of the idea or build it changes wait for it (lib/older-answers.ts).
+  const over = isWrite(init.method) ? writeStarts(path, init.body) : undefined;
+  try {
+    return await request<T>(path, init);
+  } finally {
+    over?.();
+  }
+}
+
+type ApiInit = RequestInit & { json?: unknown; onReplayed?: () => void; idempotencyKey?: string };
+
+async function request<T>(path: string, init: ApiInit): Promise<T> {
   const { json, headers, onReplayed, idempotencyKey, ...rest } = init;
   const jsonBody = json !== undefined ? JSON.stringify(json) : rest.body;
   const write = isWrite(rest.method);
