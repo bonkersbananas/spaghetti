@@ -85,6 +85,21 @@ test.describe("on a phone @phone", () => {
     await expect(slide(page, 3)).toBeVisible();
   });
 
+  test("comes back on the Journal once the phone is upright again", async ({ page }) => {
+    await tell(page);
+    await signIn(page);
+    await page.goto("/journal");
+    await card(page).tap();
+    await expect(slide(page, 1)).toBeVisible();
+    await tap(page, "right");
+    await expect(slide(page, 2)).toBeVisible();
+    // On its side the phone is as wide as a laptop: the Now block leaves, and the story with it.
+    await page.setViewportSize({ width: 844, height: 390 });
+    await expect(theStory(page)).toHaveCount(0);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(slide(page, 2)).toBeVisible();
+  });
+
   test("sizes its lines again when its font comes late", async ({ page }) => {
     await tell(page);
     await signIn(page);
@@ -116,13 +131,16 @@ test.describe("on a phone @phone", () => {
       theStory(page)
         .locator(".wr-fit", { hasText: words })
         .evaluate((line: HTMLElement) => Math.round(line.offsetWidth));
+    /** As wide as it is meant to be, give or take how an engine rounds; the font may only just have come. */
+    const fits = (words: string, width: number) =>
+      expect.poll(async () => Math.abs((await wide(words)) - width), { message: words }).toBeLessThan(4);
     await expect(slide(page, 1)).toBeVisible();
-    expect(await wide("Wrapped")).toBe(369);
+    await fits("Wrapped", 368);
     await tap(page, "right");
     await expect(slide(page, 2)).toBeVisible();
     await tap(page, "right");
     await expect(slide(page, 3)).toBeVisible();
-    expect(await wide("hours of printing")).toBeGreaterThan(350);
+    await fits("hours of printing", 356);
     // What counts as it is drawn has counted.
     await expect(slide(page, 3).getByText(story.hours.headline)).toBeVisible();
   });
