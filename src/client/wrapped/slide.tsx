@@ -82,6 +82,43 @@ export function Fit({
   );
 }
 
+/**
+ * A name in the display face, in the room its class gives it: one that needs more lines than that, or has a word wider
+ * than the line, is set smaller until it fits.
+ */
+export function Name({
+  className = "",
+  style,
+  children,
+}: {
+  className?: string;
+  style?: React.CSSProperties;
+  children: string;
+}) {
+  const ref = useRef<HTMLParagraphElement>(null);
+  useLayoutEffect(() => {
+    const box = ref.current;
+    const words = box?.firstElementChild as HTMLElement | null | undefined;
+    if (!box || !words) return;
+    const measure = () => {
+      box.style.fontSize = "";
+      let size = Number.parseFloat(getComputedStyle(box).fontSize);
+      while (size > 12 && (words.offsetHeight > box.clientHeight || words.offsetWidth > box.clientWidth))
+        box.style.fontSize = `${--size}px`;
+    };
+    measure();
+    // As in Fit: the face may still be on its way.
+    const observer = new ResizeObserver(measure);
+    observer.observe(words);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <p ref={ref} className={`wr-name ${className}`} style={style}>
+      <span>{children}</span>
+    </p>
+  );
+}
+
 /** A photo of the notebook's, as close as the document asks, or a coil of strand where one is gone. */
 export function Picture({
   photo,
