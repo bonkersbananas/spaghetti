@@ -119,11 +119,18 @@ const sending = new Set<string>();
  * came back, or looked lost), or a new one. It is kept, with `words` to make it again, until `sentId`.
  * `stillSame` says whether a kept one, as the screen shows it now, is still what is being made.
  */
-export function keptId(
+export const keptId = (what: string, send?: Pick<Kept, "words" | "by" | "box">, stillSame?: (id: string) => boolean) =>
+  takeId(what, send, stillSame).id;
+
+/**
+ * `keptId`, with what was kept under the id if it is a kept one (`before`). Only the server knows what a kept one is by
+ * now (the other person may have changed it): its answer to one sent again may be something else than what was asked.
+ */
+export function takeId(
   what: string,
   send: Pick<Kept, "words" | "by" | "box"> = {},
   stillSame: (id: string) => boolean = () => true,
-): string {
+): { id: string; before?: Kept } {
   const kept = read();
   const now = Date.now();
   const before = Object.entries(kept).find(
@@ -141,7 +148,7 @@ export function keptId(
   kept[id] = { ...rest, ...send };
   write(kept);
   sending.add(id);
-  return id;
+  return { id, before: before?.[1] };
 }
 
 /** Makes a kept send this page's to send again (`unsettled` listed it). False when this page sends it already. */

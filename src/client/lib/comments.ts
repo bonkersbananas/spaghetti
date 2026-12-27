@@ -7,7 +7,18 @@ import { couldnt } from "@/lib/couldnt";
 import { ApiError, api, wasAnswered } from "./api";
 import { boxes, withoutWords } from "./box";
 import { isOnline, subscribeConnection } from "./connection";
-import { claim, forgetLanded, isOld, type KeptSend, keptId, keptSend, sentId, unsettled, updateKept } from "./kept-ids";
+import {
+  claim,
+  forgetLanded,
+  isOld,
+  type KeptSend,
+  keptId,
+  keptSend,
+  sentId,
+  takeId,
+  unsettled,
+  updateKept,
+} from "./kept-ids";
 import { putBack, takeWaiting } from "./put-back";
 import { sessionQuery } from "./queries";
 import { reactTo } from "./reactions";
@@ -193,7 +204,7 @@ function post(queryClient: QueryClient, itemId: string, me: string, body: string
   // Not when that comment has other words in the thread by now (edited before the thread answered): under its id the
   // server would answer with it, and this one would be nowhere.
   const shown = queryClient.getQueryData(commentsQuery(itemId).queryKey)?.comments;
-  const id = keptId(what(itemId, body), { words: body, by: me, box: true }, (kept) => {
+  const { id, before } = takeId(what(itemId, body), { words: body, by: me, box: true }, (kept) => {
     const words = keptEdit(kept)?.body ?? shown?.find((c) => c.id === kept)?.body;
     return words === undefined || words === body;
   });
@@ -205,7 +216,7 @@ function post(queryClient: QueryClient, itemId: string, me: string, body: string
   if (!queryClient.getQueryData(commentsQuery(itemId).queryKey)) {
     queryClient.setQueryData<CommentsResponse>(commentsQuery(itemId).queryKey, { comments: [comment], readAt: null });
   } else withComments(queryClient, itemId, (list) => (list.some((c) => c.id === id) ? list : [...list, comment]));
-  startSend(queryClient, itemId, id, body, true);
+  startSend(queryClient, itemId, id, body, before && !before.back ? "again" : "sent");
 }
 
 /** A send a page left unanswered, made again from this one: it shows in the thread as it did there (commentsQuery). */
@@ -236,9 +247,11 @@ async function deleteKept(id: string) {
 
 /**
  * Sends a comment under its id, three tries. `byPerson`: the person sent these words just now (not a send made again
- * for a page that went), so a refusal saying that id's comment was deleted is a new comment asked for.
+ * for a page that went), so a refusal saying that id's comment was deleted is a new comment asked for. `again`: typed
+ * again under the id of a send its page left; if that comment has been edited elsewhere since, these are new words too
+ * (words that came back into the box and are sent from there are that comment, and the newer words win).
  */
-function startSend(queryClient: QueryClient, itemId: string, id: string, body: string, byPerson = false) {
+function startSend(queryClient: QueryClient, itemId: string, id: string, body: string, byPerson?: "sent" | "again") {
   const done = (async () => {
     for (let attempt = 0; ; attempt++) {
       try {
@@ -254,6 +267,12 @@ function startSend(queryClient: QueryClient, itemId: string, id: string, body: s
         if (kept?.back) {
           setDraft(itemId, withoutWords(readDraft(itemId), kept.words ?? body));
           takeWaitingWords(itemId, kept.by);
+        }
+        const untouched = !before?.deleted && !before?.edited && !keptEdit(id);
+        if (byPerson === "again" && kept?.by && untouched && saved.body !== body && saved.editedAt !== null) {
+          withComments(queryClient, itemId, (list) => list.map((c) => (c.id === id ? saved : c)));
+          post(queryClient, itemId, kept.by, body);
+          return;
         }
         // The server had it already, with other words. Words edited here before an earlier send of it landed (the server
         // has the first ones, never edited) go as an edit of it; otherwise it was edited since, and the newer words win.
