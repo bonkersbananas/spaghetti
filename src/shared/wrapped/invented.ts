@@ -50,8 +50,8 @@ export const inventedDocument = (idOf: (name: InventedPhoto) => string | null): 
     hours: {
       hours: 418,
       layers: 18,
-      headline: "17 days and 10 hours without a pause",
-      line: "The printer has been busy 42 % of all the time since.",
+      headline: "17 days and 10 hours, end to end",
+      line: "The printer has been busy 42 % of the time you have had it.",
     },
     colours: {
       figure: "28",
@@ -90,7 +90,7 @@ export const inventedDocument = (idOf: (name: InventedPhoto) => string | null): 
       total,
       first: "Oct 10",
       headline: "Father’s Day tied for first, with 12 prints",
-      line: "of 88 different things, on 36 of 41 days",
+      line: "88 different things, on 36 of 41 days",
       marks: [
         { day: 27, label: "Nov 6" },
         { day: 36, label: "Nov 15" },
@@ -106,7 +106,7 @@ export const inventedDocument = (idOf: (name: InventedPhoto) => string | null): 
     },
     streak: {
       count: 87,
-      headline: "without a failure",
+      headline: "prints without a failure",
       line: "October 21 to November 5. Fifteen days without spaghetti.",
     },
     two: {

@@ -1,7 +1,7 @@
 import { ring } from "../art/figures.ts";
 import { INK } from "../art/palette.ts";
 import type { Point } from "../art/path.ts";
-import { dice, reel } from "../art/stage.ts";
+import { type Cue, dice, reel } from "../art/stage.ts";
 import { Strand } from "../art/strand.ts";
 import { at, Fit, from, type Page, Picture, type SlideMaker } from "../slide.tsx";
 
@@ -43,7 +43,7 @@ export const longest: SlideMaker = (doc) => {
     photos: [{ photo: doc.longest.photo, size: "large" }],
     art: ({ back, front, height, top, bottom }) => {
       const { r, y: cy, base, step, wide } = plan({ height, top, bottom }, rings.length);
-      const cues = [...rings].reverse().map((color, i) => {
+      const cues: Cue[] = [...rings].reverse().map((color, i) => {
         const y = base + (rings.length - 1 - i) * step;
         const rx = r * 1.04 - i * 4;
         return {
@@ -58,6 +58,25 @@ export const longest: SlideMaker = (doc) => {
           from: i * 230,
           to: i * 230 + 640,
         };
+      });
+
+      // The globe sits in the top ring: the near half of it is laid once more, over the glass.
+      const seat = ring(195, base, r * 1.04 - (rings.length - 1) * 4, wide, BELLY);
+      const near = seat.slice(38, 82);
+      const [top_] = rings;
+      const seated = (rings.length - 1) * 230 + 640;
+      cues.push({
+        ctx: front,
+        print: () => {
+          const half = new Strand(near, {
+            width: wide,
+            color: top_ === "#000000" ? BLACK : (top_ ?? BLACK),
+            cut: true,
+          });
+          return { length: 1, to: () => half.all(front) };
+        },
+        from: seated,
+        to: seated,
       });
 
       // The snow: a few hundred flakes that fall, pile up along the glass, and are thrown about by a finger.
@@ -101,7 +120,14 @@ export const longest: SlideMaker = (doc) => {
           }
         }
       };
+      // It falls behind that: nothing is wiped or drawn below the ring's upper edge.
+      const above = new Path2D();
+      above.moveTo(0, 0);
+      above.lineTo(390, 0);
+      for (const [x, y] of seat.slice(44, 75)) above.lineTo(x, y - wide / 2 - 1);
       const draw = () => {
+        front.save();
+        front.clip(above);
         front.clearRect(195 - r - 4, cy - r - 4, r * 2 + 8, r * 2 + 8);
         front.fillStyle = INK.white;
         front.beginPath();
@@ -110,6 +136,7 @@ export const longest: SlideMaker = (doc) => {
           front.ellipse(195 + x, cy + y, size, size * (0.72 + 0.25 * Math.sin(lean * 3)), lean, 0, Math.PI * 2);
         }
         front.fill();
+        front.restore();
       };
       // It has been shaken once as the slide opens.
       const shake = (x: number, y: number, dx: number, dy: number) => {

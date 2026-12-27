@@ -25,6 +25,8 @@ export interface Stage {
 export interface Play {
   /** Draws it as it is `ms` after the slide began. Always called with a later time than before. */
   paint: (ms: number) => void;
+  /** Out of sight, while the slide before is on show: `ms` since this one was got ready. */
+  ahead?: (ms: number) => void;
   /** What goes on moving at rest, for the time since the last frame. */
   live?: (ms: number) => void;
   /** A finger drags across the page: from its first touch (`begins`) on. */

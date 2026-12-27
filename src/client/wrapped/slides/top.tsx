@@ -24,6 +24,7 @@ export const top: SlideMaker = (doc) => {
     id: "top",
     name: "Your most printed",
     seconds: 14,
+    cut: { lines: 3 },
     ground: GROUNDS[doc.top.length - 1] ?? INK.orange,
     turns: doc.top.map((_, i) => ({ at: begins(i + 1), ground: GROUNDS[i] ?? INK.orange })).toReversed(),
     ink: INK.black,

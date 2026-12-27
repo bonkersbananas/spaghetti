@@ -35,7 +35,7 @@ export const cover: SlideMaker = (doc) => ({
     const six =
       `M238 ${b + row * 0.74}C238 ${b + row * 0.5} 262 ${b + row * 0.37} 294 ${b + row * 0.37}C332 ${b + row * 0.37} 352 ${b + row * 0.5} 352 ${b + row * 0.69}` +
       `C352 ${b + row * 0.88} 332 ${b + row} 292 ${b + row}C252 ${b + row} 232 ${b + row * 0.88} 232 ${b + row * 0.66}` +
-      `C232 ${b + row * 0.3} 268 ${b + 8} 330 ${exit + 6}C372 ${exit - 8} 420 ${exit - 8} 490 ${exit - 8}`;
+      `C232 ${b + row * 0.34} 262 ${exit + 34} 324 ${exit + 6}C366 ${exit - 13} 420 ${exit - 8} 490 ${exit - 8}`;
     // The second row waits for the first to have passed over it: whatever crosses, the later lies on top.
     return {
       paint: reel([

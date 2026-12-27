@@ -19,7 +19,7 @@ export function WrappedWayIn({ stays = false }: { stays?: boolean }) {
   if ((isDesktop && !told) || !wrappedIsOn(Date.now()) || (was === "away" && !stays)) return null;
   // Once seen, its room is kept from the start, so that nothing moves as it comes back.
   return (
-    <Suspense fallback={was && <div className="mb-6 h-31" aria-hidden />}>
+    <Suspense fallback={was && <div className="mb-6 aspect-[350/124]" aria-hidden />}>
       <Card stays={stays} />
     </Suspense>
   );

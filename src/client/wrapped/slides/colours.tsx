@@ -32,6 +32,7 @@ export const colours: SlideMaker = (doc) => {
     id: "colours",
     name: `${doc.colours.figure} ${doc.colours.what}`,
     seconds: 8,
+    cut: { lines: 11, up: true },
     ground: INK.purple,
     ink: INK.white,
     // The sheets lie behind their names; what hangs over a sheet's edge lies in front, whichever is printed first.
@@ -43,11 +44,13 @@ export const colours: SlideMaker = (doc) => {
         const start = begins(i);
         const color = hex === "#000000" ? BLACK : hex;
         const strands = Math.max(2, Math.round(thick / 13));
-        const h = (thick - 13) / strands;
+        // Under what melted there is no ruffle to hide the seam: the sheet begins right there.
+        const roof = i === 1 ? y - 6 : y + 8;
+        const h = (y + thick - 5 - roof) / strands;
         // The bottom sheet goes on under the home bar.
         const extra = i === sheets.length - 1 ? Math.ceil((bottom + 12) / h) : 0;
         for (let s = strands + extra - 1; s >= 0; s--) {
-          const line = y + 8 + (s + 0.5) * h;
+          const line = roof + (s + 0.5) * h;
           const ends: Point[] =
             s % 2
               ? [
@@ -82,7 +85,8 @@ export const colours: SlideMaker = (doc) => {
         if (melted) cues.push({ ctx: front, print: () => lip(0.4), from: start + 420, to: start + 860 });
         if (melted && next) {
           // The drips keep off the name under them, and off its number.
-          const free = Math.min(250, 34 + next.name.length * 17.5);
+          front.font = '900 30px "Wrapped"';
+          const free = Math.min(250, 36 + Math.max(next.name.length * 17, front.measureText(next.name).width));
           const gap = (286 - free) / 3;
           const runs = [
             [free, 0.44, 24],
@@ -117,6 +121,8 @@ export const colours: SlideMaker = (doc) => {
             });
           }
         }
+        // Under what melted there is no pasta to be seen.
+        if (i === 1) continue;
         const wave: Point[] = [];
         for (let k = -1; k <= 11; k++) wave.push([k * 40 + (i % 2) * 20 - 20, y + 4 + (k % 2 ? 9 : -9)]);
         cues.push({
@@ -164,7 +170,7 @@ export const colours: SlideMaker = (doc) => {
         {plan(page).map(({ name, prints, hex, y, thick }, i) => (
           <div
             key={name}
-            className="wr-sheet wr-rise"
+            className={`wr-sheet wr-rise ${i ? "" : "wr-sheet-first"}`}
             style={{
               ...at(16, y + 13, 358, thick - 8),
               color: light(hex) ? INK.black : INK.white,
@@ -172,7 +178,10 @@ export const colours: SlideMaker = (doc) => {
             }}
           >
             <span>{name}</span>
-            <b>{prints}</b>
+            <b>
+              {prints}
+              {!i && <span className="wr-unit"> prints</span>}
+            </b>
           </div>
         ))}
       </>

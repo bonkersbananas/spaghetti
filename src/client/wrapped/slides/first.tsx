@@ -38,7 +38,7 @@ export const first: SlideMaker = (doc) => ({
     /** The half that went wrong comes up from the foot of the page. */
     const rise = (_: CanvasRenderingContext2D, up: number) => {
       const y = height + 30 - up;
-      back.fillStyle = INK.red;
+      back.fillStyle = INK.sauce;
       back.beginPath();
       back.moveTo(0, y + 6);
       back.bezierCurveTo(90, y - 26, 170, y + 34, 390, y - 6);

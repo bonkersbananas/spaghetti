@@ -10,6 +10,8 @@ export const INK = {
   magenta: "#f0148c",
   purple: "#8b3dff",
   blue: "#2a52f0",
+  /** A red that small white words can be read on. */
+  sauce: "#d9200f",
   navy: "#0b1f7a",
   teal: "#12bdb6",
   green: "#00ae42",

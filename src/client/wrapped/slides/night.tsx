@@ -19,6 +19,7 @@ export const night: SlideMaker = (doc) => {
     id: "night",
     name: "The busiest hour",
     seconds: 8,
+    cut: { lines: 12, upright: true, way: "one" },
     ground: INK.navy,
     ink: INK.white,
     art: ({ back, height, top: edge, bottom }) => ({
@@ -57,30 +58,42 @@ export const night: SlideMaker = (doc) => {
               {doc.night.headline}
             </Fit>
           </div>
-          <p className="wr-say wr-rise" style={{ ...at(20, page.top + 154, 262), ...from(2000) }}>
+          <p className="wr-say wr-rise" style={{ ...at(18, page.top + 154, 262), ...from(2000) }}>
             {doc.night.line}
           </p>
+          {/* It sleeps through the evening's prints, until it is mentioned. */}
           <svg
-            className="wr-pop"
-            viewBox="0 0 40 40"
-            style={{ ...at(x - 20, y - 26, 40, 40), ...from(1000) }}
+            className="wr-cat wr-pop"
+            viewBox="0 0 60 60"
+            style={{ ...at(x - 30, y - 40, 60, 60), ...from(900) }}
             aria-hidden="true"
           >
             <path
-              d="M10 22L11 6L20 15L29 6L30 22Z"
+              d="M12 33C10 24 10 14 12 8C13 5 15 5 17 7L25 15C28 14 32 14 35 15L43 7C45 5 47 5 48 8C50 14 50 24 48 33C46 46 40 51 30 51C20 51 14 46 12 33Z"
               fill={INK.pink}
-              stroke={INK.pink}
-              strokeWidth="3"
-              strokeLinejoin="round"
             />
-            <circle cx="16.4" cy="22" r="1.7" fill={INK.black} />
-            <circle cx="23.6" cy="22" r="1.7" fill={INK.black} />
+            <path d="M15 12L17 21L22 17Z M45 12L43 21L38 17Z" fill={INK.magenta} />
+            <g className="wr-asleep" fill="none" stroke={INK.black} strokeWidth="2.4" strokeLinecap="round">
+              <path d="M18 31C20 34 24 34 26 31M34 31C36 34 40 34 42 31" />
+            </g>
+            <g className="wr-awake" style={from(2800)}>
+              <circle cx="22" cy="30" r="5.6" fill={INK.white} />
+              <circle cx="38" cy="30" r="5.6" fill={INK.white} />
+              <circle cx="24.6" cy="29" r="2.9" fill={INK.black} />
+              <circle cx="40.6" cy="29" r="2.9" fill={INK.black} />
+            </g>
+            <path d="M28 39L32 39L30 41.4Z" fill={INK.black} />
           </svg>
-          <p className="wr-small wr-rise" style={{ ...at(12, near - 88, 138), ...from(2800) }}>
+          <p className="wr-small wr-rise" style={{ ...at(18, near - 104, 132), ...from(2700) }}>
             {lone.line}
           </p>
-          {[0, 6, 12, 18].map((hour) => (
-            <span key={hour} className="wr-hour" style={at(hour * WIDE + 2, floor(page) + 6)}>
+          {[0, 6, 12, 18, byHour.indexOf(most)].map((hour, i) => (
+            <span
+              // biome-ignore lint/suspicious/noArrayIndexKey: the busiest hour may be one of the four.
+              key={i}
+              className={`wr-hour ${i === 4 ? "wr-yellow" : ""}`}
+              style={at(hour * WIDE + 2, floor(page) + 6)}
+            >
               {String(hour).padStart(2, "0")}
             </span>
           ))}

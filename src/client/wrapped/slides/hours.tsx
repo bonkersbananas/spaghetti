@@ -12,6 +12,7 @@ export const hours: SlideMaker = (doc) => ({
   id: "hours",
   name: `${doc.hours.hours} hours of printing`,
   seconds: 8,
+  cut: { lines: 5, upright: true },
   ground: INK.black,
   ink: INK.white,
   art: ({ back, height, top, bottom, say }) => {

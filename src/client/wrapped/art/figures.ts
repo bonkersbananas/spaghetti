@@ -65,21 +65,29 @@ export function knot(x: number, y: number, size: number, comesFrom: Point[], goe
     ).map(([px, py]) => [x + px * size * way, y + py * size * way] as const);
   const one = through([...comesFrom, ...half(1)]);
   const other = through([...goesTo, ...half(-1)]);
-  const bend = half(-1).slice(3, 9);
-  return { one, other, over: through(bend) };
+  // The very same line, so that nothing shows where the piece on top begins and ends.
+  const nearest = ([px, py]: Point) =>
+    other.reduce((best, [ox, oy], i) => {
+      const [bx, by] = other[best] as Point;
+      return Math.hypot(ox - px, oy - py) < Math.hypot(bx - px, by - py) ? i : best;
+    }, 0);
+  const bend = half(-1);
+  return { one, other, over: other.slice(nearest(bend[3] as Point), nearest(bend[8] as Point) + 1) };
 }
 
 /** A head from the side, looking right, its lips at 0,0. */
 const HEAD =
   "M-96 -176C-56 -178 -27 -150 -21 -112C-18 -96 -21 -86 -24 -76C-26 -68 -23 -62 -16 -50L5 -23C10 -15 3 -11 -8 -11" +
-  "C-11 -8 -7 -6 0 -4C6 -2 5 2 -5 3C4 4 6 9 0 13C-7 16 -9 19 -6 24C0 35 -4 48 -21 53C-40 58 -54 60 -60 74C-66 92 -62 130 -30 210" +
-  "L-10 480L-240 480L-200 210C-160 160 -158 70 -172 0C-190 -100 -160 -174 -96 -176";
+  "C-11 -8 -7 -6 0 -4C6 -2 5 2 -5 3C4 4 6 9 0 13C-7 16 -9 19 -6 24C0 35 -4 48 -21 53C-40 58 -54 60 -60 74C-64 94 -40 130 -33 210" +
+  "L-10 480L-240 480L-200 210C-194 170 -158 80 -172 0C-190 -100 -160 -174 -96 -176";
 
 export interface Portrait {
   left: number;
   top: number;
   right: number;
   bottom: number;
+  /** How far in its frame comes, for hair to stay clear of. */
+  frame?: number;
   /** Where the lips are, and how large a head is (1 is 230 from crown to chin). */
   lips: number;
   size: number;
@@ -99,17 +107,17 @@ const LOCKS = 15;
 /** The portrait: two of a kind in profile, each a stack of outlines, their hair spaghetti that is printed on from `from`. */
 export function heads(
   ctx: CanvasRenderingContext2D,
-  { left, top, right, bottom, lips, size }: Portrait,
+  { left, top, right, bottom, lips, size, frame = 0 }: Portrait,
   grounds: [string, string],
   from: number,
 ): Cue[] {
   const middle = (left + right) / 2;
   const roll = dice(41);
   /** Whatever it draws stays inside the picture. */
-  const inside = (draw: () => void) => {
+  const inside = (draw: () => void, edge = 0) => {
     ctx.save();
     ctx.beginPath();
-    ctx.rect(left, top, right - left, bottom - top);
+    ctx.rect(left + edge, top, right - left - edge * 2, bottom - top);
     ctx.clip();
     draw();
     ctx.restore();
@@ -170,7 +178,7 @@ export function heads(
         print: () => {
           const color = (HAIR[side] as string[])[k % 3] as string;
           const hair = new Strand(through(lock), { width: 13.5 * size, color, shadow: 0.55 });
-          return { length: hair.length, to: (_, length) => inside(() => hair.to(ctx, length)) };
+          return { length: hair.length, to: (_, length) => inside(() => hair.to(ctx, length), frame) };
         },
         from: start,
         to: start + 270,

@@ -38,8 +38,8 @@ const plan = ({ height, top, bottom }: Pick<Page, "height" | "top" | "bottom">) 
   return {
     middle,
     /** From the knot to the strands' long runs, and to the sentences between. */
-    run: short ? 116 : 128,
-    said: short ? 92 : 104,
+    run: short ? 126 : 142,
+    said: short ? 101 : 114,
     bulb: { x: 318, y: top + (short ? 64 : 78), size: short ? 0.8 : 0.98 },
     spool: { x: 88, y: height - bottom - (short ? 74 : 82) },
   };
@@ -50,6 +50,7 @@ export const two: SlideMaker = (doc) => ({
   id: "two",
   name: "The two of you",
   seconds: 9,
+  cut: { lines: 2 },
   ground: INK.orange,
   ink: INK.black,
   art: ({ back, height, top, bottom }) => {
@@ -59,7 +60,7 @@ export const two: SlideMaker = (doc) => ({
     const tied = knot(
       195,
       middle,
-      1.36,
+      1.12,
       [
         [bulb.x - 8, bulb.y + 86 * bulb.size],
         [bulb.x + 34, bulb.y + 108 * bulb.size],
@@ -69,10 +70,11 @@ export const two: SlideMaker = (doc) => ({
         [16, middle - 30],
       ],
       [
-        [spool.x + 52, spool.y - 54],
-        [spool.x + 86, spool.y - 86],
-        [250, middle + 116],
-        [352, middle + 100],
+        [spool.x + 46, spool.y - 40],
+        [spool.x + 50, spool.y - 66],
+        [spool.x + 78, spool.y - 92],
+        [250, middle + 128],
+        [352, middle + 106],
         [376, middle + 52],
       ],
     );
@@ -110,7 +112,7 @@ export const two: SlideMaker = (doc) => ({
     cues.push({ ctx: back, print: () => new Strand(tied.one, { ...look, color: ONE }), from: 1950, to: 3500 });
     cues.push({
       ctx: back,
-      print: () => new Strand(tied.over, { ...look, color: OTHER, cut: true, shadow: 0.35 }),
+      print: () => new Strand(tied.over, { ...look, color: OTHER, cut: true }),
       from: 3500,
       to: 3500,
     });
@@ -137,7 +139,7 @@ export const two: SlideMaker = (doc) => ({
           <p
             key={line}
             className="wr-say wr-joke wr-rise"
-            style={{ ...at(i ? 18 : 42, i ? middle + 46 : middle - said, 320), ...from(3700 + i * 700) }}
+            style={{ ...at(i ? 18 : 62, i ? middle + 52 : middle - said, 310), ...from(3700 + i * 700) }}
           >
             {line}
           </p>

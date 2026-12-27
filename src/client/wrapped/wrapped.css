@@ -65,6 +65,7 @@
 
 .wr-tall {
   font-stretch: 78%;
+  letter-spacing: 0;
 }
 
 .wr-yellow {
@@ -186,6 +187,10 @@
   opacity: 0.85;
 }
 
+.wr-page:not([data-state="waiting"]) .wr-awake {
+  animation: wr-in 1ms linear calc(var(--wait) + var(--from)) backwards;
+}
+
 .wr-mark {
   transform: translate(-50%, -50%);
   font-size: 22px;
@@ -216,6 +221,19 @@
   font-size: 44px;
   font-stretch: 120%;
   font-weight: inherit;
+}
+
+/* The favourite is thick enough to say what its number counts. */
+.wr-sheet-first {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 4px;
+}
+
+.wr-unit {
+  font-size: 24px;
+  font-stretch: 100%;
 }
 
 /* Whatever hangs over a sheet's edge stays under its name. */
@@ -265,7 +283,7 @@
 }
 
 .wr-joke {
-  font-size: 33px;
+  font-size: 30px;
   line-height: 0.96;
 }
 
@@ -284,9 +302,8 @@
 
 .wr-figures {
   display: grid;
-  grid-template-columns: auto auto auto;
-  justify-content: space-between;
-  gap: 12px;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
   font-family: "Figtree Variable", sans-serif;
   font-size: 15px;
   font-weight: 700;
@@ -303,20 +320,13 @@
   letter-spacing: -0.03em;
 }
 
-.wr-foot {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 16px;
-  font-size: 15px;
+.wr-foot .wr-say {
+  margin-bottom: 5px;
+  font-size: 21px;
 }
 
 .wr-foot .wr-small {
   font-size: 15px;
-}
-
-.wr-foot .wr-small:last-child {
-  max-width: 118px;
-  text-align: right;
 }
 
 /* Short pages. */
@@ -653,7 +663,6 @@
 
 .wr-card {
   position: relative;
-  height: 124px;
   margin-bottom: 24px;
 }
 
@@ -665,7 +674,7 @@
   position: relative;
   display: block;
   width: 100%;
-  height: 124px;
+  aspect-ratio: 350 / 124;
   overflow: hidden;
   border-radius: 22px;
   background: #2a52f0;
@@ -690,9 +699,9 @@
   height: 100%;
 }
 
-.wr-open span {
+.wr-open .wr-title {
   position: absolute;
-  bottom: 10px;
+  bottom: 8%;
   left: 3%;
   font-family: "Wrapped", "Figtree Variable", sans-serif;
   /* As wide as the four figures over it. */
@@ -701,6 +710,10 @@
   font-weight: 900;
   line-height: 0.86;
   letter-spacing: -0.035em;
+}
+
+.wr-open[data-whole] .wr-title {
+  font-size: 11.8cqw;
 }
 
 .wr-put {
@@ -739,6 +752,9 @@
     height: 0;
     margin-bottom: 0;
     opacity: 0;
+  }
+  to {
+    height: calc((100vw - 40px) * 124 / 350);
   }
 }
 

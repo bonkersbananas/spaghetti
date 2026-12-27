@@ -5,13 +5,15 @@ import { reel } from "../art/stage.ts";
 import { Bundle, Strand } from "../art/strand.ts";
 import { at, Fit, from, type Page, type SlideMaker } from "../slide.tsx";
 
-const plan = ({ height, top, bottom }: Pick<Page, "height" | "top" | "bottom">): Portrait => {
+/** Where the portrait hangs; the poster takes it down from there. */
+export const portraitOf = ({ height, top, bottom }: Pick<Page, "height" | "top" | "bottom">): Portrait => {
   const low = height - bottom - 226;
   return {
     left: 30,
     right: 360,
     top: top + 42,
     bottom: low,
+    frame: 13,
     lips: top + 42 + (low - top - 42) * 0.52,
     size: Math.min(0.58, (low - top - 42) / 540),
   };
@@ -20,13 +22,15 @@ const plan = ({ height, top, bottom }: Pick<Page, "height" | "top" | "bottom">):
 /** The knot two mouths have between them. */
 export const shared = (ctx: CanvasRenderingContext2D, place: Portrait, start: number) => {
   const [a, b] = mouths(place);
-  const width = 12 * place.size;
+  const { size } = place;
+  const width = 19 * size;
+  // It hangs from one mouth to the other, and is tied where it hangs lowest: under the chins, where there is room.
   const tied = knot(
     (a[0] + b[0]) / 2,
-    place.lips + 34 * place.size,
-    place.size * 0.5,
-    [a, [a[0] + 3, a[1] + 22 * place.size]],
-    [b, [b[0] - 3, b[1] + 22 * place.size]],
+    place.lips + 118 * size,
+    size * 0.78,
+    [a, [a[0] + 9 * size, a[1] + 34 * size], [a[0] - 12 * size, a[1] + 84 * size]],
+    [b, [b[0] - 9 * size, b[1] + 34 * size], [b[0] + 12 * size, b[1] + 84 * size]],
   );
   return [
     { ctx, print: () => new Strand(tied.other, { width, color: OTHER, shadow: 0.5 }), from: start, to: start + 700 },
@@ -45,10 +49,11 @@ export const pasta: SlideMaker = (doc) => ({
   id: "pasta",
   name: `Your pasta type: ${doc.pasta.type}`,
   seconds: 10,
+  cut: { lines: 2, upright: true },
   ground: INK.neon,
   ink: INK.black,
   art: ({ back, height, top, bottom }) => {
-    const place = plan({ height, top, bottom });
+    const place = portraitOf({ height, top, bottom });
     const { left, right, top: roof, bottom: floor } = place;
     const frame = rounded(
       [
@@ -81,7 +86,7 @@ export const pasta: SlideMaker = (doc) => ({
     };
   },
   words: (page) => {
-    const { bottom } = plan(page);
+    const { bottom } = portraitOf(page);
     return (
       <>
         <p className="wr-say wr-centre wr-rise" style={{ ...at(20, page.top - 2, 350), ...from(100) }}>

@@ -7,7 +7,6 @@ import { at, from, type Page, Picture, type SlideMaker } from "../slide.tsx";
 
 type Box = [left: number, top: number, right: number, bottom: number];
 
-const GROUND = "#d9200f";
 const SHADOW = "#4a0600";
 const THIN = 17;
 const THICK = 42;
@@ -45,7 +44,7 @@ export const failures: SlideMaker = (doc) => ({
   id: "failures",
   name: `${doc.failures.count} failures`,
   seconds: 10,
-  ground: GROUND,
+  ground: INK.sauce,
   ink: INK.white,
   holds: 110,
   photos: [{ photo: doc.failures.quotePhoto, size: "large" }],
@@ -123,12 +122,12 @@ export const failures: SlideMaker = (doc) => ({
         if (Math.hypot(x - px, y - py) < 7) return;
         const tone = [INK.yellow, pale, deep][color % 3] as string;
         const curls: Point[] = [];
-        const steps = Math.max(3, Math.round(Math.hypot(x - px, y - py) / 7));
+        const steps = Math.max(2, Math.round(Math.hypot(x - px, y - py) / 4));
         for (let i = 1; i <= steps; i++) {
-          more.turn += 0.62;
+          more.turn += 0.36;
           curls.push([
-            px + ((x - px) * i) / steps + Math.cos(more.turn) * 17,
-            py + ((y - py) * i) / steps + Math.sin(more.turn) * 17,
+            px + ((x - px) * i) / steps + Math.cos(more.turn) * 20,
+            py + ((y - py) * i) / steps + Math.sin(more.turn) * 20,
           ]);
         }
         const before = more.points.slice(-5, -1);

@@ -71,7 +71,7 @@ export const wrappedSchema: z.ZodType<WrappedDocument> = z
       quoteLine: line(40),
       quotePhoto: photo.nullable(),
     }),
-    streak: z.strictObject({ count: count.min(2).max(150), headline: line(20), line: line(62) }),
+    streak: z.strictObject({ count: count.min(2).max(150), headline: line(26), line: line(62) }),
     two: z.strictObject({ people: z.tuple([person, person]), together: z.tuple([line(30), line(32)]) }),
     photos: z.strictObject({ figure: line(4), what: line(24), line: line(60), shots: z.array(photo).min(6).max(16) }),
     pasta: z.strictObject({ type: line(12), lines: z.array(line(84)).length(3) }),

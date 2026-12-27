@@ -18,6 +18,7 @@ export const photos: SlideMaker = (doc) => ({
   id: "photos",
   name: `${doc.photos.figure} ${doc.photos.what}`,
   seconds: 10,
+  cut: { lines: 8, up: true },
   ground: INK.black,
   ink: INK.white,
   photos: doc.photos.shots.map((photo, i) => ({ photo, size: i ? ("thumb" as const) : ("large" as const) })),

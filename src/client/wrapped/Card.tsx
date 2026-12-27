@@ -12,9 +12,11 @@ import { wrappedQuery } from "./query.ts";
 
 const story = preloaded(() => import("./Story.tsx"));
 
-/** The card's height, and its ribbon figures: how much of its width each takes, how tall they are, how thick a strand. */
-const TALL = 124;
-const DIGIT = { wide: 0.212, tall: 64, strand: 3 };
+/** The card's ribbon figures, as shares of its width: each one's width, their height, a strand's thickness. */
+const TALL = 124 / 350;
+const DIGIT = { wide: 0.212, tall: 0.18, strand: 0.0086 };
+/** Where there is nothing to put away, they have the whole card. */
+const WHOLE = { wide: 0.235, tall: 0.18, strand: 0.0088 };
 
 /** The year in ribbon, printed once: a tap and it grows into the story. */
 export default function Card({ stays }: { stays: boolean }) {
@@ -50,6 +52,7 @@ export default function Card({ stays }: { stays: boolean }) {
         ref={card}
         type="button"
         className="wr-open"
+        data-whole={stays || undefined}
         aria-label="2026 Wrapped"
         aria-haspopup="dialog"
         onPointerDown={story.start}
@@ -61,8 +64,8 @@ export default function Card({ stays }: { stays: boolean }) {
           void navigate({ to: ".", search: true, state: state as HistoryState, resetScroll: false });
         }}
       >
-        <Year />
-        <span>Wrapped</span>
+        <Year figure={stays ? WHOLE : DIGIT} />
+        <span className="wr-title">Wrapped</span>
       </button>
       {!stays && (
         <button
@@ -106,7 +109,7 @@ export default function Card({ stays }: { stays: boolean }) {
 }
 
 /** 2026, written once as the card comes. */
-function Year() {
+function Year({ figure }: { figure: typeof DIGIT }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [wide, setWide] = useState(0);
   useLayoutEffect(() => setWide(canvas.current?.clientWidth ?? 0), []);
@@ -115,15 +118,16 @@ function Year() {
     if (!canvas.current || !ctx || !wide) return;
     const sharp = Math.min(3, window.devicePixelRatio);
     canvas.current.width = wide * sharp;
-    canvas.current.height = TALL * sharp;
+    canvas.current.height = wide * TALL * sharp;
     ctx.scale(sharp, sharp);
-    const each = wide * DIGIT.wide;
+    const each = wide * figure.wide;
+    const strand = wide * figure.strand;
     const paint = reel(
       ["2", "0", "2", "6"].flatMap((digit, i) =>
         write(
           ctx,
-          ribbonFigure(digit, 9 + i * (each + 1), 11, each, DIGIT.tall, DIGIT.strand),
-          { width: DIGIT.strand, colors: RIBBON, shadow: 0.55 },
+          ribbonFigure(digit, wide * 0.026 + i * (each + 1), wide * 0.031, each, wide * figure.tall, strand),
+          { width: strand, colors: RIBBON, shadow: 0.55 },
           200 + i * 240,
           1000 + i * 240,
         ),
@@ -139,6 +143,6 @@ function Year() {
       if (now - began < 2000) frame = requestAnimationFrame(draw);
     });
     return () => cancelAnimationFrame(frame);
-  }, [wide]);
+  }, [wide, figure]);
   return <canvas ref={canvas} />;
 }

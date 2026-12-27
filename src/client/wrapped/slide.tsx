@@ -1,5 +1,6 @@
 import type { WrappedDocument, WrappedPhoto } from "@shared/wrapped/document";
 import { createContext, type ReactNode, use, useLayoutEffect, useRef, useState } from "react";
+import type { Cut } from "./art/curtain.ts";
 import type { Art } from "./art/stage.ts";
 
 export interface Page {
@@ -21,8 +22,12 @@ export interface Slide {
   /** Other grounds it comes to, and when (ms), for a slide that changes its own. */
   turns?: { at: number; ground: string }[];
   ink: string;
+  /** How its ground is laid over the slide before; by default in six lines across. */
+  cut?: Cut;
   /** It paints its own ground, over the slide before (Stage.before): no curtain comes between them. */
   over?: true;
+  /** It takes something of the slide before along (Stage.before), and draws from the first moment of the cut. */
+  carries?: true;
   /** A drag inside it is the slide's own (Play.drag), from this far down the page. */
   holds?: number;
   /** The photos it shows, fetched ahead. */

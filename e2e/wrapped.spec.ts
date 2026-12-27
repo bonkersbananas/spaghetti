@@ -167,6 +167,7 @@ test.describe("on a phone @phone", () => {
     });
     await page.goto("/wrapped");
     await expect(page).toHaveURL(/\/journal$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Journal" })).toBeVisible();
     await page.goto("/ideas");
     await expect(page.getByRole("heading", { level: 1, name: "Ideas" })).toBeVisible();
     await expect(card(page)).toHaveCount(0);
@@ -192,6 +193,7 @@ test("a laptop doesn't know about it", async ({ page, isMobile }) => {
   await signIn(page);
   await page.goto("/wrapped");
   await expect(page).toHaveURL(/\/today$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
   await page.goto("/ideas");
   await expect(page.getByRole("heading", { level: 1, name: "Ideas" })).toBeVisible();
   await expect(card(page)).toHaveCount(0);

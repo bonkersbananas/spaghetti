@@ -70,6 +70,16 @@ interface Slice {
 
 const HALF = Math.PI / 2;
 
+/** A shadow is a few flat layers, each a share of the strand's thickness wide and so dark; a thick one takes more. */
+const SHADOW = [
+  [1.5, 0.1],
+  [1.36, 0.12],
+  [1.22, 0.14],
+  [1.08, 0.17],
+  [0.94, 0.2],
+] as const;
+const WIDE_SHADOW = Array.from({ length: 11 }, (_, i) => [1.56 - i * 0.062, 0.05 + i * 0.0045] as const);
+
 export class Strand implements Print {
   readonly line: Line;
   readonly length: number;
@@ -92,9 +102,9 @@ export class Strand implements Print {
       const long = Math.hypot(bx - ax, by - ay) || 1;
       const [nx, ny] = [-(by - ay) / long, (bx - ax) / long];
       const r = (look.width / 2) * (look.swell ? look.swell(last ? i / last : 0) : 1);
-      // Which way it bends here, and how tightly: positive towards the side `nx`, `ny` points to.
+      // Which way it bends here, and how tightly: positive towards the side `nx`, `ny` points to. Its ends are straight.
       const [tx, ty, ux, uy] = [x - ax, y - ay, bx - x, by - y];
-      const bend = Math.atan2(tx * uy - ty * ux, tx * ux + ty * uy) / (long / 2);
+      const bend = i && i < last ? Math.atan2(tx * uy - ty * ux, tx * ux + ty * uy) / (long / 2) : 0;
       const inside = 0.96 / Math.max(1e-6, Math.abs(bend));
       return {
         x,
@@ -141,10 +151,13 @@ export class Strand implements Print {
    * A stretch of the tube. Each band starts a hair further back than the one under it, on the same band of the stretch
    * before, so no soft edge of a darker one shows where two stretches meet.
    */
-  private fill(ctx: CanvasRenderingContext2D, slices: Slice[], from: number) {
+  private fill(ctx: CanvasRenderingContext2D, slices: Slice[], from: number, flat: boolean) {
     const behind = from > 0;
+    const end = slices.at(-1) as Slice;
     for (const [i, { facing, color }] of this.bands.entries()) {
       if (behind) slices[0] = this.between(from - (0.6 + i * 0.55) / this.line.step);
+      // The same at an end cut flat, forwards: no dark line shows across it where something goes on from there.
+      if (flat) slices[slices.length - 1] = { ...end, x: end.x + end.ny * i * 0.12, y: end.y - end.nx * i * 0.12 };
       ctx.fillStyle = color;
       ctx.beginPath();
       const back: number[] = [];
@@ -162,8 +175,9 @@ export class Strand implements Print {
           continue;
         }
         const reach = needs <= -1 ? Math.PI : Math.acos(needs);
-        const low = s.r * Math.sin(Math.max(-HALF, s.turn - reach));
-        const high = s.r * Math.sin(Math.min(HALF, s.turn + reach));
+        // In a bend tighter than it is thick, its inner side is a crease rather than folded over itself.
+        const low = Math.max(-s.left, s.r * Math.sin(Math.max(-HALF, s.turn - reach)));
+        const high = Math.min(s.right, s.r * Math.sin(Math.min(HALF, s.turn + reach)));
         if (open) ctx.lineTo(s.x + s.nx * high, s.y + s.ny * high);
         else ctx.moveTo(s.x + s.nx * high, s.y + s.ny * high);
         open = true;
@@ -197,13 +211,7 @@ export class Strand implements Print {
     ctx.save();
     if (drawn) this.spare(ctx, drawn);
     ctx.fillStyle = shadowColor;
-    for (const [grow, strength] of [
-      [1.5, 0.1],
-      [1.36, 0.12],
-      [1.22, 0.14],
-      [1.08, 0.17],
-      [0.94, 0.2],
-    ] as const) {
+    for (const [grow, strength] of this.look.width > 40 ? WIDE_SHADOW : SHADOW) {
       ctx.globalAlpha = shadow * strength;
       ctx.beginPath();
       slices.forEach(({ x, y, nx, ny, r, right }, i) => {
@@ -260,7 +268,7 @@ export class Strand implements Print {
         if (at === 0 && !this.look.cut) slices.unshift(...this.round(0, -1).reverse());
         if (next === upTo) slices.push(...this.round(next, 1));
       }
-      this.fill(ctx, slices, at);
+      this.fill(ctx, slices, at, this.look.cut === true && next === last);
       at = next;
     }
     this.drawn = upTo;

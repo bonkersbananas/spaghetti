@@ -24,6 +24,8 @@ const HOLD = 230;
 /** A pull this far down (px), or this fast (px/ms), leaves the story. */
 const LEAVES = 110;
 const FLICK = 0.75;
+/** The curtain's own pixels for each of the page's: it is only ever seen moving. */
+const SHARP = 1.5;
 /** How long the card takes to grow into the story (ms). */
 const GROWS = 440;
 /** No page is lower than this. */
@@ -31,7 +33,7 @@ const LEAST = 600;
 /** The left third goes back. */
 const BACK = 0.32;
 /** The last slide is there to be kept as a picture: the controls come once it is drawn (ms), and go again. */
-const DRAWN = 2900;
+const DRAWN = 6000;
 const LINGER = 4200;
 
 interface Layer {
@@ -89,8 +91,9 @@ function grow(box: HTMLDialogElement, card: HTMLElement, at: DOMRect) {
     .animate(
       [
         { transform: "none", opacity: 1 },
-        { opacity: 1, offset: 0.45 },
-        { transform: `translate(${x}px, ${y}px) scale(7)`, opacity: 0 },
+        { opacity: 1, offset: 0.3 },
+        { opacity: 0, offset: 0.8 },
+        { transform: `translate(${x}px, ${y}px) scale(5)`, opacity: 0 },
       ],
       { ...timing, fill: "forwards" },
     )
@@ -149,12 +152,15 @@ export function Story({
   ]);
   const [paused, setPaused] = useState(false);
   const [hidden, setHidden] = useState(false);
+  const [posed, setPosed] = useState(false);
   const index = layers.find(({ state }) => state === "showing")?.index ?? 0;
   const slide = slides[index] as Slide;
 
   const tint = useRef((_ground: string) => {});
   /** The slide on show, for the clock. */
   const scene = useRef<Scene | null>(null);
+  /** The one got ready behind it, and for how long it has been. */
+  const next = useRef<{ scene: Scene; ms: number } | null>(null);
   /** What the frames read and write: never React state, so that no frame waits for a render. */
   const run = useRef({
     ms: grows ? -GROWS * 0.6 : 0,
@@ -211,21 +217,25 @@ export function Story({
       const back = to <= at.index;
       const next = slides[to] as Slide;
       const cuts = !back && !still && !next.over;
-      at.before = next.over && to === at.index + 1 && !still ? scene.current : null;
+      at.before = (next.over || next.carries) && to === at.index + 1 && !still ? scene.current : null;
       at.index = to;
       // A slide starts as the last of its ground is laid.
-      const wait = cuts ? CURTAIN * 0.8 : 0;
+      const wait = cuts && !next.carries ? CURTAIN * 0.8 : 0;
       at.ms = -wait;
       at.paused = false;
       setPaused(false);
       const canvas = curtainRef.current;
       const ctx = canvas?.getContext("2d");
-      if (canvas && ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const [wide, high] = [(canvas?.width ?? 0) / SHARP, (canvas?.height ?? 0) / SHARP];
+      if (ctx) {
+        ctx.setTransform(SHARP, 0, 0, SHARP, 0, 0);
+        ctx.clearRect(0, 0, wide, high);
+      }
       if (canvas && ctx && cuts) {
-        at.cut = curtain(ctx, canvas.width, canvas.height, next.ground);
+        at.cut = curtain(ctx, wide, high, next.ground, next.cut);
         at.cutMs = 0;
       } else at.cut = null;
-      setHidden(false);
+      setHidden(to === last);
       move({ type: "go", index: to, back, wait });
       keepPlace(to);
     },
@@ -253,6 +263,10 @@ export function Story({
       if (!shown) return;
       const { play } = shown;
       const going = !at.held && !at.paused;
+      if (going && next.current) {
+        next.current.ms += passed;
+        next.current.scene.play.ahead?.(next.current.ms);
+      }
       if (going) at.ms += passed;
       const { seconds, turns } = slides[at.index] as Slide;
       const long = seconds * 1000;
@@ -304,12 +318,17 @@ export function Story({
   }, []);
   useEffect(() => tint.current(slide.ground), [slide.ground]);
 
-  // On the last slide a tap brings the controls back.
+  // The last slide is drawn without them (go); after that a tap brings them back.
   useEffect(() => {
     if (index !== last) return;
-    setHidden(true);
+    // "Again" and the ground the controls bring there come once the ones of the slide before have faded.
+    const alone = setTimeout(() => setPosed(true), 240);
     const timer = setTimeout(() => setHidden(false), still ? 0 : DRAWN);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(alone);
+      clearTimeout(timer);
+      setPosed(false);
+    };
   }, [index, last, still]);
   useEffect(() => {
     if (index !== last || hidden || paused) return;
@@ -439,7 +458,7 @@ export function Story({
       tabIndex={-1}
       data-paused={paused || undefined}
       data-hidden={hidden || undefined}
-      data-last={index === last || undefined}
+      data-last={posed || undefined}
       data-grows={grows || undefined}
       data-still={still || undefined}
       style={{ background: slide.ground }}
@@ -464,10 +483,16 @@ export function Story({
             page={page}
             still={still}
             showing={scene}
+            next={next}
             before={() => run.current.before?.picture ?? null}
           />
         ))}
-      <canvas ref={curtainRef} className="wr-curtain" width={390} height={Math.round(page?.height ?? 844)} />
+      <canvas
+        ref={curtainRef}
+        className="wr-curtain"
+        width={PAGE * SHARP}
+        height={Math.round(page?.height ?? 844) * SHARP}
+      />
       <Controls
         count={slides.length}
         index={index}
@@ -479,7 +504,7 @@ export function Story({
         onNext={index < last ? () => go(index + 1) : undefined}
         onPause={() => pause(!paused)}
         onClose={leave}
-        onAgain={index === last ? () => go(0) : undefined}
+        onAgain={posed ? () => go(0) : undefined}
       />
     </dialog>
   );
@@ -493,6 +518,7 @@ export function Sheet({
   page,
   still,
   showing,
+  next,
   before,
 }: {
   layer: Layer;
@@ -501,6 +527,7 @@ export function Sheet({
   page: Scaled;
   still: boolean;
   showing: RefObject<Scene | null>;
+  next?: RefObject<{ scene: Scene; ms: number } | null>;
   before: () => Scene["picture"] | null;
 }) {
   const { height, top, bottom, scale, left } = page;
@@ -553,12 +580,19 @@ export function Sheet({
 
   useLayoutEffect(() => {
     const mine = scene.current;
+    if (layer.state === "waiting" && mine && next && !still) {
+      const waiting = { scene: mine, ms: 0 };
+      next.current = waiting;
+      return () => {
+        if (next.current === waiting) next.current = null;
+      };
+    }
     if (layer.state !== "showing" || !mine) return;
     showing.current = mine;
     return () => {
       if (showing.current === mine) showing.current = null;
     };
-  }, [layer.state, showing]);
+  }, [layer.state, showing, next, still]);
 
   const shown = layer.state === "showing";
   return (
