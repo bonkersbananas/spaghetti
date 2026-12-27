@@ -212,6 +212,21 @@ describe("several of the printer's builds that ask, all of the very same name (d
       });
     }
   });
+  it("still joins the oldest after a person moved a newer one's print into it", () => {
+    const oldest = asking("a", GECKO, DAY, {
+      attempts: 2,
+      prints: [
+        { name: GECKO, attempt: 2 },
+        { name: GECKO, attempt: 1, own: true, at: START - DAY },
+      ],
+    });
+    for (const others of [[], [asking("b", GECKO, HOUR)]]) {
+      expect(placed({ name: GECKO, estimateMinutes: 54 }, [...others, oldest])).toMatchObject({
+        kind: "match",
+        best: { itemId: "a", reasons: [{ kind: "printed", attempt: 1, own: true }, { kind: "title" }] },
+      });
+    }
+  });
   it("joins the oldest still within the 7 days", () => {
     const builds = [asking("old", GECKO, 9 * DAY), asking("mid", GECKO, 2 * DAY), asking("new", GECKO, HOUR)];
     expect(placed({ name: GECKO }, builds)).toMatchObject({ kind: "match", best: { itemId: "mid" } });

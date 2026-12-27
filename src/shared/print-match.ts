@@ -556,8 +556,10 @@ export function scoreCandidate(print: PrintFacts, candidate: MatchCandidate): Sc
         continue;
       }
       const how = nameMatch(key, earlierKey, 0.75);
-      // The newest of the best: they come newest first.
-      if (how && (!best || (best.like && how !== "like"))) best = { print: earlier, like: how === "like", exact };
+      // The newest of the best: they come newest first. But the print that asks here, repeated to the letter, before
+      // any a person moved in: it is what a reprint joins (decision 0108).
+      if (how && (!best || (best.like && how !== "like") || (earlier.own && !best.print.own)))
+        best = { print: earlier, like: how === "like", exact };
     }
     if (best) {
       reasons.push({

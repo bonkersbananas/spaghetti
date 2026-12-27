@@ -6,7 +6,7 @@ Status: Accepted (Dec 27, 2026: on Dec 25 and 26 one slide box was printed three
 
 - **An estimate is no rival.** A build whose only firm reason is a file that takes about as long as the print (`estimate`) no longer stops any of the three exact-name rules. It says nothing about which thing the print is.
 - **A reprint joins the printer's build that still asks unless another build has the print's name.** Having it means a file of that name (or the mark of the file itself), a title of that name, or an earlier print of that name that is in the build. Copy numbers, and for a title versions, count as the name here: when in doubt it asks. Nothing else stops the join.
-- **Several of the printer's builds that ask, all with the very same name, are not rivals of each other.** The next identical print joins the oldest, by when the print that asks began, among those within 0107's 7 days. Only when no other build has the name, as above. The other builds are left as they are, each with its question.
+- **Several of the printer's builds that ask, all with the very same name, are not rivals of each other.** The next identical print joins the oldest, by when the print that asks began, among those within 0107's 7 days. Only when no other build has the name, as above. The other builds are left as they are, each with its question. A print a person moved into the oldest does not change that: the print that asks there is still the one repeated.
 
 **What can make an unrelated build a rival,** and what each rule does with it now:
 
