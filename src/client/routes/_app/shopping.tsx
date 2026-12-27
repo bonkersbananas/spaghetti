@@ -18,6 +18,7 @@ import { OfferCard } from "@/components/ui/OfferCard";
 import { Section } from "@/components/ui/Section";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { toast } from "@/components/ui/Toast";
+import { WaitingWords } from "@/components/ui/WaitingWords";
 import { cn } from "@/lib/cn";
 import { useHandleDrag } from "@/lib/handle-drag";
 import { tap } from "@/lib/haptics";
@@ -317,11 +318,7 @@ function AddToList({
           </Button>
         )}
       </form>
-      {waiting && (
-        <p role="status" className="text-small text-ink-faint line-clamp-3 px-1 break-words">
-          <span className="text-ink font-medium">{waiting}</span> goes back in the field when you leave it.
-        </p>
-      )}
+      <WaitingWords words={waiting} />
     </div>
   );
 }
