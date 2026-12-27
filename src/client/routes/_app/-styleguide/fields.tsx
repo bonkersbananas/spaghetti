@@ -5,6 +5,7 @@ import { ForOffer, OfferChip } from "@/components/ui/ForOffer";
 import * as Icons from "@/components/ui/icons";
 import { NoteField } from "@/components/ui/NoteField";
 import { type SaveState, SaveStatus } from "@/components/ui/SaveStatus";
+import { WaitingWords } from "@/components/ui/WaitingWords";
 import { Label, Panel, Section } from "./shared";
 
 export function FieldSection() {
@@ -56,6 +57,14 @@ export function FieldSection() {
             aria-label="Search, with text"
             className="[&_[data-clear]]:outline-tomato [&_[data-clear]]:flex [&_[data-clear]]:outline-2 [&_[data-clear]]:-outline-offset-2 [&_[data-clear]]:outline-dashed"
           />
+          <Label>
+            Waiting words: something that couldn't be added, while its field is focused or holds other words; it goes
+            back in when the field is left empty
+          </Label>
+          <div className="flex flex-col gap-2">
+            <TextField aria-label="Another part" placeholder="Another part" />
+            <WaitingWords words="Wheelhouse" />
+          </div>
         </Panel>
         <Panel className="flex flex-col gap-3">
           <Label>Plain, for writing surfaces</Label>
