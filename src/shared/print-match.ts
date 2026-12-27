@@ -713,25 +713,54 @@ export function scorePrint(print: PrintFacts, candidates: readonly MatchCandidat
  * (a build made moments before) is no more than that either: it is only given on top of something, so with nothing
  * but a word or a run under it, it is nothing firm (decision 0093).
  */
-const firmScore = (scored: ScoredCandidate) => {
+const firmScore = (scored: ScoredCandidate, soft: ReadonlyArray<MatchReason["kind"]> = ["kin", "run"]) => {
   const weight = (counts: (reason: MatchReason) => boolean) =>
     scored.reasons.reduce((sum, reason) => sum + (counts(reason) ? reasonWeight(reason) : 0), 0);
-  const base = scored.score - weight((reason) => reason.kind === "kin" || reason.kind === "run");
+  const base = scored.score - weight((reason) => soft.includes(reason.kind));
   return base === weight((reason) => reason.kind === "fresh" && !!reason.idea) ? 0 : base;
 };
 
 /**
- * One build well ahead is a match; a few with something going for them are suggestions; else nothing. A printer's
- * build still asking which build its own print is (`unplaced`) is never matched into: nobody has said what it is.
+ * Whether a build stands in the way of an exact name filed for good (decisions 0091 and 0096): anything firm, but for a
+ * file that takes about as long (decision 0108). Among a few dozen builds one nearly always does, whatever is printed.
+ * The estimate still counts towards a match by points, where it backs up a name.
  */
-export function placePrint(scored: readonly ScoredCandidate[], unplaced: ReadonlySet<string> = new Set()): Placement {
+const rivals = (scored: ScoredCandidate) => firmScore(scored, ["kin", "run", "estimate"]) > 0;
+
+/**
+ * Whether a build has the print's own name (a file, its title or an earlier print, copies aside) or its file's mark:
+ * all that keeps an exact reprint from the printer's build that still asks (decision 0108). That join settles nothing,
+ * so a name only like it, or some file taken away before the print, is no reason to ask a second time.
+ */
+const hasTheName = (scored: ScoredCandidate) =>
+  scored.reasons.some(
+    (reason) =>
+      reason.kind === "marker" ||
+      reason.kind === "file" ||
+      reason.kind === "title" ||
+      (reason.kind === "printed" && !reason.like),
+  );
+
+/** When the print that asks in a printer's build began, or null: the build's age among others of the same name. */
+const ownPrintAt = (candidate: MatchCandidate) => candidate.prints?.find((print) => print.own)?.at ?? null;
+
+/**
+ * One build well ahead is a match; a few with something going for them are suggestions; else nothing. A printer's
+ * build still asking which build its own print is (`unplaced`) is never matched into: nobody has said what it is. The
+ * exception is an exact reprint of that print, which joins it; `candidates` says which of several such builds is oldest.
+ */
+export function placePrint(
+  scored: readonly ScoredCandidate[],
+  unplaced: ReadonlySet<string> = new Set(),
+  candidates: readonly MatchCandidate[] = [],
+): Placement {
   // Only builds nobody is asking about can take the print, and only they count as rivals: a printer's build that
   // still asks holds nothing but another print's name. The best is chosen, and judged, without a shared word or a run.
   const open = scored.filter((one) => !unplaced.has(one.itemId));
   let best: ScoredCandidate | undefined;
   for (const one of open) if (!best || firmScore(one) > firmScore(best)) best = one;
   if (best) {
-    const next = Math.max(0, ...open.filter((one) => one !== best).map(firmScore));
+    const next = Math.max(0, ...open.filter((one) => one !== best).map((one) => firmScore(one)));
     if (firmScore(best) >= MATCH_SCORE && firmScore(best) - next >= MATCH_LEAD) return { kind: "match", best };
   }
   // An idea named exactly like the print, with nothing printed in it, when no other idea or build has anything firm
@@ -740,17 +769,24 @@ export function placePrint(scored: readonly ScoredCandidate[], unplaced: Readonl
     const first = one.reasons[0];
     return first?.kind === "title" && first.exact;
   });
-  if (exact && open.every((one) => one === exact || firmScore(one) === 0)) return { kind: "match", best: exact };
-  // A build whose earlier print had the print's name to the letter (a reprint, decision 0096), under the same terms.
-  // The printer's own build for such a print counts too while its question is open (decision 0107): the reprint joins
-  // it, and the build's one question stays. It rivals any other build holding the name, as every build does.
+  if (exact && open.every((one) => one === exact || !rivals(one))) return { kind: "match", best: exact };
+  // The printer's own builds for a print of exactly this name, whose question is still open (decision 0107).
   const own = scored.filter(
     (one) => unplaced.has(one.itemId) && one.reasons.some((reason) => reason.kind === "printed" && reason.own),
   );
-  const rivals = [...open, ...own];
-  const reprint = rivals.find((one) => one.reasons.some((reason) => reason.kind === "printed" && reason.exact));
-  if (reprint && rivals.every((one) => one === reprint || firmScore(one) === 0))
+  // A build whose earlier print had the print's name to the letter (a reprint, decision 0096), under the same terms. A
+  // build of the printer's that asks about the name is a rival too.
+  const reprint = open.find((one) => one.reasons.some((reason) => reason.kind === "printed" && reason.exact));
+  if (reprint && !own.length && open.every((one) => one === reprint || !rivals(one)))
     return { kind: "match", best: reprint };
+  // Else the reprint joins the printer's build that asks, and the build's one question stays, unless another build has
+  // the name. Several that ask are the same thing filed apart, no rivals of each other: the oldest takes it (0108).
+  if (own.length && !open.some(hasTheName)) {
+    const began = new Map(candidates.map((one) => [one.id, ownPrintAt(one)]));
+    const at = (one: ScoredCandidate) => began.get(one.itemId) ?? Infinity;
+    const oldest = own.reduce((a, b) => (at(b) < at(a) || (at(b) === at(a) && b.itemId < a.itemId) ? b : a));
+    return { kind: "match", best: oldest };
+  }
   const suggestions = scored.filter((candidate) => candidate.score >= SUGGEST_SCORE).slice(0, MAX_SUGGESTIONS);
   return suggestions.length ? { kind: "ask", suggestions } : { kind: "none" };
 }
