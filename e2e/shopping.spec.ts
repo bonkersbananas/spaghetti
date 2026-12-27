@@ -356,8 +356,6 @@ for (const answeredFirst of ["the add", "the list"] as const)
   });
 
 test("shopping: what's added or ticked while an order is being saved stays", async ({ page }) => {
-  // It waits out a slowed order on purpose, then reloads.
-  test.setTimeout(60_000);
   await signIn(page);
   await page.goto("/shopping");
   const id = tag();
@@ -366,11 +364,18 @@ test("shopping: what's added or ticked while an order is being saved stays", asy
   await add(page, b);
   const names = toBuy(page).getByRole("button", { name: new RegExp(`^(${a}|${b}|${c})$`) });
   await expect(names).toHaveText([b, a]);
-  // The order's answer is slow; meanwhile a third thing is added and the first is ticked off.
+  // The order is held until the test lets it go; meanwhile a third thing is added and the first is ticked off. (Not for a
+  // fixed time: the order waits for the adds before it, so on a slow runner it would still be held as the test ends.)
+  let letGo = () => {};
+  const gate = new Promise<void>((resolve) => {
+    letGo = resolve;
+  });
   await page.route("**/api/shopping-items/order", async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 1500));
+    await gate;
     await route.continue();
   });
+  const asked = page.waitForRequest("**/api/shopping-items/order");
+  const answered = page.waitForResponse("**/api/shopping-items/order");
   await toBuy(page)
     .getByRole("button", { name: new RegExp(`^Move ${b}`) })
     .press("ArrowDown");
@@ -381,7 +386,10 @@ test("shopping: what's added or ticked while an order is being saved stays", asy
     .click();
   await expect(bought(page).getByText(a)).toBeVisible();
   // Past the order's answer: nothing came back or went missing.
-  await page.waitForTimeout(2000);
+  await asked;
+  letGo();
+  expect((await answered).ok()).toBe(true);
+  await page.waitForTimeout(500);
   await expect(names).toHaveText([c, b]);
   await expect(bought(page).getByText(a)).toBeVisible();
   await page.unroute("**/api/shopping-items/order");
