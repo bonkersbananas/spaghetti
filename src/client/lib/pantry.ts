@@ -5,7 +5,7 @@ import { toast } from "@/components/ui/Toast";
 import { couldnt } from "@/lib/couldnt";
 import { ApiError, api, wasAnswered } from "./api";
 import { processPhoto } from "./images";
-import { keptId, sentId } from "./kept-ids";
+import { keptId, sentId, unsettled } from "./kept-ids";
 import {
   asSpoolLike,
   printerQuery,
@@ -266,6 +266,8 @@ export async function weighSpool(
       keepalive: true,
     });
     sentId(id, true);
+    // An earlier weighing still without an answer is history now: the same weight again later is a new weighing.
+    for (const earlier of unsettled(`weighing:${spool.id}:`)) sentId(earlier.id, true);
     replaceSpool(queryClient, stored);
     void queryClient.invalidateQueries({ queryKey: ["spools", spool.id, "usage"] });
   } catch (error) {

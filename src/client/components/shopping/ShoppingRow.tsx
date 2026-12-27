@@ -16,7 +16,7 @@ import { Thumb } from "@/components/ui/Thumb";
 import { spoolsQuery } from "@/lib/pantry-queries";
 import { linkPreviewQuery } from "@/lib/queries";
 import { canEdit } from "@/lib/read-only";
-import { keepInPantry } from "@/lib/shopping";
+import { keepInPantry, tickWaits } from "@/lib/shopping";
 
 // Its code loads with the first tap on "Add to pantry", not with the list.
 const AddSpoolSheet = lazy(() =>
@@ -119,6 +119,7 @@ export function ShoppingRow({
   function send() {
     pause.current = null;
     tickRef.current(true);
+    tickWaits(item.id, false);
     // Once sent, the box shows the item's own state: if the tick failed or wasn't allowed, it's open again.
     setTicking(false);
   }
@@ -127,6 +128,7 @@ export function ShoppingRow({
     if (pause.current === null) return false;
     window.clearTimeout(pause.current);
     pause.current = null;
+    tickWaits(item.id, false);
     setTicking(false);
     return true;
   }
@@ -134,6 +136,7 @@ export function ShoppingRow({
     if (cancel()) return onUnpended?.();
     if (!next || bought) return onTick(next, name);
     setTicking(true);
+    tickWaits(item.id, true);
     pause.current = window.setTimeout(send, TICK_PAUSE);
     // The toast and its Undo come with the tap, not after the pause.
     onPending?.(name, cancel);
@@ -146,13 +149,14 @@ export function ShoppingRow({
       window.clearTimeout(pause.current);
       pause.current = null;
       tickRef.current(true);
+      tickWaits(item.id, false);
     };
     window.addEventListener("pagehide", sendNow);
     return () => {
       window.removeEventListener("pagehide", sendNow);
       sendNow();
     };
-  }, []);
+  }, [item.id]);
   const first = boughtBy?.name.split(" ")[0];
   return (
     <ChecklistRow

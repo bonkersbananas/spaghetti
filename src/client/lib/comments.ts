@@ -190,7 +190,13 @@ export function sendComment(queryClient: QueryClient, itemId: string, me: string
 function post(queryClient: QueryClient, itemId: string, me: string, body: string) {
   // Kept on the device until an answer comes. The same words sent again while an earlier send of them is unsettled
   // (they came back into the box, or its page went and they looked lost) go under its id: the server may have them.
-  const id = keptId(what(itemId, body), { words: body, by: me, box: true });
+  // Not when that comment has other words in the thread by now (edited before the thread answered): under its id the
+  // server would answer with it, and this one would be nowhere.
+  const shown = queryClient.getQueryData(commentsQuery(itemId).queryKey)?.comments;
+  const id = keptId(what(itemId, body), { words: body, by: me, box: true }, (kept) => {
+    const words = keptEdit(kept)?.body ?? shown?.find((c) => c.id === kept)?.body;
+    return words === undefined || words === body;
+  });
   // Sent again under the id of a send that failed: it is a live send now, to be edited and deleted like any other.
   failedSends.delete(id);
   const comment: Comment = { id, itemId, authorId: me, via: null, body, createdAt: Date.now(), editedAt: null };

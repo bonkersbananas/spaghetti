@@ -36,6 +36,7 @@ From the server outwards.
 ### 4. Kept sends (comments, shopping lines, weighings, a new build for a moved print)
 
 - `client/lib/kept-ids.ts` keeps each send **by the id it goes under**, with its words, in `localStorage` (`spaghetti:kept-ids`) from the moment it starts until an answer settles it (`keptId`, `sentId`). The server takes a known id for the row it already has, so a send made again is never a second row. The thread's or list's next answer says which ids landed (`forgetLanded`) and sends the others again (`unsettled`, `claim`). Rules are in decision 0083; the short version:
+  - The same words again go under the kept id only while the kept thing is still the same on the screen: pass `keptId` a `stillSame` that says so (a line ticked off or renamed, a comment edited, is something else, and its id would swallow the new words).
   - Settled by an answer: forgotten. By no answer with the page there: the words go back into their box (`keepBack`, marked `back`), and are never sent by the device itself. By the page going: the next answer of its thread or list decides.
   - Only the author's: a kept send is reused, sent again or put back only for the person who wrote it (`by`).
   - Expiry: a send whose words are in the box, or without words, goes after 24 hours. A send holding the only copy of its words, or a delete still to make, never expires on age.

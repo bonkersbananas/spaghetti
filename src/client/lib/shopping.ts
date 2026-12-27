@@ -205,10 +205,18 @@ export async function addToShopping(
   const entry = parseEntry(words);
   if (!entry.name && !entry.link && !entry.priceLink) return false;
   // Kept on the device until an answer comes. The same line added again while an earlier add of it is unsettled (it
-  // came back, or its page went and it looked lost) goes under its id: the server may have it already.
+  // came back, or its page went and it looked lost) goes under its id: the server may have it already. A line the list
+  // shows ticked off (from the device's copy, before the server's list has come) or renamed isn't that line any more:
+  // under its id the server would answer with it, and the new line would be nowhere.
   const what = `shopping:${shoppingName(entry) ?? words}`.toLowerCase();
-  const id = keptId(what, { words, by: userId, box: fromField });
   const before = queryClient.getQueryData<ShoppingItem[]>(shoppingQuery.queryKey) ?? [];
+  const id = keptId(what, { words, by: userId, box: fromField }, (kept) => {
+    const row = before.find((item) => item.id === kept);
+    if (!row) return true;
+    if (row.boughtAt !== null || waitingTicks.has(kept)) return false;
+    // A bare link's row may have its page's name by now: it is the same line by its links.
+    return entry.name ? sameWords(row.name, entry.name) : row.link === entry.link && row.priceLink === entry.priceLink;
+  });
   const send = { id, what, words, by: userId, box: fromField, at: Date.now() };
   return sendAdd(queryClient, send, newLinePosition(before), true);
 }
@@ -433,6 +441,15 @@ export function replayTicks(queryClient: QueryClient, items: ShoppingItem[], use
     if (item && bought !== (item.boughtAt !== null)) void setBought(queryClient, item, bought, userId, key);
     else keepTick(id, undefined);
   }
+}
+
+/** Things ticked off whose tick waits its short pause (ShoppingRow): bought for the person, not yet in the list here. */
+const waitingTicks = new Set<string>();
+
+/** A row's tick waits its pause (`on`), or was sent or taken back. */
+export function tickWaits(id: string, on: boolean) {
+  if (on) waitingTicks.add(id);
+  else waitingTicks.delete(id);
 }
 
 /** Ticks a thing off (bought) or puts it back on the list, at once. Back on the list goes to the top. */
