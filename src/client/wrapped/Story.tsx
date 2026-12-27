@@ -148,7 +148,7 @@ export function Story({
   const [page, setPage] = useState<Scaled | null>(null);
   const url = use(PhotoUrl);
   const [layers, move] = useReducer(moved, start, (at) => [
-    { ...fresh(Math.min(at, last), "showing"), wait: grows ? GROWS * 0.6 : 0 },
+    { ...fresh(Math.min(at, last), "showing"), wait: grows ? GROWS * 0.4 : 0 },
   ]);
   const [paused, setPaused] = useState(false);
   const [hidden, setHidden] = useState(false);
@@ -163,7 +163,7 @@ export function Story({
   const next = useRef<{ scene: Scene; ms: number } | null>(null);
   /** What the frames read and write: never React state, so that no frame waits for a render. */
   const run = useRef({
-    ms: grows ? -GROWS * 0.6 : 0,
+    ms: grows ? -GROWS * 0.4 : 0,
     held: false,
     paused: false,
     index: start,

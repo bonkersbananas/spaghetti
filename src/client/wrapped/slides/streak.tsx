@@ -32,7 +32,8 @@ export const streak: SlideMaker = (doc) => ({
     const start = () => {
       from = before();
       from?.(back);
-      const wait = from ? 500 : 100;
+      // The first line waits for the new ground to be down, or it would be painted over.
+      const wait = from ? 640 : 100;
       const cues: Cue[] = Array.from({ length: count }, (_, i) => {
         const lane = count - 1 - i;
         return {
@@ -101,7 +102,7 @@ export const streak: SlideMaker = (doc) => ({
           ground = reach;
         }
         paint(ms);
-        const lines = Math.max(1, Math.min(count, Math.floor((ms - (from ? 700 : 300)) / EACH)));
+        const lines = Math.max(1, Math.min(count, Math.floor((ms - (from ? 840 : 300)) / EACH)));
         if (lines === shown) return;
         shown = lines;
         say("run", String(lines));
