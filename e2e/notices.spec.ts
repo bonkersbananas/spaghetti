@@ -49,5 +49,5 @@ test("Start building says it took the idea off Up next in words @phone", async (
   for (const words of [page.getByText("Taken off Up next."), page.getByRole("button", { name: "Undo" })])
     expect(await words.evaluate((el) => getComputedStyle(el).fontFamily)).toMatch(/^"?Figtree/);
   expect(await toaster.evaluate((el) => getComputedStyle(el).zIndex)).toBe("100");
-  if (!isMobile) expect(await toaster.evaluate((el) => el.offsetWidth)).toBe(352);
+  if (!isMobile) expect(await toaster.evaluate((el: HTMLElement) => el.offsetWidth)).toBe(352);
 });
