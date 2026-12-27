@@ -46,16 +46,16 @@ export const top: SlideMaker = (doc) => ({
     const under = page.height * 0.6;
     return (
       <>
-        <Picture id={first.photo} className="w-square" style={at(104, 0, 286, under - 14)} />
+        <Picture id={first.photo} className="wr-square" style={at(104, 0, 286, under - 14)} />
         <div style={at(16, under + 14)}>
           <Fit width={358} max={64}>
             {first.title}
           </Fit>
         </div>
-        <p className="w-say" style={at(17, under + 56, 350)}>
+        <p className="wr-say" style={at(17, under + 56, 350)}>
           {first.prints} prints{first.line && `, ${first.line}`}
         </p>
-        <ol className="w-rest" style={at(16, page.height - page.bottom - 27 * rest.length - 4, 358)}>
+        <ol className="wr-rest" style={at(16, page.height - page.bottom - 27 * rest.length - 4, 358)}>
           {rest.map(({ title, prints }, i) => (
             <li key={title}>
               <span>{i + 2}</span>

@@ -47,14 +47,14 @@ export const night: SlideMaker = (doc) => {
       return (
         <>
           <div style={at(14, page.top + 2)}>
-            <Fit width={362} className="w-tall w-yellow">
+            <Fit width={362} className="wr-tall wr-yellow">
               {doc.night.headline}
             </Fit>
           </div>
-          <p className="w-say" style={at(20, page.top + 158, 296)}>
+          <p className="wr-say" style={at(20, page.top + 158, 296)}>
             {doc.night.line}
           </p>
-          <svg className="w-ears" viewBox="0 0 40 40" style={at(x - 20, y - 27, 40, 40)} aria-hidden="true">
+          <svg className="wr-ears" viewBox="0 0 40 40" style={at(x - 20, y - 27, 40, 40)} aria-hidden="true">
             <path
               d="M10 22L11 6L20 15L29 6L30 22Z"
               fill={INK.pink}
@@ -66,7 +66,7 @@ export const night: SlideMaker = (doc) => {
             <circle cx="23.6" cy="22" r="1.7" fill={INK.black} />
           </svg>
           <p
-            className="w-small"
+            className="wr-small"
             style={at(12, Math.min(...[0, 1, 2, 3, 4, 5, 6].map((hour) => top(hour, page.height))) - 84, 122)}
           >
             {lone.line}

@@ -56,11 +56,11 @@ export const poster: SlideMaker = (doc) => ({
     const { year, tall, figures, five, stripes } = plan(page);
     return (
       <>
-        <div className="w-title" style={at(16, year + tall + 42, 358)}>
+        <div className="wr-title" style={at(16, year + tall + 42, 358)}>
           <Fit width={176}>Wrapped</Fit>
-          <p className="w-small">{doc.names.join(" & ")}</p>
+          <p className="wr-small">{doc.names.join(" & ")}</p>
         </div>
-        <div className="w-figures" data-short={page.height < 760 || undefined} style={at(16, figures, 358)}>
+        <div className="wr-figures" data-short={page.height < 760 || undefined} style={at(16, figures, 358)}>
           {doc.poster.figures.map(({ figure, what }) => (
             <p key={what}>
               <b>{figure}</b>
@@ -68,7 +68,7 @@ export const poster: SlideMaker = (doc) => ({
             </p>
           ))}
         </div>
-        <ol className="w-names" style={at(16, five, 358)}>
+        <ol className="wr-names" style={at(16, five, 358)}>
           {doc.top.map(({ title, prints }) => (
             <li key={title}>
               <span data-long={long(title)}>{title}</span>
@@ -76,12 +76,12 @@ export const poster: SlideMaker = (doc) => ({
             </li>
           ))}
         </ol>
-        <div className="w-foot" style={at(16, stripes + 78, 358)}>
+        <div className="wr-foot" style={at(16, stripes + 78, 358)}>
           <div>
-            <p className="w-say">{doc.pasta.type}</p>
-            <p className="w-small">{doc.poster.next}</p>
+            <p className="wr-say">{doc.pasta.type}</p>
+            <p className="wr-small">{doc.poster.next}</p>
           </div>
-          <button type="button" className="w-again">
+          <button type="button" className="wr-again">
             Again
           </button>
         </div>

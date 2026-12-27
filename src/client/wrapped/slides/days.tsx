@@ -63,11 +63,11 @@ export const days: SlideMaker = (doc) => {
       return (
         <>
           <div style={at(14, page.top - 6)}>
-            <Fit width={362} className="w-wide" max={190}>
+            <Fit width={362} className="wr-wide" max={190}>
               {doc.days.total}
             </Fit>
           </div>
-          <p className="w-say" style={at(20, page.top + 138, 350)}>
+          <p className="wr-say" style={at(20, page.top + 138, 350)}>
             prints {doc.days.line}
           </p>
           {marks.map(({ day, label }) => {
@@ -75,14 +75,14 @@ export const days: SlideMaker = (doc) => {
             return (
               <p
                 key={day}
-                className="w-mark"
+                className="wr-mark"
                 style={at(Math.min(352, Math.max(38, 195 + Math.cos(turn(day)) * r)), y + Math.sin(turn(day)) * r)}
               >
                 {label}
               </p>
             );
           })}
-          <p className="w-hub" style={{ ...at(195, y, HUB * ring * 1.4), color: INK.white }}>
+          <p className="wr-hub" style={{ ...at(195, y, HUB * ring * 1.4), color: INK.white }}>
             {doc.days.note}
           </p>
         </>

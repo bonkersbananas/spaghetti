@@ -67,15 +67,15 @@ export const longest: SlideMaker = (doc) => {
       return (
         <>
           <div style={at(14, page.top + 2)}>
-            <Fit width={362} className="w-white">
+            <Fit width={362} className="wr-white">
               {doc.longest.figure.join(" ")}
             </Fit>
           </div>
-          <div className="w-stack" style={at(20, page.top + 72, 344)}>
-            <p className="w-say">{doc.longest.title}</p>
-            <p className="w-small">{doc.longest.line}</p>
+          <div className="wr-stack" style={at(20, page.top + 72, 344)}>
+            <p className="wr-say">{doc.longest.title}</p>
+            <p className="wr-small">{doc.longest.line}</p>
           </div>
-          <Picture id={doc.longest.photo} className="w-globe" style={at(195 - R, cy - R, R * 2, R * 2)} />
+          <Picture id={doc.longest.photo} className="wr-globe" style={at(195 - R, cy - R, R * 2, R * 2)} />
         </>
       );
     },

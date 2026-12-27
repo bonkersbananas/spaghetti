@@ -38,12 +38,12 @@ export const hours: SlideMaker = (doc) => ({
   },
   words: (page) => (
     <>
-      <p className="w-say" style={at(20, page.top - 2, 350)}>
+      <p className="wr-say" style={at(20, page.top - 2, 350)}>
         {doc.hours.headline}
       </p>
-      <div className="w-plate" style={at(0, page.height - 158, 390, 158)}>
+      <div className="wr-plate" style={at(0, page.height - 158, 390, 158)}>
         <Fit width={354}>hours of printing</Fit>
-        <p className="w-small">{doc.hours.line}</p>
+        <p className="wr-small">{doc.hours.line}</p>
       </div>
     </>
   ),

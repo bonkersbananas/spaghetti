@@ -34,7 +34,7 @@ export const cover: SlideMaker = (doc) => ({
       <div style={at(11, page.height - page.bottom - 106)}>
         <Fit width={368}>Wrapped</Fit>
       </div>
-      <p className="w-small" style={at(16, page.height - page.bottom - 24, 358)}>
+      <p className="wr-small" style={at(16, page.height - page.bottom - 24, 358)}>
         {doc.names.join(" & ")}. {doc.cover.dates}.
       </p>
     </>

@@ -45,7 +45,7 @@ export function Fit({
     line.style.fontSize = `${Math.min(max, (100 * width) / line.offsetWidth)}px`;
   });
   return (
-    <div ref={ref} className={`w-fit ${className}`}>
+    <div ref={ref} className={`wr-fit ${className}`}>
       {children}
     </div>
   );
@@ -66,7 +66,7 @@ export function Picture({
   const url = use(PhotoUrl);
   const [gone, setGone] = useState(!id);
   return (
-    <div className={`w-picture ${className}`} data-gone={gone || undefined} style={style}>
+    <div className={`wr-picture ${className}`} data-gone={gone || undefined} style={style}>
       {id && !gone && <img src={url(id, size)} alt="" draggable={false} onError={() => setGone(true)} />}
     </div>
   );

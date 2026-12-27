@@ -30,15 +30,15 @@ export const streak: SlideMaker = (doc) => ({
   words: (page) => (
     <>
       <div style={at(9, page.top - 8)}>
-        <Fit width={318} className="w-wide">
+        <Fit width={318} className="wr-wide">
           {doc.streak.count}
         </Fit>
       </div>
-      <p className="w-say" style={at(18, page.top + 182, 160)}>
+      <p className="wr-say" style={at(18, page.top + 182, 160)}>
         {doc.streak.headline}
       </p>
       <p
-        className="w-tag"
+        className="wr-tag"
         style={{ ...at(16, page.height - page.bottom - 128, 268), background: INK.black, color: INK.white }}
       >
         {doc.streak.line} {doc.streak.second}

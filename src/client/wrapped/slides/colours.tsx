@@ -97,20 +97,20 @@ export const colours: SlideMaker = (doc) => {
     words: (page) => (
       <>
         <div style={at(12, page.top - 6)}>
-          <Fit width={176} max={190} className="w-wide">
+          <Fit width={176} max={190} className="wr-wide">
             {doc.colours.figure}
           </Fit>
         </div>
-        <p className="w-say" style={at(206, page.top + 4, 172)}>
+        <p className="wr-say" style={at(206, page.top + 4, 172)}>
           {doc.colours.what}
         </p>
-        <p className="w-small" style={at(206, page.top + 62, 170)}>
+        <p className="wr-small" style={at(206, page.top + 62, 170)}>
           {doc.colours.line}
         </p>
         {plan(page).map(({ name, prints, hex, y, thick }) => (
           <div
             key={name}
-            className="w-sheet"
+            className="wr-sheet"
             style={{ ...at(16, y + 16, 358, thick - 8), color: light(hex) ? INK.black : INK.white }}
           >
             <span>{name}</span>

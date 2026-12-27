@@ -53,19 +53,19 @@ export const two: SlideMaker = (doc) => ({
       <>
         {[one, other].map((person, i) => (
           <div key={person.name} style={at(16, i ? mid + 78 : page.top - 2)}>
-            <p className="w-say">{person.name}</p>
-            <div className="w-pair">
-              <Fit width={i ? 190 : 262} max={page.height < 760 ? 104 : 150} className="w-wide">
+            <p className="wr-say">{person.name}</p>
+            <div className="wr-pair">
+              <Fit width={i ? 190 : 262} max={page.height < 760 ? 104 : 150} className="wr-wide">
                 {person.figure}
               </Fit>
-              <p className="w-say">{person.what}</p>
+              <p className="wr-say">{person.what}</p>
             </div>
-            <p className="w-small" style={{ width: 340 }}>
+            <p className="wr-small" style={{ width: 340 }}>
               {person.line}
             </p>
           </div>
         ))}
-        <p className="w-say" style={at(16, page.height - page.bottom - 52, 358)}>
+        <p className="wr-say" style={at(16, page.height - page.bottom - 52, 358)}>
           {doc.two.together}
         </p>
       </>

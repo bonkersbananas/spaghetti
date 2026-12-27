@@ -112,15 +112,15 @@ export const pasta: SlideMaker = (doc) => ({
     const { bottom } = frame(page);
     return (
       <>
-        <p className="w-say w-centre" style={at(20, page.top - 6, 350)}>
+        <p className="wr-say wr-centre" style={at(20, page.top - 6, 350)}>
           Your pasta type
         </p>
         <div style={at(15, bottom + 30)}>
           <Fit width={360}>{doc.pasta.type}</Fit>
         </div>
-        <div className="w-lines" style={at(18, bottom + 118, 354)}>
+        <div className="wr-lines" style={at(18, bottom + 118, 354)}>
           {doc.pasta.lines.map((line) => (
-            <p key={line} className="w-small">
+            <p key={line} className="wr-small">
               {line}
             </p>
           ))}

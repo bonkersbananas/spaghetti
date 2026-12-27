@@ -40,15 +40,16 @@ export const photos: SlideMaker = (doc) => ({
   },
   words: (page) => (
     <>
-      <div className="w-wall" style={at(-46, -58, 490)}>
+      <div className="wr-wall" style={at(-46, -58, 490)}>
         {doc.photos.ids.slice(0, 24).map((id, i) => (
-          <Picture key={id} id={id} size={i < 9 ? "large" : "thumb"} className={i === 3 ? "w-after" : ""} />
+          // biome-ignore lint/suspicious/noArrayIndexKey: the wall never reorders, and may show one photo twice
+          <Picture key={`${id} ${i}`} id={id} size={i < 9 ? "large" : "thumb"} />
         ))}
-        <div className="w-slab" style={{ height: page.top + 92 }}>
-          <Fit width={326} className="w-wide">
+        <div className="wr-slab" style={{ height: page.top + 92 }}>
+          <Fit width={326} className="wr-wide">
             {doc.photos.figure}
           </Fit>
-          <p className="w-say">{doc.photos.line}</p>
+          <p className="wr-say">{doc.photos.line}</p>
         </div>
       </div>
     </>

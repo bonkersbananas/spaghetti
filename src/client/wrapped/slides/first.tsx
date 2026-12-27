@@ -63,25 +63,25 @@ export const first: SlideMaker = (doc) => ({
     const mess = floor + (page.height - floor) * 0.55;
     return (
       <>
-        <p className="w-small" style={at(20, page.top)}>
+        <p className="wr-small" style={at(20, page.top)}>
           {doc.first.when}
         </p>
         <div style={at(15, page.top + 28)}>
-          <Fit width={330} className="w-wide">
+          <Fit width={330} className="wr-wide">
             {doc.first.figure}
           </Fit>
         </div>
-        <p className="w-say" style={at(20, page.top + 134, 340)}>
+        <p className="wr-say" style={at(20, page.top + 134, 340)}>
           {doc.first.line}
         </p>
-        <Picture id={doc.first.photo} className="w-round" style={at(x - r - 8, y - r - 8, r * 2 + 16, r * 2 + 16)} />
+        <Picture id={doc.first.photo} className="wr-round" style={at(x - r - 8, y - r - 8, r * 2 + 16, r * 2 + 16)} />
         <div style={{ ...at(20, floor + 36, 180), color: INK.white }}>
-          <p className="w-say">{doc.first.after}</p>
-          <p className="w-small" style={{ marginTop: 6 }}>
+          <p className="wr-say">{doc.first.after}</p>
+          <p className="wr-small" style={{ marginTop: 6 }}>
             {doc.first.failure}
           </p>
         </div>
-        <Picture id={doc.first.failurePhoto} className="w-round" style={at(304 - 46, mess - 46, 92, 92)} />
+        <Picture id={doc.first.failurePhoto} className="wr-round" style={at(304 - 46, mess - 46, 92, 92)} />
       </>
     );
   },

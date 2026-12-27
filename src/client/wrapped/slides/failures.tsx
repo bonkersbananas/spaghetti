@@ -69,19 +69,19 @@ export const failures: SlideMaker = (doc) => ({
   words: (page) => (
     <>
       <div style={{ ...at(4, page.top + 26), color: INK.black }}>
-        <Fit width={384} className="w-wide">
+        <Fit width={384} className="wr-wide">
           {doc.failures.count}
         </Fit>
       </div>
-      <div className="w-note" style={at(14, page.height * 0.575, 362)}>
-        <p className="w-say w-say-large">{doc.failures.headline}</p>
-        <p className="w-small">{doc.failures.line}</p>
+      <div className="wr-note" style={at(14, page.height * 0.575, 362)}>
+        <p className="wr-say wr-say-large">{doc.failures.headline}</p>
+        <p className="wr-small">{doc.failures.line}</p>
       </div>
-      <div className="w-note w-note-photo" style={at(14, page.height * 0.755, 362)}>
+      <div className="wr-note wr-note-photo" style={at(14, page.height * 0.755, 362)}>
         <Picture id={doc.failures.quotePhoto} style={{ width: 104, height: 128 }} />
         <div>
-          <p className="w-say">“{doc.failures.quote}”</p>
-          <p className="w-small">{doc.failures.quoteLine}</p>
+          <p className="wr-say">“{doc.failures.quote}”</p>
+          <p className="wr-small">{doc.failures.quoteLine}</p>
         </div>
       </div>
     </>
