@@ -151,7 +151,7 @@ export function Story({
     { ...fresh(Math.min(at, last), "showing"), wait: grows ? GROWS * 0.4 : 0 },
   ]);
   const [paused, setPaused] = useState(false);
-  const [hidden, setHidden] = useState(false);
+  const [hidden, setHidden] = useState(start >= last);
   const [posed, setPosed] = useState(false);
   const index = layers.find(({ state }) => state === "showing")?.index ?? 0;
   const slide = slides[index] as Slide;
