@@ -277,7 +277,9 @@ test("a weighing whose answer was lost, made again after the other person's, is 
   await onScale("700");
   await expect(page.getByText("That may not have gone through").first()).toBeVisible();
   await lost.stop();
-  await page.waitForResponse((r) => r.url().endsWith("/api/health") && r.ok()).catch(() => undefined);
+  await page
+    .waitForResponse((r) => r.url().endsWith("/api/health") && r.ok(), { timeout: 12_000 })
+    .catch(() => undefined);
   await expect(page.getByText(/^Offline\./)).toHaveCount(0);
   await weigh(350);
   expect(await gramsLeft()).toBe(350);
@@ -314,5 +316,34 @@ test("a weighing that fails after a newer one was saved leaves the newer grams o
   await page.waitForTimeout(300);
   await expect(left.locator(".text-display")).toHaveText(/350/);
   expect(await gramsLeft()).toBe(350);
+  await remove();
+});
+
+test("a weight typed into the open sheet stays when the empty spool's weight arrives from elsewhere", async ({
+  page,
+}) => {
+  const { id, remove } = await spool(page);
+  const emptySpool = (tareGrams: number) =>
+    page.request.put(`/api/spools/${id}/weight`, { headers: headers(page), data: { tareGrams } });
+  await page.goto(`/pantry/${id}`);
+  await page.getByRole("button", { name: "Weigh it" }).click();
+  const sheet = page.getByRole("dialog", { name: "Weigh it" });
+  const [scale, tare] = [sheet.getByLabel("On the scale"), sheet.getByLabel("The empty spool weighs")];
+  await expect(tare).toHaveValue("250");
+  await scale.fill("700");
+  expect((await emptySpool(210)).ok()).toBe(true);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  // The empty spool's weight follows while nobody has touched it; what was typed stays.
+  await expect(tare).toHaveValue("210", { timeout: 15_000 });
+  await expect(scale).toHaveValue("700");
+  // Typed by hand, it stays too.
+  await tare.fill("230");
+  await emptySpool(190);
+  const fetched = page.waitForResponse((r) => r.url().endsWith("/api/spools") && r.request().method() === "GET");
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await fetched;
+  await page.waitForTimeout(500);
+  await expect(tare).toHaveValue("230");
+  await expect(scale).toHaveValue("700");
   await remove();
 });

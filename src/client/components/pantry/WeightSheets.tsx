@@ -33,12 +33,23 @@ export function WeighSheet({
   const saved = useRef(false);
   const name = spoolName(spool);
 
+  const spoolTare = spool.tareGrams ?? undefined;
+  const followed = useRef(spoolTare);
+  // Each opening starts afresh, and only an opening: the spool can change under an open sheet (the other person's
+  // weighing, the answer to an earlier one), and that must not take away what is being typed.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the spool's own weight as the sheet opens; later ones below.
   useEffect(() => {
     if (!open) return;
     saved.current = false;
     setOnScale(undefined);
-    setTare(spool.tareGrams ?? undefined);
-  }, [open, spool.tareGrams]);
+    setTare(spoolTare);
+  }, [open]);
+  // The empty spool's weight follows the spool's until someone types another one here.
+  useEffect(() => {
+    const before = followed.current;
+    followed.current = spoolTare;
+    setTare((current) => (current === before ? spoolTare : current));
+  }, [spoolTare]);
 
   const left = onScale === undefined ? null : gramsFromScale(onScale, tare);
   const commit = () => {
