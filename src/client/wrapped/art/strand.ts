@@ -259,6 +259,14 @@ export interface BundleLook {
   matte?: boolean;
 }
 
+/** The first `length` of a line: what a closed one runs on over. */
+function ahead(points: readonly Point[], length: number): Point[] {
+  const [first, next] = points;
+  if (!first || !next) return [];
+  const t = Math.min(1, length / (Math.hypot(next[0] - first[0], next[1] - first[1]) || 1));
+  return [[first[0] + (next[0] - first[0]) * t, first[1] + (next[1] - first[1]) * t]];
+}
+
 /**
  * Strands laid side by side along one line, crossing over themselves as one ribbon. Where a line ends as it began, the
  * ribbon's end meets its beginning flat, and throws no shadow on it.
@@ -276,7 +284,8 @@ export class Bundle implements Print {
     const [first, last] = [points[0], points.at(-1)];
     const closed = !!first && !!last && Math.hypot(first[0] - last[0], first[1] - last[1]) < 1;
     const cut = look.cut ?? closed;
-    const line = resample(points, 2.5);
+    // A hair past where it began, so that no seam shows there.
+    const line = resample(closed ? [...points, ...ahead(points, 1.2)] : points, 2.5);
     this.length = line.length;
     this.piece = width * colors.length * 0.5;
     this.shadowEnd = this.length - (closed ? this.piece : 0);

@@ -73,7 +73,7 @@ function grow(box: HTMLDialogElement, card: HTMLElement, at: DOMRect) {
   const [printed, blank] = [card.querySelector("canvas"), copy.querySelector("canvas")];
   if (printed && blank) blank.getContext("2d")?.drawImage(printed, 0, 0);
   box.append(copy);
-  const timing = { duration: GROWS, easing: "cubic-bezier(0.4, 0, 0.1, 1)" };
+  const timing = { duration: GROWS, easing: "cubic-bezier(0.32, 0.06, 0.1, 1)" };
   const [right, bottom] = [box.clientWidth - at.right, box.clientHeight - at.bottom];
   box.animate(
     [

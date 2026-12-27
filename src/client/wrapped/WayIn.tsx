@@ -1,6 +1,7 @@
 import { wrappedIsOn } from "@shared/wrapped/gate";
 import { lazy, Suspense, useState } from "react";
 import { useIsDesktop } from "@/lib/use-media-query";
+import { useTold } from "./opened.ts";
 import { cardIs } from "./place.ts";
 
 const Card = lazy(() => import("./Card.tsx"));
@@ -12,8 +13,10 @@ const Card = lazy(() => import("./Card.tsx"));
  */
 export function WrappedWayIn({ stays = false }: { stays?: boolean }) {
   const isDesktop = useIsDesktop();
+  const told = useTold();
   const [was] = useState(cardIs);
-  if (isDesktop || !wrappedIsOn(Date.now()) || (was === "away" && !stays)) return null;
+  // A phone turned on its side is as wide as a small laptop: a story that is open stays open.
+  if ((isDesktop && !told) || !wrappedIsOn(Date.now()) || (was === "away" && !stays)) return null;
   // Once seen, its room is kept from the start, so that nothing moves as it comes back.
   return (
     <Suspense fallback={was && <div className="mb-6 h-31" aria-hidden />}>

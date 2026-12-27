@@ -11,16 +11,17 @@ const tell = () =>
     .run();
 
 describe("GET /api/wrapped/2026", () => {
+  const at = (moment: string) => vi.spyOn(Date, "now").mockReturnValue(Date.parse(moment));
   let cookie: string;
   beforeEach(async () => {
     await resetDb();
     await env.DB.prepare("DELETE FROM wrapped").run();
     await addUser("alex", "al-dente-1");
+    // A day the story is on, whenever the tests run.
+    at("2026-12-30T12:00:00Z");
     cookie = await signIn("alex", "al-dente-1");
   });
   afterEach(() => vi.restoreAllMocks());
-
-  const at = (moment: string) => vi.spyOn(Date, "now").mockReturnValue(Date.parse(moment));
 
   it("answers a signed-in person with the document as it was made", async () => {
     await tell();

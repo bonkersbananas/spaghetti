@@ -1,30 +1,27 @@
 import { useQuery } from "@tanstack/react-query";
-import { type HistoryState, useNavigate, useRouterState } from "@tanstack/react-router";
+import { type HistoryState, useNavigate, useRouter } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "@/components/ui/Toast";
 import { preloaded } from "@/lib/preloaded";
 import "./wrapped.css";
 import { RIBBON, ribbonFigure, write } from "./art/figures.ts";
 import { reel } from "./art/stage.ts";
+import { type Told, useTold } from "./opened.ts";
 import { cardIs, keepCard, keepPlace, keptPlace } from "./place.ts";
 import { wrappedQuery } from "./query.ts";
 
 const story = preloaded(() => import("./Story.tsx"));
 
-/** The story is open over this page: kept in its history entry, so the phone's back button closes it. */
-interface Told {
-  wrapped?: boolean;
-}
-
 /** The card's height, and its ribbon figures: how much of its width each takes, how tall they are, how thick a strand. */
 const TALL = 124;
-const DIGIT = { wide: 0.212, tall: 68, strand: 3.1 };
+const DIGIT = { wide: 0.212, tall: 64, strand: 3 };
 
 /** The year in ribbon, printed once: a tap and it grows into the story. */
 export default function Card({ stays }: { stays: boolean }) {
-  const { data } = useQuery(wrappedQuery);
+  const { data, isError } = useQuery(wrappedQuery);
   const navigate = useNavigate();
-  const asked = useRouterState({ select: ({ location }) => !!(location.state as Told).wrapped });
+  const router = useRouter();
+  const asked = useTold();
   const [tapped, setTapped] = useState(false);
   const [away, setAway] = useState(false);
   const [seen] = useState(cardIs);
@@ -44,10 +41,8 @@ export default function Card({ stays }: { stays: boolean }) {
     return () => clearTimeout(timer);
   }, [data]);
 
-  if (data === null || away || (!data && !seen)) return null;
-
-  const stay = (state: Told, replace: boolean) =>
-    void navigate({ to: ".", search: true, state: state as HistoryState, replace, resetScroll: false });
+  // Nothing to open: no story, none that can be reached (offline), or none known of yet.
+  if (data === null || away || (!data && (isError || !seen))) return null;
 
   return (
     <div className="wr-card" data-new={!seen || undefined}>
@@ -62,7 +57,8 @@ export default function Card({ stays }: { stays: boolean }) {
           void story.start();
           keepPlace(null);
           setTapped(true);
-          stay({ wrapped: true }, false);
+          const state: Told = { wrapped: true };
+          void navigate({ to: ".", search: true, state: state as HistoryState, resetScroll: false });
         }}
       >
         <Year />
@@ -98,7 +94,10 @@ export default function Card({ stays }: { stays: boolean }) {
           onClose={() => {
             keepPlace(null);
             setTapped(false);
-            if (asked) stay({}, true);
+            if (!asked) return;
+            // The story has gone down by itself: the page under it isn't to slide in as well.
+            router.shouldViewTransition = false;
+            router.history.back();
           }}
         />
       )}

@@ -12,12 +12,14 @@ test.use({ timezoneId: "Europe/Stockholm" });
 
 const story = inventedDocument(() => null);
 
-/** The last second of the story, and the first without it (midnight after January 6, Stockholm). */
+/** A day it is on, whenever the tests run. */
+const DAY = "2026-12-30T12:00:00Z";
+/** Its last half minute, and the first moment without it (midnight after January 6, Stockholm). */
 const LAST = "2027-01-06T22:59:30Z";
 const OVER = "2027-01-06T23:00:00Z";
 
-async function tell(page: Page, now?: string) {
-  if (now) await page.clock.setFixedTime(new Date(now));
+async function tell(page: Page, now = DAY) {
+  await page.clock.setFixedTime(new Date(now));
   await page.route("**/api/wrapped/2026", (route) => route.fulfill({ json: story }));
 }
 
@@ -64,6 +66,35 @@ test.describe("on a phone @phone", () => {
     await expect(theStory(page)).toHaveCount(0);
     await expect(page).toHaveURL(/\/ideas$/);
     await expect(card(page)).toBeFocused();
+    // Closing it went back: the next step back leaves the page.
+    await page.goBack();
+    await expect(page).not.toHaveURL(/\/ideas$/);
+  });
+
+  test("stays open as the phone is turned on its side", async ({ page }) => {
+    await tell(page);
+    await signIn(page);
+    await page.goto("/ideas");
+    await card(page).tap();
+    await expect(slide(page, 1)).toBeVisible();
+    await tap(page, "right");
+    await expect(slide(page, 2)).toBeVisible();
+    await page.setViewportSize({ width: 844, height: 390 });
+    await expect(slide(page, 2)).toBeVisible();
+    await tap(page, "right");
+    await expect(slide(page, 3)).toBeVisible();
+  });
+
+  test("offers nothing it can't open", async ({ page }) => {
+    await tell(page);
+    await signIn(page);
+    await page.goto("/ideas");
+    await expect(card(page)).toBeVisible();
+    await page.route("**/api/wrapped/2026", (route) => route.abort());
+    const lost = page.waitForEvent("requestfailed", (request) => request.url().includes("/api/wrapped/2026"));
+    await page.reload();
+    await lost;
+    await expect(card(page)).toHaveCount(0);
   });
 
   test("the last slide offers the story again, and a keyboard can tell it", async ({ page }) => {
@@ -143,6 +174,7 @@ test.describe("on a phone @phone", () => {
   });
 
   test("has no way in and no page while there is no story", async ({ page }) => {
+    await page.clock.setFixedTime(new Date(DAY));
     await signIn(page);
     const answer = page.waitForResponse((response) => response.url().includes("/api/wrapped/2026"));
     await page.goto("/ideas");

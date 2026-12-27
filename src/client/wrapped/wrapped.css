@@ -658,6 +658,7 @@
   background: #2a52f0;
   color: #ffffff;
   text-align: left;
+  container-type: inline-size;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -678,10 +679,11 @@
 
 .wr-open span {
   position: absolute;
-  bottom: 12px;
-  left: 11px;
+  bottom: 10px;
+  left: 3%;
   font-family: "Wrapped", "Figtree Variable", sans-serif;
-  font-size: 38px;
+  /* As wide as the four figures over it. */
+  font-size: 10.7cqw;
   font-stretch: 146%;
   font-weight: 900;
   line-height: 0.86;
