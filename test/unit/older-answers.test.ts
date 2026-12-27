@@ -69,6 +69,21 @@ describe("askAfterChanges", () => {
     expect(await read).toBe("new");
   });
 
+  it("waits for a move from another idea and for a file's settings, whose paths don't name the build", async () => {
+    client.setQueryData(key, "shown");
+    for (const path of ["/items/b/move", "/items/b/unmove", "/files/f"]) {
+      const over = lib.writeStarts(path, "{}");
+      const { asked, ask } = server();
+      const read = lib.askAfterChanges(client, key, "a", ask);
+      await soon();
+      expect(asked, path).toHaveLength(0);
+      over?.();
+      await soon();
+      asked[0]?.("new");
+      expect(await read).toBe("new");
+    }
+  });
+
   it("shows the first answer at once, and asks again after the write", async () => {
     const over = lib.writeStarts("/items/a", '{"upNext":true}');
     const answers = ["old", "new"];

@@ -32,12 +32,13 @@ export function changedHere(item: string) {
 /** The item a write is about, ANY when its path doesn't say, undefined when it changes no item. */
 function itemOf(path: string): string | undefined {
   const [, root, id, part] = path.split(/[/?]/);
-  // An attempt's or a photo's path doesn't say whose it is.
-  if (root === "attempts" || root === "photos") return ANY;
+  // An attempt's, a photo's or a file's path doesn't say whose it is.
+  if (root === "attempts" || root === "photos" || root === "files") return ANY;
   if (root !== "items") return undefined;
   // Comments are no part of the item. A draft keeps its request open for as long as Claude reads the page.
   if (part === "comments" || part === "draft") return undefined;
-  return !id || id === "up-next" ? ANY : id;
+  // A move changes the build it goes to as well, which its path doesn't name.
+  return !id || id === "up-next" || part === "move" || part === "unmove" ? ANY : id;
 }
 
 /**
