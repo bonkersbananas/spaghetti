@@ -1,0 +1,323 @@
+/* 2026 Wrapped: every length is the page's own pixel, on a page 390 wide that is scaled to the phone (stage.ts). */
+
+.w-page {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 390px;
+  overflow: hidden;
+  transform-origin: 0 0;
+  font-family: "Wrapped", "Figtree Variable", sans-serif;
+  font-weight: 900;
+  line-height: 0.95;
+  letter-spacing: -0.02em;
+  -webkit-font-smoothing: antialiased;
+}
+
+.w-page > * {
+  position: absolute;
+}
+
+.w-page * {
+  box-sizing: border-box;
+}
+
+.w-page canvas {
+  top: 0;
+  left: 0;
+  width: 390px;
+  height: 100%;
+  pointer-events: none;
+}
+
+.w-words,
+.w-words > * {
+  position: absolute;
+}
+
+.w-words {
+  inset: 0;
+}
+
+.w-fit {
+  width: fit-content;
+  white-space: nowrap;
+  line-height: 0.86;
+  letter-spacing: -0.035em;
+}
+
+.w-wide {
+  font-stretch: 130%;
+}
+
+.w-white {
+  color: #ffffff;
+}
+
+.w-yellow {
+  color: #f6cf2f;
+}
+
+.w-line {
+  left: 12px;
+  bottom: 84px;
+}
+
+.w-say {
+  font-size: 24px;
+  line-height: 1.02;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.w-say-large {
+  font-size: 33px;
+  line-height: 0.98;
+}
+
+.w-small {
+  font-family: "Figtree Variable", sans-serif;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.24;
+  letter-spacing: -0.005em;
+  text-wrap: pretty;
+}
+
+.w-centre {
+  text-align: center;
+}
+
+.w-tag {
+  padding: 10px 14px;
+  border-radius: 14px;
+  font-family: "Figtree Variable", sans-serif;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: 0;
+}
+
+.w-picture {
+  overflow: hidden;
+  border-radius: 14px;
+  background: #00000033;
+}
+
+.w-picture img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.w-round,
+.w-globe {
+  border-radius: 50%;
+}
+
+.w-globe {
+  isolation: isolate;
+}
+
+.w-globe img {
+  filter: saturate(1.5) contrast(1.12);
+}
+
+/* Night in the glass, and the glass itself. */
+.w-globe::before,
+.w-globe::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: 50%;
+}
+
+.w-globe::before {
+  background: #2a52f0;
+  mix-blend-mode: soft-light;
+}
+
+.w-globe::after {
+  box-shadow:
+    inset 0 0 0 8px #ffffff,
+    inset 16px 20px 0 4px #ffffff59,
+    inset -16px -22px 34px #0b1f7a99;
+}
+
+.w-mark {
+  transform: translate(-50%, -50%);
+  font-size: 17px;
+  white-space: nowrap;
+}
+
+.w-hub {
+  transform: translate(-50%, -50%);
+  font-family: "Figtree Variable", sans-serif;
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 0;
+  text-align: center;
+}
+
+.w-sheet {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 30px;
+}
+
+.w-sheet b {
+  font-size: 44px;
+  font-stretch: 120%;
+  font-weight: inherit;
+}
+
+.w-note {
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: #111111;
+  color: #ffffff;
+}
+
+.w-note-photo {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+
+.w-note-photo .w-picture {
+  flex: none;
+}
+
+.w-wall {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  transform: rotate(-5deg);
+}
+
+.w-wall .w-picture {
+  aspect-ratio: 1;
+}
+
+.w-over {
+  box-sizing: border-box;
+  padding: 0 15px;
+}
+
+.w-figures {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px 10px;
+  font-size: 19px;
+}
+
+.w-figures b {
+  display: block;
+  font-size: 66px;
+  font-stretch: 120%;
+  font-weight: inherit;
+}
+
+.w-names li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 26px;
+  font-size: 21px;
+  line-height: 1;
+}
+
+.w-tall {
+  font-stretch: 62%;
+}
+
+.w-plate {
+  padding: 14px 18px;
+  background: #111111;
+}
+
+.w-plate .w-small {
+  margin-top: 10px;
+}
+
+.w-square {
+  border-radius: 0 0 0 40px;
+}
+
+.w-rest li {
+  display: grid;
+  grid-template-columns: 22px 1fr auto;
+  align-items: center;
+  min-height: 27px;
+  font-size: 18px;
+  line-height: 1;
+}
+
+[data-long] {
+  font-size: 13px;
+  line-height: 1;
+}
+
+.w-pair {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  margin: 6px 0 10px;
+}
+
+.w-slab {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 14px;
+  padding: 0 40px 0 88px;
+}
+
+.w-lines {
+  display: grid;
+  gap: 5px;
+}
+
+.w-title {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+}
+
+.w-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.w-again {
+  height: 52px;
+  padding: 0 24px;
+  border: 0;
+  border-radius: 26px;
+  background: #ffffff;
+  color: #111111;
+  font: inherit;
+  font-size: 22px;
+}
+
+.w-stack {
+  display: grid;
+  gap: 8px;
+}
+
+.w-figures[data-short] {
+  gap: 6px 10px;
+  font-size: 16px;
+}
+
+.w-figures[data-short] b {
+  font-size: 50px;
+}
