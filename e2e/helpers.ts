@@ -159,3 +159,25 @@ export async function strandedScrollers(page: Page) {
 export async function rovingReady(chip: Locator) {
   await expect(chip.locator("xpath=ancestor::*[@data-roved]")).toHaveCount(1);
 }
+
+/**
+ * Whether the persisted query cache (IndexedDB) holds the text, or anything at all when none is given. Poll it before
+ * leaving a page whose next visit must draw from it: it is saved a moment after a change, and the save made as a page
+ * goes doesn't always land.
+ */
+export const cacheHolds = (page: Page, text?: string) =>
+  page.evaluate(
+    (needle) =>
+      new Promise<boolean>((resolve) => {
+        const open = indexedDB.open("spaghetti-cache");
+        open.onerror = () => resolve(false);
+        open.onsuccess = () => {
+          const db = open.result;
+          if (!db.objectStoreNames.contains("queries")) return resolve(false);
+          const all = db.transaction("queries").objectStore("queries").getAll();
+          all.onsuccess = () => resolve(needle ? JSON.stringify(all.result).includes(needle) : all.result.length > 0);
+          all.onerror = () => resolve(false);
+        };
+      }),
+    text,
+  );

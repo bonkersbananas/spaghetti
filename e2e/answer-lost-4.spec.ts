@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { holdAnswer, loseAnswer } from "./fixtures/answer-lost";
-import { clearIdeas, signIn } from "./helpers";
+import { cacheHolds, clearIdeas, signIn } from "./helpers";
 
 /**
  * Principle 7, the answer-lost case, part four: an idempotency key belongs to one action. Its own resend (a kept
@@ -315,6 +315,7 @@ async function lineFromAPageThatWent(page: Page, name: string) {
   await field.fill(name);
   await field.press("Enter");
   await held.landed;
+  await expect.poll(() => cacheHolds(page, name)).toBe(true);
   await page.goto("about:blank");
   await held.lose();
   const release = await slowGet(page, "**/api/shopping-items");
@@ -407,6 +408,7 @@ test("a comment edited before the thread answers, then its first words written a
   await field.fill("Done");
   await field.press("Enter");
   await held.landed;
+  await expect.poll(() => cacheHolds(page, '"body":"Done"')).toBe(true);
   await page.goto("about:blank");
   await held.lose();
   const release = await slowGet(page, `**/api/items/${id}/comments`);

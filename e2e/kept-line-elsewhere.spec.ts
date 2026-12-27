@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { holdAnswer, loseAnswer } from "./fixtures/answer-lost";
-import { clearIdeas, signIn } from "./helpers";
+import { cacheHolds, clearIdeas, signIn } from "./helpers";
 
 /**
  * Principle 7, the answer-lost case, when what a page left unanswered became something else where this device can't see
@@ -61,6 +61,7 @@ async function leftUnanswered(page: Page, name: string) {
   const held = await holdAnswer(page, LIST, { method: "POST" });
   await add(page, name);
   await held.landed;
+  await expect.poll(() => cacheHolds(page, name)).toBe(true);
   await page.goto("about:blank");
   await held.lose();
 }
@@ -150,6 +151,7 @@ for (const first of ["the tick", "the list"] as const)
     // It waits for the one ahead: the page goes before it was ever sent.
     await add(page, name);
     await expect(row(page, "To buy", name)).toBeVisible();
+    await expect.poll(() => cacheHolds(page, name)).toBe(true);
     await page.goto("about:blank");
     await held.lose();
     const release = await holdReads(page, LIST);
@@ -186,6 +188,7 @@ test("a line that never went, ticked off and back before the tick's refusal come
   await held.landed;
   await add(page, name);
   await expect(row(page, "To buy", name)).toBeVisible();
+  await expect.poll(() => cacheHolds(page, name)).toBe(true);
   await page.goto("about:blank");
   await held.lose();
   const release = await holdReads(page, LIST);
