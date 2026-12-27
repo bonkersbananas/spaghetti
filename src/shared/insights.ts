@@ -283,8 +283,13 @@ export function computeInsights(
     attemptsByBuild.set(attempt.itemId, [...(attemptsByBuild.get(attempt.itemId) ?? []), attempt]);
   const photosByBuild = new Map<string, InsightPhoto[]>();
   for (const photo of photos) photosByBuild.set(photo.itemId, [...(photosByBuild.get(photo.itemId) ?? []), photo]);
-  const pictureOf = (itemId: string, list: readonly InsightAttempt[]) =>
-    finalPhoto(items.get(itemId) ?? { coverPhotoId: null }, photosByBuild.get(itemId) ?? [], list);
+  // As its card pictures it: by all its prints, also those of another year.
+  const pictureOf = (itemId: string) =>
+    finalPhoto(
+      items.get(itemId) ?? { coverPhotoId: null },
+      photosByBuild.get(itemId) ?? [],
+      attempts.filter((attempt) => attempt.itemId === itemId),
+    );
 
   const longestBuilds = [...attemptsByBuild]
     .filter(([, list]) => list.length >= 3)
@@ -294,7 +299,7 @@ export function computeInsights(
       itemId,
       title: items.get(itemId)?.title ?? null,
       attempts: list.length,
-      photo: pictureOf(itemId, list),
+      photo: pictureOf(itemId),
       outcomes: byPrintTime(list).map((attempt) => attempt.outcome),
       offBed: byPrintTime(list).map((attempt) => attempt.outcome === null && attempt.endedAt != null),
     }));
@@ -302,7 +307,7 @@ export function computeInsights(
   const allMade = [...attemptsByBuild]
     .flatMap(([itemId, list]) => {
       const worked = list.filter((attempt) => attempt.outcome === "success");
-      const photo = worked.length ? pictureOf(itemId, list) : null;
+      const photo = worked.length ? pictureOf(itemId) : null;
       const at = Math.max(0, ...worked.map((attempt) => attempt.printedAt));
       return photo ? [{ itemId, title: items.get(itemId)?.title ?? null, photo, at }] : [];
     })

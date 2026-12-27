@@ -142,6 +142,22 @@ describe("computeInsights", () => {
     expect(built.longestBuilds[0]?.offBed).toEqual([false, false, true, false]);
   });
 
+  it("pictures a build as its card does, by its prints of every year", () => {
+    const before = { ...at("two", 1, "success"), printedAt: Date.UTC(2025, 11, 30) };
+    const reprint = at("two", 2, "success");
+    const spanning = computeInsights(
+      [before, reprint],
+      new Map([["two", { title: "Hook", coverPhotoId: null }]]),
+      [
+        photo("own", "two", null, 1),
+        photo("taken-last-year", "two", before.id, 2),
+        { ...photo("frame", "two", reprint.id, 3), fromPrinter: true },
+      ],
+      2026,
+    );
+    expect(spanning.made.map((build) => build.photo.id)).toEqual(["taken-last-year"]);
+  });
+
   it("makes a mosaic of builds that worked: the cover, else the picture of the attempt that worked", () => {
     expect(result.made.map((build) => [build.itemId, build.photo.id])).toEqual([
       ["b3", "b3-worked-new"],

@@ -115,6 +115,24 @@ test("Finish build leads the open page with the final print at once, not the pho
   await expect(page.getByText("Final print", { exact: true })).toBeVisible();
 });
 
+test("a done build whose cover is a picture of its own doesn't call it the final print", async ({ page }) => {
+  const id = await build(page, "Hinge plate");
+  await photo(page, id, "portrait.jpg");
+  await attempt(page, id, { outcome: "success", printedAt: Date.now() - 3_600_000 });
+  // "Make cover" on the build's own picture, then done with no photo of the print.
+  const { item } = await (await page.request.get(`/api/items/${id}`)).json();
+  const chosen = await page.request.patch(`/api/items/${id}`, {
+    headers: { Origin: origin(page) },
+    data: { coverPhotoId: item.photos[0].id },
+  });
+  expect(chosen.ok()).toBe(true);
+  await page.goto(`/builds/${id}`);
+  await page.getByRole("button", { name: "Finish build" }).click();
+  await expect(page.getByText("Done", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Photos" }).first()).toBeVisible();
+  await expect(page.getByText("Final print", { exact: true })).toHaveCount(0);
+});
+
 test("the move sheet says every build with a print on the bed is on the bed, not only the newest", async ({ page }) => {
   const first = await build(page, "Spool holder");
   await attempt(page, first, { printedAt: Date.now() - 20 * 60_000 });
