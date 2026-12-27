@@ -18,7 +18,13 @@ import { TOUCH_TARGET_MESSAGE, unpositionedTouchTargets } from "./lib/touch-targ
 import { root } from "./lib/wrangler.ts";
 
 const clientDir = join(root, "src/client");
-const skip = [join(clientDir, "styles"), join(clientDir, "assets"), join(clientDir, "routeTree.gen.ts")];
+const skip = [
+  join(clientDir, "styles"),
+  join(clientDir, "assets"),
+  join(clientDir, "routeTree.gen.ts"),
+  // The year's story is loud on purpose, in its own colours and type (docs/design.md, "2026 Wrapped").
+  join(clientDir, "wrapped"),
+];
 
 const rules: Array<{ pattern: RegExp; message: string }> = [
   { pattern: /(?<![\w&])#[0-9a-fA-F]{3,8}\b(?![\w-]*["'`]?\s*:)/g, message: "color literal: use a color token" },

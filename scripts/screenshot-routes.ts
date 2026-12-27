@@ -15,6 +15,7 @@ import {
 import { boxesStl, boxStl, fusilliStl, glassesStl } from "../e2e/fixtures/model-stl.ts";
 import { SLICER_FILE_NAME, slicerFile } from "../e2e/fixtures/slicer-file.ts";
 import { readThreeMf, settingsFromFile } from "../src/shared/threemf/index.ts";
+import { wrappedIsOn } from "../src/shared/wrapped/gate.ts";
 import { type DeletedKinds, deleteOneOfEach } from "./lib/delete-one-of-each.ts";
 import { executeSql } from "./lib/wrangler.ts";
 import { SEED_AGENTS } from "./seed/agents.ts";
@@ -8144,6 +8145,25 @@ export const shots: Shot[] = [
   },
   // The year so far: figures, months, success by material and plate, what fixed each failure.
   { name: "year", path: "/year?year=2026", fullPage: true },
+  // 2026 Wrapped (src/client/wrapped): its first slide and its last, as they are once drawn. The Worker goes by the real
+  // date, so there is nothing to shoot once the story is over.
+  ...(wrappedIsOn(Date.now()) ? (["", "-last"] as const) : []).map(
+    (part): Shot => ({
+      name: `wrapped${part}`,
+      path: "/ideas",
+      width: 390,
+      why: "the year's story is for phones",
+      prepare: async (page) => {
+        await page.evaluate((at) => sessionStorage.setItem("sg-wrapped-at", at), part ? "13" : "0");
+        await page.goto("/wrapped");
+        await page.getByRole("dialog", { name: "2026 Wrapped" }).waitFor();
+        await page.waitForTimeout(part ? 7600 : 4200);
+      },
+      cleanup: async (page) => {
+        await page.evaluate(() => sessionStorage.removeItem("sg-wrapped-at"));
+      },
+    }),
+  ),
   // The week in Spaghetti. The shots' browser clock is the seed's date but the Worker's is the real one, so the
   // current week (Mon 19 Oct) is "past" to the Worker: its answer is given what only the live week has (what is
   // waiting) and, as the Sunday evening look back would, Claude's paragraph.
@@ -9765,6 +9785,7 @@ export const shots: Shot[] = [
     },
   },
   { name: "styleguide-year", path: "/styleguide", selector: "#year" },
+  { name: "styleguide-wrapped", path: "/styleguide", selector: "#wrapped" },
   { name: "styleguide-error", path: "/styleguide", selector: "#error" },
   {
     // The error screen as people meet it: a screen's code throws as the app opens it (the styleguide's module is
