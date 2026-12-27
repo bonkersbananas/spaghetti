@@ -46,6 +46,20 @@ export async function signInWithForm(page: Page) {
   await expect(page.getByRole("heading", { level: 1, name: "Ideas" })).toBeVisible();
 }
 
+/**
+ * Rests the pointer on the toast that says `words`, which keeps it (and its Undo) up for as long as the pointer stays.
+ * It waits for the toast to stop first: a plain hover() can aim at one still sliding in, which then comes to rest above
+ * the pointer and goes after its usual 6 s (Playwright's own check for a still element passes when a frame stalls).
+ */
+export async function restOnToast(page: Page, words: string) {
+  const toast = page.locator("[data-sonner-toast]").filter({ hasText: words });
+  await expect
+    .poll(() => toast.evaluate((el: HTMLElement) => el.dataset.mounted === "true" && el.getAnimations().length === 0))
+    .toBe(true);
+  await toast.hover();
+  await expect(toast).toHaveAttribute("data-expanded", "true");
+}
+
 /** Removes every idea and build through the API, so the next test starts with an empty inbox. */
 export async function clearIdeas(page: Page) {
   const origin = new URL(page.url()).origin;

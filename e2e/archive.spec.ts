@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { SEED_USERS } from "../scripts/lib/local-app.ts";
-import { clearIdeas, signIn } from "./helpers";
+import { clearIdeas, restOnToast, signIn } from "./helpers";
 
 const [, sam] = SEED_USERS;
 const origin = (page: Page) => new URL(page.url()).origin;
@@ -41,7 +41,7 @@ test("archives from the card menu with an undo, and the foot says how many are p
   // Undo is on for 6 s, and a stalled runner can hold this test for longer between two steps (a CI trace showed the
   // page right, Undo on screen, and the next check answered 10 s later). So rest the pointer on the toast, as a person
   // reading it does: Sonner keeps a hovered toast up.
-  await page.getByRole("button", { name: "Undo" }).hover();
+  await restOnToast(page, "Hose clip");
   await expect(page.getByRole("heading", { name: "Hose clip" })).toHaveCount(0);
   await expect.poll(() => archivedOnServer(page)).toEqual(["Hose clip"]);
   await expect(page.getByRole("button", { name: "Archived 1" })).toBeVisible();
