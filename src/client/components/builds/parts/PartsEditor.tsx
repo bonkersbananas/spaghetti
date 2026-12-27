@@ -1,14 +1,18 @@
 import type { Part, Photo as PhotoType } from "@shared/api";
 import { cleanPartName, MAX_PART_NAME, MAX_PARTS } from "@shared/parts";
-import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
 import { Button, IconButton } from "@/components/ui/Button";
 import { ImageIcon, PlusIcon, TrashIcon } from "@/components/ui/icons";
 import { Photo } from "@/components/ui/Photo";
 import { Stepper } from "@/components/ui/Stepper";
+import { WaitingWords } from "@/components/ui/WaitingWords";
 import { cn } from "@/lib/cn";
+import { addPart, partFieldFocus, partsLanded, takeWaitingPart, usePartField, useWaitingPart } from "@/lib/part-field";
 import { removePart, saveParts } from "@/lib/parts";
 import { photoSrc } from "@/lib/previews";
+import { sessionQuery } from "@/lib/queries";
+import { canEdit } from "@/lib/read-only";
 import { unsent } from "@/lib/unsent";
 import { useAutosave } from "@/lib/use-autosave";
 
@@ -122,12 +126,26 @@ export default function PartsEditor({
   onDone: () => void;
 }) {
   const queryClient = useQueryClient();
-  const [draft, setDraft] = useState("");
+  const me = useQuery(sessionQuery).data?.id;
+  const [draft, setDraft] = usePartField(itemId);
+  const waiting = useWaitingPart(itemId, me);
+  const ids = parts.map((part) => part.id).join();
+  useEffect(() => partsLanded(itemId, ids.split(",")), [itemId, ids]);
+  useEffect(() => takeWaitingPart(itemId, me), [itemId, me]);
+  // The first part draws this editor anew: a field removed while focused gets no blur, so it says so as it goes.
+  const focused = useRef(false);
+  useEffect(
+    () => () => {
+      if (focused.current) partFieldFocus(itemId, false, undefined);
+    },
+    [itemId],
+  );
   const add = () => {
-    const name = cleanPartName(draft);
-    if (!name || parts.length >= MAX_PARTS) return;
+    if (!cleanPartName(draft) || parts.length >= MAX_PARTS || !canEdit()) return;
     setDraft("");
-    void saveParts(queryClient, itemId, [{ id: crypto.randomUUID(), name, quantity: 1 }]).catch(() => undefined);
+    void addPart(queryClient, itemId, draft, me);
+    // Added with the button (the field left): a name waiting for the field comes in.
+    takeWaitingPart(itemId, me);
   };
   return (
     <div className="flex flex-col gap-3">
@@ -147,6 +165,14 @@ export default function PartsEditor({
           value={draft}
           maxLength={MAX_PART_NAME}
           enterKeyHint="done"
+          onFocus={() => {
+            focused.current = true;
+            partFieldFocus(itemId, true, me);
+          }}
+          onBlur={() => {
+            focused.current = false;
+            partFieldFocus(itemId, false, me);
+          }}
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "Enter") {
@@ -160,6 +186,7 @@ export default function PartsEditor({
           Add
         </Button>
       </div>
+      <WaitingWords words={waiting} />
       <div>
         <Button variant="quiet" size="sm" onClick={onDone}>
           Done
