@@ -73,7 +73,7 @@ export const inventedDocument = (idOf: (name: InventedPhoto) => string | null): 
       { title: "Laptop stand", prints: 6, photo: photo("laptop-stand") },
     ],
     night: {
-      byHour: [4, 2, 0, 0, 0, 1, 3, 6, 8, 5, 7, 9, 12, 8, 10, 7, 9, 13, 11, 16, 27, 22, 18, 11],
+      byHour: [5, 2, 0, 0, 0, 1, 3, 6, 8, 5, 7, 9, 12, 8, 10, 7, 9, 13, 11, 16, 27, 22, 18, 11],
       headline: "20:00",
       line: "More prints started in this hour than in any other: 27.",
       lone: { hour: 5, line: "One started at 05:15. It was for the cat." },
