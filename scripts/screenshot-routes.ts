@@ -15,6 +15,7 @@ import {
 import { boxesStl, boxStl, fusilliStl, glassesStl } from "../e2e/fixtures/model-stl.ts";
 import { SLICER_FILE_NAME, slicerFile } from "../e2e/fixtures/slicer-file.ts";
 import { readThreeMf, settingsFromFile } from "../src/shared/threemf/index.ts";
+import { wrappedIsOn } from "../src/shared/wrapped/gate.ts";
 import { type DeletedKinds, deleteOneOfEach } from "./lib/delete-one-of-each.ts";
 import { executeSql } from "./lib/wrangler.ts";
 import { SEED_AGENTS } from "./seed/agents.ts";
@@ -8144,8 +8145,9 @@ export const shots: Shot[] = [
   },
   // The year so far: figures, months, success by material and plate, what fixed each failure.
   { name: "year", path: "/year?year=2026", fullPage: true },
-  // 2026 Wrapped (src/client/wrapped): its first slide and its last, as they are once drawn.
-  ...(["", "-last"] as const).map(
+  // 2026 Wrapped (src/client/wrapped): its first slide and its last, as they are once drawn. The Worker goes by the real
+  // date, so there is nothing to shoot once the story is over.
+  ...(wrappedIsOn(Date.now()) ? (["", "-last"] as const) : []).map(
     (part): Shot => ({
       name: `wrapped${part}`,
       path: "/ideas",

@@ -58,6 +58,9 @@ interface Slice {
   nx: number;
   ny: number;
   r: number;
+  /** How far across it a shadow may reach on either side: no further than the middle of the bend it is in. */
+  left: number;
+  right: number;
   /** The light's lean across the strand, as the angle at which the surface faces it. */
   turn: number;
   /** For a rounded end: how much of the surface's facing is left, and what its lean along the strand adds. */
@@ -89,7 +92,22 @@ export class Strand implements Print {
       const long = Math.hypot(bx - ax, by - ay) || 1;
       const [nx, ny] = [-(by - ay) / long, (bx - ax) / long];
       const r = (look.width / 2) * (look.swell ? look.swell(last ? i / last : 0) : 1);
-      return { x, y, nx, ny, r, turn: Math.asin(LIGHT_X * nx + LIGHT_Y * ny), keep: 1, add: 0 };
+      // Which way it bends here, and how tightly: positive towards the side `nx`, `ny` points to.
+      const [tx, ty, ux, uy] = [x - ax, y - ay, bx - x, by - y];
+      const bend = Math.atan2(tx * uy - ty * ux, tx * ux + ty * uy) / (long / 2);
+      const inside = 0.96 / Math.max(1e-6, Math.abs(bend));
+      return {
+        x,
+        y,
+        nx,
+        ny,
+        r,
+        right: bend > 0 ? inside : 1e6,
+        left: bend < 0 ? inside : 1e6,
+        turn: Math.asin(LIGHT_X * nx + LIGHT_Y * ny),
+        keep: 1,
+        add: 0,
+      };
     });
   }
 
@@ -167,8 +185,8 @@ export class Strand implements Print {
     return { ...a, x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
   }
 
-  /** Throws its shadow on what is already there, up to slice `to`. */
-  private shade(ctx: CanvasRenderingContext2D, to: number) {
+  /** Throws its shadow on what is already there, up to slice `to`, and past the piece of itself that ends at `drawn`. */
+  private shade(ctx: CanvasRenderingContext2D, to: number, drawn?: number) {
     const { shadow = 0, shadowColor = "#000000" } = this.look;
     if (!shadow || to <= this.shaded) return;
     const slices = this.slices.slice(this.shaded, to + 1);
@@ -177,6 +195,7 @@ export class Strand implements Print {
       if (to === this.slices.length - 1) slices.push(...this.round(to, 1));
     }
     ctx.save();
+    if (drawn) this.spare(ctx, drawn);
     ctx.fillStyle = shadowColor;
     for (const [grow, strength] of [
       [1.5, 0.1],
@@ -187,19 +206,40 @@ export class Strand implements Print {
     ] as const) {
       ctx.globalAlpha = shadow * strength;
       ctx.beginPath();
-      slices.forEach(({ x, y, nx, ny, r }, i) => {
-        const [px, py] = [x + r * 0.26 + nx * r * grow, y + r * 0.42 + ny * r * grow];
+      slices.forEach(({ x, y, nx, ny, r, right }, i) => {
+        const across = Math.min(r * grow, right);
+        const [px, py] = [x + r * 0.26 + nx * across, y + r * 0.42 + ny * across];
         if (i === 0) ctx.moveTo(px, py);
         else ctx.lineTo(px, py);
       });
       for (let i = slices.length - 1; i >= 0; i--) {
-        const { x, y, nx, ny, r } = slices[i] as Slice;
-        ctx.lineTo(x + r * 0.26 - nx * r * grow, y + r * 0.42 - ny * r * grow);
+        const { x, y, nx, ny, r, left } = slices[i] as Slice;
+        const across = Math.min(r * grow, left);
+        ctx.lineTo(x + r * 0.26 - nx * across, y + r * 0.42 - ny * across);
       }
       ctx.fill();
     }
     ctx.restore();
     this.shaded = to;
+  }
+
+  /** Keeps what is drawn next off the last stretch before `drawn`: in a tight bend a shadow would reach back onto it. */
+  private spare(ctx: CanvasRenderingContext2D, drawn: number) {
+    const back = Math.ceil((this.look.width * 2.4) / this.line.step);
+    const slices = this.slices.slice(Math.max(0, drawn - back), drawn + 1);
+    ctx.beginPath();
+    ctx.rect(-500, -500, 2000, 2400);
+    slices.forEach(({ x, y, nx, ny, r, right }, i) => {
+      const across = Math.min(r, right);
+      if (i === 0) ctx.moveTo(x + nx * across, y + ny * across);
+      else ctx.lineTo(x + nx * across, y + ny * across);
+    });
+    for (const { x, y, nx, ny, r, left } of slices.reverse()) {
+      const across = Math.min(r, left);
+      ctx.lineTo(x - nx * across, y - ny * across);
+    }
+    ctx.closePath();
+    ctx.clip("evenodd");
   }
 
   /** Draws on from where it got to, up to `length` of it. */
@@ -226,9 +266,10 @@ export class Strand implements Print {
     this.drawn = upTo;
   }
 
-  /** Only its shadow, up to `length`: a bundle throws one for all its strands. */
-  cast(ctx: CanvasRenderingContext2D, length: number) {
-    this.shade(ctx, Math.min(this.slices.length - 1, Math.round(length / this.line.step)));
+  /** Only its shadow, up to `length`: a bundle throws one for all its strands, which have been drawn up to `drawn`. */
+  cast(ctx: CanvasRenderingContext2D, length: number, drawn: number) {
+    const last = this.slices.length - 1;
+    this.shade(ctx, Math.min(last, Math.round(length / this.line.step)), Math.round(drawn / this.line.step));
   }
 
   all(ctx: CanvasRenderingContext2D) {
@@ -288,7 +329,7 @@ export class Bundle implements Print {
     const line = resample(closed ? [...points, ...ahead(points, 1.2)] : points, 2.5);
     this.length = line.length;
     this.piece = width * colors.length * 0.5;
-    this.shadowEnd = this.length - (closed ? this.piece : 0);
+    this.shadowEnd = this.length - (closed ? this.piece * 0.3 : 0);
     this.body = new Strand(line, { width: width * colors.length, color: "#000000", shadow, shadowColor, cut: true });
     this.strands = colors.map(
       (color, i) =>
@@ -303,7 +344,7 @@ export class Bundle implements Print {
     const end = Math.min(this.length, length);
     while (this.drawn < end) {
       const next = Math.min(end, this.drawn + this.piece);
-      this.body.cast(ctx, Math.min(this.shadowEnd, next + this.piece * 0.9));
+      this.body.cast(ctx, Math.min(this.shadowEnd, next + this.piece * 0.9), this.drawn);
       for (const strand of this.strands) strand.to(ctx, next);
       this.drawn = next;
     }

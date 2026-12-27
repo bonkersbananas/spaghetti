@@ -6,7 +6,7 @@ import { Bundle, Strand } from "../art/strand.ts";
 import { at, Fit, from, type Page, type SlideMaker } from "../slide.tsx";
 
 const plan = ({ height, top, bottom }: Pick<Page, "height" | "top" | "bottom">): Portrait => {
-  const low = height - bottom - 208;
+  const low = height - bottom - 226;
   return {
     left: 30,
     right: 360,
@@ -57,7 +57,7 @@ export const pasta: SlideMaker = (doc) => ({
         [right, floor],
         [left, floor],
         [left, roof],
-        [201, roof],
+        [195, roof],
       ],
       30,
     );

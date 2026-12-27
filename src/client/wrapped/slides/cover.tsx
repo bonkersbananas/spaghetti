@@ -36,13 +36,14 @@ export const cover: SlideMaker = (doc) => ({
       `M238 ${b + row * 0.74}C238 ${b + row * 0.5} 262 ${b + row * 0.37} 294 ${b + row * 0.37}C332 ${b + row * 0.37} 352 ${b + row * 0.5} 352 ${b + row * 0.69}` +
       `C352 ${b + row * 0.88} 332 ${b + row} 292 ${b + row}C252 ${b + row} 232 ${b + row * 0.88} 232 ${b + row * 0.66}` +
       `C232 ${b + row * 0.3} 268 ${b + 8} 330 ${exit + 6}C372 ${exit - 8} 420 ${exit - 8} 490 ${exit - 8}`;
+    // The second row waits for the first to have passed over it: whatever crosses, the later lies on top.
     return {
       paint: reel([
         { ctx: back, print: () => new Bundle(trace(two(a)), look), from: 0, to: 900 },
         { ctx: back, print: () => new Bundle(trace(zero), look), from: 800, to: 2100 },
-        { ctx: back, print: () => new Bundle(trace(two(b)), look), from: 700, to: 1700 },
-        { ctx: back, print: () => new Bundle(trace(`M-84 ${b + row}L300 ${b + row}`), look), from: 1600, to: 2100 },
-        { ctx: back, print: () => new Bundle(trace(six), look), from: 1900, to: 3300 },
+        { ctx: back, print: () => new Bundle(trace(two(b)), look), from: 1250, to: 2150 },
+        { ctx: back, print: () => new Bundle(trace(`M-84 ${b + row}L300 ${b + row}`), look), from: 2050, to: 2450 },
+        { ctx: back, print: () => new Bundle(trace(six), look), from: 2250, to: 3500 },
       ]),
     };
   },

@@ -34,7 +34,8 @@ export const colours: SlideMaker = (doc) => {
     seconds: 8,
     ground: INK.purple,
     ink: INK.white,
-    art: ({ back, height, top, bottom }) => {
+    // The sheets lie behind their names; what hangs over a sheet's edge lies in front, whichever is printed first.
+    art: ({ back, front, height, top, bottom }) => {
       const cues = [];
       const sheets = plan({ height, top, bottom });
       for (let i = sheets.length - 1; i >= 0; i--) {
@@ -68,6 +69,17 @@ export const colours: SlideMaker = (doc) => {
         // The ruffled sheet of pasta it lies under; on the top layer, the melted favourite.
         const melted = i === 0;
         const next = sheets[i + 1];
+        const edge = y + thick - 6;
+        /** What melted hangs over the edge all along it, and the drips come out from under it. */
+        const lip = (shadow = 0) =>
+          new Strand(
+            [
+              [-20, edge],
+              [410, edge],
+            ],
+            { width: 19, color, shadow, cut: true },
+          );
+        if (melted) cues.push({ ctx: front, print: () => lip(0.4), from: start + 420, to: start + 860 });
         if (melted && next) {
           // The drips keep off the name under them, and off its number.
           const free = Math.min(250, 34 + next.name.length * 17.5);
@@ -83,24 +95,32 @@ export const colours: SlideMaker = (doc) => {
           for (const [k, [x, far, wide]] of runs.entries()) {
             const end = next.y + 6 + next.thick * far;
             cues.push({
-              ctx: back,
-              print: () =>
-                new Strand(
-                  [
-                    [x, y + thick - 7],
-                    [x, end],
-                  ],
-                  { width: wide, color, shadow: 0.4, cut: "start", swell: drip },
-                ),
-              from: start + 800 + k * 130,
-              to: start + 2400 + k * 130,
+              ctx: front,
+              print: () => {
+                const line: Point[] = [
+                  [x, edge],
+                  [x, end],
+                ];
+                const run = new Strand(line, { width: wide, color, shadow: 0.4, cut: "start", swell: drip });
+                let out = 0;
+                return {
+                  length: run.length,
+                  to: (_: CanvasRenderingContext2D, length: number) => {
+                    run.to(front, length);
+                    if (out < 40) lip().all(front);
+                    out = length;
+                  },
+                };
+              },
+              from: start + 880 + k * 130,
+              to: start + 2480 + k * 130,
             });
           }
         }
         const wave: Point[] = [];
         for (let k = -1; k <= 11; k++) wave.push([k * 40 + (i % 2) * 20 - 20, y + 4 + (k % 2 ? 9 : -9)]);
         cues.push({
-          ctx: back,
+          ctx: front,
           print: () => {
             const ruffle = new Strand(through(wave, 1.5), {
               width: 25,
@@ -118,7 +138,7 @@ export const colours: SlideMaker = (doc) => {
                 back.fillStyle = SAUCE;
                 back.fillRect(0, y - 12, ruffle.at(length)[0], 30);
                 back.restore();
-                ruffle.to(back, length);
+                ruffle.to(front, length);
               },
             };
           },

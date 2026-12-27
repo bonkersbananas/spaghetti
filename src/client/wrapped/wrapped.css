@@ -218,6 +218,11 @@
   font-weight: inherit;
 }
 
+/* Whatever hangs over a sheet's edge stays under its name. */
+[data-slide="colours"] .wr-words {
+  z-index: 1;
+}
+
 .wr-scene {
   inset: 0;
 }
@@ -331,6 +336,14 @@
 
 .wr-short .wr-joke {
   font-size: 26px;
+}
+
+.wr-short .wr-sheet {
+  font-size: 26px;
+}
+
+.wr-short .wr-sheet b {
+  font-size: 34px;
 }
 
 /* The story itself: a dialog over the whole phone, under its notch and its home bar. */
