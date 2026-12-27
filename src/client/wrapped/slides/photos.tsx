@@ -1,7 +1,7 @@
 import { ONE, OTHER } from "../art/figures.ts";
 import { INK } from "../art/palette.ts";
 import { type Point, rounded } from "../art/path.ts";
-import { dice, reel } from "../art/stage.ts";
+import { dice, ease, reel } from "../art/stage.ts";
 import { Bundle } from "../art/strand.ts";
 import { at, Fit, from, type Page, Picture, type SlideMaker } from "../slide.tsx";
 
@@ -20,6 +20,7 @@ export const photos: SlideMaker = (doc) => ({
   seconds: 10,
   ground: INK.black,
   ink: INK.white,
+  photos: doc.photos.shots.map((photo, i) => ({ photo, size: i ? ("thumb" as const) : ("large" as const) })),
   art: ({ front, height, top, bottom }) => {
     const { roof, floor } = plan({ height, top, bottom });
     const [l, t, r, b] = [EDGE - 11, roof + 11, 390 - EDGE + 11, floor - 11];
@@ -41,7 +42,8 @@ export const photos: SlideMaker = (doc) => ({
           ctx: front,
           print: () => new Bundle(line, { width: 11, colors: [ONE, OTHER], shadow: 0.8, cut: true }),
           from: 0,
-          to: 2600,
+          to: 2400,
+          ease: ease.out,
         },
       ]),
     };
@@ -64,13 +66,15 @@ export const photos: SlideMaker = (doc) => ({
             const y = ((row + 0.5) * h) / rows + (roll() - 0.5) * 14;
             return (
               <Picture
-                key={shot.id}
+                // biome-ignore lint/suspicious/noArrayIndexKey: one photo may lie there twice, and none ever moves.
+                key={`${i} ${shot.id}`}
                 photo={shot}
+                size="thumb"
                 className="wr-deal"
                 style={{
                   ...at(x - wide / 2, y - wide / 2, wide, wide),
                   rotate: `${((roll() - 0.5) * 17).toFixed(1)}deg`,
-                  ...from(500 + i * EACH),
+                  ...from(250 + i * EACH),
                 }}
               />
             );
@@ -79,7 +83,7 @@ export const photos: SlideMaker = (doc) => ({
             <Picture
               photo={hero}
               className="wr-deal"
-              style={{ ...at(w / 2 - 108, h / 2 - 108, 216, 216), rotate: "-4deg", ...from(700 + rest.length * EACH) }}
+              style={{ ...at(w / 2 - 108, h / 2 - 108, 216, 216), rotate: "-4deg", ...from(450 + rest.length * EACH) }}
             />
           )}
         </div>

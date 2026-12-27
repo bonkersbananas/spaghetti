@@ -5,8 +5,6 @@ import { Strand } from "../art/strand.ts";
 import { at, Fit, from, type Page, type SlideMaker } from "../slide.tsx";
 
 const WIDE = 390 / 24;
-/** Where the busiest hour's strand stands; the next slide's base is wound from it. */
-export const peakX = (byHour: number[]) => (byHour.indexOf(Math.max(...byHour)) + 0.5) * WIDE;
 
 /** Twenty-four strands, one an hour, as tall as the prints that started in it: a skyline at night. */
 export const night: SlideMaker = (doc) => {

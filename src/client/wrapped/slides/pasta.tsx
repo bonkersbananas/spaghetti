@@ -50,7 +50,6 @@ export const pasta: SlideMaker = (doc) => ({
   art: ({ back, height, top, bottom }) => {
     const place = plan({ height, top, bottom });
     const { left, right, top: roof, bottom: floor } = place;
-    heads(back, place, [INK.purple, INK.orange]);
     const frame = rounded(
       [
         [195, roof],
@@ -64,6 +63,7 @@ export const pasta: SlideMaker = (doc) => ({
     );
     return {
       paint: reel([
+        ...heads(back, place, [INK.purple, INK.orange], 150),
         {
           ctx: back,
           print: () =>
@@ -77,7 +77,7 @@ export const pasta: SlideMaker = (doc) => ({
           from: 0,
           to: 1700,
         },
-        ...shared(back, place, 1500),
+        ...shared(back, place, 1700),
       ]),
     };
   },
@@ -88,12 +88,12 @@ export const pasta: SlideMaker = (doc) => ({
         <p className="wr-say wr-centre wr-rise" style={{ ...at(20, page.top - 2, 350), ...from(100) }}>
           Your pasta type
         </p>
-        <div className="wr-grow" style={{ ...at(15, bottom + 28), ...from(2300) }}>
+        <div className="wr-grow" style={{ ...at(15, bottom + 28), ...from(2700) }}>
           <Fit width={360}>{doc.pasta.type}</Fit>
         </div>
         <div className="wr-lines" style={at(18, bottom + 112, 354)}>
           {doc.pasta.lines.map((line, i) => (
-            <p key={line} className="wr-small wr-rise" style={from(2900 + i * 900)}>
+            <p key={line} className="wr-small wr-rise" style={from(3200 + i * 900)}>
               {line}
             </p>
           ))}

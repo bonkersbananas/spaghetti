@@ -121,8 +121,8 @@ export const days: SlideMaker = (doc) => {
             {doc.days.headline}
           </p>
           <div className="wr-hub" style={at(195, y)}>
-            <Fit width={142}>
-              <span data-says="prints">{doc.days.total}</span>
+            <Fit width={142} says="prints">
+              {doc.days.total}
             </Fit>
             <p className="wr-say">prints</p>
           </div>

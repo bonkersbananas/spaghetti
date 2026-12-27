@@ -207,12 +207,13 @@ export class Strand implements Print {
     const last = this.slices.length - 1;
     const upTo = Math.min(last, Math.round(length / this.line.step));
     if (upTo <= this.drawn) return;
-    // In pieces of about a strand's width, each with its shadow thrown well ahead of it: where the strand crosses itself
-    // the later pass lies on the earlier one, and never darkens the piece it grows from.
+    // In pieces of about a strand's width, each with its shadow thrown a little ahead of it, as far as its round end and
+    // the shadow's own lean reach: where the strand crosses itself the later pass lies on the earlier one, and never
+    // darkens the piece it grows from.
     const reach = Math.ceil(this.look.width / this.line.step);
     for (let at = this.drawn; at < upTo; ) {
       const next = Math.min(upTo, at + reach);
-      this.shade(ctx, Math.min(last, next + reach * 2));
+      this.shade(ctx, Math.min(last, next + Math.ceil(reach * 0.8)));
       const slices = this.slices.slice(at, next + 1);
       if (at > 0) slices.unshift(slices[0] as Slice);
       if (this.look.cut !== true) {
@@ -289,7 +290,7 @@ export class Bundle implements Print {
     const end = Math.min(this.length, length);
     while (this.drawn < end) {
       const next = Math.min(end, this.drawn + this.piece);
-      this.body.cast(ctx, Math.min(this.shadowEnd, next + this.piece * 3));
+      this.body.cast(ctx, Math.min(this.shadowEnd, next + this.piece * 0.9));
       for (const strand of this.strands) strand.to(ctx, next);
       this.drawn = next;
     }

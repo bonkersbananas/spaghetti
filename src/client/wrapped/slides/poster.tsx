@@ -30,9 +30,9 @@ export const poster: SlideMaker = (doc) => ({
   ink: INK.white,
   art: ({ back, height, top, bottom }) => {
     const { year, tall, portrait } = plan({ height, top, bottom });
-    heads(back, portrait, [INK.purple, INK.orange]);
     return {
       paint: reel([
+        ...heads(back, portrait, [INK.purple, INK.orange], 0),
         ...["2", "0", "2", "6"].flatMap((digit, i) =>
           write(
             back,
@@ -42,7 +42,7 @@ export const poster: SlideMaker = (doc) => ({
             900 + i * 260,
           ),
         ),
-        ...shared(back, portrait, 1200),
+        ...shared(back, portrait, 1500),
       ]),
     };
   },

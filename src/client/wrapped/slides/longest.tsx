@@ -39,6 +39,8 @@ export const longest: SlideMaker = (doc) => {
     seconds: 10,
     ground: INK.teal,
     ink: INK.black,
+    holds: 110,
+    photos: [{ photo: doc.longest.photo, size: "large" }],
     art: ({ back, front, height, top, bottom }) => {
       const { r, y: cy, base, step, wide } = plan({ height, top, bottom }, rings.length);
       const cues = [...rings].reverse().map((color, i) => {

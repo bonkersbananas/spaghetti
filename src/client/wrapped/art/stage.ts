@@ -12,8 +12,11 @@ export interface Stage {
   /** Where the story's controls and the phone's own things end: the notch, the home bar. */
   top: number;
   bottom: number;
-  /** The picture the slide before ended on, when the story comes straight from it: this one may grow out of it. */
-  before?: ((ctx: CanvasRenderingContext2D) => void) | null;
+  /**
+   * The picture of the slide before, as it is now, when the story comes straight from it: a slide may grow out of it.
+   * Asked for as the slide starts, not as it is got ready.
+   */
+  before: () => ((ctx: CanvasRenderingContext2D) => void) | null;
   /** Writes into the slide's words, for a figure that counts with the drawing (`data-says` names the place). */
   say: (place: string, text: string) => void;
 }
@@ -36,7 +39,7 @@ export const ease = {
   linear: (t: number) => t,
   /** A nozzle: off at once, slowing as it arrives. */
   out: (t: number) => 1 - (1 - t) ** 3,
-  inOut: (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2),
+  inOut: (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2),
 };
 
 export interface Cue {

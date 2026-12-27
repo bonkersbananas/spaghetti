@@ -1,7 +1,6 @@
-import { blend } from "./color.ts";
 import { INK } from "./palette.ts";
 import { figure, type Point, through, trace } from "./path.ts";
-import { type Cue, dice, strokes } from "./stage.ts";
+import { type Cue, dice, ease, strokes } from "./stage.ts";
 import { Bundle, type BundleLook, Strand, type StrandLook } from "./strand.ts";
 
 /** The ribbon the year is written with, on the cover, the countdown and the poster. */
@@ -95,42 +94,63 @@ const HAIR = [
   [INK.orange, "#ffa45c", "#d95400"],
 ];
 
-/** The portrait: two of a kind in profile, each a stack of outlines, with spaghetti for hair. Drawn at once. */
+const LOCKS = 15;
+
+/** The portrait: two of a kind in profile, each a stack of outlines, their hair spaghetti that is printed on from `from`. */
 export function heads(
   ctx: CanvasRenderingContext2D,
   { left, top, right, bottom, lips, size }: Portrait,
   grounds: [string, string],
-) {
+  from: number,
+): Cue[] {
   const middle = (left + right) / 2;
   const roll = dice(41);
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(left, top, right - left, bottom - top);
-  ctx.clip();
-  ctx.fillStyle = grounds[0];
-  ctx.fillRect(left, top, middle - left, bottom - top);
-  ctx.fillStyle = grounds[1];
-  ctx.fillRect(middle, top, right - middle, bottom - top);
+  /** Whatever it draws stays inside the picture. */
+  const inside = (draw: () => void) => {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(left, top, right - left, bottom - top);
+    ctx.clip();
+    draw();
+    ctx.restore();
+  };
+  const at = (time: number, draw: () => void): Cue => ({
+    ctx,
+    print: () => ({ length: 1, to: () => inside(draw) }),
+    from: time,
+    to: time,
+  });
+  const cues = [
+    at(0, () => {
+      ctx.fillStyle = grounds[0];
+      ctx.fillRect(left, top, middle - left, bottom - top);
+      ctx.fillStyle = grounds[1];
+      ctx.fillRect(middle, top, right - middle, bottom - top);
+    }),
+  ];
   for (const [side, coat] of COATS.entries()) {
     const way = side ? -1 : 1;
     const step = 11 * size;
     const mouth = middle - way * 38 * size;
-    for (const [i, color] of coat.entries()) {
-      ctx.fillStyle = color;
-      ctx.beginPath();
-      for (const [x, y] of trace(HEAD, mouth - way * i * step, lips, way * size, size)) ctx.lineTo(x, y);
-      ctx.fill();
-    }
     const face = mouth - way * (coat.length - 1) * step;
-    new Strand(trace("M-60 -66C-54 -55 -42 -55 -35 -65", face, lips, way * size, size), {
-      width: 7 * size,
-      color: INK.black,
-    }).all(ctx);
+    for (const [i, color] of coat.entries()) {
+      cues.push(
+        at(from + i * 90, () => {
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          for (const [x, y] of trace(HEAD, mouth - way * i * step, lips, way * size, size)) ctx.lineTo(x, y);
+          ctx.fill();
+          if (i === coat.length - 1)
+            new Strand(trace("M-60 -66C-54 -55 -42 -55 -35 -65", face, lips, way * size, size), {
+              width: 7 * size,
+              color: INK.black,
+            }).all(ctx);
+        }),
+      );
+    }
     // The hair: combed back from the forehead over the crown, and down behind the ear in one fall of waves.
-    const color = (k: number) => (HAIR[side] as string[])[k % 3] as string;
-    const count = 15;
-    for (let k = count - 1; k >= 0; k--) {
-      const t = k / (count - 1);
+    for (let k = LOCKS - 1; k >= 0; k--) {
+      const t = k / (LOCKS - 1);
       const wave = (n: number) => Math.sin(k * 1.7 + n * 2.1) * 7;
       const lock: Point[] = (
         [
@@ -144,10 +164,21 @@ export function heads(
           [-136 - t * 52 + wave(6), 214 + roll() * 40],
         ] as const
       ).map(([x, y]) => [face + way * x * size, lips + y * size] as const);
-      new Strand(through(lock), { width: 13.5 * size, color: color(k), shadow: 0.55 }).all(ctx);
+      const start = from + 360 + (LOCKS - 1 - k) * 92;
+      cues.push({
+        ctx,
+        print: () => {
+          const color = (HAIR[side] as string[])[k % 3] as string;
+          const hair = new Strand(through(lock), { width: 13.5 * size, color, shadow: 0.55 });
+          return { length: hair.length, to: (_, length) => inside(() => hair.to(ctx, length)) };
+        },
+        from: start,
+        to: start + 270,
+        ease: ease.out,
+      });
     }
   }
-  ctx.restore();
+  return cues;
 }
 
 /** Where a strand between the two mouths starts and ends. */
@@ -181,5 +212,3 @@ export function ring(x: number, y: number, rx: number, half: number, belly: numb
   out.push(out[0] as Point);
   return out;
 }
-
-export const shade = (color: string, t: number) => blend(color, INK.black, t);

@@ -24,8 +24,13 @@ export const top: SlideMaker = (doc) => {
     id: "top",
     name: "Your most printed",
     seconds: 14,
-    ground: INK.orange,
+    ground: GROUNDS[doc.top.length - 1] ?? INK.orange,
+    turns: doc.top.map((_, i) => ({ at: begins(i + 1), ground: GROUNDS[i] ?? INK.orange })).toReversed(),
     ink: INK.black,
+    photos: doc.top.flatMap(({ photo }) => [
+      { photo, size: "large" as const },
+      { photo, size: "thumb" as const },
+    ]),
     art: ({ front, height, top: edge, bottom }) => {
       const { head, figure } = plan({ height, top: edge, bottom });
       const cues = doc.top.flatMap((_, i) => {
@@ -58,7 +63,7 @@ export const top: SlideMaker = (doc) => {
           {doc.top.toReversed().map(({ title, prints, photo }, i) => {
             const place = doc.top.length - i;
             return (
-              <div key={title} className="wr-scene" style={{ background: GROUNDS[place - 1], ...from(begins(place)) }}>
+              <div key={place} className="wr-scene" style={{ background: GROUNDS[place - 1], ...from(begins(place)) }}>
                 <Picture photo={photo} className="wr-edge" style={at(0, head, 390, names - head)} />
                 <p className="wr-name" style={at(18, names + 14, 354)}>
                   {title}

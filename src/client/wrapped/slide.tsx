@@ -18,7 +18,15 @@ export interface Slide {
   seconds: number;
   /** The colour behind it, edge to edge, and what the phone's status bar stands on. */
   ground: string;
+  /** Other grounds it comes to, and when (ms), for a slide that changes its own. */
+  turns?: { at: number; ground: string }[];
   ink: string;
+  /** It paints its own ground, over the slide before (Stage.before): no curtain comes between them. */
+  over?: true;
+  /** A drag inside it is the slide's own (Play.drag), from this far down the page. */
+  holds?: number;
+  /** The photos it shows, fetched ahead. */
+  photos?: { photo: WrappedPhoto | null; size: "large" | "thumb" }[];
   art: Art;
   words: (page: Page) => ReactNode;
 }
@@ -30,26 +38,34 @@ export const PhotoUrl = createContext((id: string, size: "large" | "thumb") => `
 /** The display face (wrapped.css), as the browser is asked for it. */
 const FACE = '900 100px "Wrapped"';
 
-/** One line of the display face, as large as fits `width`. */
+/**
+ * One line of the display face, as large as fits `width`. With `says`, the drawing writes in it as it counts
+ * (Stage.say), and it is as large as what it says in the end needs, whatever it has come to.
+ */
 export function Fit({
   width,
   max = 999,
   className = "",
+  says,
   children,
 }: {
   width: number;
   max?: number;
   className?: string;
-  children: ReactNode;
+  says?: string;
+  children: string | number;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const line = ref.current;
     if (!line) return;
     const measure = () => {
+      const now = line.textContent;
+      line.textContent = String(children);
       line.style.fontSize = "100px";
       // offsetWidth is the page's own pixels, whatever the page is scaled by.
       line.style.fontSize = `${Math.min(max, (100 * width) / line.offsetWidth)}px`;
+      line.textContent = now;
     };
     measure();
     if (document.fonts.check(FACE)) return;
@@ -64,8 +80,8 @@ export function Fit({
     };
   });
   return (
-    <div ref={ref} className={`wr-fit ${className}`}>
-      {children}
+    <div ref={ref} className={`wr-fit ${className}`} data-says={says}>
+      {String(children)}
     </div>
   );
 }

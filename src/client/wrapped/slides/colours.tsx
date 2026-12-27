@@ -102,15 +102,25 @@ export const colours: SlideMaker = (doc) => {
         cues.push({
           ctx: back,
           print: () => {
-            // Sauce shows in the ruffles once the sheet is there to hold it.
-            if (!melted) {
-              back.save();
-              back.globalCompositeOperation = "destination-over";
-              back.fillStyle = SAUCE;
-              back.fillRect(0, y - 12, 390, 30);
-              back.restore();
-            }
-            return new Strand(through(wave, 1.5), { width: 25, color: melted ? color : PASTA, shadow: 0.5, cut: true });
+            const ruffle = new Strand(through(wave, 1.5), {
+              width: 25,
+              color: melted ? color : PASTA,
+              shadow: 0.5,
+              cut: true,
+            });
+            if (melted) return ruffle;
+            return {
+              length: ruffle.length,
+              to: (_: CanvasRenderingContext2D, length: number) => {
+                // Sauce shows in the ruffles, as far as they have come.
+                back.save();
+                back.globalCompositeOperation = "destination-over";
+                back.fillStyle = SAUCE;
+                back.fillRect(0, y - 12, ruffle.at(length)[0], 30);
+                back.restore();
+                ruffle.to(back, length);
+              },
+            };
           },
           from: start + 240,
           to: start + 900,

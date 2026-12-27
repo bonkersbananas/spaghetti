@@ -1,6 +1,6 @@
 import { INK } from "../art/palette.ts";
 import { type Point, through } from "../art/path.ts";
-import { reel } from "../art/stage.ts";
+import { ease, reel } from "../art/stage.ts";
 import { Strand } from "../art/strand.ts";
 import { at, Fit, from, type Page, Picture, type SlideMaker } from "../slide.tsx";
 import { coverRows } from "./cover.tsx";
@@ -29,15 +29,23 @@ export const first: SlideMaker = (doc) => ({
   seconds: 9,
   ground: INK.pink,
   ink: INK.black,
+  photos: [
+    { photo: doc.first.photo, size: "large" },
+    { photo: doc.first.failurePhoto, size: "large" },
+  ],
   art: ({ back, height, top, bottom }) => {
     const { floor, r, x, y, knot } = plan({ height, top, bottom });
-    back.fillStyle = INK.red;
-    back.beginPath();
-    back.moveTo(0, floor + 6);
-    back.bezierCurveTo(90, floor - 26, 170, floor + 34, 390, floor - 6);
-    back.lineTo(390, height);
-    back.lineTo(0, height);
-    back.fill();
+    /** The half that went wrong comes up from the foot of the page. */
+    const rise = (_: CanvasRenderingContext2D, up: number) => {
+      const y = height + 30 - up;
+      back.fillStyle = INK.red;
+      back.beginPath();
+      back.moveTo(0, y + 6);
+      back.bezierCurveTo(90, y - 26, 170, y + 34, 390, y - 6);
+      back.lineTo(390, height);
+      back.lineTo(0, height);
+      back.fill();
+    };
     const neat: Point[] = [];
     const steps = TURNS * 26;
     for (let i = 0; i <= steps; i++) {
@@ -67,6 +75,7 @@ export const first: SlideMaker = (doc) => ({
     ]);
     return {
       paint: reel([
+        { ctx: back, print: () => ({ length: height + 30 - floor, to: rise }), from: 0, to: 520, ease: ease.out },
         {
           ctx: back,
           print: () => new Strand(line, { width: WIDE, color: INK.white, shadow: 0.42 }),

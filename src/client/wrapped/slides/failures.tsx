@@ -47,6 +47,8 @@ export const failures: SlideMaker = (doc) => ({
   seconds: 10,
   ground: GROUND,
   ink: INK.white,
+  holds: 110,
+  photos: [{ photo: doc.failures.quotePhoto, size: "large" }],
   art: ({ back, front, height, top, bottom }) => {
     const roll = dice(77);
     const { tall, pile } = plan({ height, top, bottom });
