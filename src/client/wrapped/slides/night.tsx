@@ -3,13 +3,13 @@ import { INK } from "../art/palette.ts";
 import { reel } from "../art/stage.ts";
 import { Strand } from "../art/strand.ts";
 import { at, Fit, from, type Page, type SlideMaker } from "../slide.tsx";
-
-const WIDE = 390 / 24;
+import { HOUR, hourLabels } from "./hour-labels.ts";
 
 /** Twenty-four strands, one an hour, as tall as the prints that started in it: a skyline at night. */
 export const night: SlideMaker = (doc) => {
   const { byHour, lone } = doc.night;
   const most = Math.max(...byHour);
+  const busiest = byHour.indexOf(most);
   const floor = ({ height, bottom }: Pick<Page, "height" | "bottom">) => height - bottom - 28;
   const top = (hour: number, page: Pick<Page, "height" | "bottom" | "top">) => {
     const low = floor(page) - 40;
@@ -25,7 +25,7 @@ export const night: SlideMaker = (doc) => {
     art: ({ back, height, top: edge, bottom }) => ({
       paint: reel(
         byHour.map((prints, hour) => {
-          const x = (hour + 0.5) * WIDE;
+          const x = (hour + 0.5) * HOUR;
           const page = { height, top: edge, bottom };
           const peak = prints === most;
           const color =
@@ -39,7 +39,7 @@ export const night: SlideMaker = (doc) => {
                   [x, floor(page)],
                   [x, top(hour, page)],
                 ],
-                { width: WIDE * 0.96, color, shadow: 0.3, cut: "start" },
+                { width: HOUR * 0.96, color, shadow: 0.3, cut: "start" },
               ),
             from: start,
             to: start + (peak ? 1100 : 800),
@@ -48,7 +48,7 @@ export const night: SlideMaker = (doc) => {
       ),
     }),
     words: (page) => {
-      const x = (lone.hour + 0.5) * WIDE;
+      const x = (lone.hour + 0.5) * HOUR;
       const y = top(lone.hour, page);
       const near = Math.min(...byHour.slice(0, 8).map((_, hour) => top(hour, page)));
       return (
@@ -87,12 +87,11 @@ export const night: SlideMaker = (doc) => {
           <p className="wr-small wr-rise" style={{ ...at(18, near - 104, 132), ...from(2700) }}>
             {lone.line}
           </p>
-          {[0, 6, 12, 18, byHour.indexOf(most)].map((hour, i) => (
+          {hourLabels(busiest).map(({ hour, left }) => (
             <span
-              // biome-ignore lint/suspicious/noArrayIndexKey: the busiest hour may be one of the four.
-              key={i}
-              className={`wr-hour ${i === 4 ? "wr-yellow" : ""}`}
-              style={at(hour * WIDE + 2, floor(page) + 6)}
+              key={hour}
+              className={`wr-hour ${hour === busiest ? "wr-yellow" : ""}`}
+              style={at(left, floor(page) + 6)}
             >
               {String(hour).padStart(2, "0")}
             </span>
