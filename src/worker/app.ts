@@ -51,6 +51,7 @@ import { webhookRoutes } from "./routes/webhooks.ts";
 import { weekRoutes } from "./routes/weeks.ts";
 import { wishlistRoutes } from "./routes/wishlists.ts";
 import { runWebhooks } from "./webhooks/deliver.ts";
+import { wrappedRoutes } from "./wrapped/route.ts";
 
 /**
  * Everything under /api except signing in needs a person's session or an
@@ -146,6 +147,7 @@ export const app = new Hono<AppEnv>()
   .route("/push", pushRoutes)
   .route("/people", peopleRoutes)
   .route("/wishlists", wishlistRoutes)
+  .route("/wrapped", wrappedRoutes)
   .route("/scout", scoutRoutes)
   .route("/agents", agentRoutes)
   .route("/bridge", bridgeRoutes)

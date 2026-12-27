@@ -1,12 +1,12 @@
 import { env } from "cloudflare:workers";
 import { beforeEach, expect, it } from "vitest";
-import backfill from "../../migrations/0071_photos-from-printer.sql?raw";
+import backfill from "../../migrations/0072_photos-from-printer.sql?raw";
 import type { AttemptResponse, ItemResponse } from "../../src/shared/api.ts";
 import { addUser, request, resetDb, signIn } from "./helpers.ts";
 
 beforeEach(resetDb);
 
-it("migration 0071 marks the bridge's frames by their ids (version 5), however old, and nobody else's photos", async () => {
+it("migration 0072 marks the bridge's frames by their ids (version 5), however old, and nobody else's photos", async () => {
   const user = await addUser("alex", "correct horse", "Alex Rivera", "tomato");
   const cookie = await signIn("alex", "correct horse");
   const post = (path: string, json: object) => request(path, { method: "POST", cookie, json });

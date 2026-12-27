@@ -248,6 +248,8 @@ const CHECKED_ROUTES = [
   "workshop",
   "agents",
   "year",
+  // The year's story has a spec of its own (e2e/wrapped.spec.ts).
+  "wrapped",
   "week.$monday",
   "deleted",
   "styleguide",
