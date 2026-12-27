@@ -73,10 +73,11 @@ A phone can still be sending for something the other phone moved. The server rec
 
 ### 9. Answers older than a change made here
 
-- `client/lib/older-answers.ts`: an answer about an idea or build that the server read before a change made here would undo it on the screen until the next read (a tag put away came back for up to 10 s). So the reads of an item and of the two lists (`askAfterChanges` in `client/lib/items.ts`) wait for the writes that change them, and one overtaken by a change is asked again instead of taken.
-- Nothing to do for a new write: `api()` notes every write to `/items`, `/attempts`, `/photos` and `/files` (`writeStarts`), and `patchCachedItem` and `insertCachedItem` note what changes in the caches (`changedHere`). Left out: uploads (they take minutes, and `keepFilesAddedHere` and the outbox keep what they add), comments, and a draft being written. A write nobody answers holds the reads up for at most 10 s.
-- A screen with nothing to show yet takes the first answer as it is, and asks again once the writes are over.
-- The pantry does the same for the AMS and the spools (`callOffReads` in `client/lib/pantry-slots.ts`). The Journal's own list doesn't yet.
+- `client/lib/older-answers.ts`: an answer about an idea or build that the server read before a change made here would undo it on the screen until the next read (a tag put away came back for up to 10 s). So an item's reads and those of the two lists (`askAfterChanges` in `client/lib/items.ts`) take such an answer with what was changed here meanwhile kept over it: that field, tag list, part, photo or attempt (told apart by id, and by field within one). The rest is the server's, so the other phone's news shows while someone goes on typing.
+- **A read is asked once.** It waits for no write and is never repeated in a loop: on a slow line that piled up reads by the hundred (PR 942, put right right after). When keeping a change hid something of an answer, its key is asked once more when nothing was changed here for 5 s, unless a read asked since then knew of everything.
+- Nothing to do for a new write: `patchCachedItem` and `insertCachedItem` note what changed in the caches (`changedHere`), so change these caches only through them, in the same turn as the write starts or while the write it waits for is on its way. `api()` notes every write to `/items`, `/attempts`, `/photos` and `/files` (`writeStarts`): a change counts as not yet on the server until no write about its item is on its way. Left out: uploads (they take minutes, and `keepFilesAddedHere` and the outbox keep what they add), comments, and a draft being written.
+- **Ten seconds from the write's start**, not from a read's: after that a write nobody answered no longer counts, and what the server says stands.
+- The pantry has its own way for the AMS and the spools (`callOffReads` in `client/lib/pantry-slots.ts`). The Journal's own list doesn't do this yet.
 
 ## Rules for every write path
 

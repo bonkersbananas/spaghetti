@@ -297,9 +297,13 @@ const sortByNewest = (items: Item[]) => items.sort((a, b) => b.createdAt - a.cre
  * Applies a change to an item wherever it is cached: its list and its
  * detail. A change of stage moves it from the ideas to the builds or back.
  */
-export function patchCachedItem(queryClient: QueryClient, id: string, change: (item: Item) => Item | null) {
-  // An answer read before this change doesn't undo it: the reads on their way ask again (lib/older-answers.ts).
-  changedHere(id);
+export function patchCachedItem(queryClient: QueryClient, id: string, make: (item: Item) => Item | null) {
+  // What each copy changes in is noted: an answer read before this doesn't undo it (lib/older-answers.ts).
+  const change = (item: Item) => {
+    const next = make(item);
+    changedHere(id, item, next);
+    return next;
+  };
   // The journal's pages carry the items their entries draw: a print logged here reads as logged there at once (the
   // phone's Journal shows its attempt again only then). Changes only: an item deleted or moved stays until the journal
   // asks again, so an Undo has nothing to put back. First, so the fresher copies below are the last `change` sees.
@@ -338,7 +342,8 @@ export function patchCachedItem(queryClient: QueryClient, id: string, change: (i
 
 /** Puts an item into its list (newest first) and its detail cache. */
 export function insertCachedItem(queryClient: QueryClient, item: Item) {
-  changedHere(item.id);
+  // All of it: it may have been away until now (an Undo), whatever an answer on its way says.
+  changedHere(item.id, null, item);
   for (const list of LISTS) {
     queryClient.setQueryData<Item[]>(itemKeys.list(list), (items) => {
       if (!items) return items;
