@@ -4,6 +4,7 @@ import { toast } from "@/components/ui/Toast";
 import { couldnt } from "@/lib/couldnt";
 import { api } from "./api";
 import { cachedItem, type ItemView, itemKeys, patchCachedItem } from "./items";
+import { writeStarts } from "./older-answers";
 import { canEdit } from "./read-only";
 
 /** The queued ideas in queue order, and the ideas that aren't queued in the order they came in. */
@@ -114,12 +115,17 @@ export async function reorderUpNext(queryClient: QueryClient, ids: string[]) {
   const before = queryClient.getQueryData<Item[]>(itemKeys.list("ideas"));
   for (const [index, id] of ids.entries())
     patchCachedItem(queryClient, id, (cached) => ({ ...cached, upNext: index + 1 }));
+  const path = "/items/up-next/order";
+  // On its way from now, though it waits for others: an answer that comes meanwhile doesn't put the old order back.
+  const over = writeStarts(path, undefined);
   try {
     await Promise.all(sending);
-    await api<ItemsResponse>("/items/up-next/order", { method: "PUT", json: { ids } });
+    await api<ItemsResponse>(path, { method: "PUT", json: { ids } });
   } catch (error) {
     if (before) queryClient.setQueryData(itemKeys.list("ideas"), before);
     couldnt(error, "Couldn't save the new order", "It's back the way it was. Try again in a moment.");
+  } finally {
+    over?.();
   }
 }
 

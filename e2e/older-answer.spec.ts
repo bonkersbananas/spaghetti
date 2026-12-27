@@ -140,3 +140,36 @@ test("a part added before the build's answer comes stays", async ({ page }) => {
   await writeBeforeTheAnswer(page, id, add, "PUT");
   await expect(page.getByRole("textbox", { name: "Name of Hull half" })).toBeVisible();
 });
+
+test("a new Up next order that waits for another idea's change isn't put back by an answer", async ({ page }) => {
+  const day = Date.now() - 40 * DAY;
+  const [first, second, third] = [
+    await make(page, { title: "First", createdAt: day + 3 }),
+    await make(page, { title: "Second", createdAt: day + 2 }),
+    await make(page, { title: "Third", createdAt: day + 1 }),
+  ];
+  const patch = (id: string, data: Record<string, unknown>) =>
+    page.request.patch(`/api/items/${id}`, { headers: headers(page), data });
+  for (const id of [first, second]) await patch(id, { upNext: true });
+  await page.goto("/ideas");
+  const queue = page.getByRole("list", { name: "Up next" }).locator("a[href^='/ideas/']");
+  const hrefs = () => queue.evaluateAll((links) => [...new Set(links.map((link) => link.getAttribute("href")))]);
+  await expect.poll(hrefs).toEqual([`/ideas/${first}`, `/ideas/${second}`]);
+  // The third joins, its answer slow; the order waits for it.
+  const slow = await holdAnswer(page, `**/api/items/${third}`, { method: "PATCH" });
+  await page.locator(`main a[href="/ideas/${third}"]`).first().focus();
+  await page.keyboard.press("u");
+  await slow.landed;
+  await queue.nth(1).focus();
+  await page.keyboard.press("[");
+  await expect.poll(hrefs).toEqual([`/ideas/${second}`, `/ideas/${first}`, `/ideas/${third}`]);
+  // The other phone's news brings the list, which has the old order still.
+  await patch(first, { title: NEWS });
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(page.getByRole("list", { name: "Up next" }).getByText(NEWS)).toBeVisible();
+  expect(await hrefs()).toEqual([`/ideas/${second}`, `/ideas/${first}`, `/ideas/${third}`]);
+  const ordered = page.waitForResponse((response) => response.url().endsWith("/up-next/order"));
+  await slow.release();
+  expect((await ordered).ok()).toBe(true);
+  expect(await hrefs()).toEqual([`/ideas/${second}`, `/ideas/${first}`, `/ideas/${third}`]);
+});

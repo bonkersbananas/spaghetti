@@ -7,6 +7,7 @@ import { api } from "./api";
 import { discardUpload, dropUpload, isRefusal, setUpload, uploadInParts } from "./big-upload";
 import { dropItemFile, keepItemFile, settleItemFile, whileSending } from "./item-file-store";
 import { noteFileAddedHere, patchCachedItem } from "./items";
+import { changedHere } from "./older-answers";
 import { setPreview } from "./previews";
 import { fileSettings, plateOf, plateThumb, readSlicerFile, type SlicerFileDraft } from "./slicer-files";
 
@@ -226,7 +227,11 @@ export function removeItemFile(queryClient: QueryClient, itemId: string, file: A
   // A model still slicing stops: brought back, it offers "Slice it".
   if (file.kind === "model") void import("./slicing/jobs").then(({ cancelSlice }) => cancelSlice(file.id));
   const deleted = (uploading.get(file.id) ?? Promise.resolve())
-    .then(() => api(`/items/${itemId}/files/${file.id}`, { method: "DELETE" }))
+    .then(() => {
+      // After an upload that took a while, an answer may have the file until this lands.
+      changedHere(itemId, { files: [file] }, { files: [] });
+      return api(`/items/${itemId}/files/${file.id}`, { method: "DELETE" });
+    })
     .catch(() => undefined);
   toast.undo("File removed", {
     description: file.name,

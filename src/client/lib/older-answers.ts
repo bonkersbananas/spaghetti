@@ -103,7 +103,7 @@ function settle() {
 const settleSoon = () => void setTimeout(settle);
 
 /** An item was changed in the caches here (`before` or `after` missing: it came, or went). */
-export function changedHere(id: string, before?: Item | null, after?: Item | null) {
+export function changedHere(id: string, before?: Partial<Item> | null, after?: Partial<Item> | null) {
   changedAt.set(id, Date.now());
   const touched = before && after ? touchedBetween(before, after) : before || after ? true : undefined;
   if (!touched) return;
@@ -124,7 +124,8 @@ function itemOf(path: string): string | undefined {
 }
 
 /**
- * Notes a write as it starts; call what it returns once it is over. Uploads (a body that isn't text) are left out:
+ * Notes a write as it starts; call what it returns once it is over. `api()` does this; a write that first waits for
+ * other items' notes itself as the wait starts, or its changes would count as settled meanwhile. Uploads (a body that isn't text) are left out:
  * they can take minutes, and what they add is kept by its own rules until it lands.
  */
 export function writeStarts(path: string, body: unknown): (() => void) | undefined {
