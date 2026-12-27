@@ -40,9 +40,6 @@ export type SlideMaker = (doc: WrappedDocument) => Slide;
 
 export const PhotoUrl = createContext((id: string, size: "large" | "thumb") => `/api/photos/${id}/${size}`);
 
-/** The display face (wrapped.css), as the browser is asked for it. */
-const FACE = '900 100px "Wrapped"';
-
 /**
  * One line of the display face, as large as fits `width`. With `says`, the drawing writes in it as it counts
  * (Stage.say), and it is as large as what it says in the end needs, whatever it has come to.
@@ -73,17 +70,11 @@ export function Fit({
       line.textContent = now;
     };
     measure();
-    if (document.fonts.check(FACE)) return;
-    // The face is still on its way, and every letter of it is another width: measured again as it arrives.
-    let shown = true;
-    document.fonts.load(FACE).then(
-      () => shown && measure(),
-      () => {},
-    );
-    return () => {
-      shown = false;
-    };
-  });
+    // The face may still be on its way, and every letter of it is another width: the line itself says when it is here.
+    const observer = new ResizeObserver(measure);
+    observer.observe(line);
+    return () => observer.disconnect();
+  }, [width, max, children]);
   return (
     <div ref={ref} className={`wr-fit ${className}`} data-says={says}>
       {String(children)}

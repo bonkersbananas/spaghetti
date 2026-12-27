@@ -85,6 +85,28 @@ test.describe("on a phone @phone", () => {
     await expect(slide(page, 3)).toBeVisible();
   });
 
+  test("sizes its lines again when its font comes late", async ({ page }) => {
+    await tell(page);
+    await signIn(page);
+    let arrive = () => {};
+    const late = new Promise<void>((resolve) => {
+      arrive = resolve;
+    });
+    await page.route(/anybody-black/, async (route) => {
+      await late;
+      await route.continue();
+    });
+    await page.goto("/wrapped");
+    const word = theStory(page).locator(".wr-fit", { hasText: "Wrapped" });
+    await expect(slide(page, 1)).toBeVisible();
+    const width = () => word.evaluate((line: HTMLElement) => Math.round(line.offsetWidth));
+    expect(await width()).toBeLessThan(380);
+    const fallback = await word.evaluate((line: HTMLElement) => line.style.fontSize);
+    arrive();
+    await expect.poll(() => word.evaluate((line: HTMLElement) => line.style.fontSize)).not.toBe(fallback);
+    expect(await width()).toBeLessThan(380);
+  });
+
   test("offers nothing it can't open", async ({ page }) => {
     await tell(page);
     await signIn(page);
