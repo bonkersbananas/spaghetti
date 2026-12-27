@@ -183,6 +183,16 @@ export function useWaitingLine(me: string | undefined): string {
 /** A line that waits for the field goes into it, if it is empty and not focused: when it opens, or is left. */
 export const takeWaitingLine = (me: string | undefined) => takeWaiting(field, FIELD, "shopping:", me);
 
+type Line = Pick<ShoppingItem, "name" | "link" | "priceLink">;
+/**
+ * Whether a line already has all that is typed now: its name and its links. (A bare link's row may have its page's name
+ * by now, and a named one a link found since: those take nothing away from what is typed.)
+ */
+const holds = (line: Line, typed: Line) =>
+  (!typed.name || sameWords(line.name, typed.name)) &&
+  (!typed.link || line.link === typed.link) &&
+  (!typed.priceLink || line.priceLink === typed.priceLink);
+
 /** Lines taken off on this page whose delete hasn't been answered: a fetch of the list never deletes them again. */
 const deletingHere = new Set<string>();
 
@@ -211,11 +221,11 @@ export async function addToShopping(
   const what = `shopping:${shoppingName(entry) ?? words}`.toLowerCase();
   const before = queryClient.getQueryData<ShoppingItem[]>(shoppingQuery.queryKey) ?? [];
   const id = keptId(what, { words, by: userId, box: fromField }, (kept) => {
+    // The first send may be what the server has, and the row what it was made into since: both must hold this line.
+    const first = keptSend(kept)?.words;
+    if (first !== undefined && !holds(parseEntry(first), entry)) return false;
     const row = before.find((item) => item.id === kept);
-    if (!row) return true;
-    if (row.boughtAt !== null || waitingTicks.has(kept)) return false;
-    // A bare link's row may have its page's name by now: it is the same line by its links.
-    return entry.name ? sameWords(row.name, entry.name) : row.link === entry.link && row.priceLink === entry.priceLink;
+    return !row || (row.boughtAt === null && !waitingTicks.has(kept) && holds(row, entry));
   });
   const send = { id, what, words, by: userId, box: fromField, at: Date.now() };
   return sendAdd(queryClient, send, newLinePosition(before), true);

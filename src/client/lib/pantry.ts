@@ -231,6 +231,9 @@ export async function setSpoolWeight(
   }
 }
 
+/** The newest weighing made here of each spool: an older one still on its way isn't kept if it fails. */
+const latestWeighing = new Map<string, string>();
+
 /**
  * A weighing: "On the scale: 812 g" (minus the empty spool) or the filament left, as the new baseline.
  * It shows at once; the toast undoes it.
@@ -246,6 +249,10 @@ export async function weighSpool(
   // By what it comes to: the empty spool's weight, saved by the first send, isn't asked for again.
   const what = `weighing:${spool.id}:${left}`;
   const id = keptId(what);
+  // An earlier weighing that no answer settled is history from here on, whether it landed or not: the same weight after
+  // this one is a new weighing, and under the old id the server would leave the spool at this one's.
+  for (const earlier of unsettled(`weighing:${spool.id}:`)) sentId(earlier.id, true);
+  latestWeighing.set(spool.id, id);
   const change = (current: Spool, gramsLeft: number | null): Spool => {
     const next = { ...current, gramsLeft, weighedAt: gramsLeft === null ? null : Date.now() };
     return { ...next, remaining: levelOf(next) };
@@ -266,12 +273,10 @@ export async function weighSpool(
       keepalive: true,
     });
     sentId(id, true);
-    // An earlier weighing still without an answer is history now: the same weight again later is a new weighing.
-    for (const earlier of unsettled(`weighing:${spool.id}:`)) sentId(earlier.id, true);
     replaceSpool(queryClient, stored);
     void queryClient.invalidateQueries({ queryKey: ["spools", spool.id, "usage"] });
   } catch (error) {
-    sentId(id, wasAnswered(error));
+    sentId(id, wasAnswered(error) || latestWeighing.get(spool.id) !== id);
     restoreWeight(queryClient, spool);
     couldnt(error, "Couldn't save the weighing", "It's back the way it was.");
     return;

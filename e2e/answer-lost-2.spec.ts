@@ -132,38 +132,49 @@ test("a weighing whose answer was lost, saved again, is one weighing", async ({ 
   expect(await weighings()).toHaveLength(2);
 });
 
-test("a weighing whose answer was lost, made again after another weighing, is a new one", async ({ page }) => {
-  const id = crypto.randomUUID();
-  await page.request.post("/api/spools", { headers: headers(page), data: { id, material: "PLA", colorName: "Again" } });
-  await page.request.post(`/api/spools/${id}/weighings`, {
-    headers: headers(page),
-    data: { id: crypto.randomUUID(), gramsLeft: 900 },
+for (const between of ["answered", "lost"] as const)
+  test(`a weighing whose answer was lost, made again after another weighing (${between}), is a new one`, async ({
+    page,
+  }) => {
+    const id = crypto.randomUUID();
+    await page.request.post("/api/spools", {
+      headers: headers(page),
+      data: { id, material: "PLA", colorName: "Again" },
+    });
+    await page.request.post(`/api/spools/${id}/weighings`, {
+      headers: headers(page),
+      data: { id: crypto.randomUUID(), gramsLeft: 900 },
+    });
+    await page.goto(`/pantry/${id}`);
+    const gramsLeft = async () =>
+      (
+        (await (await page.request.get("/api/spools")).json()) as { spools: Array<{ id: string; gramsLeft: number }> }
+      ).spools.find((spool) => spool.id === id)?.gramsLeft;
+    const weigh = async (onScale: string) => {
+      await page.getByRole("button", { name: "Weigh it" }).click();
+      const sheet = page.getByRole("dialog", { name: "Weigh it" });
+      await sheet.getByLabel("On the scale").fill(onScale);
+      await sheet.getByLabel("The empty spool weighs").fill("250");
+      await sheet.getByRole("button", { name: "Save weighing" }).click();
+    };
+    const lost = await loseAnswer(page, `**/api/spools/${id}/weighings`, { method: "POST" });
+    await weigh("700");
+    await expect(page.getByText("That may not have gone through").first()).toBeVisible();
+    if (between === "answered") await lost.stop();
+    await backOnline(page);
+    // Mistyped, then put right: the first weight again, now the newest weighing.
+    await weigh("600");
+    await expect.poll(gramsLeft).toBe(350);
+    if (between === "answered") await expect(page.getByText("Weighed: about 350 g")).toBeVisible();
+    else {
+      await expect(page.getByText("That may not have gone through").first()).toBeVisible();
+      await lost.stop();
+      await backOnline(page);
+    }
+    await weigh("700");
+    await expect(page.getByText("Weighed: about 450 g")).toBeVisible();
+    await expect.poll(gramsLeft).toBe(450);
   });
-  await page.goto(`/pantry/${id}`);
-  const gramsLeft = async () =>
-    (
-      (await (await page.request.get("/api/spools")).json()) as { spools: Array<{ id: string; gramsLeft: number }> }
-    ).spools.find((spool) => spool.id === id)?.gramsLeft;
-  const weigh = async (onScale: string) => {
-    await page.getByRole("button", { name: "Weigh it" }).click();
-    const sheet = page.getByRole("dialog", { name: "Weigh it" });
-    await sheet.getByLabel("On the scale").fill(onScale);
-    await sheet.getByLabel("The empty spool weighs").fill("250");
-    await sheet.getByRole("button", { name: "Save weighing" }).click();
-  };
-  const lost = await loseAnswer(page, `**/api/spools/${id}/weighings`, { method: "POST" });
-  await weigh("700");
-  await expect(page.getByText("That may not have gone through").first()).toBeVisible();
-  await lost.stop();
-  await backOnline(page);
-  // Mistyped, then put right: the first weight again, now the newest weighing.
-  await weigh("600");
-  await expect(page.getByText("Weighed: about 350 g")).toBeVisible();
-  await expect.poll(gramsLeft).toBe(350);
-  await weigh("700");
-  await expect(page.getByText("Weighed: about 450 g")).toBeVisible();
-  await expect.poll(gramsLeft).toBe(450);
-});
 
 test("a print moved to a new build whose answer was lost, moved again, makes one new build", async ({ page }) => {
   const id = await makeItem(page, "Two prints", "building");

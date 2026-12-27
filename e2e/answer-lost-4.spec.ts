@@ -378,6 +378,24 @@ test("a line renamed before the list answers, then its first words added again, 
   await expect.poll(() => linesOf(page, words)).toEqual([`Nozzle 0.4 ${words}: to buy`, `Nozzle 0.6 ${words}: to buy`]);
 });
 
+test("a line added again with a link before the list answers keeps its link", async ({ page }) => {
+  const name = `Hotend ${tag()}`;
+  const { field } = await lineFromAPageThatWent(page, name);
+  const link = "https://example.com/hotend";
+  await field.fill(`${name} ${link}`);
+  await field.press("Enter");
+  const links = async () =>
+    (
+      (await (await page.request.get("/api/shopping-items")).json()) as {
+        shoppingItems: Array<{ name: string; link: string | null }>;
+      }
+    ).shoppingItems
+      .filter((item) => item.name === name)
+      .map((item) => item.link ?? "none")
+      .sort();
+  await expect.poll(links).toEqual([link, "none"]);
+});
+
 test("a comment edited before the thread answers, then its first words written again, is a new comment", async ({
   page,
 }) => {
