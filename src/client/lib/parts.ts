@@ -96,12 +96,23 @@ export function removePart(queryClient: QueryClient, itemId: string, part: Part)
   patchCachedItem(queryClient, itemId, (item) => ({ ...item, parts: item.parts.filter((p) => p.id !== part.id) }));
   takenOff.add(part.id);
   const remove = () => api(`/items/${itemId}/parts/${part.id}`, { method: "DELETE" });
+  // Its add failed: the server may never have had it, so there is no place to put it back in if this fails too.
+  let unsaved = false;
+  const removeUnsaved = () => {
+    unsaved = true;
+    return remove();
+  };
   const added = adding.get(part.id);
-  const removed = (added ? added.then(remove, remove) : remove()).then(
+  const removed = (added ? added.then(remove, removeUnsaved) : remove()).then(
     () => true,
     (error) => {
       // Not there: its add never landed, or the other person took it off.
       if (error instanceof ApiError && error.status === 404) return true;
+      if (unsaved) {
+        // It stays off, as asked, and its Undo adds it; should it be on the server after all, the build shows it again.
+        couldnt(error, `Couldn't remove ${part.name}`);
+        return true;
+      }
       takenOff.delete(part.id);
       patchCachedItem(queryClient, itemId, (item) => ({ ...item, parts: sorted([...item.parts, part]) }));
       couldnt(error, `Couldn't remove ${part.name}`, "It's back where it was.");

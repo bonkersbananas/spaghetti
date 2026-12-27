@@ -2,6 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { SEED_PASSWORD, SEED_USERS } from "../scripts/lib/local-app.ts";
 import { loseAnswer } from "./fixtures/answer-lost";
 import { PARTS_FILE_NAME, partsSlicerFile } from "./fixtures/slicer-file.ts";
+import { restOnToast } from "./helpers";
 
 const user = SEED_USERS[0];
 const origin = (page: Page) => new URL(page.url()).origin;
@@ -360,4 +361,36 @@ test("a name back in the field leaves it once the build shows its part was saved
   await speak();
   await expect(page.getByRole("textbox", { name: "Name of Hull half" })).toBeVisible();
   await expect(newPartField(page)).toHaveValue("");
+});
+
+test("a part taken off as the connection goes stays off, and its Undo still adds it", async ({ page }) => {
+  const id = await makeBuild(page, "Parts test no connection");
+  await silentFeed(page);
+  await page.goto(`/builds/${id}`);
+  await page.getByRole("button", { name: "Add parts" }).click();
+  // Neither the add nor the delete after it reaches the server, nor the one resend each makes.
+  let lose = () => {};
+  const gate = new Promise<void>((resolve) => {
+    lose = resolve;
+  });
+  let deletes = 0;
+  const url = `**/api/items/${id}/parts{,/*}`;
+  await page.route(url, async (route) => {
+    await gate;
+    await route.abort("connectionreset");
+    if (route.request().method() === "DELETE") deletes += 1;
+  });
+  await newPartField(page).fill("Hull half");
+  await newPartField(page).press("Enter");
+  await page.getByRole("button", { name: "Remove Hull half" }).click();
+  lose();
+  await expect.poll(() => deletes).toBe(2);
+  await expect(page.getByText("That may not have gone through")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Name of Hull half" })).toHaveCount(0);
+  await page.unroute(url);
+  // Under the notice until the pointer rests on the two of them.
+  await restOnToast(page, "That may not have gone through");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByRole("textbox", { name: "Name of Hull half" })).toBeVisible();
+  await expect.poll(async () => (await getItem(page, id)).parts.length).toBe(1);
 });
