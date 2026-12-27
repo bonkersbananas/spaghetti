@@ -21,7 +21,7 @@ export { MAX_PART_QUANTITY, MAX_PARTS };
 const sorted = (parts: Part[]) =>
   [...parts].sort((a, b) => a.position - b.position || a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1));
 
-/** Adds or changes parts at once (the cache), then on the server; a failure puts the list back. */
+/** Adds or changes parts at once (the cache), then on the server; a failure puts back these parts, and only these. */
 export async function saveParts(queryClient: QueryClient, itemId: string, drafts: PartDraft[]) {
   const before = cachedItem(queryClient, itemId)?.parts ?? [];
   const now = Date.now();
@@ -65,8 +65,18 @@ export async function saveParts(queryClient: QueryClient, itemId: string, drafts
       parts: sorted(item.parts.map((part) => saved.parts.find((s) => s.id === part.id) ?? part)),
     }));
   } catch (error) {
-    patchCachedItem(queryClient, itemId, (item) => ({ ...item, parts: before }));
-    couldnt(error, "Couldn't save that part", "It's back the way it was. Try again in a moment.");
+    const sent = new Set(clean.map((draft) => draft.id));
+    patchCachedItem(queryClient, itemId, (item) => ({
+      ...item,
+      parts: item.parts.flatMap((part) => (sent.has(part.id) ? (known.get(part.id) ?? []) : [part])),
+    }));
+    // A new part's name says itself where it went (lib/part-field.ts).
+    const changed = clean.some((draft) => known.has(draft.id));
+    couldnt(
+      error,
+      "Couldn't save that part",
+      changed ? "It's back the way it was. Try again in a moment." : "Try again in a moment.",
+    );
     throw error;
   }
 }

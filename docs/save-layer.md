@@ -41,7 +41,7 @@ From the server outwards.
   - Only the author's: a kept send is reused, sent again or put back only for the person who wrote it (`by`).
   - Expiry: a send whose words are in the box, or without words, goes after 24 hours. A send holding the only copy of its words, or a delete still to make, never expires on age.
 - `client/lib/box.ts` (`boxes(...)`): the words typed into a message box or the shopping add field, kept on the device and shared across fields and tabs by `storage` events. `free(name)` is true only when the box is empty **and not focused**: words go back there only then, else they wait in the kept send. Focus is a **count** (`focus(name, on)`), not a flag, because a removed field's cleanup runs after the new field's layout effect.
-- Used in `client/lib/comments.ts` and `client/lib/shopping.ts`. Comment edits that wait are kept apart (`unsent` name `comment-edits`): in a thread's replay, a cached comment equal to the kept text does **not** mean it was sent.
+- Used in `client/lib/comments.ts` and `client/lib/shopping.ts`, and by a build's "New part" field (`client/lib/part-field.ts`): its name goes back by the same rule and the same name goes under the same id, but a part is never sent again by the device. Comment edits that wait are kept apart (`unsent` name `comment-edits`): in a thread's replay, a cached comment equal to the kept text does **not** mean it was sent.
 
 ### 5. The outbox (captures, attempts, finishes, photos, slicer files)
 

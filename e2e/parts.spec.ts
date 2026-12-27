@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { SEED_PASSWORD, SEED_USERS } from "../scripts/lib/local-app.ts";
+import { loseAnswer } from "./fixtures/answer-lost";
 import { PARTS_FILE_NAME, partsSlicerFile } from "./fixtures/slicer-file.ts";
 
 const user = SEED_USERS[0];
@@ -196,4 +197,94 @@ test("takes parts from the slicer file, and preselects a plate's parts", async (
   await expect(sheet.getByRole("group", { name: "Hull half, pieces" })).toBeVisible();
   await expect(sheet.getByRole("spinbutton", { name: "Hull half, pieces" })).toHaveAttribute("aria-valuenow", "2");
   await expect(sheet.getByRole("group", { name: "Deck, pieces" })).toBeVisible();
+});
+
+// --- a part that can't be saved: its name isn't lost (docs/decisions/0083) ---------------------------------------
+
+const saves = (page: Page, id: string) => ({
+  /** Every save of parts waits, then is refused, until `stop()`. */
+  async refuse() {
+    let refuse = () => {};
+    const gate = new Promise<void>((resolve) => {
+      refuse = resolve;
+    });
+    const url = `**/api/items/${id}/parts`;
+    await page.route(url, async (route) => {
+      await gate;
+      await route.fulfill({ status: 400, json: { error: { code: "invalid", message: "No." } } });
+    });
+    return { refuse, stop: () => page.unroute(url) };
+  },
+});
+const newPartField = (page: Page) => page.getByRole("textbox", { name: "New part" });
+
+test("a part that can't be saved puts its name back in the field once it is left", async ({ page }) => {
+  const id = await makeBuild(page, "Parts test refused");
+  await page.goto(`/builds/${id}`);
+  await page.getByRole("button", { name: "Add parts" }).click();
+  const save = await saves(page, id).refuse();
+  await newPartField(page).fill("Hull half");
+  await newPartField(page).press("Enter");
+  await expect(page.getByRole("textbox", { name: "Name of Hull half" })).toBeVisible();
+  save.refuse();
+  await expect(page.getByText("Couldn't save that part")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Name of Hull half" })).toHaveCount(0);
+  // Someone may be typing in it: it says where the name is, and takes it when it is left.
+  await expect(page.getByRole("status").filter({ hasText: "Hull half goes back in the field" })).toBeVisible();
+  await newPartField(page).blur();
+  await expect(newPartField(page)).toHaveValue("Hull half");
+  await save.stop();
+  await newPartField(page).press("Enter");
+  await expect
+    .poll(async () => (await getItem(page, id)).parts.map((p: { name: string }) => p.name))
+    .toEqual(["Hull half"]);
+  await expect(newPartField(page)).toHaveValue("");
+});
+
+test("the name of a part that can't be saved never writes over what was typed since", async ({ page }) => {
+  const id = await makeBuild(page, "Parts test typed since");
+  await page.goto(`/builds/${id}`);
+  await page.getByRole("button", { name: "Add parts" }).click();
+  const save = await saves(page, id).refuse();
+  await newPartField(page).fill("Hull half");
+  await newPartField(page).press("Enter");
+  await expect(page.getByRole("textbox", { name: "Name of Hull half" })).toBeVisible();
+  await newPartField(page).fill("Deck");
+  save.refuse();
+  await expect(page.getByText("Couldn't save that part")).toBeVisible();
+  await expect(newPartField(page)).toHaveValue("Deck");
+  await newPartField(page).blur();
+  await expect(newPartField(page)).toHaveValue("Deck");
+  await save.stop();
+  // Sent, the field is free: the name that waited takes it when it is left.
+  await newPartField(page).press("Enter");
+  await expect(page.getByRole("textbox", { name: "Name of Deck" })).toBeVisible();
+  await newPartField(page).blur();
+  await expect(newPartField(page)).toHaveValue("Hull half");
+  expect((await getItem(page, id)).parts.map((p: { name: string }) => p.name)).toEqual(["Deck"]);
+});
+
+test("a part whose save landed but lost its answer is one part when it is added again", async ({ page }) => {
+  const id = await makeBuild(page, "Parts test lost answer");
+  await page.goto(`/builds/${id}`);
+  // The feed is silent: the build isn't asked for again before the name is sent again.
+  await page.route("**/api/changes*", (route) =>
+    route.fulfill({ json: { changes: [], cursor: 1, more: false, reset: false } }),
+  );
+  await page.getByRole("button", { name: "Add parts" }).click();
+  const lost = await loseAnswer(page, `**/api/items/${id}/parts`, { method: "PUT" });
+  await newPartField(page).fill("Hull half");
+  const back = page.waitForResponse((response) => response.url().endsWith("/api/health"));
+  await newPartField(page).press("Enter");
+  // Its own resend too.
+  await lost.landed(2);
+  await expect(page.getByText("That may not have gone through")).toBeVisible();
+  await lost.stop();
+  await back;
+  await newPartField(page).blur();
+  await expect(newPartField(page)).toHaveValue("Hull half");
+  await newPartField(page).press("Enter");
+  await expect(newPartField(page)).toHaveValue("");
+  await expect(page.getByRole("textbox", { name: "Name of Hull half" })).toBeVisible();
+  await expect.poll(async () => (await getItem(page, id)).parts.length).toBe(1);
 });
