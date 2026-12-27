@@ -30,8 +30,10 @@
   position: absolute;
 }
 
+/* With reduced motion app.css makes a short transition of every change: a line sized just now would measure as it was. */
 .wr-page * {
   box-sizing: border-box;
+  transition-property: none;
 }
 
 .wr-page canvas {

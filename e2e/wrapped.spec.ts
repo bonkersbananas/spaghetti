@@ -107,6 +107,26 @@ test.describe("on a phone @phone", () => {
     expect(await width()).toBeLessThan(380);
   });
 
+  test("tells itself in finished pictures with reduced motion", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await tell(page);
+    await signIn(page);
+    await page.goto("/wrapped");
+    const wide = (words: string) =>
+      theStory(page)
+        .locator(".wr-fit", { hasText: words })
+        .evaluate((line: HTMLElement) => Math.round(line.offsetWidth));
+    await expect(slide(page, 1)).toBeVisible();
+    expect(await wide("Wrapped")).toBe(369);
+    await tap(page, "right");
+    await expect(slide(page, 2)).toBeVisible();
+    await tap(page, "right");
+    await expect(slide(page, 3)).toBeVisible();
+    expect(await wide("hours of printing")).toBeGreaterThan(350);
+    // What counts as it is drawn has counted.
+    await expect(slide(page, 3).getByText(story.hours.headline)).toBeVisible();
+  });
+
   test("offers nothing it can't open", async ({ page }) => {
     await tell(page);
     await signIn(page);
