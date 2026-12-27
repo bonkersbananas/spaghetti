@@ -1,89 +1,154 @@
-import { INK, SPOOLS } from "../art/palette.ts";
-import { arc } from "../art/path.ts";
-import { reel } from "../art/stage.ts";
+import { INK } from "../art/palette.ts";
+import { arc, type Point } from "../art/path.ts";
+import { type Cue, reel } from "../art/stage.ts";
 import { Strand } from "../art/strand.ts";
-import { at, Fit, type Page, type SlideMaker } from "../slide.tsx";
+import { at, Fit, from, type Page, type SlideMaker } from "../slide.tsx";
 
-const HUB = 5.5;
+const HUB = 92;
+const BEAT = 62;
+const START = 300;
 
-/** A dial with a slot for every day, wound with one ring for every print that started on it. */
+/** A dial with a spoke for every day, as long as the prints that started on it. A day off is an empty peg. */
 export const days: SlideMaker = (doc) => {
   const { prints, marks } = doc.days;
-  const slot = (Math.PI * 2) / (prints.length + 1);
-  const middle = marks.length ? marks.reduce((sum, { day }) => sum + day, 0) / marks.length : 0;
+  // Three slots stay free between the last day and the first: the dial has a beginning, and room to name it.
+  const slot = (Math.PI * 2) / (prints.length + 3);
+  const middle = marks.length ? marks.reduce((sum, { day }) => sum + day, 0) / marks.length : prints.length;
+  /** The days to name stand at the top of the dial, either side of twelve. */
   const turn = (day: number) => -Math.PI / 2 + (day - middle) * slot;
-  const most = Math.max(...prints);
-  /** The dial fills the room under the words, up to rings that run off both sides. */
-  const dial = ({ height, top }: Pick<Page, "height" | "top">) => {
-    const y = height * 0.725;
-    const high = Math.max(...marks.map(({ day }) => Math.sin(-turn(day)) * (HUB + (prints[day] ?? 0) + 1.4)), 1);
-    return { y, ring: Math.min(16.4, (y - top - 206) / high) };
+  const named = new Set(marks.map(({ day }) => day));
+  const plan = ({ height, top, bottom }: Pick<Page, "height" | "top" | "bottom">) => {
+    const high = top + 128;
+    const low = height - bottom - 70;
+    const inner = HUB + 12;
+    /** How long a print may be, for every spoke to stay on the page and off the words. */
+    const each = (y: number) =>
+      Math.min(
+        ...prints.map((count, day) => {
+          if (!count) return 99;
+          const [across, down] = [Math.cos(turn(day)), Math.sin(turn(day))];
+          const label = named.has(day) ? 34 : 0;
+          const room = Math.min(
+            184 / Math.max(0.01, Math.abs(across)),
+            (down < 0 ? y - high - label : low - y) / Math.max(0.01, Math.abs(down)),
+          );
+          return (room - inner - 12) / count;
+        }),
+      );
+    // The dial sits where its spokes can be the longest.
+    let best = { y: (high + low) / 2, each: 0 };
+    for (let y = high + inner; y < low - inner; y += 6) if (each(y) > best.each) best = { y, each: each(y) };
+    return { y: best.y, inner, each: Math.max(3, Math.min(17, best.each)) };
   };
+  const spot = (day: number, r: number, y: number): Point => [
+    195 + Math.cos(turn(day)) * r,
+    y + Math.sin(turn(day)) * r,
+  ];
   return {
     id: "days",
     name: `${doc.days.total} prints`,
     seconds: 8,
     ground: INK.yellow,
     ink: INK.black,
-    art: ({ back, height, top }) => {
-      const { y: cy, ring: RING } = dial({ height, top });
-      const cues = [];
-      for (let ring = most; ring >= 1; ring--) {
-        const r = (HUB + ring - 0.5) * RING;
-        for (let day = 0; day < prints.length; day++) {
-          if ((prints[day] ?? 0) < ring) continue;
-          let end = day;
-          while ((prints[end + 1] ?? 0) >= ring) end++;
-          const color = SPOOLS[(ring + 1) % SPOOLS.length] as string;
-          const pad = (slot * r - RING) / 2 / r;
-          cues.push({
-            ctx: back,
-            print: new Strand(
-              arc(195, cy, r, turn(day) - Math.max(0, pad) - 0.004, turn(end) + Math.max(0, pad) + 0.004),
-              {
-                width: RING * 1.02,
-                color: color === INK.yellow ? INK.white : color,
-                shadow: 0.35,
-              },
-            ),
-            from: day * 45,
-            to: day * 45 + (end - day + 1) * 45 + 300,
-          });
-          day = end;
-        }
-      }
-      back.fillStyle = INK.black;
-      back.beginPath();
-      back.arc(195, cy, HUB * RING, 0, Math.PI * 2);
-      back.fill();
-      return reel(cues);
+    art: ({ back, height, top, bottom, say }) => {
+      const { y, inner, each } = plan({ height, top, bottom });
+      const wide = slot * inner * 0.68;
+      const cues: Cue[] = prints.map((count, day) => {
+        const color = named.has(day) ? INK.red : INK.black;
+        return {
+          ctx: back,
+          print: () => {
+            if (count)
+              return new Strand([spot(day, inner + wide / 2, y), spot(day, inner + wide / 2 + count * each, y)], {
+                width: wide,
+                color,
+                shadow: 0.3,
+              });
+            const [px, py] = spot(day, inner + wide / 2, y);
+            back.strokeStyle = INK.black;
+            back.lineWidth = 2;
+            back.beginPath();
+            back.arc(px, py, wide / 2 - 1, 0, Math.PI * 2);
+            back.stroke();
+            return { length: 1, to: () => {} };
+          },
+          from: START + day * BEAT,
+          to: START + day * BEAT + (count ? 180 + count * 40 : 0),
+        };
+      });
+      // Which way the days go: a strand round the hub, from the first day on, with an arrow's head.
+      const [a, b] = [turn(0), turn(0) + 1.15];
+      const tip: Point = [195 + Math.cos(b) * (HUB - 3), y + Math.sin(b) * (HUB - 3)];
+      const barb = (lean: number): Point => [
+        tip[0] + Math.cos(b - Math.PI / 2 + lean) * 13,
+        tip[1] + Math.sin(b - Math.PI / 2 + lean) * 13,
+      ];
+      const look = { width: 6, color: INK.red };
+      cues.push({
+        ctx: back,
+        print: () => new Strand(arc(195, y, HUB - 3, a, b), look),
+        from: START,
+        to: START + 1200,
+      });
+      cues.push({
+        ctx: back,
+        print: () => new Strand([barb(0.6), tip, barb(-0.6)], look),
+        from: START + 1200,
+        to: START + 1350,
+      });
+      const paint = reel(cues);
+      let shown = -1;
+      return {
+        paint: (ms) => {
+          paint(ms);
+          const until = Math.max(0, Math.min(prints.length, Math.floor((ms - START) / BEAT) + 1));
+          if (until === shown) return;
+          shown = until;
+          say("prints", String(prints.slice(0, until).reduce((sum, count) => sum + count, 0)));
+        },
+      };
     },
     words: (page) => {
-      const { y, ring } = dial(page);
+      const { y, inner, each } = plan(page);
+      const lean = turn(-1.55);
+      const flip = Math.cos(lean) < 0;
       return (
         <>
-          <div style={at(14, page.top - 6)}>
-            <Fit width={362} className="wr-wide" max={190}>
-              {doc.days.total}
-            </Fit>
-          </div>
-          <p className="wr-say" style={at(20, page.top + 138, 350)}>
-            prints {doc.days.line}
+          <p
+            className="wr-say wr-say-large wr-rise"
+            style={{ ...at(18, page.top, 356), ...from(START + prints.length * BEAT) }}
+          >
+            {doc.days.headline}
           </p>
+          <div className="wr-hub" style={at(195, y)}>
+            <Fit width={142}>
+              <span data-says="prints">{doc.days.total}</span>
+            </Fit>
+            <p className="wr-say">prints</p>
+          </div>
           {marks.map(({ day, label }) => {
-            const r = (HUB + (prints[day] ?? 0) + 1.2) * ring;
+            const [x, top] = spot(day, inner + (prints[day] ?? 0) * each + 30, y);
             return (
-              <p
-                key={day}
-                className="wr-mark"
-                style={at(Math.min(352, Math.max(38, 195 + Math.cos(turn(day)) * r)), y + Math.sin(turn(day)) * r)}
-              >
+              <p key={day} className="wr-mark wr-rise" style={{ ...at(x, top), ...from(START + day * BEAT + 500) }}>
                 {label}
               </p>
             );
           })}
-          <p className="wr-hub" style={{ ...at(195, y, HUB * ring * 1.4), color: INK.white }}>
-            {doc.days.note}
+          <p
+            className="wr-mark wr-mark-first wr-rise"
+            style={{
+              ...at(...spot(-1.55, inner + 34, y)),
+              rotate: `${lean + (flip ? Math.PI : 0)}rad`,
+              ...from(START),
+            }}
+          >
+            {doc.days.first}
+          </p>
+          <p
+            className="wr-say wr-rise"
+            style={{ ...at(18, page.height - page.bottom - 54, 354), ...from(START + 600) }}
+          >
+            {doc.days.line}
           </p>
         </>
       );

@@ -1,57 +1,100 @@
+import { ONE, OTHER } from "../art/figures.ts";
 import { INK } from "../art/palette.ts";
-import { type Point, through } from "../art/path.ts";
-import { reel } from "../art/stage.ts";
+import { type Point, rounded } from "../art/path.ts";
+import { dice, reel } from "../art/stage.ts";
 import { Bundle } from "../art/strand.ts";
-import { at, Fit, Picture, type SlideMaker } from "../slide.tsx";
+import { at, Fit, from, type Page, Picture, type SlideMaker } from "../slide.tsx";
 
-/** The best of what they made, on a wall that leans, with a ribbon through it. */
+const EACH = 290;
+const EDGE = 26;
+
+const plan = ({ height, top, bottom }: Pick<Page, "height" | "top" | "bottom">) => ({
+  roof: top - 4,
+  floor: height - bottom - 154,
+});
+
+/** What they made, dealt onto the table one by one inside the two strands of the slide before; the first lands last. */
 export const photos: SlideMaker = (doc) => ({
   id: "photos",
-  name: `${doc.photos.figure} photos`,
-  seconds: 9,
+  name: `${doc.photos.figure} ${doc.photos.what}`,
+  seconds: 10,
   ground: INK.black,
   ink: INK.white,
-  art: ({ front, height, top }) => {
-    const from = top + 236;
-    const y = (share: number) => from + (height - from) * share;
-    const line: Point[] = [
-      [-60, y(0.16)],
-      [90, y(0.02)],
-      [280, y(0.16)],
-      [336, y(0.38)],
-      [210, y(0.54)],
-      [90, y(0.68)],
-      [140, y(0.9)],
-      [450, y(0.88)],
-    ];
-    return reel([
-      {
-        ctx: front,
-        print: new Bundle(through(line), {
-          width: 12,
-          colors: [INK.red, INK.yellow, INK.white, INK.teal],
-          shadow: 0.7,
-          cut: true,
-        }),
-        from: 300,
-        to: 2300,
-      },
-    ]);
+  art: ({ front, height, top, bottom }) => {
+    const { roof, floor } = plan({ height, top, bottom });
+    const [l, t, r, b] = [EDGE - 11, roof + 11, 390 - EDGE + 11, floor - 11];
+    const line: Point[] = rounded(
+      [
+        [-40, b - 90],
+        [l, b - 90],
+        [l, t],
+        [r, t],
+        [r, b],
+        [l + 30, b],
+        [-40, b],
+      ],
+      34,
+    );
+    return {
+      paint: reel([
+        {
+          ctx: front,
+          print: () => new Bundle(line, { width: 11, colors: [ONE, OTHER], shadow: 0.8, cut: true }),
+          from: 0,
+          to: 2600,
+        },
+      ]),
+    };
   },
-  words: (page) => (
-    <>
-      <div className="wr-wall" style={at(-46, -58, 490)}>
-        {doc.photos.ids.slice(0, 24).map((id, i) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: the wall never reorders, and may show one photo twice
-          <Picture key={`${id} ${i}`} id={id} size={i < 9 ? "large" : "thumb"} />
-        ))}
-        <div className="wr-slab" style={{ height: page.top + 92 }}>
-          <Fit width={326} className="wr-wide">
+  words: (page) => {
+    const { roof, floor } = plan(page);
+    const roll = dice(19);
+    const [w, h] = [390 - EDGE * 2, floor - roof - EDGE * 2];
+    const [hero, ...rest] = doc.photos.shots;
+    const rows = Math.max(1, Math.ceil(rest.length / 3));
+    const wide = Math.max(w / 3, h / rows) * 1.16;
+    return (
+      <>
+        <div className="wr-table" style={at(EDGE, roof + EDGE, w, h)}>
+          {rest.map((shot, i) => {
+            const [col, row] = [i % 3, Math.floor(i / 3)];
+            // The last row shares the width between however many it has.
+            const across = Math.min(3, rest.length - row * 3);
+            const x = ((col + 0.5) * w) / across + (roll() - 0.5) * 16;
+            const y = ((row + 0.5) * h) / rows + (roll() - 0.5) * 14;
+            return (
+              <Picture
+                key={shot.id}
+                photo={shot}
+                className="wr-deal"
+                style={{
+                  ...at(x - wide / 2, y - wide / 2, wide, wide),
+                  rotate: `${((roll() - 0.5) * 17).toFixed(1)}deg`,
+                  ...from(500 + i * EACH),
+                }}
+              />
+            );
+          })}
+          {hero && (
+            <Picture
+              photo={hero}
+              className="wr-deal"
+              style={{ ...at(w / 2 - 108, h / 2 - 108, 216, 216), rotate: "-4deg", ...from(700 + rest.length * EACH) }}
+            />
+          )}
+        </div>
+        <div className="wr-grow" style={{ ...at(16, floor + 16), ...from(500) }}>
+          <Fit width={176} className="wr-wide">
             {doc.photos.figure}
           </Fit>
-          <p className="wr-say">{doc.photos.line}</p>
         </div>
-      </div>
-    </>
-  ),
+        <p className="wr-say wr-rise" style={{ ...at(210, floor + 20, 168), ...from(800) }}>
+          {doc.photos.what}
+        </p>
+        <p className="wr-small wr-rise" style={{ ...at(18, floor + 98, 350), ...from(2600) }}>
+          {doc.photos.line}
+        </p>
+      </>
+    );
+  },
 });

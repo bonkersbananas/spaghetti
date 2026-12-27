@@ -1,4 +1,4 @@
-import type { WrappedDocument } from "@shared/wrapped/document";
+import type { WrappedDocument, WrappedPhoto } from "@shared/wrapped/document";
 import { createContext, type ReactNode, use, useLayoutEffect, useRef, useState } from "react";
 import type { Art } from "./art/stage.ts";
 
@@ -8,12 +8,15 @@ export interface Page {
   bottom: number;
 }
 
+/** Below this a page is a short one (an old phone, or Safari with its bars): some slides set their words smaller. */
+export const SHORT = 760;
+
 export interface Slide {
   id: string;
   /** What a screen reader calls it. */
   name: string;
   seconds: number;
-  /** The colour behind it, edge to edge, and of the phone's status bar. */
+  /** The colour behind it, edge to edge, and what the phone's status bar stands on. */
   ground: string;
   ink: string;
   art: Art;
@@ -67,33 +70,71 @@ export function Fit({
   );
 }
 
-/** A photo of the notebook's, or a coil of strand where one is gone. */
+/** A photo of the notebook's, as close as the document asks, or a coil of strand where one is gone. */
 export function Picture({
-  id,
+  photo,
   size = "large",
   className = "",
   style,
 }: {
-  id: string | null;
+  photo: WrappedPhoto | null;
   size?: "large" | "thumb";
   className?: string;
   style?: React.CSSProperties;
 }) {
   const url = use(PhotoUrl);
-  const [gone, setGone] = useState(!id);
+  const [gone, setGone] = useState(!photo);
+  const view = photo && {
+    objectPosition: `${photo.x ?? 50}% ${photo.y ?? 50}%`,
+    transformOrigin: `${photo.x ?? 50}% ${photo.y ?? 50}%`,
+    scale: String(photo.zoom ?? 1),
+  };
   return (
     <div className={`wr-picture ${className}`} data-gone={gone || undefined} style={style}>
-      {id && !gone && <img src={url(id, size)} alt="" draggable={false} onError={() => setGone(true)} />}
+      {view && !gone ? (
+        <img
+          src={url(photo.id, size)}
+          alt=""
+          draggable={false}
+          decoding="async"
+          style={view}
+          onError={() => setGone(true)}
+        />
+      ) : (
+        <Coil />
+      )}
     </div>
   );
 }
 
+/** What stands in for a picture that isn't there any more. */
+function Coil() {
+  const turns = Array.from({ length: 121 }, (_, i) => {
+    const angle = (i / 120) * Math.PI * 9;
+    const r = 5 + (i / 120) * 39;
+    return `${i ? "L" : "M"}${(50 + Math.cos(angle) * r).toFixed(1)} ${(50 + Math.sin(angle) * r).toFixed(1)}`;
+  }).join("");
+  return (
+    <svg viewBox="0 0 100 100" aria-hidden="true" preserveAspectRatio="xMidYMid slice">
+      <path d={turns} fill="none" stroke="#c99a00" strokeWidth="8" strokeLinecap="round" />
+      <path d={turns} fill="none" stroke="#f6cf2f" strokeWidth="6.4" strokeLinecap="round" />
+      <path
+        d={turns}
+        fill="none"
+        stroke="#fff0b3"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        transform="translate(-1.2 -1.4)"
+      />
+    </svg>
+  );
+}
+
+/** Where something is on the page, in the page's own pixels, and when it comes in (ms after the slide begins). */
 export const at = (left: number, top: number, width?: number, height?: number): React.CSSProperties => ({
   left,
   top,
   width,
   height,
 });
-
-/** Marks a title too long for one line of a list, which is then set smaller, on two. */
-export const long = (title: string) => (title.length > 32 ? "" : undefined);
+export const from = (ms: number) => ({ "--from": `${ms}ms` }) as React.CSSProperties;

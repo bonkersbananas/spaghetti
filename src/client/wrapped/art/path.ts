@@ -117,19 +117,35 @@ export function rounded(points: readonly Point[], r: number): Point[] {
   return out;
 }
 
-/** The centre lines of the figures a nozzle would follow, in a box 100 wide and 140 tall. */
-export const DIGITS: Record<string, string> = {
-  "0": "M50 0C18 0 0 28 0 70C0 112 18 140 50 140C82 140 100 112 100 70C100 28 82 0 50 0",
-  "1": "M14 34C32 26 46 14 54 0L54 140",
-  "2": "M4 40C6 14 24 0 50 0C78 0 97 16 97 42C97 78 42 92 4 140L100 140",
-  "3": "M6 24C14 8 30 0 50 0C76 0 93 13 93 34C93 55 76 66 46 66C78 66 100 79 100 103C100 127 79 140 50 140C26 140 8 130 0 112",
-  "4": "M74 140L74 0L0 98L104 98",
-  "5": "M92 0L20 0L10 64C22 54 34 50 50 50C80 50 99 68 99 95C99 122 79 140 48 140C26 140 10 131 1 116",
-  "6": "M88 10C78 3 68 0 58 0C20 0 0 40 0 90C0 122 19 140 50 140C80 140 99 122 99 95C99 69 81 53 53 53C27 53 6 68 1 92",
-  "7": "M0 0L100 0C72 42 46 90 40 140",
-  "8": "M50 65C22 65 8 52 8 33C8 13 24 0 50 0C76 0 92 13 92 33C92 52 78 65 50 65C20 65 0 80 0 103C0 127 20 140 50 140C80 140 100 127 100 103C100 80 80 65 50 65",
-  "9": "M12 130C22 137 32 140 42 140C80 140 100 100 100 50C100 18 81 0 50 0C20 0 1 18 1 45C1 71 19 87 47 87C73 87 94 72 99 48",
+/**
+ * The figures as a nozzle would draw them, in a box 100 wide and 140 tall: stroke by stroke, so that nothing as thick as
+ * a strand has to turn a sharp corner. A later stroke lies over the end of the one before.
+ */
+export const DIGITS: Record<string, string[]> = {
+  "0": ["M50 0C18 0 0 28 0 70C0 112 18 140 50 140C82 140 100 112 100 70C100 28 82 0 50 0"],
+  "1": ["M10 40C28 32 40 20 52 2", "M56 0L56 140", "M12 140L100 140"],
+  "2": ["M3 42C5 14 24 0 50 0C78 0 97 16 97 42C97 78 34 98 8 138", "M4 140L100 140"],
+  "3": [
+    "M6 24C14 8 30 0 50 0C76 0 93 13 93 33C93 54 74 65 44 65",
+    "M44 65C78 65 100 78 100 102C100 127 79 140 50 140C26 140 8 130 0 112",
+  ],
+  "4": ["M62 0L8 84C0 97 4 102 18 102L104 102", "M76 58L76 140"],
+  "5": ["M20 0L12 62C24 53 36 49 51 49C81 49 99 67 99 94C99 122 79 140 48 140C26 140 10 131 1 116", "M20 0L92 0"],
+  "6": [
+    "M4 100C6 72 26 54 53 54C81 54 99 70 99 96C99 122 80 140 50 140C19 140 0 122 0 90C0 40 20 0 58 0C70 0 80 3 90 10",
+  ],
+  "7": ["M0 0L98 0", "M98 0C72 42 48 90 40 140"],
+  "8": [
+    "M50 65C22 65 8 52 8 33C8 13 24 0 50 0C76 0 92 13 92 33C92 52 78 65 50 65C20 65 0 80 0 103C0 127 20 140 50 140C80 140 100 127 100 103C100 80 80 65 50 65",
+  ],
+  "9": [
+    "M96 40C94 68 74 86 47 86C19 86 1 70 1 44C1 18 20 0 50 0C81 0 100 18 100 50C100 100 80 140 42 140C30 140 20 137 10 130",
+  ],
 };
+
+/** The strokes of a figure set down at a place, as wide and tall as asked. */
+export const figure = (digit: string, x: number, y: number, width: number, height: number): Point[][] =>
+  (DIGITS[digit] ?? []).map((stroke) => trace(stroke, x, y, width / 100, height / 140));
 
 /** The same line run beside itself, `by` to its right: one strand of a bundle. */
 export function beside(line: Line, by: number): Point[] {

@@ -2,10 +2,11 @@ import { INK } from "../art/palette.ts";
 import { type Point, through } from "../art/path.ts";
 import { reel } from "../art/stage.ts";
 import { Strand } from "../art/strand.ts";
-import { at, Fit, type Page, type SlideMaker } from "../slide.tsx";
+import { at, Fit, from, type Page, type SlideMaker } from "../slide.tsx";
 
 const PASTA = "#ffdf9a";
 const SAUCE = "#c4200f";
+const BLACK = "#1b1b1f";
 
 /** A run of something melted: wide where it leaves the edge, then thin, then a drop. */
 const drip = (t: number) => 0.78 + 0.75 * Math.max(0, 1 - t * 7) ** 2 + 0.22 * t ** 3;
@@ -15,9 +16,9 @@ const light = (hex: string) => Number.parseInt(hex.slice(3, 5), 16) > 150;
 export const colours: SlideMaker = (doc) => {
   const { layers } = doc.colours;
   const most = Math.max(...layers.map(({ prints }) => prints));
-  const plan = ({ height, top }: Pick<Page, "height" | "top">) => {
-    let y = top + 172;
-    const room = height + 6 - y;
+  const plan = ({ height, top, bottom }: Pick<Page, "height" | "top" | "bottom">) => {
+    let y = top + 166;
+    const room = height - bottom + 4 - y;
     const share = layers.map(({ prints }) => 0.42 + prints / most);
     const all = share.reduce((sum, part) => sum + part, 0);
     return layers.map((layer, i) => {
@@ -26,92 +27,119 @@ export const colours: SlideMaker = (doc) => {
       return { ...layer, y: y - thick, thick };
     });
   };
+  const begins = (i: number) => (layers.length - 1 - i) * 420;
   return {
     id: "colours",
     name: `${doc.colours.figure} ${doc.colours.what}`,
     seconds: 8,
     ground: INK.purple,
     ink: INK.white,
-    art: ({ back, height, top }) => {
+    art: ({ back, height, top, bottom }) => {
       const cues = [];
-      const sheets = plan({ height, top });
-      back.fillStyle = SAUCE;
-      back.fillRect(0, (sheets[1]?.y ?? height) - 14, 390, height);
+      const sheets = plan({ height, top, bottom });
       for (let i = sheets.length - 1; i >= 0; i--) {
         const { hex, y, thick } = sheets[i] as (typeof sheets)[number];
-        const from = (sheets.length - 1 - i) * 380;
-        const color = hex === "#000000" ? "#1b1b1f" : hex;
+        const start = begins(i);
+        const color = hex === "#000000" ? BLACK : hex;
         const strands = Math.max(2, Math.round(thick / 13));
         const h = (thick - 13) / strands;
-        for (let s = strands - 1; s >= 0; s--) {
+        // The bottom sheet goes on under the home bar.
+        const extra = i === sheets.length - 1 ? Math.ceil((bottom + 12) / h) : 0;
+        for (let s = strands + extra - 1; s >= 0; s--) {
           const line = y + 8 + (s + 0.5) * h;
-          const ends: Point[] = [
-            [-20, line],
-            [410, line],
-          ];
-          const wait = from + (strands - 1 - s) * 30;
+          const ends: Point[] =
+            s % 2
+              ? [
+                  [-20, line],
+                  [410, line],
+                ]
+              : [
+                  [410, line],
+                  [-20, line],
+                ];
+          const wait = start + (strands + extra - 1 - s) * 26;
           cues.push({
             ctx: back,
-            print: new Strand(s % 2 ? ends : ends.reverse(), { width: h * 1.06, color, matte: true, cut: true }),
+            print: () => new Strand(ends, { width: h * 1.06, color, matte: true, cut: true }),
             from: wait,
             to: wait + 420,
           });
         }
         // The ruffled sheet of pasta it lies under; on the top layer, the melted favourite.
         const melted = i === 0;
-        const wave: Point[] = [];
-        for (let k = -1; k <= 11; k++) wave.push([k * 40 + (i % 2) * 20 - 20, y + 4 + (k % 2 ? 9 : -9)]);
         const next = sheets[i + 1];
         if (melted && next) {
-          for (const [x, long, wide] of [
-            [238, 0.44, 24],
-            [265, 1, 30],
-            [292, 0.3, 22],
-            [4, 0.36, 28],
-            [388, 0.56, 24],
-          ] as const) {
-            const end = next.y + 6 + next.thick * long;
+          // The drips keep off the name under them, and off its number.
+          const free = Math.min(250, 34 + next.name.length * 17.5);
+          const gap = (286 - free) / 3;
+          const runs = [
+            [free, 0.44, 24],
+            [free + gap, 1, 30],
+            [free + gap * 2, 0.3, 22],
+            [free + gap * 3, 0.62, 24],
+            [2, 0.36, 28],
+            [391, 0.56, 22],
+          ] as const;
+          for (const [k, [x, far, wide]] of runs.entries()) {
+            const end = next.y + 6 + next.thick * far;
             cues.push({
               ctx: back,
-              print: new Strand(
-                [
-                  [x, y + thick - 7],
-                  [x, end],
-                ],
-                { width: wide, color, shadow: 0.4, cut: "start", swell: drip },
-              ),
-              from: from + 700,
-              to: from + 1500,
+              print: () =>
+                new Strand(
+                  [
+                    [x, y + thick - 7],
+                    [x, end],
+                  ],
+                  { width: wide, color, shadow: 0.4, cut: "start", swell: drip },
+                ),
+              from: start + 800 + k * 130,
+              to: start + 2400 + k * 130,
             });
           }
         }
+        const wave: Point[] = [];
+        for (let k = -1; k <= 11; k++) wave.push([k * 40 + (i % 2) * 20 - 20, y + 4 + (k % 2 ? 9 : -9)]);
         cues.push({
           ctx: back,
-          print: new Strand(through(wave, 1.5), { width: 25, color: melted ? color : PASTA, shadow: 0.5, cut: true }),
-          from: from + 240,
-          to: from + 900,
+          print: () => {
+            // Sauce shows in the ruffles once the sheet is there to hold it.
+            if (!melted) {
+              back.save();
+              back.globalCompositeOperation = "destination-over";
+              back.fillStyle = SAUCE;
+              back.fillRect(0, y - 12, 390, 30);
+              back.restore();
+            }
+            return new Strand(through(wave, 1.5), { width: 25, color: melted ? color : PASTA, shadow: 0.5, cut: true });
+          },
+          from: start + 240,
+          to: start + 900,
         });
       }
-      return reel(cues);
+      return { paint: reel(cues) };
     },
     words: (page) => (
       <>
-        <div style={at(12, page.top - 6)}>
+        <div className="wr-grow" style={{ ...at(13, page.top + 2), ...from(1700) }}>
           <Fit width={176} max={190} className="wr-wide">
             {doc.colours.figure}
           </Fit>
         </div>
-        <p className="wr-say" style={at(206, page.top + 4, 172)}>
+        <p className="wr-say wr-rise" style={{ ...at(206, page.top + 8, 172), ...from(1900) }}>
           {doc.colours.what}
         </p>
-        <p className="wr-small" style={at(206, page.top + 62, 170)}>
+        <p className="wr-small wr-rise" style={{ ...at(206, page.top + 66, 166), ...from(3000) }}>
           {doc.colours.line}
         </p>
-        {plan(page).map(({ name, prints, hex, y, thick }) => (
+        {plan(page).map(({ name, prints, hex, y, thick }, i) => (
           <div
             key={name}
-            className="wr-sheet"
-            style={{ ...at(16, y + 16, 358, thick - 8), color: light(hex) ? INK.black : INK.white }}
+            className="wr-sheet wr-rise"
+            style={{
+              ...at(16, y + 13, 358, thick - 8),
+              color: light(hex) ? INK.black : INK.white,
+              ...from(begins(i) + 500),
+            }}
           >
             <span>{name}</span>
             <b>{prints}</b>

@@ -14,17 +14,18 @@ import { streak } from "./streak.tsx";
 import { top } from "./top.tsx";
 import { two } from "./two.tsx";
 
+/** So many prints, so many failures, then a run without one: the order is the plot. */
 export const SLIDES: SlideMaker[] = [
   cover,
   first,
   hours,
-  days,
-  night,
   colours,
+  top,
+  night,
   longest,
+  days,
   failures,
   streak,
-  top,
   two,
   photos,
   pasta,

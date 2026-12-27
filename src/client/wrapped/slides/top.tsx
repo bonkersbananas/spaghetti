@@ -1,70 +1,89 @@
+import { RIBBON, ribbonFigure, write } from "../art/figures.ts";
 import { INK } from "../art/palette.ts";
 import { reel } from "../art/stage.ts";
-import { Bundle } from "../art/strand.ts";
-import { at, Fit, long, Picture, type SlideMaker } from "../slide.tsx";
+import { at, from, type Page, Picture, type SlideMaker } from "../slide.tsx";
 
-/** The five they came back to most, counted down; the winner stays. */
-export const top: SlideMaker = (doc) => ({
-  id: "top",
-  name: "The top five",
-  seconds: 13,
-  ground: INK.orange,
-  ink: INK.black,
-  art: ({ front, height, top: edge }) => {
-    const tall = height * 0.6 - edge;
-    const look = { width: 16, colors: [INK.magenta, INK.white, INK.yellow, INK.white, INK.magenta], shadow: 0.55 };
-    return reel([
-      {
-        ctx: front,
-        print: new Bundle(
-          [
-            [-60, edge + 176],
-            [84, edge + 22],
-          ],
-          look,
-        ),
-        from: 0,
-        to: 420,
-      },
-      {
-        ctx: front,
-        print: new Bundle(
-          [
-            [78, edge - 8],
-            [78, edge + tall],
-          ],
-          look,
-        ),
-        from: 380,
-        to: 1300,
-      },
-    ]);
-  },
-  words: (page) => {
-    const [first, ...rest] = doc.top;
-    if (!first) return null;
-    const under = page.height * 0.6;
-    return (
-      <>
-        <Picture id={first.photo} className="wr-square" style={at(104, 0, 286, under - 14)} />
-        <div style={at(16, under + 14)}>
-          <Fit width={358} max={64}>
-            {first.title}
-          </Fit>
-        </div>
-        <p className="wr-say" style={at(17, under + 56, 350)}>
-          {first.prints} prints{first.line && `, ${first.line}`}
-        </p>
-        <ol className="wr-rest" style={at(16, page.height - page.bottom - 27 * rest.length - 4, 358)}>
-          {rest.map(({ title, prints }, i) => (
-            <li key={title}>
-              <span>{i + 2}</span>
-              <span data-long={long(title)}>{title}</span>
-              <span>{prints}</span>
-            </li>
+/** How long each place has the page to itself; the winner keeps it. */
+const EACH = 1750;
+const GROUNDS = [INK.orange, INK.yellow, INK.teal, INK.pink, INK.neon];
+
+const plan = ({ height, top, bottom }: Pick<Page, "height" | "top" | "bottom">) => {
+  const head = top + 42;
+  const row = 104;
+  /** The other four stand along the foot of the page, down past the home bar. */
+  const four = height - bottom - row;
+  const names = four - 122;
+  return { head, names, four, figure: Math.min(330, names - head - 26) };
+};
+
+/** The five they came back to most, counted down, each with the page to itself; the winner stays, with the others. */
+export const top: SlideMaker = (doc) => {
+  const begins = (place: number) => (doc.top.length - place) * EACH;
+  const settled = begins(1) + 1900;
+  return {
+    id: "top",
+    name: "Your most printed",
+    seconds: 14,
+    ground: INK.orange,
+    ink: INK.black,
+    art: ({ front, height, top: edge, bottom }) => {
+      const { head, figure } = plan({ height, top: edge, bottom });
+      const cues = doc.top.flatMap((_, i) => {
+        const place = doc.top.length - i;
+        const lines = ribbonFigure(String(place), 14, head + 14, 212, figure, 11.6);
+        const start = begins(place);
+        const wipe = {
+          ctx: front,
+          print: () => ({ length: 1, to: () => front.clearRect(0, 0, 390, height) }),
+          from: start,
+          to: start,
+        };
+        return [
+          wipe,
+          ...write(
+            front,
+            lines,
+            { width: 11.6, colors: RIBBON, shadow: 0.7 },
+            start,
+            start + (place === 1 ? 1200 : 1000),
+          ),
+        ];
+      });
+      return { paint: reel(cues) };
+    },
+    words: (page) => {
+      const { head, names, four } = plan(page);
+      return (
+        <>
+          {doc.top.toReversed().map(({ title, prints, photo }, i) => {
+            const place = doc.top.length - i;
+            return (
+              <div key={title} className="wr-scene" style={{ background: GROUNDS[place - 1], ...from(begins(place)) }}>
+                <Picture photo={photo} className="wr-edge" style={at(0, head, 390, names - head)} />
+                <p className="wr-name" style={at(18, names + 14, 354)}>
+                  {title}
+                </p>
+                <p className="wr-say wr-times" style={at(18, names + 84, 354)}>
+                  {prints} times
+                </p>
+              </div>
+            );
+          })}
+          <p className="wr-say wr-say-large" style={at(18, page.top - 2)}>
+            Your most printed
+          </p>
+          {doc.top.slice(1).map(({ title, photo }, i) => (
+            <div
+              key={title}
+              className="wr-other wr-pop"
+              style={{ ...at(i * 97.5, four, 98, page.height - four), ...from(settled + i * 120) }}
+            >
+              <Picture photo={photo} size="thumb" className="wr-edge" style={{ height: "100%" }} />
+              <b>{i + 2}</b>
+            </div>
           ))}
-        </ol>
-      </>
-    );
-  },
-});
+        </>
+      );
+    },
+  };
+};

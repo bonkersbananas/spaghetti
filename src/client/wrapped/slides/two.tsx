@@ -1,73 +1,147 @@
+import { knot, ONE, OTHER } from "../art/figures.ts";
 import { INK } from "../art/palette.ts";
 import { type Point, through } from "../art/path.ts";
-import { reel } from "../art/stage.ts";
-import { Bundle } from "../art/strand.ts";
-import { at, Fit, type Page, type SlideMaker } from "../slide.tsx";
+import { type Cue, reel } from "../art/stage.ts";
+import { Strand } from "../art/strand.ts";
+import { at, from, type Page, SHORT, type SlideMaker } from "../slide.tsx";
 
-const ONE = [INK.yellow, INK.white, INK.yellow];
-const OTHER = [INK.blue, INK.neon, INK.blue];
+const WIDE = 14;
 
-/** Where the first half ends: the second has more to say. */
-const middle = ({ height, top }: Pick<Page, "height" | "top">) => top + (height - top) * (height < 760 ? 0.41 : 0.445);
+/** An idea in one line: the filament, the glass around it, the thread under it. */
+const BULB: Point[] = [
+  [-8, 38],
+  [-15, 6],
+  [-8, -10],
+  [0, 6],
+  [8, -10],
+  [15, 6],
+  [10, 36],
+  [22, 42],
+  [44, 22],
+  [52, -8],
+  [34, -42],
+  [0, -56],
+  [-34, -42],
+  [-52, -8],
+  [-44, 22],
+  [-22, 44],
+  [-18, 60],
+  [16, 62],
+  [16, 72],
+  [-14, 74],
+  [-8, 86],
+];
 
-/** Two ribbons that wind round each other all the way across. */
+const plan = ({ height, top, bottom }: Pick<Page, "height" | "top" | "bottom">) => {
+  const short = height < SHORT;
+  const middle = top + (height - top - bottom) * 0.485;
+  return {
+    middle,
+    /** From the knot to the strands' long runs, and to the sentences between. */
+    run: short ? 116 : 128,
+    said: short ? 92 : 104,
+    bulb: { x: 318, y: top + (short ? 64 : 78), size: short ? 0.8 : 0.98 },
+    spool: { x: 88, y: height - bottom - (short ? 74 : 82) },
+  };
+};
+
+/** One of them draws, the other winds, and what they do is the same two strands: they tie a knot where they meet. */
 export const two: SlideMaker = (doc) => ({
   id: "two",
   name: "The two of you",
-  seconds: 8,
-  ground: INK.green,
-  ink: INK.white,
-  art: ({ back, height, top }) => {
-    const mid = middle({ height, top });
-    back.fillStyle = INK.magenta;
-    back.fillRect(0, 0, 390, mid);
-    const [turn, tall] = [0.036, 50];
-    const wave = (x: number, phase: number) => [x, mid + Math.sin(x * turn + phase) * tall] as const;
-    const half = Math.PI / turn;
-    const cues = [];
-    // Over and under by turns: the ribbon on top at a crossing is laid there last.
-    for (let k = -1; k * half < 440; k++) {
-      const stretch = (phase: number): Point[] =>
-        through(Array.from({ length: 15 }, (_, i) => wave((k - 0.56 + (i / 14) * 1.12) * half, phase)));
-      const [under, over] = k % 2 ? [0, Math.PI] : [Math.PI, 0];
-      for (const phase of [under, over]) {
-        cues.push({
-          ctx: back,
-          print: new Bundle(stretch(phase), {
-            width: 16,
-            colors: phase ? OTHER : ONE,
-            shadow: phase === over ? 0.5 : 0,
-            cut: true,
-          }),
-          from: (k + 1) * 190,
-          to: (k + 1) * 190 + 300,
-        });
-      }
+  seconds: 9,
+  ground: INK.orange,
+  ink: INK.black,
+  art: ({ back, height, top, bottom }) => {
+    const { middle, run, bulb, spool } = plan({ height, top, bottom });
+    const look = { width: WIDE, shadow: 0.45 };
+    const idea = through(BULB.map(([x, y]) => [bulb.x + x * bulb.size, bulb.y + y * bulb.size]));
+    const tied = knot(
+      195,
+      middle,
+      1.36,
+      [
+        [bulb.x - 8, bulb.y + 86 * bulb.size],
+        [bulb.x + 34, bulb.y + 108 * bulb.size],
+        [330, middle - run],
+        [130, middle - run + 6],
+        [20, middle - run + 36],
+        [16, middle - 30],
+      ],
+      [
+        [spool.x + 52, spool.y - 54],
+        [spool.x + 86, spool.y - 86],
+        [250, middle + 116],
+        [352, middle + 100],
+        [376, middle + 52],
+      ],
+    );
+    const cues: Cue[] = [{ ctx: back, print: () => new Strand(idea, { ...look, color: ONE }), from: 300, to: 1900 }];
+    // The spool: its far side, a layer of turns, its near side.
+    const flange =
+      (x: number): Cue["print"] =>
+      () =>
+        new Strand(
+          [
+            [x, spool.y - 58],
+            [x, spool.y + 58],
+          ],
+          { width: 15, color: INK.black, shadow: 0.3 },
+        );
+    cues.push({ ctx: back, print: flange(spool.x - 66), from: 300, to: 700 });
+    for (let i = 0; i < 8; i++) {
+      const x = spool.x - 50 + i * WIDE;
+      cues.push({
+        ctx: back,
+        print: () =>
+          new Strand(
+            [
+              [x + 3, spool.y + 44],
+              [x - 3, spool.y - 44],
+            ],
+            { ...look, shadow: 0, color: OTHER },
+          ),
+        from: 600 + i * 150,
+        to: 800 + i * 150,
+      });
     }
-    return reel(cues);
+    cues.push({ ctx: back, print: flange(spool.x + 66), from: 1700, to: 2000 });
+    cues.push({ ctx: back, print: () => new Strand(tied.other, { ...look, color: OTHER }), from: 1900, to: 3300 });
+    cues.push({ ctx: back, print: () => new Strand(tied.one, { ...look, color: ONE }), from: 1950, to: 3500 });
+    cues.push({
+      ctx: back,
+      print: () => new Strand(tied.over, { ...look, color: OTHER, cut: true, shadow: 0.35 }),
+      from: 3500,
+      to: 3500,
+    });
+    return { paint: reel(cues) };
   },
   words: (page) => {
-    const mid = middle(page);
+    const { middle, said } = plan(page);
     const [one, other] = doc.two.people;
     return (
       <>
         {[one, other].map((person, i) => (
-          <div key={person.name} style={at(16, i ? mid + 78 : page.top - 2)}>
+          <div
+            key={person.name}
+            className={`wr-person wr-rise ${i ? "wr-person-right" : ""}`}
+            style={{ ...(i ? { right: 18, bottom: page.bottom + 14 } : at(18, page.top - 4)), ...from(i ? 900 : 200) }}
+          >
             <p className="wr-say">{person.name}</p>
-            <div className="wr-pair">
-              <Fit width={i ? 190 : 262} max={page.height < 760 ? 104 : 150} className="wr-wide">
-                {person.figure}
-              </Fit>
-              <p className="wr-say">{person.what}</p>
-            </div>
-            <p className="wr-small" style={{ width: 340 }}>
-              {person.line}
-            </p>
+            <b>{person.figure}</b>
+            <p className="wr-say">{person.what}</p>
+            <p className="wr-small">{person.line}</p>
           </div>
         ))}
-        <p className="wr-say" style={at(16, page.height - page.bottom - 52, 358)}>
-          {doc.two.together}
-        </p>
+        {doc.two.together.map((line, i) => (
+          <p
+            key={line}
+            className="wr-say wr-joke wr-rise"
+            style={{ ...at(i ? 18 : 42, i ? middle + 46 : middle - said, 320), ...from(3700 + i * 700) }}
+          >
+            {line}
+          </p>
+        ))}
       </>
     );
   },

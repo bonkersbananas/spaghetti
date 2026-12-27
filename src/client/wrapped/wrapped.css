@@ -1,6 +1,6 @@
 /*
  * 2026 Wrapped: every length is the page's own pixel, on a page 390 wide that is scaled to the phone (stage.ts).
- * Once loaded, a stylesheet stays: every class here starts with "wr-", and nothing is selected outside the page.
+ * Once loaded, a stylesheet stays: every class here starts with "wr-", and nothing is selected outside the story.
  */
 
 /* Anybody (OFL, fonts/OFL.txt) at its heaviest, Latin only; its width is what stretches a figure to fill the page. */
@@ -42,14 +42,15 @@
   pointer-events: none;
 }
 
-.wr-words,
+.wr-words {
+  inset: 0;
+}
+
 .wr-words > * {
   position: absolute;
 }
 
-.wr-words {
-  inset: 0;
-}
+/* Type: one face for what is said aloud, the app's own for sentences. */
 
 .wr-fit {
   width: fit-content;
@@ -62,8 +63,8 @@
   font-stretch: 130%;
 }
 
-.wr-white {
-  color: #ffffff;
+.wr-tall {
+  font-stretch: 78%;
 }
 
 .wr-yellow {
@@ -73,13 +74,27 @@
 .wr-say {
   font-size: 24px;
   line-height: 1.02;
-  letter-spacing: -0.02em;
   text-wrap: balance;
 }
 
 .wr-say-large {
-  font-size: 33px;
+  font-size: 32px;
   line-height: 0.98;
+}
+
+.wr-word {
+  font-size: 58px;
+  line-height: 0.86;
+  letter-spacing: -0.03em;
+}
+
+.wr-name {
+  display: flex;
+  align-items: flex-end;
+  height: 66px;
+  font-size: 32px;
+  line-height: 1;
+  text-wrap: balance;
 }
 
 .wr-small {
@@ -95,23 +110,26 @@
   text-align: center;
 }
 
-.wr-tag {
-  padding: 10px 14px;
-  border-radius: 14px;
-  font-family: "Figtree Variable", sans-serif;
-  font-size: 16px;
-  font-weight: 700;
-  line-height: 1.25;
-  letter-spacing: 0;
+.wr-stack {
+  display: grid;
+  gap: 6px;
 }
+
+.wr-lines {
+  display: grid;
+  gap: 4px;
+}
+
+/* Pictures. */
 
 .wr-picture {
   overflow: hidden;
   border-radius: 14px;
-  background: #00000033;
+  background: #1c1c1f;
 }
 
-.wr-picture img {
+.wr-picture img,
+.wr-picture svg {
   display: block;
   width: 100%;
   height: 100%;
@@ -123,12 +141,20 @@
   border-radius: 50%;
 }
 
+.wr-edge {
+  border-radius: 0;
+}
+
+.wr-on {
+  box-shadow: 0 8px 14px #4a060099;
+}
+
 .wr-globe {
   isolation: isolate;
 }
 
 .wr-globe img {
-  filter: saturate(1.5) contrast(1.12);
+  filter: saturate(1.25) brightness(0.86);
 }
 
 /* Night in the glass, and the glass itself. */
@@ -148,25 +174,35 @@
 
 .wr-globe::after {
   box-shadow:
-    inset 0 0 0 8px #ffffff,
-    inset 16px 20px 0 4px #ffffff59,
+    inset 0 0 0 7px #ffffff,
+    inset 15px 19px 0 3px #ffffff59,
     inset -16px -22px 34px #0b1f7a99;
+}
+
+/* One slide each. */
+
+.wr-hour {
+  font-size: 15px;
+  opacity: 0.85;
 }
 
 .wr-mark {
   transform: translate(-50%, -50%);
-  font-size: 17px;
+  font-size: 22px;
   white-space: nowrap;
+  color: #c01205;
+}
+
+.wr-mark-first {
+  color: #111111;
+  font-size: 16px;
 }
 
 .wr-hub {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
   transform: translate(-50%, -50%);
-  font-family: "Figtree Variable", sans-serif;
-  font-size: 13.5px;
-  font-weight: 700;
-  line-height: 1.2;
-  letter-spacing: 0;
-  text-align: center;
 }
 
 .wr-sheet {
@@ -182,144 +218,117 @@
   font-weight: inherit;
 }
 
-.wr-note {
-  padding: 14px 16px;
-  border-radius: 18px;
-  background: #111111;
+.wr-scene {
+  inset: 0;
+}
+
+.wr-scene > * {
+  position: absolute;
+}
+
+.wr-other b {
+  position: absolute;
+  top: 6px;
+  left: 8px;
+  font-size: 40px;
+  font-weight: inherit;
+  line-height: 0.86;
   color: #ffffff;
+  -webkit-text-stroke: 7px #111111;
+  paint-order: stroke fill;
 }
 
-.wr-note-photo {
-  display: flex;
-  gap: 14px;
-  align-items: center;
+.wr-person b {
+  display: block;
+  margin: 7px 0 9px -4px;
+  font-size: 104px;
+  font-stretch: 120%;
+  font-weight: inherit;
+  line-height: 0.8;
+  letter-spacing: -0.04em;
 }
 
-.wr-note-photo .wr-picture {
-  flex: none;
+.wr-person .wr-small {
+  width: 170px;
+  margin-top: 5px;
 }
 
-.wr-wall {
+.wr-person-right {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-  transform: rotate(-5deg);
+  justify-items: end;
+  text-align: right;
 }
 
-.wr-wall .wr-picture {
-  aspect-ratio: 1;
+.wr-joke {
+  font-size: 33px;
+  line-height: 0.96;
+}
+
+.wr-table {
+  overflow: hidden;
+}
+
+.wr-table > * {
+  position: absolute;
+}
+
+.wr-table .wr-picture {
+  border: 5px solid #ffffff;
+  border-radius: 6px;
 }
 
 .wr-figures {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 14px 10px;
-  font-size: 19px;
+  grid-template-columns: auto auto auto;
+  justify-content: space-between;
+  gap: 12px;
+  font-family: "Figtree Variable", sans-serif;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.2;
 }
 
 .wr-figures b {
   display: block;
-  font-size: 66px;
-  font-stretch: 120%;
-  font-weight: inherit;
-}
-
-.wr-names li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 26px;
-  font-size: 21px;
-  line-height: 1;
-}
-
-.wr-tall {
-  font-stretch: 62%;
-}
-
-.wr-plate {
-  padding: 14px 18px;
-  background: #111111;
-}
-
-.wr-plate .wr-small {
-  margin-top: 10px;
-}
-
-.wr-square {
-  border-radius: 0 0 0 40px;
-}
-
-.wr-rest li {
-  display: grid;
-  grid-template-columns: 22px 1fr auto;
-  align-items: center;
-  min-height: 27px;
-  font-size: 18px;
-  line-height: 1;
-}
-
-.wr-page [data-long] {
-  font-size: 13px;
-  line-height: 1;
-}
-
-.wr-pair {
-  display: flex;
-  align-items: flex-end;
-  gap: 12px;
-  margin: 6px 0 10px;
-}
-
-.wr-slab {
-  grid-column: 1 / -1;
-  grid-row: 2;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 14px;
-  padding: 0 40px 0 88px;
-}
-
-.wr-lines {
-  display: grid;
-  gap: 5px;
-}
-
-.wr-title {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
+  font-family: "Wrapped", "Figtree Variable", sans-serif;
+  font-size: 48px;
+  font-stretch: 110%;
+  font-weight: 900;
+  line-height: 0.92;
+  letter-spacing: -0.03em;
 }
 
 .wr-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.wr-again {
-  height: 52px;
-  padding: 0 24px;
-  border: 0;
-  border-radius: 26px;
-  background: #ffffff;
-  color: #111111;
-  font: inherit;
-  font-size: 22px;
-}
-
-.wr-stack {
   display: grid;
-  gap: 8px;
+  grid-template-columns: 1fr auto;
+  gap: 16px;
+  font-size: 15px;
 }
 
-.wr-figures[data-short] {
-  gap: 6px 10px;
-  font-size: 16px;
+.wr-foot .wr-small {
+  font-size: 15px;
 }
 
-.wr-figures[data-short] b {
-  font-size: 50px;
+.wr-foot .wr-small:last-child {
+  max-width: 118px;
+  text-align: right;
+}
+
+/* Short pages. */
+
+.wr-short .wr-person b {
+  margin: 4px 0 7px -3px;
+  font-size: 78px;
+}
+
+.wr-short .wr-person .wr-small {
+  width: 260px;
+}
+
+.wr-short .wr-person-right .wr-small {
+  width: 180px;
+}
+
+.wr-short .wr-joke {
+  font-size: 26px;
 }
