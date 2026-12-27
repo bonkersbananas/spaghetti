@@ -183,6 +183,16 @@ export function useWaitingLine(me: string | undefined): string {
 /** A line that waits for the field goes into it, if it is empty and not focused: when it opens, or is left. */
 export const takeWaitingLine = (me: string | undefined) => takeWaiting(field, FIELD, "shopping:", me);
 
+type Line = Pick<ShoppingItem, "name" | "link" | "priceLink">;
+/**
+ * Whether a line already has all that is typed now: its name and its links. (A bare link's row may have its page's name
+ * by now, and a named one a link found since: those take nothing away from what is typed.)
+ */
+const holds = (line: Line, typed: Line) =>
+  (!typed.name || sameWords(line.name, typed.name)) &&
+  (!typed.link || line.link === typed.link) &&
+  (!typed.priceLink || line.priceLink === typed.priceLink);
+
 /** Lines taken off on this page whose delete hasn't been answered: a fetch of the list never deletes them again. */
 const deletingHere = new Set<string>();
 
@@ -205,10 +215,18 @@ export async function addToShopping(
   const entry = parseEntry(words);
   if (!entry.name && !entry.link && !entry.priceLink) return false;
   // Kept on the device until an answer comes. The same line added again while an earlier add of it is unsettled (it
-  // came back, or its page went and it looked lost) goes under its id: the server may have it already.
+  // came back, or its page went and it looked lost) goes under its id: the server may have it already. A line the list
+  // shows ticked off (from the device's copy, before the server's list has come) or renamed isn't that line any more:
+  // under its id the server would answer with it, and the new line would be nowhere.
   const what = `shopping:${shoppingName(entry) ?? words}`.toLowerCase();
-  const id = keptId(what, { words, by: userId, box: fromField });
   const before = queryClient.getQueryData<ShoppingItem[]>(shoppingQuery.queryKey) ?? [];
+  const id = keptId(what, { words, by: userId, box: fromField }, (kept) => {
+    // The first send may be what the server has, and the row what it was made into since: both must hold this line.
+    const first = keptSend(kept)?.words;
+    if (first !== undefined && !holds(parseEntry(first), entry)) return false;
+    const row = before.find((item) => item.id === kept);
+    return !row || (row.boughtAt === null && !waitingTicks.has(kept) && holds(row, entry));
+  });
   const send = { id, what, words, by: userId, box: fromField, at: Date.now() };
   return sendAdd(queryClient, send, newLinePosition(before), true);
 }
@@ -433,6 +451,15 @@ export function replayTicks(queryClient: QueryClient, items: ShoppingItem[], use
     if (item && bought !== (item.boughtAt !== null)) void setBought(queryClient, item, bought, userId, key);
     else keepTick(id, undefined);
   }
+}
+
+/** Things ticked off whose tick waits its short pause (ShoppingRow): bought for the person, not yet in the list here. */
+const waitingTicks = new Set<string>();
+
+/** A row's tick waits its pause (`on`), or was sent or taken back. */
+export function tickWaits(id: string, on: boolean) {
+  if (on) waitingTicks.add(id);
+  else waitingTicks.delete(id);
 }
 
 /** Ticks a thing off (bought) or puts it back on the list, at once. Back on the list goes to the top. */

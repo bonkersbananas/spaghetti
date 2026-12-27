@@ -306,3 +306,128 @@ test("a line typed again in a later visit, before the list answers, is the same 
   ).shoppingItems.filter((item) => item.name === name))
     await page.request.delete(`/api/shopping-items/${id}`, { headers: headers(page) });
 });
+
+/** A line whose page went before its answer came, on the list again from the device's copy: the list's own answer is held. */
+async function lineFromAPageThatWent(page: Page, name: string) {
+  await page.goto("/shopping");
+  const field = page.getByRole("textbox", { name: "Add something to buy" });
+  const held = await holdAnswer(page, "**/api/shopping-items", { method: "POST" });
+  await field.fill(name);
+  await field.press("Enter");
+  await held.landed;
+  await page.goto("about:blank");
+  await held.lose();
+  const release = await slowGet(page, "**/api/shopping-items");
+  await page.goto("/shopping");
+  const box = page.getByRole("checkbox", { name: `Bought: ${name}` });
+  await expect(box).toBeVisible();
+  return { field, box, release };
+}
+const linesOf = async (page: Page, words: string) =>
+  (
+    (await (await page.request.get("/api/shopping-items")).json()) as {
+      shoppingItems: Array<{ name: string; boughtAt: number | null }>;
+    }
+  ).shoppingItems
+    .filter((item) => item.name.includes(words))
+    .map((item) => `${item.name}: ${item.boughtAt === null ? "to buy" : "bought"}`)
+    .sort();
+
+test("a line ticked off before the list answers, then added again, is a new thing to buy", async ({ page }) => {
+  const name = `PETG red ${tag()}`;
+  const { field, box, release } = await lineFromAPageThatWent(page, name);
+  await box.click();
+  await expect(page.getByRole("list", { name: "Bought" }).getByText(name)).toBeVisible();
+  await field.fill(name);
+  await field.press("Enter");
+  // On the list at once, while nothing has answered.
+  await expect(page.getByRole("list", { name: "To buy" }).getByText(name)).toBeVisible();
+  await expect.poll(() => linesOf(page, name)).toEqual([`${name}: bought`, `${name}: to buy`]);
+  release();
+  await expect(page.getByRole("list", { name: "To buy" }).getByText(name)).toHaveCount(1);
+});
+
+test("a line added again in the moment its old one is ticked, before the list answers, is a new thing to buy", async ({
+  page,
+}) => {
+  const name = `PETG blue ${tag()}`;
+  const { field, box } = await lineFromAPageThatWent(page, name);
+  // The words are in the field already: the tick and Enter come within the tick's short pause.
+  await field.fill(name);
+  await box.evaluate((tick: HTMLElement) => {
+    tick.click();
+    document.querySelector<HTMLInputElement>('input[aria-label="Add something to buy"]')?.form?.requestSubmit();
+  });
+  await expect(field).toHaveValue("");
+  await expect.poll(() => linesOf(page, name)).toEqual([`${name}: bought`, `${name}: to buy`]);
+});
+
+test("a line renamed before the list answers, then its first words added again, is a new thing to buy", async ({
+  page,
+}) => {
+  const words = tag();
+  const name = `Nozzle 0.4 ${words}`;
+  const { field } = await lineFromAPageThatWent(page, name);
+  await page.getByRole("button", { name, exact: true }).click();
+  await page.getByRole("dialog").getByRole("textbox", { name: "Name" }).fill(`Nozzle 0.6 ${words}`);
+  await expect.poll(() => linesOf(page, words)).toEqual([`Nozzle 0.6 ${words}: to buy`]);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await field.fill(name);
+  await field.press("Enter");
+  await expect.poll(() => linesOf(page, words)).toEqual([`Nozzle 0.4 ${words}: to buy`, `Nozzle 0.6 ${words}: to buy`]);
+});
+
+test("a line added again with a link before the list answers keeps its link", async ({ page }) => {
+  const name = `Hotend ${tag()}`;
+  const { field } = await lineFromAPageThatWent(page, name);
+  const link = "https://example.com/hotend";
+  await field.fill(`${name} ${link}`);
+  await field.press("Enter");
+  const links = async () =>
+    (
+      (await (await page.request.get("/api/shopping-items")).json()) as {
+        shoppingItems: Array<{ name: string; link: string | null }>;
+      }
+    ).shoppingItems
+      .filter((item) => item.name === name)
+      .map((item) => item.link ?? "none")
+      .sort();
+  await expect.poll(links).toEqual([link, "none"]);
+});
+
+test("a comment edited before the thread answers, then its first words written again, is a new comment", async ({
+  page,
+}) => {
+  const id = crypto.randomUUID();
+  await page.request.post("/api/items", { headers: headers(page), data: { id, title: "Edited early", note: "" } });
+  await page.goto(`/ideas/${id}`);
+  const field = page.getByRole("textbox", { name: /Say something to/ });
+  const held = await holdAnswer(page, `**/api/items/${id}/comments`, { method: "POST" });
+  await field.fill("Done");
+  await field.press("Enter");
+  await held.landed;
+  await page.goto("about:blank");
+  await held.lose();
+  const release = await slowGet(page, `**/api/items/${id}/comments`);
+  await page.goto(`/ideas/${id}`);
+  const thread = page.getByRole("list", { name: "Comments" });
+  await thread.getByText("Done", { exact: true }).hover();
+  await page.getByRole("button", { name: "Options for your comment" }).click();
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByRole("textbox", { name: "Edit your comment" }).fill("Done and dusted");
+  await page.getByRole("textbox", { name: "Edit your comment" }).press("Enter");
+  await expect(thread.getByText("Done and dusted(edited)", { exact: true })).toBeVisible();
+  await field.fill("Done");
+  await field.press("Enter");
+  await expect(thread.getByText("Done", { exact: true })).toHaveCount(1);
+  release();
+  const bodies = async () =>
+    (
+      (await (await page.request.get(`/api/items/${id}/comments`)).json()) as { comments: Array<{ body: string }> }
+    ).comments
+      .map((comment) => comment.body)
+      .sort();
+  await expect.poll(bodies).toEqual(["Done", "Done and dusted"]);
+  await page.request.delete(`/api/items/${id}`, { headers: headers(page) });
+});
