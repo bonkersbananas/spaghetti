@@ -358,6 +358,12 @@
 
 .wr-story::backdrop {
   background: #000000b3;
+  transition: opacity 240ms ease-in;
+  animation: wr-fade 300ms ease-out;
+}
+
+.wr-story[data-leaving]::backdrop {
+  opacity: 0;
 }
 
 .wr-curtain {
@@ -509,6 +515,10 @@
   transition: opacity 180ms ease-out;
 }
 
+.wr-story[data-grows] .wr-controls {
+  animation: wr-fade 300ms ease-out 420ms backwards;
+}
+
 .wr-story[data-held] .wr-controls,
 .wr-story[data-hidden] .wr-controls:not(:focus-within) {
   opacity: 0;
@@ -624,6 +634,109 @@
   font:
     700 17px "Figtree Variable",
     sans-serif;
+}
+
+/* The way in: a card on the phone's Journal, Ideas and Year pages, in the story's own ground and ribbon. */
+
+.wr-card {
+  position: relative;
+  height: 124px;
+  margin-bottom: 24px;
+}
+
+.wr-card[data-new] {
+  animation: wr-come 480ms cubic-bezier(0.16, 0.9, 0.24, 1) backwards;
+}
+
+.wr-open {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 124px;
+  overflow: hidden;
+  border-radius: 22px;
+  background: #2a52f0;
+  color: #ffffff;
+  text-align: left;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.wr-card .wr-open {
+  transition: transform 120ms ease-out;
+}
+
+.wr-card .wr-open:active {
+  transform: scale(0.97);
+}
+
+.wr-open canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.wr-open span {
+  position: absolute;
+  bottom: 12px;
+  left: 11px;
+  font-family: "Wrapped", "Figtree Variable", sans-serif;
+  font-size: 38px;
+  font-stretch: 146%;
+  font-weight: 900;
+  line-height: 0.86;
+  letter-spacing: -0.035em;
+}
+
+.wr-put {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: #ffffff;
+}
+
+.wr-put svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+
+.wr-card .wr-open:focus-visible {
+  outline: 3px solid currentcolor;
+  outline-offset: -7px;
+}
+
+.wr-card .wr-put:focus-visible {
+  outline: 3px solid currentcolor;
+  outline-offset: -7px;
+  border-radius: 14px;
+}
+
+@keyframes wr-come {
+  from {
+    height: 0;
+    margin-bottom: 0;
+    opacity: 0;
+  }
+}
+
+/* A slide on its own, once drawn (the styleguide). */
+.wr-still {
+  position: relative;
+  overflow: hidden;
+  border-radius: 14px;
+}
+
+.wr-still .wr-page,
+.wr-still .wr-page :is(*) {
+  animation: none;
 }
 
 /* Reduced motion: finished pictures that fade into each other. Its importance has to outdo app.css's own. */

@@ -30,6 +30,7 @@ import { peopleQuery, sessionQuery } from "@/lib/queries";
 import { dropUpNext, moveUpNext, setUpNext, splitQueue } from "@/lib/up-next";
 import { useIsDesktop } from "@/lib/use-media-query";
 import { useWarmSoon } from "@/lib/warm-soon";
+import { WrappedWayIn } from "@/wrapped/WayIn";
 
 // The way to the wishlists on phones, a pill in the header: on demand, so desktop (which has the sidebar) never loads it.
 const WishlistLink = lazy(() =>
@@ -253,6 +254,7 @@ function Ideas() {
           )
         }
       />
+      <WrappedWayIn />
       {!isPending && !isDesktop && <ArchivedWayIn />}
       {isPending ? (
         <div className={gridClass} aria-hidden>

@@ -257,11 +257,12 @@ export interface BundleLook {
   shadowColor?: string;
   cut?: boolean;
   matte?: boolean;
-  /** It ends where it began: its end throws no shadow on its beginning. */
-  closed?: boolean;
 }
 
-/** Strands laid side by side along one line, crossing over themselves as one ribbon. */
+/**
+ * Strands laid side by side along one line, crossing over themselves as one ribbon. Where a line ends as it began, the
+ * ribbon's end meets its beginning flat, and throws no shadow on it.
+ */
 export class Bundle implements Print {
   readonly length: number;
   private readonly strands: Strand[];
@@ -271,7 +272,10 @@ export class Bundle implements Print {
   private drawn = 0;
 
   constructor(points: readonly Point[], look: BundleLook) {
-    const { width, colors, shadow = 0.5, shadowColor, cut, matte, closed } = look;
+    const { width, colors, shadow = 0.5, shadowColor, matte } = look;
+    const [first, last] = [points[0], points.at(-1)];
+    const closed = !!first && !!last && Math.hypot(first[0] - last[0], first[1] - last[1]) < 1;
+    const cut = look.cut ?? closed;
     const line = resample(points, 2.5);
     this.length = line.length;
     this.piece = width * colors.length * 0.5;

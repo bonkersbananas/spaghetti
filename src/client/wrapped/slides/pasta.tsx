@@ -72,7 +72,6 @@ export const pasta: SlideMaker = (doc) => ({
               colors: [INK.yellow, INK.white, INK.yellow],
               shadow: 0.5,
               cut: true,
-              closed: true,
             }),
           from: 0,
           to: 1700,

@@ -8144,6 +8144,24 @@ export const shots: Shot[] = [
   },
   // The year so far: figures, months, success by material and plate, what fixed each failure.
   { name: "year", path: "/year?year=2026", fullPage: true },
+  // 2026 Wrapped (src/client/wrapped): its first slide and its last, as they are once drawn.
+  ...(["", "-last"] as const).map(
+    (part): Shot => ({
+      name: `wrapped${part}`,
+      path: "/ideas",
+      width: 390,
+      why: "the year's story is for phones",
+      prepare: async (page) => {
+        await page.evaluate((at) => sessionStorage.setItem("sg-wrapped-at", at), part ? "13" : "0");
+        await page.goto("/wrapped");
+        await page.getByRole("dialog", { name: "2026 Wrapped" }).waitFor();
+        await page.waitForTimeout(part ? 7600 : 4200);
+      },
+      cleanup: async (page) => {
+        await page.evaluate(() => sessionStorage.removeItem("sg-wrapped-at"));
+      },
+    }),
+  ),
   // The week in Spaghetti. The shots' browser clock is the seed's date but the Worker's is the real one, so the
   // current week (Mon 19 Oct) is "past" to the Worker: its answer is given what only the live week has (what is
   // waiting) and, as the Sunday evening look back would, Claude's paragraph.

@@ -20,6 +20,7 @@ import { useHotkeys } from "@/lib/hotkeys";
 import { insightsQuery } from "@/lib/insights";
 import { buildsQuery, ideasQuery } from "@/lib/items";
 import { photoSrc } from "@/lib/previews";
+import { WrappedWayIn } from "@/wrapped/WayIn";
 
 export const Route = createFileRoute("/_app/year")({
   validateSearch: (search: Record<string, unknown>): { year?: number } => {
@@ -81,6 +82,7 @@ function Year() {
         subtitle="What the prints add up to, and what helped."
         actions={steps("[&>span]:hidden")}
       />
+      <WrappedWayIn stays />
       {steps("mb-10 md:hidden")}
       {!data ? (
         <div className="flex flex-col gap-8" aria-hidden>

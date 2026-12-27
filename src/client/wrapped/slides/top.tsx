@@ -77,9 +77,10 @@ export const top: SlideMaker = (doc) => {
           <p className="wr-say wr-say-large" style={at(18, page.top - 2)}>
             Your most printed
           </p>
-          {doc.top.slice(1).map(({ title, photo }, i) => (
+          {doc.top.slice(1).map(({ photo }, i) => (
             <div
-              key={title}
+              // biome-ignore lint/suspicious/noArrayIndexKey: its place is what it is, and two may share a title.
+              key={i}
               className="wr-other wr-pop"
               style={{ ...at(i * 97.5, four, 98, page.height - four), ...from(settled + i * 120) }}
             >

@@ -24,6 +24,8 @@ const HOLD = 230;
 /** A pull this far down (px), or this fast (px/ms), leaves the story. */
 const LEAVES = 110;
 const FLICK = 0.75;
+/** How long the card takes to grow into the story (ms). */
+const GROWS = 440;
 /** No page is lower than this. */
 const LEAST = 600;
 /** The left third goes back. */
@@ -43,19 +45,57 @@ interface Layer {
 }
 
 /** The page a slide is laid out on, how much larger the phone shows it, and where its left edge then is. */
-interface Scaled extends Page {
+export interface Scaled extends Page {
   scale: number;
   left: number;
 }
 
 interface Scene {
   play: Play;
+  /** Whether it has painted since it was made: a paused slide is still drawn, up to where it was. */
+  painted: boolean;
   /** Its two canvases on their ground, as they are now. */
   picture: (ctx: CanvasRenderingContext2D) => void;
 }
 
 type Move =
-  { type: "ready"; index: number } | { type: "go"; index: number; back: boolean; wait: number } | { type: "settled" };
+  | { type: "ready"; index: number }
+  | { type: "go"; index: number; back: boolean; wait: number }
+  | { type: "settled" }
+  /** The page is another size: what is on show is made again, `wait` before its beginning (or after it, below zero). */
+  | { type: "resized"; wait: number };
+
+/** The card becomes the story: its edges run out to the phone's, and what is printed on it comes up past the eye. */
+function grow(box: HTMLDialogElement, card: HTMLElement, at: DOMRect) {
+  const copy = card.cloneNode(true) as HTMLElement;
+  copy.setAttribute("aria-hidden", "true");
+  copy.style.cssText = `position:absolute;z-index:2;pointer-events:none;left:${at.left}px;top:${at.top}px;width:${at.width}px`;
+  const [printed, blank] = [card.querySelector("canvas"), copy.querySelector("canvas")];
+  if (printed && blank) blank.getContext("2d")?.drawImage(printed, 0, 0);
+  box.append(copy);
+  const timing = { duration: GROWS, easing: "cubic-bezier(0.4, 0, 0.1, 1)" };
+  const [right, bottom] = [box.clientWidth - at.right, box.clientHeight - at.bottom];
+  box.animate(
+    [
+      { clipPath: `inset(${at.top}px ${right}px ${bottom}px ${at.left}px round 22px)` },
+      { clipPath: "inset(0px 0px 0px 0px round 0px)" },
+    ],
+    timing,
+  );
+  copy.style.transformOrigin = "47% 45px";
+  const [x, y] = [box.clientWidth / 2 - (at.left + at.width * 0.47), box.clientHeight * 0.42 - (at.top + 45)];
+  const gone = () => copy.remove();
+  copy
+    .animate(
+      [
+        { transform: "none", opacity: 1 },
+        { opacity: 1, offset: 0.45 },
+        { transform: `translate(${x}px, ${y}px) scale(7)`, opacity: 0 },
+      ],
+      { ...timing, fill: "forwards" },
+    )
+    .finished.then(gone, gone);
+}
 
 let made = 0;
 const fresh = (index: number, state: Layer["state"]): Layer => ({ key: made++, index, state });
@@ -65,6 +105,10 @@ function moved(layers: Layer[], move: Move): Layer[] {
     const left = layers.filter(({ state }) => state !== "leaving");
     return left.length < layers.length ? left : layers;
   }
+  if (move.type === "resized")
+    return layers
+      .filter(({ state }) => state === "showing")
+      .map(({ index }) => ({ ...fresh(index, "showing"), wait: move.wait }));
   const waiting = layers.find(({ index, state }) => index === move.index && state === "waiting");
   if (move.type === "ready") return waiting ? layers : [...layers, fresh(move.index, "waiting")];
   const leaving = layers
@@ -79,18 +123,32 @@ function moved(layers: Layer[], move: Move): Layer[] {
  * The year's story, full screen: slides that play by themselves, a tap for the next, a tap on the left for the one
  * before, a finger held to stop, a pull down to leave. One clock runs the drawings and the words, so a pause stops both.
  */
-export function Story({ story, start = 0, onClose }: { story: WrappedDocument; start?: number; onClose: () => void }) {
+export function Story({
+  story,
+  start = 0,
+  from,
+  onClose,
+}: {
+  story: WrappedDocument;
+  start?: number;
+  /** What was tapped: the story grows out of it. */
+  from?: RefObject<HTMLElement | null>;
+  onClose: () => void;
+}) {
   const slides = useMemo(() => SLIDES.map((make) => make(story)), [story]);
   const last = slides.length - 1;
+  const [still] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const [grows] = useState(!!from?.current && !still);
   const dialog = useRef<HTMLDialogElement>(null);
   const curtainRef = useRef<HTMLCanvasElement>(null);
   const fill = useRef<HTMLElement>(null);
   const [page, setPage] = useState<Scaled | null>(null);
   const url = use(PhotoUrl);
-  const [layers, move] = useReducer(moved, start, (index) => [fresh(Math.min(index, last), "showing")]);
+  const [layers, move] = useReducer(moved, start, (at) => [
+    { ...fresh(Math.min(at, last), "showing"), wait: grows ? GROWS * 0.6 : 0 },
+  ]);
   const [paused, setPaused] = useState(false);
   const [hidden, setHidden] = useState(false);
-  const [still] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const index = layers.find(({ state }) => state === "showing")?.index ?? 0;
   const slide = slides[index] as Slide;
 
@@ -99,35 +157,43 @@ export function Story({ story, start = 0, onClose }: { story: WrappedDocument; s
   const scene = useRef<Scene | null>(null);
   /** What the frames read and write: never React state, so that no frame waits for a render. */
   const run = useRef({
-    ms: 0,
+    ms: grows ? -GROWS * 0.6 : 0,
     held: false,
     paused: false,
     index: start,
     before: null as Scene | null,
     cut: null as null | ((ms: number) => void),
     cutMs: 0,
+    leaving: false,
   });
 
   useLayoutEffect(() => {
     const box = dialog.current;
     if (!box) return;
+    const card = grows ? from?.current : null;
+    const at = card?.getBoundingClientRect();
     box.showModal();
     box.focus();
+    if (card && at) grow(box, card, at);
+    let was: Scaled | undefined;
     const measure = () => {
       // As wide as the phone, or on its side, as large as a page still fits.
       const scale = Math.min(box.clientWidth / PAGE, box.clientHeight / LEAST);
       const style = getComputedStyle(box);
-      setPage((was) => {
-        const now = {
-          scale,
-          left: (box.clientWidth - PAGE * scale) / 2,
-          height: box.clientHeight / scale,
-          top: Number.parseFloat(style.getPropertyValue("padding-top")) / scale + 62,
-          bottom: Math.max(16, Number.parseFloat(style.getPropertyValue("padding-bottom")) / scale),
-        };
-        const same = was && (Object.keys(now) as (keyof Scaled)[]).every((key) => was[key] === now[key]);
-        return same ? was : now;
-      });
+      const now: Scaled = {
+        scale,
+        left: (box.clientWidth - PAGE * scale) / 2,
+        height: box.clientHeight / scale,
+        top: Number.parseFloat(style.getPropertyValue("padding-top")) / scale + 62,
+        bottom: Math.max(16, Number.parseFloat(style.getPropertyValue("padding-bottom")) / scale),
+      };
+      const before = was;
+      if (before && (Object.keys(now) as (keyof Scaled)[]).every((key) => before[key] === now[key])) return;
+      was = now;
+      setPage(now);
+      if (!before) return;
+      run.current.before = null;
+      move({ type: "resized", wait: -run.current.ms });
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -136,7 +202,7 @@ export function Story({ story, start = 0, onClose }: { story: WrappedDocument; s
       observer.disconnect();
       box.close();
     };
-  }, []);
+  }, [from, grows]);
 
   const go = useCallback(
     (to: number) => {
@@ -183,15 +249,17 @@ export function Story({ story, start = 0, onClose }: { story: WrappedDocument; s
           move({ type: "settled" });
         }
       }
-      const play = scene.current?.play;
-      if (!play) return;
+      const shown = scene.current;
+      if (!shown) return;
+      const { play } = shown;
       const going = !at.held && !at.paused;
       if (going) at.ms += passed;
       const { seconds, turns } = slides[at.index] as Slide;
       const long = seconds * 1000;
       for (const turn of turns ?? []) if (at.ms >= turn.at && at.ms - passed < turn.at) tint.current(turn.ground);
       if (at.ms >= 0 && !still) {
-        if (going) play.paint(at.ms);
+        if (going || !shown.painted) play.paint(at.ms);
+        shown.painted = true;
         if (!at.paused) play.live?.(passed);
       }
       if (fill.current) fill.current.style.transform = `scaleX(${Math.min(1, Math.max(0, at.ms / long))})`;
@@ -269,6 +337,18 @@ export function Story({ story, start = 0, onClose }: { story: WrappedDocument; s
     if (on) dialog.current?.setAttribute("data-held", "");
     else dialog.current?.removeAttribute("data-held");
   };
+  /** Down and off the phone, from wherever a finger has pulled it to; then it is over. */
+  const leave = () => {
+    const box = dialog.current;
+    if (!box || still) return onClose();
+    if (run.current.leaving) return;
+    run.current.leaving = true;
+    box.setAttribute("data-leaving", "");
+    const down = { transform: `translateY(${box.clientHeight}px) scale(0.9)`, borderRadius: "36px" };
+    box
+      .animate([{}, down], { duration: 240, easing: "cubic-bezier(0.4, 0, 0.9, 0.6)", fill: "forwards" })
+      .finished.then(onClose, onClose);
+  };
   const lift = (shift: number, settle = false) => {
     const box = dialog.current;
     if (!box) return;
@@ -295,7 +375,7 @@ export function Story({ story, start = 0, onClose }: { story: WrappedDocument; s
   };
   const onPointerMove = (event: React.PointerEvent) => {
     const touch = finger.current;
-    if (!touch || !page) return;
+    if (!touch || !page || !event.isPrimary) return;
     const [dx, dy] = [event.clientX - touch.x, event.clientY - touch.y];
     const own = scene.current?.play.drag;
     const across = (x: number) => (x - page.left) / page.scale;
@@ -315,7 +395,7 @@ export function Story({ story, start = 0, onClose }: { story: WrappedDocument; s
   };
   const onPointerUp = (event: React.PointerEvent) => {
     const touch = finger.current;
-    if (!touch) return;
+    if (!touch || !event.isPrimary) return;
     finger.current = null;
     clearTimeout(touch.hold);
     const quick = performance.now() - touch.at < HOLD;
@@ -323,7 +403,7 @@ export function Story({ story, start = 0, onClose }: { story: WrappedDocument; s
     const canceled = event.type === "pointercancel";
     if (touch.doing === "leave") {
       const pulled = event.clientY - touch.y;
-      if (!canceled && (pulled > LEAVES || (pulled > 24 && touch.vy > FLICK))) onClose();
+      if (!canceled && (pulled > LEAVES || (pulled > 24 && touch.vy > FLICK))) leave();
       else lift(0, true);
       return;
     }
@@ -360,11 +440,12 @@ export function Story({ story, start = 0, onClose }: { story: WrappedDocument; s
       data-paused={paused || undefined}
       data-hidden={hidden || undefined}
       data-last={index === last || undefined}
+      data-grows={grows || undefined}
       data-still={still || undefined}
       style={{ background: slide.ground }}
       onCancel={(event) => {
         event.preventDefault();
-        onClose();
+        leave();
       }}
       onKeyDown={onKeyDown}
       onPointerDown={onPointerDown}
@@ -376,7 +457,7 @@ export function Story({ story, start = 0, onClose }: { story: WrappedDocument; s
       {page &&
         layers.map((layer) => (
           <Sheet
-            key={`${layer.key} ${page.height} ${page.scale}`}
+            key={layer.key}
             layer={layer}
             slide={slides[layer.index] as Slide}
             count={slides.length}
@@ -397,7 +478,7 @@ export function Story({ story, start = 0, onClose }: { story: WrappedDocument; s
         onBack={() => go(Math.max(0, index - 1))}
         onNext={index < last ? () => go(index + 1) : undefined}
         onPause={() => pause(!paused)}
-        onClose={onClose}
+        onClose={leave}
         onAgain={index === last ? () => go(0) : undefined}
       />
     </dialog>
@@ -405,7 +486,7 @@ export function Story({ story, start = 0, onClose }: { story: WrappedDocument; s
 }
 
 /** One slide: its drawing under its words and over them, on a page 390 wide scaled to the phone. */
-function Sheet({
+export function Sheet({
   layer,
   slide,
   count,
@@ -456,6 +537,7 @@ function Sheet({
     });
     scene.current = {
       play,
+      painted: false,
       picture: (ctx) => {
         ctx.fillStyle = slide.ground;
         ctx.fillRect(0, 0, PAGE, height);
