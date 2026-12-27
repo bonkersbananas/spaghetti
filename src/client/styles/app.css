@@ -422,11 +422,11 @@
   }
 }
 
-/* Toasts (sonner), restyled with tokens. The toaster ancestor outranks sonner's own injected styles. */
-[data-sonner-toaster] {
+/* Toasts (sonner), restyled with tokens. Sonner puts its own styles in the page after these, so ours must outrank them:
+   the toaster by its element, what is in it by the toaster around it. (Its width is set in ToastHost.tsx.) */
+ol[data-sonner-toaster] {
   /* Above sheets and dialogs (z-50), and pressable while a modal sheet has made the rest of the page inert. */
   z-index: 100;
-  --width: 22rem;
   font-family: var(--font-sans);
 }
 [data-sonner-toaster] [data-sonner-toast] {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { type CSSProperties, useEffect, useState } from "react";
 import { Toaster as SonnerToaster } from "sonner";
 import { useIsDesktop } from "@/lib/use-media-query";
 import { CheckCircleIcon, WarningIcon } from "./icons";
@@ -44,6 +44,8 @@ export default function ToastHost({ onReady }: { onReady: () => void }) {
         top: "calc(var(--sg-safe-top, 0px) + 0.75rem)",
       }}
       gap={8}
+      // Sonner sets its own width on the element, over any stylesheet: ours goes in the same way.
+      style={{ "--width": "22rem" } as CSSProperties}
       // The app is left to right. Sonner's own default reads the document's direction on every render, which forces
       // a style recalculation of the whole page: ~50 ms at 4x CPU in the first frames of a sheet opening on a phone
       // (the Toaster re-renders as the sheet appears, above), where it is the tap's first response.
