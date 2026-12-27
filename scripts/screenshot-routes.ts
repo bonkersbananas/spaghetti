@@ -9785,6 +9785,7 @@ export const shots: Shot[] = [
     },
   },
   { name: "styleguide-year", path: "/styleguide", selector: "#year" },
+  { name: "styleguide-wrapped", path: "/styleguide", selector: "#wrapped" },
   { name: "styleguide-error", path: "/styleguide", selector: "#error" },
   {
     // The error screen as people meet it: a screen's code throws as the app opens it (the styleguide's module is

@@ -40,6 +40,8 @@ const plan = ({ height, top, bottom }: Pick<Page, "height" | "top" | "bottom">) 
     /** From the knot to the strands' long runs, and to the sentences between. */
     run: short ? 126 : 142,
     said: short ? 101 : 114,
+    /** From the knot to where the spool's strand comes up, between the sentence and the name under it. */
+    slack: short ? 113 : 128,
     bulb: { x: 318, y: top + (short ? 64 : 78), size: short ? 0.8 : 0.98 },
     spool: { x: 88, y: height - bottom - (short ? 74 : 82) },
   };
@@ -54,7 +56,7 @@ export const two: SlideMaker = (doc) => ({
   ground: INK.orange,
   ink: INK.black,
   art: ({ back, height, top, bottom }) => {
-    const { middle, run, bulb, spool } = plan({ height, top, bottom });
+    const { middle, run, slack, bulb, spool } = plan({ height, top, bottom });
     const look = { width: WIDE, shadow: 0.45 };
     const idea = through(BULB.map(([x, y]) => [bulb.x + x * bulb.size, bulb.y + y * bulb.size]));
     const tied = knot(
@@ -73,8 +75,8 @@ export const two: SlideMaker = (doc) => ({
         [spool.x + 46, spool.y - 40],
         [spool.x + 50, spool.y - 66],
         [spool.x + 78, spool.y - 92],
-        [250, middle + 128],
-        [352, middle + 106],
+        [250, middle + slack],
+        [352, middle + slack - 22],
         [376, middle + 52],
       ],
     );
