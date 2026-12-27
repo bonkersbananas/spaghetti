@@ -24,6 +24,9 @@ export type SlideMaker = (doc: WrappedDocument) => Slide;
 
 export const PhotoUrl = createContext((id: string, size: "large" | "thumb") => `/api/photos/${id}/${size}`);
 
+/** The display face (wrapped.css), as the browser is asked for it. */
+const FACE = '900 100px "Wrapped"';
+
 /** One line of the display face, as large as fits `width`. */
 export function Fit({
   width,
@@ -40,9 +43,22 @@ export function Fit({
   useLayoutEffect(() => {
     const line = ref.current;
     if (!line) return;
-    line.style.fontSize = "100px";
-    // offsetWidth is the page's own pixels, whatever the page is scaled by.
-    line.style.fontSize = `${Math.min(max, (100 * width) / line.offsetWidth)}px`;
+    const measure = () => {
+      line.style.fontSize = "100px";
+      // offsetWidth is the page's own pixels, whatever the page is scaled by.
+      line.style.fontSize = `${Math.min(max, (100 * width) / line.offsetWidth)}px`;
+    };
+    measure();
+    if (document.fonts.check(FACE)) return;
+    // The face is still on its way, and every letter of it is another width: measured again as it arrives.
+    let shown = true;
+    document.fonts.load(FACE).then(
+      () => shown && measure(),
+      () => {},
+    );
+    return () => {
+      shown = false;
+    };
   });
   return (
     <div ref={ref} className={`wr-fit ${className}`}>
