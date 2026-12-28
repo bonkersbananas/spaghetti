@@ -86,19 +86,21 @@ export function UsedBy({ spool }: { spool: Spool }) {
         {rows.map((row) => (
           <li
             key={row.kind === "used" ? row.entry.attemptId : row.weighing.id}
-            className="text-body relative flex items-baseline justify-between gap-4 pointer-coarse:min-h-11 pointer-coarse:items-center"
+            className="text-body relative flex items-baseline justify-between gap-4 pointer-coarse:min-h-11 pointer-coarse:items-center pointer-coarse:py-1"
           >
             {row.kind === "used" ? (
               <>
                 <Link
                   to="/builds/$buildId"
                   params={{ buildId: row.entry.itemId }}
-                  className="focus-ring text-ink flex min-w-0 rounded-sm hover:underline pointer-coarse:after:absolute pointer-coarse:after:inset-0 pointer-coarse:after:content-['']"
+                  className="focus-ring text-ink flex min-w-0 flex-wrap gap-x-1 rounded-sm hover:underline pointer-coarse:after:absolute pointer-coarse:after:inset-0 pointer-coarse:after:content-['']"
                 >
-                  {/* A long name gives way, its comma with it; which attempt and how it went always show whole. */}
-                  <span className="truncate">{row.entry.title || "Untitled build"},</span>
-                  <span className="shrink-0 whitespace-pre">
-                    {" "}
+                  {/* A long name gives way, its comma with it; which attempt and how it went always show whole, on a line of
+                      their own where a narrow column leaves the name less than 6 rem. */}
+                  <span className="max-w-max shrink grow basis-24 truncate">
+                    {row.entry.title || "Untitled build"},{" "}
+                  </span>
+                  <span>
                     attempt {row.entry.number}
                     <span className="text-ink-faint">
                       {" "}
