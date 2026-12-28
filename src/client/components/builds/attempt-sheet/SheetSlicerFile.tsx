@@ -27,7 +27,15 @@ import {
 import type { SliceOutcome } from "@/lib/slicing/slice-model";
 import { takeModels } from "@/lib/take-models";
 import { useIsDesktop } from "@/lib/use-media-query";
-import { AddSlicerFile, FileCard, PlateChooser, PlateThumb, UnknownFilaments, usePlateThumbUrl } from "../SlicerFile";
+import {
+  AddSlicerFile,
+  breakable,
+  FileCard,
+  PlateChooser,
+  PlateThumb,
+  UnknownFilaments,
+  usePlateThumbUrl,
+} from "../SlicerFile";
 import { formatMinutes } from "../settings";
 
 /** A slicer file being read into the sheet: which plate, what it said, which filaments aren't in the pantry. */
@@ -337,7 +345,10 @@ function IdeaFileOffer({ files, onUse }: { files: AttemptFile[]; onUse: (file: A
                 className="size-12"
               />
               <span className="flex min-w-0 flex-1 flex-col">
-                <span className="text-small text-ink truncate font-semibold">{attachedName(file)}</span>
+                {/* Two files of one model differ at the end ("…_Plate 2"): the name takes a second line for it. */}
+                <span className="text-small text-ink line-clamp-2 font-semibold wrap-anywhere">
+                  {breakable(attachedName(file))}
+                </span>
                 <span className="text-caption text-ink-faint">{details}</span>
               </span>
             </button>

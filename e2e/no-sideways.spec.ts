@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { cutTexts, wrongCuts } from "../scripts/lib/cut-texts.ts";
 import { clearIdeas, clearTwists, signIn } from "./helpers";
 
 /**
@@ -6,6 +7,9 @@ import { clearIdeas, clearTwists, signIn } from "./helpers";
  * Release Poop Bucket (P2S, X2D, H2S, H2D…)"). A row whose text can't shrink (a flex or grid child without
  * min-w-0) widens the page, and the whole screen pans under the thumb. The guard reads the page's own width; it
  * isn't hidden by overflow-x on the page, which would only mask the row.
+ *
+ * And no name takes a fact with it: which attempt, how a print went and when are read whole, and two things don't look
+ * the same because their names are cut (scripts/lib/cut-texts.ts; pnpm design:measure --cut lists every cut).
  */
 
 const origin = (page: Page) => new URL(page.url()).origin;
@@ -113,12 +117,14 @@ test("no main screen scrolls sideways on a phone with long titles, names and not
     ["a twist", `/twists/${twistId}`],
   ];
   const wide: string[] = [];
+  const cut = new Set<string>();
   // The project's 390 px, and the narrower phones (an iPhone SE or mini, a small Android).
   for (const width of [390, 375, 360]) {
     await page.setViewportSize({ width, height: 844 });
     for (const [name, path] of screens) await measure(name, path);
   }
   expect(wide, "screens that scroll sideways").toEqual([]);
+  expect([...cut], "what a long name hides").toEqual([]);
 
   async function measure(name: string, path: string) {
     await page.goto(path);
@@ -130,5 +136,6 @@ test("no main screen scrolls sideways on a phone with long titles, names and not
       inner: window.innerWidth,
     }));
     if (scroll > inner) wide.push(`${name} (${path}): ${scroll} > ${inner}`);
+    for (const words of wrongCuts(await page.evaluate(cutTexts))) cut.add(`${name}: ${words}`);
   }
 });

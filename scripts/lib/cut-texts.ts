@@ -314,3 +314,20 @@ export function cutTexts(): Cut[] {
   }
   return found;
 }
+
+/** What may never be cut: which attempt, how it went, when, how much is left, how many. */
+const FACT =
+  /\battempts? \d|\d attempts?\b|\bago\b|\byesterday\b|\btoday\b|\d\s?(?:g|kg|min|h|%)(?!\w)|\bleft\b|\b(?:worked|partly|spaghetti)\b|couldn/i;
+
+/**
+ * The cuts that are wrong whatever the screen: a fact behind a name, words off the screen, a page that scrolls
+ * sideways, two things that look the same. For the e2e specs that open the screens with long names and notes (which
+ * must hold none of `FACT`'s words themselves).
+ */
+export function wrongCuts(cuts: Cut[]): string[] {
+  return cuts
+    .filter(({ kind, hides }) => /^(out of the screen|the page scrolls|look the same)/.test(kind) || FACT.test(hides))
+    .map(
+      ({ kind, component, shows, hides, text }) => `${kind} (${component}): "${shows}" hides "${hides}" of "${text}"`,
+    );
+}

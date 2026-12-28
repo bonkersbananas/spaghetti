@@ -1,6 +1,7 @@
 import { type ReactNode, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import { collapseChips, MoreChip } from "./Chip";
+import { CutName } from "./CutName";
 
 export interface NameChip {
   id: string;
@@ -53,7 +54,7 @@ export function NameChips({ items, visible = 4, label }: { items: NameChip[]; vi
             children: (
               <>
                 {item.lead}
-                <span className="truncate">{item.label}</span>
+                <CutName>{item.label}</CutName>
               </>
             ),
           })}

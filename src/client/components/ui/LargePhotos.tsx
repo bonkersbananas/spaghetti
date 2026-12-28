@@ -16,6 +16,8 @@ import { photoSrc } from "@/lib/previews";
 import { Button, IconButton } from "./Button";
 import { CloseIcon, NextIcon, PreviousIcon } from "./icons";
 import { Kbd } from "./Kbd";
+import { MetaList } from "./MetaList";
+import { NameFacts } from "./NameFacts";
 import { Photo } from "./Photo";
 import { PhotoThumb } from "./PhotoTiles";
 import { Dialog } from "./Sheet";
@@ -152,30 +154,48 @@ export default function LargePhotos({
                   outcome goes under it, beside who and when. */}
               <div className="flex min-w-0 items-center gap-2.5">
                 <span className="shrink-0 max-md:hidden">{badge}</span>
-                <Dialog.Title className="text-body md:text-title text-ink min-w-0 font-sans font-semibold max-md:line-clamp-2 md:truncate">
-                  {place && (
-                    <>
-                      <a
-                        href={place.link.href}
-                        onClick={(event) => {
-                          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-                          event.preventDefault();
-                          onClose();
-                          place.link.click();
-                        }}
-                        className="focus-ring decoration-ink/30 rounded-xs underline-offset-4 hover:underline"
-                      >
-                        {place.name}
-                      </a>
-                      <span className="text-ink-faint font-medium"> · </span>
-                    </>
+                <Dialog.Title className="text-body md:text-title text-ink min-w-0 font-sans font-semibold">
+                  {place ? (
+                    // A long name gives way to which attempt it is.
+                    <NameFacts
+                      oneLine
+                      factClassName=""
+                      name={
+                        <a
+                          href={place.link.href}
+                          onClick={(event) => {
+                            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                            event.preventDefault();
+                            onClose();
+                            place.link.click();
+                          }}
+                          className="focus-ring decoration-ink/30 rounded-xs underline-offset-4 hover:underline"
+                        >
+                          {place.name}
+                        </a>
+                      }
+                    >
+                      {title}
+                    </NameFacts>
+                  ) : (
+                    <span className="line-clamp-2 break-words md:line-clamp-1">{title}</span>
                   )}
-                  {title}
                 </Dialog.Title>
               </div>
               <div className="mt-1 flex min-w-0 items-center gap-2">
                 <span className="shrink-0 md:hidden">{badge}</span>
-                {detail && <p className="text-small text-ink-faint min-w-0 truncate">{detail}</p>}
+                {/* Who and when: beside a wide badge the time takes a line of its own rather than being cut. */}
+                {typeof detail === "string" ? (
+                  <MetaList className="text-small text-ink-faint">
+                    {detail.split(" · ").map((piece) => (
+                      <span key={piece} className="truncate">
+                        {piece}
+                      </span>
+                    ))}
+                  </MetaList>
+                ) : (
+                  detail && <p className="text-small text-ink-faint min-w-0">{detail}</p>
+                )}
               </div>
             </div>
             {many && (
