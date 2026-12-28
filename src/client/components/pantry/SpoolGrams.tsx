@@ -95,10 +95,11 @@ export function UsedBy({ spool }: { spool: Spool }) {
                   params={{ buildId: row.entry.itemId }}
                   className="focus-ring text-ink flex min-w-0 rounded-sm hover:underline pointer-coarse:after:absolute pointer-coarse:after:inset-0 pointer-coarse:after:content-['']"
                 >
-                  {/* A long name gives way; which attempt and how it went always show whole. */}
-                  <span className="truncate">{row.entry.title || "Untitled build"}</span>
+                  {/* A long name gives way, its comma with it; which attempt and how it went always show whole. */}
+                  <span className="truncate">{row.entry.title || "Untitled build"},</span>
                   <span className="shrink-0 whitespace-pre">
-                    , attempt {row.entry.number}
+                    {" "}
+                    attempt {row.entry.number}
                     <span className="text-ink-faint">
                       {" "}
                       · {outcomeLabel(row.entry.outcome)?.toLowerCase() ?? "no verdict yet"}
