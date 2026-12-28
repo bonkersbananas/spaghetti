@@ -86,6 +86,100 @@ export function through(points: readonly Point[], tension = 1): Point[] {
   return out;
 }
 
+/**
+ * The same line with its tightest bends opened up, so that none turns much closer than `r`: a strand as thick as that
+ * can follow it without folding. Round each of them goes an arc, from as far back as it takes to be wide enough.
+ */
+export function relax(points: readonly Point[], r: number): Point[] {
+  const { points: line, step } = resample(points);
+  const last = line.length - 1;
+  const heading = (i: number) => {
+    const [[ax, ay], [bx, by]] = [line[Math.max(0, i - 1)] as Point, line[Math.min(last, i + 1)] as Point];
+    return Math.atan2(by - ay, bx - ax);
+  };
+  const turned = (from: number, to: number) => {
+    const by = to - from;
+    return Math.abs(Math.atan2(Math.sin(by), Math.cos(by)));
+  };
+  // Twice: an arc may leave a bend where it meets the line.
+  for (let sweep = 0; sweep < 2; sweep++) {
+    for (let i = 1; i < last; i++) {
+      if (turned(heading(i - 1), heading(i + 1)) * r <= step * 2) continue;
+      let [from, to, bow] = [i, i, 0];
+      for (let k = 2; k <= 24 && from > 0 && to < last; k++) {
+        [from, to] = [Math.max(0, i - k), Math.min(last, i + k)];
+        const [[ax, ay], [bx, by]] = [line[from] as Point, line[to] as Point];
+        const turn = Math.max(0.01, turned(heading(from), heading(to)));
+        const across = Math.hypot(bx - ax, by - ay);
+        // How far an arc's handles reach, for the turn it makes between the two.
+        bow = ((2 / 3) * Math.tan(turn / 4) * across) / Math.sin(turn / 2);
+        if (across >= 2.1 * r * Math.sin(turn / 2)) break;
+      }
+      const [a, b] = [line[from] as Point, line[to] as Point];
+      const [out, into] = [heading(from), heading(to)];
+      for (let j = from + 1; j < to; j++) {
+        const t = (j - from) / (to - from);
+        const [p, q, s, u] = [(1 - t) ** 3, 3 * (1 - t) ** 2 * t, 3 * (1 - t) * t * t, t ** 3];
+        const at = (k: 0 | 1, away: number, back: number) =>
+          p * a[k] + q * (a[k] + away * bow) + s * (b[k] - back * bow) + u * b[k];
+        line[j] = [at(0, Math.cos(out), Math.cos(into)), at(1, Math.sin(out), Math.sin(into))];
+      }
+      i = to;
+    }
+  }
+  return line;
+}
+
+export type Box = [left: number, top: number, right: number, bottom: number];
+
+/** A step of a strand with no plan, and the most it turns from one to the next: loops, but no folds. */
+const PACE = 34;
+const MOST = 1.1;
+
+/** How far up it goes on from here, heading `up` (0 to a quarter turn), if it levels out as fast as it can. */
+function climbs(up: number): number {
+  let sum = 0;
+  for (let left = up; left > 0; left -= MOST) sum += Math.sin(left) * PACE;
+  return sum;
+}
+
+/**
+ * A strand with no plan: from where it starts it wanders in loops of `steps` steps and turns back at the edges of its
+ * box, going a little past them, but never above `roof`.
+ */
+export function wander(roll: () => number, start: readonly Point[], box: Box, roof: number, steps: number): Point[] {
+  const [left, top, right, bottom] = box;
+  const out: Point[] = [...start];
+  let [x, y] = start.at(-1) as Point;
+  // It goes on the way it came.
+  const [px, py] = start.at(-2) ?? [x, y - 1];
+  let turn = Math.atan2(y - py, x - px);
+  let bend = 0.5;
+  for (let i = 0; i < steps; i++) {
+    if (roll() < 0.24) bend = (roll() - 0.5) * 2.2;
+    let by = bend * 0.72;
+    if (x < left || x > right || y < top || y > bottom) {
+      const home = Math.atan2((top + bottom) / 2 - y, (left + right) / 2 - x) - turn - by;
+      by += Math.atan2(Math.sin(home), Math.cos(home)) * 0.55;
+    }
+    // The nearest to where it would turn that it can, and still level out under the roof.
+    const under = Math.max(0, y - roof);
+    let [chosen, off] = [turn, Number.POSITIVE_INFINITY];
+    for (let k = -16; k <= 16; k++) {
+      const way = turn + (k / 16) * MOST;
+      const miss = Math.abs(way - turn - by) + (climbs(Math.asin(Math.max(0, -Math.sin(way)))) > under ? 100 : 0);
+      if (miss < off) [chosen, off] = [way, miss];
+    }
+    turn = chosen;
+    // Held down by the roof, it curls away from it.
+    if (off > 0.5 && y - roof < PACE * 2) bend = Math.abs(bend) * (Math.cos(turn) < 0 ? -1 : 1);
+    x += Math.cos(turn) * PACE;
+    y += Math.sin(turn) * PACE;
+    out.push([x, y]);
+  }
+  return through(out);
+}
+
 export function arc(cx: number, cy: number, r: number, from: number, to: number, ry = r): Point[] {
   const n = Math.max(6, Math.ceil((Math.abs(to - from) * Math.max(r, ry)) / 4));
   return Array.from({ length: n + 1 }, (_, i) => {

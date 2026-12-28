@@ -1,6 +1,8 @@
-import type { WrappedDocument } from "@shared/wrapped/document";
+import type { WrappedStory } from "@shared/wrapped/document";
 import {
+  lazy,
   type RefObject,
+  Suspense,
   use,
   useCallback,
   useEffect,
@@ -17,6 +19,14 @@ import { Controls } from "./Controls.tsx";
 import { keepPlace } from "./place.ts";
 import { type Page, PhotoUrl, SHORT, type Slide } from "./slide.tsx";
 import { SLIDES } from "./slides/index.ts";
+
+/** The film's button, a file of its own. Where that doesn't come, neither would the film: there is no button. */
+const StoryVideo = lazy(() =>
+  import("./Save.tsx").then(
+    ({ StoryVideo }) => ({ default: StoryVideo }),
+    () => ({ default: () => <></> }),
+  ),
+);
 
 /** How far a finger may move and still have tapped, and how long it may stay (ms) before it was holding. */
 const STILL = 9;
@@ -40,6 +50,8 @@ interface Layer {
   key: number;
   index: number;
   state: "waiting" | "showing" | "leaving";
+  /** What was drawn goes on in the slide after it; its words fade out over that. */
+  over?: boolean;
   /** Fades out over the slide it went back to, rather than being printed over. */
   back?: boolean;
   /** How long the slide before is still being printed over (ms), as this one starts. */
@@ -62,7 +74,7 @@ interface Scene {
 
 type Move =
   | { type: "ready"; index: number }
-  | { type: "go"; index: number; back: boolean; wait: number }
+  | { type: "go"; index: number; back: boolean; wait: number; over?: boolean }
   | { type: "settled" }
   /** The page is another size: what is on show is made again, `wait` before its beginning (or after it, below zero). */
   | { type: "resized"; wait: number };
@@ -116,7 +128,7 @@ function moved(layers: Layer[], move: Move): Layer[] {
   if (move.type === "ready") return waiting ? layers : [...layers, fresh(move.index, "waiting")];
   const leaving = layers
     .filter(({ state }) => state === "showing")
-    .map((layer) => ({ ...layer, state: "leaving" as const, back: move.back }));
+    .map((layer) => ({ ...layer, state: "leaving" as const, back: move.back, over: move.over }));
   const showing = { ...(waiting ?? fresh(move.index, "showing")), state: "showing" as const, wait: move.wait };
   // Under the slide that fades away, or over the one that is printed over.
   return move.back ? [showing, ...leaving] : [...leaving, showing];
@@ -132,7 +144,7 @@ export function Story({
   from,
   onClose,
 }: {
-  story: WrappedDocument;
+  story: WrappedStory;
   start?: number;
   /** What was tapped: the story grows out of it. */
   from?: RefObject<HTMLElement | null>;
@@ -155,6 +167,8 @@ export function Story({
   const [posed, setPosed] = useState(false);
   const index = layers.find(({ state }) => state === "showing")?.index ?? 0;
   const slide = slides[index] as Slide;
+  /** While the film comes, and until it has been shared, the controls stay for its button; a tap puts them away. */
+  const [waits, setWaits] = useState(false);
 
   const tint = useRef((_ground: string) => {});
   /** The slide on show, for the clock. */
@@ -189,7 +203,8 @@ export function Story({
       const now: Scaled = {
         scale,
         left: (box.clientWidth - PAGE * scale) / 2,
-        height: box.clientHeight / scale,
+        // A whole number, or its canvases end a hair's breadth above the phone's edge.
+        height: Math.ceil(box.clientHeight / scale),
         top: Number.parseFloat(style.getPropertyValue("padding-top")) / scale + 62,
         bottom: Math.max(16, Number.parseFloat(style.getPropertyValue("padding-bottom")) / scale),
       };
@@ -236,7 +251,7 @@ export function Story({
         at.cutMs = 0;
       } else at.cut = null;
       setHidden(to === last);
-      move({ type: "go", index: to, back, wait });
+      move({ type: "go", index: to, back, wait, over: next.over && !!at.before });
       keepPlace(to);
     },
     [slides, last, still],
@@ -331,11 +346,10 @@ export function Story({
     };
   }, [index, last, still]);
   useEffect(() => {
-    if (index !== last || hidden || paused) return;
+    if (index !== last || hidden || paused || waits) return;
     const timer = setTimeout(() => setHidden(true), LINGER);
     return () => clearTimeout(timer);
-  }, [index, last, hidden, paused]);
-
+  }, [index, last, hidden, paused, waits]);
   const pause = (on: boolean) => {
     run.current.paused = on;
     setPaused(on);
@@ -377,7 +391,7 @@ export function Story({
   };
 
   const onPointerDown = (event: React.PointerEvent) => {
-    if (!event.isPrimary || (event.target as Element).closest("button")) return;
+    if (!event.isPrimary || (event.target as Element).closest("button, a")) return;
     dialog.current?.setPointerCapture(event.pointerId);
     const now = performance.now();
     finger.current = {
@@ -505,7 +519,18 @@ export function Story({
         onPause={() => pause(!paused)}
         onClose={leave}
         onAgain={posed ? () => go(0) : undefined}
-      />
+      >
+        {posed && page && slide.room && !!story.video && (
+          <Suspense>
+            <StoryVideo
+              bytes={story.video}
+              style={{ left: page.left + (PAGE / 2) * page.scale, top: slide.room(page) * page.scale }}
+              onWaits={setWaits}
+              onCame={() => setHidden(false)}
+            />
+          </Suspense>
+        )}
+      </Controls>
     </dialog>
   );
 }
@@ -600,6 +625,7 @@ export function Sheet({
       className="wr-page"
       data-state={layer.state}
       data-back={layer.back || undefined}
+      data-over={layer.over || undefined}
       data-slide={slide.id}
       aria-roledescription="slide"
       aria-label={`${layer.index + 1} of ${count}: ${slide.name}`}

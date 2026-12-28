@@ -1,4 +1,4 @@
-import type { WrappedDocument } from "@shared/wrapped/document";
+import type { WrappedStory } from "@shared/wrapped/document";
 import { queryOptions } from "@tanstack/react-query";
 import { ApiError, api } from "@/lib/api";
 
@@ -7,7 +7,7 @@ export const wrappedQuery = queryOptions({
   queryKey: ["wrapped", 2026],
   queryFn: async () => {
     try {
-      return await api<WrappedDocument>("/wrapped/2026");
+      return await api<WrappedStory>("/wrapped/2026");
     } catch (error) {
       if (error instanceof ApiError && error.status === 404) return null;
       throw error;

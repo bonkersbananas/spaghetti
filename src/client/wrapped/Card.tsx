@@ -1,16 +1,20 @@
 import { useQuery } from "@tanstack/react-query";
 import { type HistoryState, useNavigate, useRouter } from "@tanstack/react-router";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "@/components/ui/Toast";
 import { preloaded } from "@/lib/preloaded";
+import { useIsDesktop } from "@/lib/use-media-query";
 import "./wrapped.css";
 import { RIBBON, ribbonFigure, write } from "./art/figures.ts";
 import { reel } from "./art/stage.ts";
-import { type Told, useTold } from "./opened.ts";
-import { cardIs, keepCard, keepPlace, keptPlace } from "./place.ts";
+import { isPutAway, keepCard, keepPlace, keptPlace } from "./place.ts";
 import { wrappedQuery } from "./query.ts";
+import type { Kept, Told } from "./WayIn.tsx";
 
 const story = preloaded(() => import("./Story.tsx"));
+// Of the Year page alone, and a file of its own: what the card itself loads is named in the Journal's first load.
+const SaveVideo = lazy(() => import("./Save.tsx").then(({ SaveVideo }) => ({ default: SaveVideo })));
+const DownloadVideo = lazy(() => import("./Save.tsx").then(({ DownloadVideo }) => ({ default: DownloadVideo })));
 
 /** The card's ribbon figures, as shares of its width: each one's width, their height, a strand's thickness. */
 const TALL = 124 / 350;
@@ -18,15 +22,18 @@ const DIGIT = { wide: 0.212, tall: 0.18, strand: 0.0086 };
 /** Where there is nothing to put away, they have the whole card. */
 const WHOLE = { wide: 0.235, tall: 0.18, strand: 0.0088 };
 
-/** The year in ribbon, printed once: a tap and it grows into the story. */
-export default function Card({ stays }: { stays: boolean }) {
+/**
+ * The year in ribbon, printed once: a tap and it grows into the story. On the Year page (`stays`) the story's film is
+ * under it, to save or share; a laptop, where no story is shown, has the film alone. Whether it is `asked` to be open and
+ * was `seen` before comes with it (WayIn.tsx): what the two would share is a file more for the Journal's first load to name.
+ */
+export default function Card({ stays, asked, seen }: { stays: boolean; asked: boolean; seen: Kept }) {
+  const isDesktop = useIsDesktop();
   const { data, isError } = useQuery(wrappedQuery);
   const navigate = useNavigate();
   const router = useRouter();
-  const asked = useTold();
   const [tapped, setTapped] = useState(false);
-  const [away, setAway] = useState(false);
-  const [seen] = useState(cardIs);
+  const [away, setAway] = useState(() => !stays && isPutAway());
   const card = useRef<HTMLButtonElement>(null);
   const Story = story.use()?.Story;
   const open = (asked || tapped) && !!data;
@@ -37,17 +44,32 @@ export default function Card({ stays }: { stays: boolean }) {
   }, [asked]);
 
   useEffect(() => {
-    if (!data) return;
-    if (cardIs() !== "away") keepCard("seen");
+    if (!data || (isDesktop && !data.video)) return;
+    if (seen !== "away" && !away) keepCard("seen");
+    if (isDesktop) return;
     const timer = setTimeout(story.start, 600);
     return () => clearTimeout(timer);
-  }, [data]);
+  }, [data, isDesktop, seen, away]);
 
   // Nothing to open: no story, none that can be reached (offline), or none known of yet.
   if (data === null || away || (!data && (isError || !seen))) return null;
+  // Turned on its side with the story open, a phone is as wide as a laptop: the story stays where it is.
+  if (isDesktop && !open)
+    return !data || data.video ? (
+      <Suspense fallback={<Room />}>
+        {data?.video ? (
+          <DownloadVideo bytes={data.video}>
+            <Year figure={WHOLE} />
+            <span className="wr-title">Wrapped</span>
+          </DownloadVideo>
+        ) : (
+          <Room />
+        )}
+      </Suspense>
+    ) : null;
 
   return (
-    <div className="wr-card" data-new={!seen || undefined}>
+    <div className="wr-card" data-new={!seen || undefined} data-video={(stays && !!data?.video) || undefined}>
       <button
         ref={card}
         type="button"
@@ -89,6 +111,12 @@ export default function Card({ stays }: { stays: boolean }) {
           </svg>
         </button>
       )}
+      {/* Its room is kept while the story isn't here yet: there is a film, or was the last time. */}
+      {stays && (!data || !!data.video) && (
+        <Suspense fallback={<div className="mt-3 h-11" />}>
+          {data?.video ? <SaveVideo bytes={data.video} /> : <div className="mt-3 h-11" />}
+        </Suspense>
+      )}
       {open && Story && (
         <Story
           story={data}
@@ -107,6 +135,9 @@ export default function Card({ stays }: { stays: boolean }) {
     </div>
   );
 }
+
+/** The room of a laptop's row, while what is in it is on its way (as in WayIn.tsx). */
+const Room = () => <div className="mb-6 h-24" />;
 
 /** 2026, written once as the card comes. */
 function Year({ figure }: { figure: typeof DIGIT }) {

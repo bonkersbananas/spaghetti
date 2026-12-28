@@ -652,6 +652,42 @@ async function forgetTagFilter(page: Page) {
   await page.evaluate(() => localStorage.removeItem("spaghetti:ideas-tag-filter"));
 }
 
+const wrappedApi = "**/api/wrapped/2026";
+/** 2026 Wrapped as it is once its film is in the bucket: the seed has none. */
+async function withWrappedVideo(page: Page) {
+  await page.route(wrappedApi, async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...((await response.json()) as object), video: 31_400_000 } });
+  });
+}
+
+/** Lets the page as it is now share a film, as a phone does, until it is loaded again; the film comes as far as it is told to. */
+async function sharesWrappedVideo(page: Page) {
+  await page.evaluate(() => {
+    const real = window.fetch;
+    window.fetch = (input, init) => {
+      if (!String(input).endsWith("/api/wrapped/2026/video")) return real(input, init);
+      const { come } = window as Window & { come?: string };
+      if (come === "not") return Promise.reject(new TypeError("Load failed"));
+      const body = new ReadableStream({
+        start(controller) {
+          controller.enqueue(new Uint8Array(come === "whole" ? 31_400_000 : 13_600_000));
+          if (come === "whole") controller.close();
+        },
+      });
+      return Promise.resolve(new Response(body));
+    };
+    Object.defineProperty(navigator, "canShare", { configurable: true, value: () => true });
+  });
+}
+
+/** Taps the film's button, and has that much of it come. */
+async function wrappedVideoComes(page: Page, come: "43%" | "whole" | "not") {
+  await page.evaluate((how) => Object.assign(window, { come: how }), come);
+  await page.getByRole("button", { name: "Save or share the video" }).click();
+  await page.waitForTimeout(500);
+}
+
 export interface Shot {
   /** File name, without width or extension: "ideas" → ideas-390.png. */
   name: string;
@@ -8282,6 +8318,60 @@ export const shots: Shot[] = [
       },
       cleanup: async (page) => {
         await page.evaluate(() => sessionStorage.removeItem("sg-wrapped-at"));
+      },
+    }),
+  ),
+  // Its film: the button on the last slide in each of its states, and the Year page's, which a laptop has as well.
+  ...(wrappedIsOn(Date.now()) ? (["", "-coming", "-share", "-lost"] as const) : []).map(
+    (part): Shot => ({
+      name: `wrapped-video${part}`,
+      path: "/ideas",
+      width: 390,
+      why: "the year's story is for phones",
+      prepare: async (page) => {
+        await withWrappedVideo(page);
+        await page.evaluate(() => sessionStorage.setItem("sg-wrapped-at", "12"));
+        await page.goto("/wrapped");
+        await page.getByRole("dialog", { name: "2026 Wrapped" }).waitFor();
+        await sharesWrappedVideo(page);
+        await page.keyboard.press("ArrowRight");
+        await page.waitForTimeout(600);
+        if (part) await wrappedVideoComes(page, part === "-coming" ? "43%" : part === "-share" ? "whole" : "not");
+      },
+      // Left alone, the controls and the button have gone again: a tap on the slide brings them back.
+      beforeShot: async (page) => {
+        await page.waitForTimeout(4400);
+        if (await page.locator(".wr-story[data-hidden]").count()) await page.mouse.click(280, 320);
+        await page.waitForTimeout(400);
+      },
+      cleanup: async (page) => {
+        await page.unroute(wrappedApi);
+        await page.evaluate(() => sessionStorage.removeItem("sg-wrapped-at"));
+      },
+    }),
+  ),
+  ...(wrappedIsOn(Date.now()) ? (["", "-coming"] as const) : []).map(
+    (part): Shot => ({
+      name: `year-wrapped-video${part}`,
+      path: "/ideas",
+      ...(part ? { width: 390, why: "a laptop's is a plain download" } : {}),
+      prepare: async (page) => {
+        await withWrappedVideo(page);
+        // The story it has is the seed's, without one.
+        await page.reload();
+        await page.getByRole("heading", { level: 1 }).waitFor();
+        await sharesWrappedVideo(page);
+        // Within the app, as the page has just been told that it can share.
+        await page.evaluate(() => {
+          history.pushState({}, "", "/year?year=2026");
+          dispatchEvent(new PopStateEvent("popstate"));
+        });
+        await page.getByText(/the video$/).waitFor();
+        if (part) await wrappedVideoComes(page, "43%");
+        await page.waitForTimeout(2400);
+      },
+      cleanup: async (page) => {
+        await page.unroute(wrappedApi);
       },
     }),
   ),

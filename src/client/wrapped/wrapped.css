@@ -76,7 +76,7 @@
 
 .wr-say {
   font-size: 24px;
-  line-height: 1.02;
+  line-height: 1.07;
   text-wrap: balance;
 }
 
@@ -414,6 +414,23 @@
 }
 
 /*
+ * What it drew goes on in the next slide: only its words are left, over that, and fade. Its drawing stands until the next
+ * one is sure to be there: that has the same picture to begin with.
+ */
+.wr-page[data-over] {
+  z-index: 2;
+  animation: wr-bare 1ms linear 60ms forwards;
+}
+
+.wr-page[data-over] canvas {
+  animation: wr-gone 1ms linear 60ms forwards;
+}
+
+.wr-page[data-over] .wr-words {
+  animation: wr-away 240ms ease-out both;
+}
+
+/*
  * Words come in on the same clock as the drawing: `--from` after the slide has begun, which is `--wait` after the tap.
  * They keep their animations as the slide leaves, or whatever hadn't come in yet would jump out.
  */
@@ -476,6 +493,18 @@
 
 @keyframes wr-in {
   from {
+    visibility: hidden;
+  }
+}
+
+@keyframes wr-bare {
+  to {
+    background-color: transparent;
+  }
+}
+
+@keyframes wr-gone {
+  to {
     visibility: hidden;
   }
 }
@@ -545,7 +574,7 @@
 }
 
 .wr-story[data-held] .wr-controls,
-.wr-story[data-hidden] .wr-controls:not(:focus-within) {
+.wr-story[data-hidden] .wr-controls:not(:has(:focus-visible)) {
   opacity: 0;
 }
 
@@ -578,7 +607,7 @@
   background: currentcolor;
 }
 
-.wr-controls button {
+.wr-controls :is(button, a) {
   pointer-events: auto;
   color: inherit;
 }
@@ -618,7 +647,7 @@
   font-weight: 900;
 }
 
-.wr-controls button:focus-visible {
+.wr-controls :is(button, a):focus-visible {
   outline: 3px solid currentcolor;
   outline-offset: -4px;
   border-radius: 12px;
@@ -636,8 +665,46 @@
   background: #111111;
 }
 
-.wr-story[data-hidden] .wr-controls:not(:focus-within) button {
+.wr-story[data-hidden] .wr-controls:not(:has(:focus-visible)) :is(button, a) {
   pointer-events: none;
+}
+
+/* The film's own button, on the last slide. It fills as the film comes, and turns over once it can be shared. */
+.wr-controls .wr-save {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  max-width: calc(100% - 20px);
+  height: 44px;
+  padding: 0 18px;
+  overflow: hidden;
+  border-radius: 22px;
+  background: #111111;
+  color: #ffffff;
+  font-family: "Wrapped", "Figtree Variable", sans-serif;
+  font-size: 19px;
+  font-weight: 900;
+  line-height: 1;
+  white-space: nowrap;
+  text-decoration: none;
+  translate: -50% -50%;
+}
+
+.wr-save span {
+  position: relative;
+}
+
+.wr-save i {
+  position: absolute;
+  inset: 0;
+  background: #d9200f;
+  transform-origin: 0 0;
+  transition: transform 200ms ease-out;
+}
+
+.wr-controls .wr-save[data-is="here"] {
+  background: #ffffff;
+  color: #111111;
 }
 
 /* For a screen reader, and for a keyboard's focus. */
@@ -666,6 +733,11 @@
 .wr-card {
   position: relative;
   margin-bottom: 24px;
+}
+
+/* The film's button, under it. */
+.wr-card[data-video] {
+  --wr-button: 56px;
 }
 
 .wr-card[data-new] {
@@ -718,6 +790,13 @@
   font-size: 11.8cqw;
 }
 
+/* On a laptop it is only a picture, beside the film. */
+.wr-tile {
+  flex: none;
+  width: 176px;
+  border-radius: 14px;
+}
+
 .wr-put {
   position: absolute;
   top: 2px;
@@ -756,7 +835,7 @@
     opacity: 0;
   }
   to {
-    height: calc((100vw - 40px) * 124 / 350);
+    height: calc((100vw - 40px) * 124 / 350 + var(--wr-button, 0px));
   }
 }
 

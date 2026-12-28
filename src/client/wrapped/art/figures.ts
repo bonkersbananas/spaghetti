@@ -1,5 +1,5 @@
 import { INK } from "./palette.ts";
-import { figure, type Point, through, trace } from "./path.ts";
+import { figure, type Point, relax, through, trace } from "./path.ts";
 import { type Cue, dice, ease, strokes } from "./stage.ts";
 import { Bundle, type BundleLook, Strand, type StrandLook } from "./strand.ts";
 
@@ -10,11 +10,17 @@ export const RIBBON = [INK.yellow, INK.white, INK.pink, INK.red, INK.yellow];
 export const ONE = INK.magenta;
 export const OTHER = INK.blue;
 
-const long = (points: readonly Point[]) =>
-  points.reduce(
-    (sum, [x, y], i) => sum + (i ? Math.hypot(x - (points[i - 1] as Point)[0], y - (points[i - 1] as Point)[1]) : 0),
-    0,
-  );
+/** How long a line is up to each of its points. */
+const runs = (points: readonly Point[]): number[] => {
+  let sum = 0;
+  return points.map(([x, y], i) => {
+    const [px, py] = points[i - 1] ?? [x, y];
+    sum += Math.hypot(x - px, y - py);
+    return sum;
+  });
+};
+
+const long = (points: readonly Point[]) => runs(points).at(-1) ?? 0;
 
 /** Writes lines one after the other in one strand or one ribbon. */
 export function write(
@@ -38,41 +44,117 @@ export function ribbonFigure(
   strand: number,
 ): Point[][] {
   const half = (strand * RIBBON.length) / 2;
-  return figure(digit, x + half, y + half, width - half * 2, height - half * 2);
+  // No corner is tighter than the ribbon is wide, or its inner strands run into each other.
+  const lines = figure(digit, x + half, y + half, width - half * 2, height - half * 2).map((line) => relax(line, half));
+  // The foot of a 2 is as wide as the figure, or the ribbon that comes down to it shows past its end.
+  if (digit === "2")
+    lines[1] = [
+      [x + strand / 2, y + height - half],
+      [x + width - strand / 2, y + height - half],
+    ];
+  return lines;
 }
 
 /**
  * Two strands tied in one knot around `x`, `y`: each comes in from its side, turns round the other and goes back. `one`
- * comes from the left and lies on top; `over` is the piece of `other` that then goes back over it.
+ * comes from the left.
  */
 export function knot(x: number, y: number, size: number, comesFrom: Point[], goesTo: Point[]) {
   const half = (way: number): Point[] =>
     (
       [
-        [-104, -7],
-        [-62, -10],
+        [-104, -10],
+        [-62, -14],
         [-26, -13],
         [6, -27],
         [38, -29],
-        [62, -14],
-        [62, 14],
+        [63, -15],
+        [63, 15],
         [38, 29],
         [6, 27],
         [-26, 13],
-        [-60, 13],
-        [-92, 24],
+        [-60, 17],
+        [-84, 25],
       ] as const
     ).map(([px, py]) => [x + px * size * way, y + py * size * way] as const);
-  const one = through([...comesFrom, ...half(1)]);
-  const other = through([...goesTo, ...half(-1)]);
-  // The very same line, so that nothing shows where the piece on top begins and ends.
-  const nearest = ([px, py]: Point) =>
-    other.reduce((best, [ox, oy], i) => {
-      const [bx, by] = other[best] as Point;
-      return Math.hypot(ox - px, oy - py) < Math.hypot(bx - px, by - py) ? i : best;
-    }, 0);
-  const bend = half(-1);
-  return { one, other, over: other.slice(nearest(bend[3] as Point), nearest(bend[8] as Point) + 1) };
+  return { one: through([...comesFrom, ...half(1)]), other: through([...goesTo, ...half(-1)]) };
+}
+
+/** Where `one` crosses `other`, in the order `one` comes to them: the point of each just before it. */
+export function crossings(one: readonly Point[], other: readonly Point[]): { one: number; other: number }[] {
+  const found: { one: number; other: number; along: number }[] = [];
+  for (let i = 1; i < one.length; i++) {
+    const [[ax, ay], [bx, by]] = [one[i - 1] as Point, one[i] as Point];
+    for (let j = 1; j < other.length; j++) {
+      const [[cx, cy], [dx, dy]] = [other[j - 1] as Point, other[j] as Point];
+      const turn = (bx - ax) * (dy - cy) - (by - ay) * (dx - cx);
+      const t = ((cx - ax) * (dy - cy) - (cy - ay) * (dx - cx)) / turn;
+      const u = ((cx - ax) * (by - ay) - (cy - ay) * (bx - ax)) / turn;
+      if (t >= 0 && t < 1 && u >= 0 && u < 1) found.push({ one: i - 1, other: j - 1, along: i + t });
+    }
+  }
+  return found.sort((a, b) => a.along - b.along).map(({ one, other }) => ({ one, other }));
+}
+
+/** Which of the knot's six crossings `one` goes over: two loops that hold each other, a reef knot. */
+const OVER = [false, true, false, false, true, false];
+
+/**
+ * Lays the two strands down at once, each for its time, and weaves them: whichever comes last to a crossing lies on top,
+ * so where it should have gone under, the other is laid over it again once both have passed.
+ */
+export function tie(
+  ctx: CanvasRenderingContext2D,
+  { one, other }: ReturnType<typeof knot>,
+  /** `oneGoesOn`: `one` begins on the end of a strand that is there already. */
+  { oneGoesOn, ...look }: { width: number; shadow: number; oneGoesOn?: boolean },
+  times: { one: [from: number, to: number]; other: [from: number, to: number] },
+): Cue[] {
+  const lines = { one, other };
+  const colors = { one: ONE, other: OTHER };
+  const cues: Cue[] = (["other", "one"] as const).map((who) => ({
+    ctx,
+    print: () =>
+      new Strand(lines[who], { ...look, color: colors[who], cut: oneGoesOn && who === "one" ? "start" : false }),
+    from: times[who][0],
+    to: times[who][1],
+  }));
+  /** How long each is up to each of its points. */
+  const run = { one: runs(one), other: runs(other) };
+  // The knot itself is the last of both strands: one that crosses the other on its way there just lies as it falls.
+  const knotted = crossings(one, other).slice(-OVER.length);
+  for (const [i, at] of knotted.entries()) {
+    const [over, under] = OVER[i] ? (["one", "other"] as const) : (["other", "one"] as const);
+    const line = lines[over];
+    const here = run[over][at[over]] as number;
+    // As far as the other lies under it slantwise, shadow and all, but either way hardly more than halfway to where they
+    // meet next.
+    const [near, far] = [-1, 1].map((way) =>
+      Math.min(
+        look.width * 2.2,
+        ...knotted
+          .map((next) => (((run[over][next[over]] as number) - here) * way) / 2)
+          .filter((half) => half > 0)
+          .map((half) => half + look.width * 0.25),
+      ),
+    ) as [number, number];
+    const piece = line.filter(
+      (_, k) => here - near <= (run[over][k] as number) && (run[over][k] as number) <= here + far,
+    );
+    // Once the ends of both are well past it: what a strand goes on with begins a little way back.
+    const passed = (["one", "other"] as const).map((who) => {
+      const [from, to] = times[who];
+      const share = ((run[who][at[who]] as number) + look.width * 2.2) / (run[who].at(-1) as number);
+      return from + (to - from) * ease.when(Math.min(1, share));
+    });
+    cues.push({
+      ctx,
+      print: () => new Strand(piece, { ...look, color: colors[over], cut: true, onto: lines[under] }),
+      from: Math.max(...passed),
+      to: Math.max(...passed),
+    });
+  }
+  return cues;
 }
 
 /** A head from the side, looking right, its lips at 0,0. */
@@ -177,7 +259,7 @@ export function heads(
         ctx,
         print: () => {
           const color = (HAIR[side] as string[])[k % 3] as string;
-          const hair = new Strand(through(lock), { width: 13.5 * size, color, shadow: 0.55 });
+          const hair = new Strand(through(lock), { width: 13.5 * size, color, shadow: 0.3 });
           return { length: hair.length, to: (_, length) => inside(() => hair.to(ctx, length), frame) };
         },
         from: start,

@@ -7,6 +7,7 @@ import { at, Fit, from, type Page, Picture, type SlideMaker } from "../slide.tsx
 
 const EACH = 290;
 const EDGE = 26;
+const UNDER = 20;
 
 const plan = ({ height, top, bottom }: Pick<Page, "height" | "top" | "bottom">) => ({
   roof: top - 4,
@@ -52,17 +53,21 @@ export const photos: SlideMaker = (doc) => ({
   words: (page) => {
     const { roof, floor } = plan(page);
     const roll = dice(19);
-    const [w, h] = [390 - EDGE * 2, floor - roof - EDGE * 2];
+    // To under the edge of the strands around it.
+    const [w, h] = [390 - EDGE * 2 + 4, floor - roof - UNDER * 2];
     const [hero, ...rest] = doc.photos.shots;
+    // Rows of three; where they don't come out even, those in the middle have two, and the first lies between those.
     const rows = Math.max(1, Math.ceil(rest.length / 3));
+    const short = rows * 3 - rest.length;
+    const twos = Math.floor((rows - short) / 2);
+    const inRow = Array.from({ length: rows }, (_, row) => (row >= twos && row < twos + short ? 2 : 3));
+    const places = inRow.flatMap((across, row) => Array.from({ length: across }, (_, col) => ({ row, col, across })));
     const wide = Math.max(w / 3, h / rows) * 1.16;
     return (
       <>
-        <div className="wr-table" style={at(EDGE, roof + EDGE, w, h)}>
+        <div className="wr-table" style={at(EDGE - 2, roof + UNDER, w, h)}>
           {rest.map((shot, i) => {
-            const [col, row] = [i % 3, Math.floor(i / 3)];
-            // The last row shares the width between however many it has.
-            const across = Math.min(3, rest.length - row * 3);
+            const { row, col, across } = places[i] ?? { row: rows - 1, col: 0, across: 1 };
             const x = ((col + 0.5) * w) / across + (roll() - 0.5) * 16;
             const y = ((row + 0.5) * h) / rows + (roll() - 0.5) * 14;
             return (

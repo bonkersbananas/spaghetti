@@ -1,22 +1,22 @@
-import { knot, ONE, OTHER } from "../art/figures.ts";
+import { knot, ONE, OTHER, tie } from "../art/figures.ts";
 import { INK } from "../art/palette.ts";
-import { type Point, through } from "../art/path.ts";
+import { type Point, relax } from "../art/path.ts";
 import { type Cue, reel } from "../art/stage.ts";
 import { Strand } from "../art/strand.ts";
 import { at, from, type Page, SHORT, type SlideMaker } from "../slide.tsx";
 
 const WIDE = 14;
+/** How often the filament goes round the spool. */
+const TURNS = 8;
 
 /** An idea in one line: the filament, the glass around it, the thread under it. */
 const BULB: Point[] = [
-  [-8, 38],
-  [-15, 6],
-  [-8, -10],
-  [0, 6],
-  [8, -10],
-  [15, 6],
-  [10, 36],
-  [22, 42],
+  [-9, 31],
+  [-12, 8],
+  [0, -12],
+  [12, 8],
+  [12, 28],
+  [25, 41],
   [44, 22],
   [52, -8],
   [34, -42],
@@ -24,12 +24,16 @@ const BULB: Point[] = [
   [-34, -42],
   [-52, -8],
   [-44, 22],
-  [-22, 44],
-  [-18, 60],
-  [16, 62],
-  [16, 72],
-  [-14, 74],
-  [-8, 86],
+  [-23, 42],
+  [-19, 54],
+  [-4, 58],
+  [16, 60],
+  [22, 68],
+  [15, 76],
+  [-10, 78],
+  [-18, 86],
+  [-10, 95],
+  [10, 99],
 ];
 
 const plan = ({ height, top, bottom }: Pick<Page, "height" | "top" | "bottom">) => {
@@ -58,29 +62,43 @@ export const two: SlideMaker = (doc) => ({
   art: ({ back, height, top, bottom }) => {
     const { middle, run, slack, bulb, spool } = plan({ height, top, bottom });
     const look = { width: WIDE, shadow: 0.45 };
-    const idea = through(BULB.map(([x, y]) => [bulb.x + x * bulb.size, bulb.y + y * bulb.size]));
-    const tied = knot(
+    const turn = (i: number) => spool.x - 50 + i * WIDE;
+    const last = turn(TURNS - 1);
+    const { one, other } = knot(
       195,
       middle,
       1.12,
       [
-        [bulb.x - 8, bulb.y + 86 * bulb.size],
-        [bulb.x + 34, bulb.y + 108 * bulb.size],
+        ...BULB.map(([x, y]): Point => [bulb.x + x * bulb.size, bulb.y + y * bulb.size]),
+        [bulb.x + 36, bulb.y + 114 * bulb.size],
         [330, middle - run],
         [130, middle - run + 6],
         [20, middle - run + 36],
         [16, middle - 30],
       ],
+      // The spool's last turn is where it comes off.
       [
-        [spool.x + 46, spool.y - 40],
-        [spool.x + 50, spool.y - 66],
+        [last + 3, spool.y + 44],
+        [last, spool.y],
+        [last - 3, spool.y - 44],
+        [spool.x + 50, spool.y - 68],
         [spool.x + 78, spool.y - 92],
         [250, middle + slack],
         [352, middle + slack - 22],
         [376, middle + 52],
       ],
     );
-    const cues: Cue[] = [{ ctx: back, print: () => new Strand(idea, { ...look, color: ONE }), from: 300, to: 1900 }];
+    // The bulb is drawn first, and the same strand then goes on from it.
+    const drawn = relax(one, WIDE * 0.55);
+    const foot = drawn.findIndex(([, y]) => y > bulb.y + 96 * bulb.size);
+    const cues: Cue[] = [
+      {
+        ctx: back,
+        print: () => new Strand(drawn.slice(0, foot), { ...look, color: ONE }),
+        from: 300,
+        to: 1900,
+      },
+    ];
     // The spool: its far side, a layer of turns, its near side.
     const flange =
       (x: number): Cue["print"] =>
@@ -93,8 +111,8 @@ export const two: SlideMaker = (doc) => ({
           { width: 15, color: INK.black, shadow: 0.3 },
         );
     cues.push({ ctx: back, print: flange(spool.x - 66), from: 300, to: 700 });
-    for (let i = 0; i < 8; i++) {
-      const x = spool.x - 50 + i * WIDE;
+    for (let i = 0; i < TURNS - 1; i++) {
+      const x = turn(i);
       cues.push({
         ctx: back,
         print: () =>
@@ -110,14 +128,14 @@ export const two: SlideMaker = (doc) => ({
       });
     }
     cues.push({ ctx: back, print: flange(spool.x + 66), from: 1700, to: 2000 });
-    cues.push({ ctx: back, print: () => new Strand(tied.other, { ...look, color: OTHER }), from: 1900, to: 3300 });
-    cues.push({ ctx: back, print: () => new Strand(tied.one, { ...look, color: ONE }), from: 1950, to: 3500 });
-    cues.push({
-      ctx: back,
-      print: () => new Strand(tied.over, { ...look, color: OTHER, cut: true }),
-      from: 3500,
-      to: 3500,
-    });
+    cues.push(
+      ...tie(
+        back,
+        { one: drawn.slice(foot - 4), other },
+        { ...look, oneGoesOn: true },
+        { one: [1850, 3500], other: [1700, 3300] },
+      ),
+    );
     return { paint: reel(cues) };
   },
   words: (page) => {

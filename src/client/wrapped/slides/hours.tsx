@@ -1,11 +1,13 @@
 import { write } from "../art/figures.ts";
 import { INK, SPOOLS } from "../art/palette.ts";
-import { figure } from "../art/path.ts";
+import { figure, relax } from "../art/path.ts";
 import { reel } from "../art/stage.ts";
 import { at, Fit, from, type SlideMaker } from "../slide.tsx";
 
 const WIDE = 52;
 const BEAT = 190;
+/** A number stays on the line of what it counts. */
+const whole = (line: string) => line.replace(/(\d) /g, "$1\u00a0");
 
 /** The number as a print: a layer for every day it took, the newest on top. */
 export const hours: SlideMaker = (doc) => ({
@@ -18,6 +20,7 @@ export const hours: SlideMaker = (doc) => ({
   art: ({ back, height, top, bottom, say }) => {
     const figures = [...String(doc.hours.hours)];
     const { layers } = doc.hours;
+    const headline = whole(doc.hours.headline);
     const room = 370 / figures.length;
     const face = top + 84;
     const plate = height - bottom - 150;
@@ -34,10 +37,13 @@ export const hours: SlideMaker = (doc) => ({
       return figures.flatMap((digit, k) =>
         write(
           back,
-          figure(digit, 10 + WIDE / 2 + k * room, face + (layers - 1 - i) * step, room - WIDE - 6, tall),
+          figure(digit, 10 + WIDE / 2 + k * room, face + (layers - 1 - i) * step, room - WIDE - 6, tall).map((line) =>
+            relax(line, WIDE / 2),
+          ),
           look,
           start,
-          start + BEAT * (last ? 5 : 2.4),
+          // A layer is down before the next one starts, which would lie under the end of it here and there.
+          start + BEAT * (last ? 5 : 0.96),
         ),
       );
     }).flat();
@@ -49,14 +55,14 @@ export const hours: SlideMaker = (doc) => ({
         const now = Math.min(layers, Math.floor(ms / BEAT) + 1);
         if (now === day) return;
         day = now;
-        say("days", day < layers ? `Day ${day}` : doc.hours.headline);
+        say("days", day < layers ? `Day ${day}` : headline);
       },
     };
   },
   words: (page) => (
     <>
       <p className="wr-say" data-says="days" style={at(20, page.top - 2, 350)}>
-        {doc.hours.headline}
+        {whole(doc.hours.headline)}
       </p>
       <div className="wr-grow" style={{ ...at(17, page.height - page.bottom - 104), ...from(2600) }}>
         <Fit width={356}>hours of printing</Fit>

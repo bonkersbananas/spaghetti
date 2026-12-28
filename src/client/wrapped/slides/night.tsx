@@ -13,7 +13,9 @@ export const night: SlideMaker = (doc) => {
   const floor = ({ height, bottom }: Pick<Page, "height" | "bottom">) => height - bottom - 28;
   const top = (hour: number, page: Pick<Page, "height" | "bottom" | "top">) => {
     const low = floor(page) - 40;
-    return low - ((byHour[hour] ?? 0) / most) * (low - page.top - 212);
+    const prints = byHour[hour] ?? 0;
+    // An hour without a print is no more than the round top of a strand.
+    return prints ? low - (prints / most) * (low - page.top - 212) : floor(page) - 6;
   };
   return {
     id: "night",
@@ -39,7 +41,7 @@ export const night: SlideMaker = (doc) => {
                   [x, floor(page)],
                   [x, top(hour, page)],
                 ],
-                { width: HOUR * 0.96, color, shadow: 0.3, cut: "start" },
+                { width: HOUR * 0.96, color, cut: "start" },
               ),
             from: start,
             to: start + (peak ? 1100 : 800),

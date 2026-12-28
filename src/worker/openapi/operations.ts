@@ -1261,6 +1261,23 @@ export const operations: Record<string, Operation> = {
     response: any("The story (WrappedDocument in src/shared/wrapped).", { names: z.tuple([z.string(), z.string()]) }),
     errors: { 404: "not_found: no story for that year, or it is over." },
   },
+  "GET /wrapped/:year/video": {
+    summary:
+      "The story as a film (MP4), for signed-in people, until January 6, 2027. Takes a Range of bytes; HEAD says how large it is.",
+    response: "binary",
+    errors: { 404: "not_found: no film for that year, or the story is over.", 416: "invalid: past the film's end." },
+  },
+  "PUT /wrapped/:year/video": {
+    summary:
+      "Puts the story's film in place of the one before, until January 6, 2027: the raw MP4 as the body (content-length required, 60 MB at most). Answers its size and the MD5 of what was kept.",
+    response: z.object({ bytes: z.number().int(), md5: z.string() }),
+    errors: {
+      404: "not_found: no story that year, or it is over.",
+      413: "too_large: over 60 MB.",
+      415: "invalid: not an MP4.",
+      502: "storage: the bucket didn't take it.",
+    },
+  },
   "GET /links/preview": {
     summary: "The title and site of a public web page.",
     response: any("The page.", { url: z.string(), title: z.string().nullable(), site: z.string().nullable() }),

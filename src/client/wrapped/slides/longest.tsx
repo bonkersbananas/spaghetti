@@ -72,6 +72,7 @@ export const longest: SlideMaker = (doc) => {
             width: wide,
             color: top_ === "#000000" ? BLACK : (top_ ?? BLACK),
             cut: true,
+            onto: seat,
           });
           return { length: 1, to: () => half.all(front) };
         },

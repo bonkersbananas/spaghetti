@@ -1,36 +1,13 @@
 import { blend } from "../art/color.ts";
 import { INK } from "../art/palette.ts";
-import { figure, type Point, through } from "../art/path.ts";
+import { type Box, figure, type Point, through, wander } from "../art/path.ts";
 import { dice, reel } from "../art/stage.ts";
 import { Strand } from "../art/strand.ts";
 import { at, from, type Page, Picture, type SlideMaker } from "../slide.tsx";
 
-type Box = [left: number, top: number, right: number, bottom: number];
-
 const SHADOW = "#4a0600";
 const THIN = 17;
 const THICK = 42;
-
-/** A strand with no plan: it wanders in loops and turns back at the edges of its box. */
-function wander(roll: () => number, start: readonly Point[], box: Box, steps: number): Point[] {
-  const out: Point[] = [...start];
-  let [x, y] = start.at(-1) as Point;
-  let turn = Math.PI / 2;
-  let bend = 0.5;
-  for (let i = 0; i < steps; i++) {
-    if (roll() < 0.24) bend = (roll() - 0.5) * 2.2;
-    turn += bend * 0.72;
-    x += Math.cos(turn) * 34;
-    y += Math.sin(turn) * 34;
-    const [left, top, right, bottom] = box;
-    if (x < left || x > right || y < top || y > bottom) {
-      const home = Math.atan2((top + bottom) / 2 - y, (left + right) / 2 - x);
-      turn += Math.atan2(Math.sin(home - turn), Math.cos(home - turn)) * 0.55;
-    }
-    out.push([x, y]);
-  }
-  return through(out);
-}
 
 const plan = ({ height, top, bottom }: Pick<Page, "height" | "top" | "bottom">) => {
   const tall = Math.max(126, Math.min(204, 136 + (height - top - bottom - 595) * 0.62));
@@ -54,6 +31,8 @@ export const failures: SlideMaker = (doc) => ({
     const [pale, deep] = [blend(INK.yellow, INK.white, 0.35), blend(INK.yellow, INK.orange, 0.45)];
     const look = (color: string) => ({ width: THIN, color, shadow: 0.6, shadowColor: SHADOW });
     const box: Box = [16, pile + Math.min(66, (height - pile) * 0.3), 374, height + 24];
+    // The words end above the heap, however low a phone puts them.
+    const roof = pile + 12;
     const digits = [...String(doc.failures.count)];
     const room = 366 / digits.length;
     const drawn = digits.flatMap((digit, i) =>
@@ -69,8 +48,7 @@ export const failures: SlideMaker = (doc) => ({
       [384, end[1] + 168],
       [352, pile - 8],
     ];
-    const falls = through([...slip.slice(0, 1), ...slip.slice(1)]);
-    const lost = [...last, ...wander(roll, [end, ...falls], box, 96)];
+    const lost = [...last, ...wander(roll, [end, ...slip], box, roof, 96)];
     const clean = last.length;
     const share = (along: number) => {
       const at = along * lost.length;
@@ -89,13 +67,13 @@ export const failures: SlideMaker = (doc) => ({
       ...strokes,
       {
         ctx: back,
-        print: () => new Strand(wander(roll, [[90, pile + 80]], box, 118), look(deep)),
+        print: () => new Strand(wander(roll, [[90, pile + 80]], box, roof, 118), look(deep)),
         from: goes + 1300,
         to: goes + 3300,
       },
       {
         ctx: back,
-        print: () => new Strand(wander(roll, [[290, pile + 90]], box, 112), look(pale)),
+        print: () => new Strand(wander(roll, [[290, pile + 90]], box, roof, 112), look(pale)),
         from: goes + 1700,
         to: goes + 3700,
       },

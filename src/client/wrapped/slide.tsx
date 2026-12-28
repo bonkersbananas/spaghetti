@@ -30,6 +30,8 @@ export interface Slide {
   carries?: true;
   /** A drag inside it is the slide's own (Play.drag), from this far down the page. */
   holds?: number;
+  /** Where a button can stand on it without covering a word or a face: its middle, from the top of the page. */
+  room?: (page: Page) => number;
   /** The photos it shows, fetched ahead. */
   photos?: { photo: WrappedPhoto | null; size: "large" | "thumb" }[];
   art: Art;
