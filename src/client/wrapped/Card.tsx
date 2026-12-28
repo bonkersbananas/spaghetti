@@ -3,12 +3,14 @@ import { type HistoryState, useNavigate, useRouter } from "@tanstack/react-route
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "@/components/ui/Toast";
 import { preloaded } from "@/lib/preloaded";
+import { useIsDesktop } from "@/lib/use-media-query";
 import "./wrapped.css";
 import { RIBBON, ribbonFigure, write } from "./art/figures.ts";
 import { reel } from "./art/stage.ts";
 import { type Told, useTold } from "./opened.ts";
 import { cardIs, keepCard, keepPlace, keptPlace } from "./place.ts";
 import { wrappedQuery } from "./query.ts";
+import { DownloadVideo, SaveVideo } from "./Save.tsx";
 
 const story = preloaded(() => import("./Story.tsx"));
 
@@ -18,8 +20,12 @@ const DIGIT = { wide: 0.212, tall: 0.18, strand: 0.0086 };
 /** Where there is nothing to put away, they have the whole card. */
 const WHOLE = { wide: 0.235, tall: 0.18, strand: 0.0088 };
 
-/** The year in ribbon, printed once: a tap and it grows into the story. */
+/**
+ * The year in ribbon, printed once: a tap and it grows into the story. On the Year page (`stays`) the story's film is
+ * under it, to save or share; a laptop, where no story is shown, has the film alone.
+ */
 export default function Card({ stays }: { stays: boolean }) {
+  const isDesktop = useIsDesktop();
   const { data, isError } = useQuery(wrappedQuery);
   const navigate = useNavigate();
   const router = useRouter();
@@ -37,14 +43,22 @@ export default function Card({ stays }: { stays: boolean }) {
   }, [asked]);
 
   useEffect(() => {
-    if (!data) return;
+    if (!data || isDesktop) return;
     if (cardIs() !== "away") keepCard("seen");
     const timer = setTimeout(story.start, 600);
     return () => clearTimeout(timer);
-  }, [data]);
+  }, [data, isDesktop]);
 
   // Nothing to open: no story, none that can be reached (offline), or none known of yet.
   if (data === null || away || (!data && (isError || !seen))) return null;
+  // Turned on its side with the story open, a phone is as wide as a laptop: the story stays where it is.
+  if (isDesktop && !open)
+    return data?.video ? (
+      <DownloadVideo bytes={data.video}>
+        <Year figure={WHOLE} />
+        <span className="wr-title">Wrapped</span>
+      </DownloadVideo>
+    ) : null;
 
   return (
     <div className="wr-card" data-new={!seen || undefined}>
@@ -89,6 +103,7 @@ export default function Card({ stays }: { stays: boolean }) {
           </svg>
         </button>
       )}
+      {stays && (data ? !!data.video && <SaveVideo bytes={data.video} /> : <div className="mt-3 h-11" />)}
       {open && Story && (
         <Story
           story={data}

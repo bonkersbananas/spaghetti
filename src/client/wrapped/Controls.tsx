@@ -1,4 +1,4 @@
-import type { RefObject } from "react";
+import type { ReactNode, RefObject } from "react";
 
 /** The story's own controls: a line that fills for every slide, pause and leave, and for a keyboard the way to and fro. */
 export function Controls({
@@ -13,6 +13,7 @@ export function Controls({
   onPause,
   onClose,
   onAgain,
+  children,
 }: {
   count: number;
   index: number;
@@ -25,6 +26,7 @@ export function Controls({
   onPause: () => void;
   onClose: () => void;
   onAgain?: () => void;
+  children?: ReactNode;
 }) {
   return (
     <div className="wr-controls" style={{ color: ink }}>
@@ -64,6 +66,7 @@ export function Controls({
           </svg>
         </button>
       </div>
+      {children}
     </div>
   );
 }

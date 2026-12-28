@@ -23,6 +23,61 @@ async function tell(page: Page, now = DAY) {
   await page.route("**/api/wrapped/2026", (route) => route.fulfill({ json: story }));
 }
 
+/** The story with a film of a thousand bytes, which comes as the test lets it: `come(430)` is 43% of it. */
+async function tellWithVideo(page: Page, { shares = true } = {}) {
+  await tell(page);
+  await page.route("**/api/wrapped/2026", (route) => route.fulfill({ json: { ...story, video: 1000 } }));
+  await page.addInitScript((canShare) => {
+    const film = { asked: 0, shared: [] as string[], answer: "" as "" | "AbortError" | "NotAllowedError" };
+    let coming: ReadableStreamDefaultController<Uint8Array>;
+    const real = window.fetch;
+    window.fetch = (input, init) => {
+      if (!String(input).endsWith("/api/wrapped/2026/video")) return real(input, init);
+      film.asked++;
+      return Promise.resolve(
+        new Response(
+          new ReadableStream({
+            start: (controller) => {
+              coming = controller;
+            },
+          }),
+        ),
+      );
+    };
+    const share = ({ files = [] }: ShareData) => {
+      const refused = film.answer;
+      if (refused) return Promise.reject(new DOMException("", refused));
+      film.shared.push(...files.map(({ name, type, size }) => `${name} ${type} ${size}`));
+      return Promise.resolve();
+    };
+    Object.defineProperties(navigator, {
+      canShare: { configurable: true, value: canShare ? () => true : undefined },
+      share: { configurable: true, value: canShare ? share : undefined },
+    });
+    Object.assign(window, {
+      film: Object.assign(film, {
+        come: (bytes: number) => coming.enqueue(new Uint8Array(bytes)),
+        end: () => coming.close(),
+        lose: () => coming.error(new TypeError("Load failed")),
+        answers: (answer: typeof film.answer) => {
+          film.answer = answer;
+        },
+      }),
+    });
+  }, shares);
+  type Film = {
+    asked: number;
+    shared: string[];
+    answers: (answer: "" | "AbortError" | "NotAllowedError") => void;
+    come: (bytes: number) => void;
+    end: () => void;
+    lose: () => void;
+  };
+  const film = <Result>(what: (film: Film) => Result) =>
+    page.evaluate(`(${what.toString()})(window.film)`) as Promise<Result>;
+  return film;
+}
+
 const theStory = (page: Page) => page.getByRole("dialog", { name: "2026 Wrapped" });
 const card = (page: Page) => page.getByRole("button", { name: "2026 Wrapped" });
 /** The slide on show says its place: "3 of 14: 418 hours of printing". */
@@ -204,6 +259,90 @@ test.describe("on a phone @phone", () => {
     await expect(page).toHaveURL(/\/journal$/);
   });
 
+  test("the last slide has the film to save and share, for as long as its controls are there", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const film = await tellWithVideo(page);
+    await signIn(page);
+    await page.goto("/wrapped");
+    for (let number = 1; number < 14; number++) {
+      await expect(slide(page, number)).toBeVisible();
+      await expect(theStory(page).getByRole("button", { name: "Save or share the video" })).toHaveCount(0);
+      await page.keyboard.press("ArrowRight");
+    }
+    const controls = theStory(page).locator(".wr-controls");
+    // Left alone, it goes with the rest, for a screenshot of the poster; a tap brings them back.
+    await expect(theStory(page).getByRole("button", { name: "Save or share the video" })).toBeVisible();
+    await expect(controls).toHaveCSS("opacity", "0");
+    await tap(page, "right");
+    await expect(controls).toHaveCSS("opacity", "1");
+    // Nothing of it is fetched until it is asked for.
+    expect(await film((it) => it.asked)).toBe(0);
+    await theStory(page).getByRole("button", { name: "Save or share the video" }).tap();
+    await expect(theStory(page).getByRole("button", { name: "Getting the video, 0%" })).toBeVisible();
+    await film((it) => it.come(430));
+    await expect(theStory(page).getByRole("button", { name: "Getting the video, 43%" })).toBeVisible();
+    await film((it) => it.come(570));
+    await film((it) => it.end());
+    const share = theStory(page).getByRole("button", { name: "Share the video" });
+    await expect(share).toBeVisible();
+    // It waits for its tap, longer than the controls stay by themselves.
+    await page.waitForTimeout(4600);
+    await expect(controls).toHaveCSS("opacity", "1");
+    // Put away without choosing, it is still there; turned down by the phone, it says so.
+    await film((it) => it.answers("AbortError"));
+    await share.tap();
+    await expect(share).toBeVisible();
+    await film((it) => it.answers("NotAllowedError"));
+    await share.tap();
+    const again = theStory(page).getByRole("button", { name: "Sharing didn’t work. Try again" });
+    await expect(again).toBeVisible();
+    await film((it) => it.answers(""));
+    await again.tap();
+    await expect.poll(() => film((it) => it.shared)).toEqual(["2026 Wrapped.mp4 video/mp4 1000"]);
+    expect(await film((it) => it.asked)).toBe(1);
+    await expect(controls).toHaveCSS("opacity", "0");
+  });
+
+  test("the Year page has the film too, says when it didn't come, and tries again", async ({ page }) => {
+    const film = await tellWithVideo(page);
+    await signIn(page);
+    await page.goto("/year");
+    await page.getByRole("button", { name: "Save or share the video" }).tap();
+    await film((it) => it.come(100));
+    await expect(page.getByRole("button", { name: "Getting the video, 10%" })).toBeVisible();
+    await film((it) => it.lose());
+    await page.getByRole("button", { name: "The video didn’t come. Try again" }).tap();
+    await expect(page.getByRole("button", { name: "Getting the video, 0%" })).toBeVisible();
+    await film((it) => it.come(1000));
+    await film((it) => it.end());
+    // What was begun here is at the end of the story as well.
+    await expect(page.getByRole("button", { name: "Share the video" })).toBeVisible();
+    await card(page).tap();
+    await page.getByRole("button", { name: "Back", exact: true }).waitFor({ state: "attached" });
+    for (let number = 1; number < 14; number++) {
+      await expect(slide(page, number)).toBeVisible();
+      await page.keyboard.press("ArrowRight");
+    }
+    await expect(theStory(page).getByRole("button", { name: "Share the video" })).toBeVisible();
+    expect(await film((it) => it.asked)).toBe(2);
+  });
+
+  test("a phone that can't share a film downloads it, and with no film there is no button", async ({ page }) => {
+    await tellWithVideo(page, { shares: false });
+    await signIn(page);
+    await page.goto("/year");
+    const link = page.getByRole("link", { name: "Download the video" });
+    await expect(link).toHaveAttribute("href", "/api/wrapped/2026/video");
+    await expect(link).toHaveAttribute("download", "2026 Wrapped.mp4");
+    await tell(page);
+    await page.goto("/year");
+    await expect(card(page)).toBeVisible();
+    // The card is drawn before the story is there; once it opens, the page knows whether there is a film.
+    await card(page).tap();
+    await expect(slide(page, 1)).toBeVisible();
+    await expect(page.getByText(/the video$/)).toHaveCount(0);
+  });
+
   test("comes back to the slide it was on after the phone threw the page away", async ({ page }) => {
     await tell(page);
     await signIn(page);
@@ -284,5 +423,28 @@ test("a laptop doesn't know about it", async ({ page, isMobile }) => {
   await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
   await page.goto("/ideas");
   await expect(page.getByRole("heading", { level: 1, name: "Ideas" })).toBeVisible();
+  await expect(card(page)).toHaveCount(0);
+});
+
+test("a laptop's Year page has the film to download, once there is one", async ({ page, isMobile }) => {
+  test.skip(isMobile, "the laptop's half");
+  await tell(page);
+  await signIn(page);
+  const known = page.waitForResponse("**/api/wrapped/2026");
+  await page.goto("/year");
+  await known;
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Download", exact: true })).toHaveCount(0);
+
+  await page.route("**/api/wrapped/2026", (route) => route.fulfill({ json: { ...story, video: 25_400_000 } }));
+  await page.route("**/api/wrapped/2026/video", (route) =>
+    route.fulfill({ body: Buffer.alloc(1000), contentType: "video/mp4" }),
+  );
+  await page.reload();
+  await expect(page.getByText("Two minutes, 25 MB")).toBeVisible();
+  const download = page.waitForEvent("download");
+  await page.getByRole("link", { name: "Download", exact: true }).click();
+  expect((await download).suggestedFilename()).toBe("2026 Wrapped.mp4");
+  // The story itself stays on phones.
   await expect(card(page)).toHaveCount(0);
 });
