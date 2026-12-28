@@ -172,8 +172,9 @@ async function lane(index: number, stateDir: string) {
   const server = await startBuiltServer({ port, stateDir, claudeUrl: claude.url, inspectorPort: port + 200 });
   const browser = await chromium.launch(launchOptions());
   const contexts = new Map<string, Promise<BrowserContext>>();
-  const contextFor = (width: number, signedOut: boolean) => {
-    const key = `${width}${signedOut}`;
+  // Each of the two pages of a lane has contexts of its own: going offline and cookies are a whole context's.
+  const contextFor = (width: number, signedOut: boolean, side: number) => {
+    const key = `${width} ${signedOut} ${side}`;
     const made = contexts.get(key) ?? newContext(browser, server.url, width, signedOut);
     contexts.set(key, made);
     return made;
@@ -189,14 +190,21 @@ async function lane(index: number, stateDir: string) {
       await browser.close();
       server.stop();
       claude.stop();
+      // The lane's next server has the same port and data: not before this one has let go of them.
+      const answers = () =>
+        fetch(`${server.url}/api/health`).then(
+          () => true,
+          () => false,
+        );
+      for (let i = 0; i < 100 && (await answers()); i++) await new Promise((next) => setTimeout(next, 100));
       process.exit(0);
     }
     const findings = new Map<string, Finding>();
     const failures: string[] = [];
-    const visit = async (name: string, last: boolean) => {
+    const visit = async (name: string, side: number, last: boolean) => {
       const began = performance.now();
       const shot = shots.find((one) => one.name === name) as Shot;
-      const context = await contextFor(batch.width, !!shot.signedOut);
+      const context = await contextFor(batch.width, !!shot.signedOut, side);
       const page = await context.newPage();
       page.setDefaultTimeout(last ? 10_000 : 5000);
       try {
@@ -219,11 +227,12 @@ async function lane(index: number, stateDir: string) {
     // it, has another go alone.
     const queue = [...batch.names];
     const again: string[] = [];
-    const work = async () => {
-      for (let name = queue.shift(); name; name = queue.shift()) if (!(await visit(name, false))) again.push(name);
+    const work = async (side: number) => {
+      for (let name = queue.shift(); name; name = queue.shift())
+        if (!(await visit(name, side, false))) again.push(name);
     };
-    await Promise.all([work(), work()]);
-    for (const name of again) await visit(name, true);
+    await Promise.all([work(0), work(1)]);
+    for (const name of again) await visit(name, 0, true);
     process.send?.({ findings: [...findings.values()], failures } satisfies Answer);
   });
   process.send?.("ready");
