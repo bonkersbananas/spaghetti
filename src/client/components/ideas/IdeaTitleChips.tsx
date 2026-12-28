@@ -11,6 +11,7 @@ import { UpNextIcon, WishIcon } from "@/components/ui/icons";
 import { TagOffer } from "@/components/ui/TagOffer";
 import { TagButton, TagChip } from "@/components/ui/Tags";
 import { loadTagField, tagField } from "@/components/ui/tag-field-load";
+import { cn } from "@/lib/cn";
 import { useForLine, useOtherPerson } from "@/lib/for-whom";
 import { addTag, dismissTag, removeTag, useWithPutAway } from "@/lib/item-tags";
 import { type ItemView, useBuilds, useIdeas } from "@/lib/items";
@@ -57,11 +58,11 @@ export function IdeaTitleChips({ item, forWhom, setForWhom, readOnly }: IdeaTitl
   const { items: builds } = useBuilds();
   // A quiet one's words line up with the title where it starts a line; a dashed or filled chip's edge does.
   const quiet = (selected: boolean) => (selected ? undefined : "md:-ml-2.5");
-  const addButton = (className = "md:-ml-2.5") =>
+  const addButton = () =>
     !locked &&
     !tagging && (
       <TagButton
-        className={className}
+        className="-mx-2.5"
         onPointerEnter={loadTagField}
         onFocus={loadTagField}
         onClick={() => {
@@ -129,19 +130,19 @@ export function IdeaTitleChips({ item, forWhom, setForWhom, readOnly }: IdeaTitl
       {/* The idea's tags and the offers after them, a quiet line of their own like the "for" line, so they never push the
         row's actions out of view on a phone (where "+ Tag" ends it); taking an offer makes it the tag where it stood. */}
       {early && (
-        <div className="flex flex-wrap items-center gap-2 md:max-lg:gap-x-3.5">
+        <div className="flex flex-wrap items-center gap-2 max-lg:gap-x-3.5">
           {early}
           {!isWide && addButton()}
           {late}
         </div>
       )}
-      {/* On a phone pulled left as a whole, so the quiet toggles' words line up with the title (from md each quiet one is,
-        as the row wraps there); the row runs to the screen's edge on phones.
+      {/* On a phone pulled left as a whole while a quiet toggle leads it, so its words line up with the title (from md each
+        quiet one is, as the row wraps there; a filled or dashed chip's edge lines up as it is); the row runs to the screen's edge on phones.
         There the row (a scroller, which clips) is as tall as the chips' 44 px tap areas, its padding cancelled by margins. */}
-      <div className="max-md:-ml-2.5">
+      <div className={cn(!item.archivedAt && item.upNext === null && "max-md:-ml-2.5")}>
         <ChipRow
           label="About this idea"
-          className="items-center max-md:-my-2 max-md:py-2 md:gap-x-3.5 md:gap-y-2 md:py-0"
+          className="items-center max-md:-my-2 max-md:py-2 max-md:pr-2.5 md:gap-x-3.5 md:gap-y-2 md:py-0"
         >
           {!item.archivedAt && (
             <ToggleChip
@@ -189,7 +190,7 @@ export function IdeaTitleChips({ item, forWhom, setForWhom, readOnly }: IdeaTitl
         overlap). */}
       {!early && !isWide && (!locked || late) && (
         <div className="flex flex-wrap items-center gap-2 pt-2">
-          {addButton("-ml-2.5")}
+          {addButton()}
           {late}
         </div>
       )}
