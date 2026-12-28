@@ -24,7 +24,7 @@ import { ClaudeLine } from "@/components/ui/ClaudeLine";
 import { ConfirmDelete } from "@/components/ui/ConfirmDelete";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { TextArea } from "@/components/ui/Field";
-import { HeldPlace } from "@/components/ui/HeldPlace";
+import { HeldPlace, useKeepHeight } from "@/components/ui/HeldPlace";
 import {
   ArchiveIcon,
   BuildsIcon,
@@ -53,7 +53,6 @@ import { useCaptureHere } from "@/lib/capture";
 import { cn } from "@/lib/cn";
 import { useDocumentTitle } from "@/lib/document-title";
 import { announceDraft } from "@/lib/drafts";
-import { useKeepHeight } from "@/lib/held-height";
 import { ariaShortcuts, shortcutCaps, useHotkeys } from "@/lib/hotkeys";
 import { useItemFields } from "@/lib/item-fields";
 import { useReplayItemFiles } from "@/lib/item-file-store";

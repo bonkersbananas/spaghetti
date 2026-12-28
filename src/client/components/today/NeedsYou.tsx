@@ -1,7 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { lazy, Suspense } from "react";
-import { HeldPlace } from "@/components/ui/HeldPlace";
-import { useKeepHeight } from "@/lib/held-height";
+import { HeldPlace, useKeepHeight } from "@/components/ui/HeldPlace";
 import { unreadQuery } from "@/lib/unread-comments";
 
 const UpkeepLine = lazy(() => import("./UpkeepLine"));

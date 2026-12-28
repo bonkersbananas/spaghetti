@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { RemainingMeter } from "@/components/ui/RemainingMeter";
 import { Section } from "@/components/ui/Section";
 import { SpoolDisc } from "@/components/ui/SpoolDisc";
-import { useSettlingHeight } from "@/lib/held-height";
+import { useSettlingHeight } from "@/lib/settling-height";
 import { useIdle } from "@/lib/use-idle";
 
 const DryMentionView = lazy(() => import("./DryMention"));
