@@ -183,7 +183,7 @@ async function measure(browser: Browser, screen: string, width: number, visit: V
       await page.goto("about:blank");
       if (visit === "news") await somethingNew(width);
       // Past what counts as fresh.
-      await context.clock.setFixedTime(SEED_NOW + 20 * 60_000);
+      await context.clock.setFixedTime(SEED_NOW + 40 * 60_000);
     }
     const client = await context.newCDPSession(page);
     await client.send("Network.enable");
@@ -235,7 +235,8 @@ async function signedIn(browser: Browser, width: number, offer: boolean, user = 
     colorScheme: "light",
     serviceWorkers: "block",
   });
-  await context.clock.setFixedTime(SEED_NOW);
+  // Past the whole days the seed counts in, so nothing in it turns a day older between two visits.
+  await context.clock.setFixedTime(SEED_NOW + 20 * 60_000);
   // The story's card opens above the page once, and is gone after January 6, 2027: put away, so it hides nothing else.
   await context.addInitScript(() => localStorage.setItem("sg-wrapped", "away"));
   const headers = { Origin: server.url };

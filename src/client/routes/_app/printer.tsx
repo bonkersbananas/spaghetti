@@ -20,7 +20,7 @@ import { SaveStatus } from "@/components/ui/SaveStatus";
 import { Section } from "@/components/ui/Section";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { useKeepHeight } from "@/lib/held-height";
+import { heldHeight, useKeepHeight } from "@/lib/held-height";
 import { printerQuery } from "@/lib/pantry-queries";
 import { loadSlot, savePrinterSetup } from "@/lib/pantry-slots";
 import { useReadOnly } from "@/lib/read-only";
@@ -141,6 +141,7 @@ function Setup({ initial }: { initial: PrinterSetup }) {
     dryingDays: value.dryingDays,
   };
   const keepBed = useKeepHeight("printer-bed");
+  const keepLow = useKeepHeight("printer-low");
   const [adding, setAdding] = useState<string | null>(null);
   const idle = useIdle();
   const [dryingOpen, setDryingOpen] = useState(false);
@@ -243,9 +244,12 @@ function Setup({ initial }: { initial: PrinterSetup }) {
           under the bays. Never reordered with CSS `order`: Tab follows the page's order, so Upkeep first on screen
           and last in the DOM sent the keyboard past it into the list below. */}
       <div className="flex flex-col gap-12 max-xl:contents md:gap-16">
-        <div className="empty:hidden">
-          <Suspense fallback={null}>
-            <LowUnderBays />
+        {/* Held as tall as last time while its code comes, so the chores under it stay put; with none low there is no gap. */}
+        <div className="empty:hidden has-[>:empty]:hidden">
+          <Suspense fallback={heldHeight("printer-low") ? <HeldPlace name="printer-low" className="" /> : null}>
+            <div ref={keepLow}>
+              <LowUnderBays />
+            </div>
           </Suspense>
         </div>
         <div>

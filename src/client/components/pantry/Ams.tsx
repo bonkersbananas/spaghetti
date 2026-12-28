@@ -3,14 +3,14 @@ import type { UnknownTray } from "@shared/bridge";
 import { amsUnitLetters, EXTERNAL_SLOT, softSlashes, spoolName, unitSlots } from "@shared/spools";
 import { daysAgo } from "@shared/time";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { type DragEvent, type ReactNode, useEffect, useState } from "react";
+import { type DragEvent, type ReactNode, useState } from "react";
 import { DryIt } from "@/components/pantry/DryIt";
 import { DriedIcon, PlusIcon } from "@/components/ui/icons";
 import { MetaList } from "@/components/ui/MetaList";
 import { RemainingMeter } from "@/components/ui/RemainingMeter";
 import { SpoolDisc } from "@/components/ui/SpoolDisc";
 import { cn } from "@/lib/cn";
-import { heldHeight, useKeepHeight } from "@/lib/held-height";
+import { useSettlingHeight } from "@/lib/held-height";
 import { printerQuery, spoolsQuery } from "@/lib/pantry-queries";
 import { loadSlot } from "@/lib/pantry-slots";
 import { preloaded } from "@/lib/preloaded";
@@ -256,15 +256,8 @@ function QuietExternal({ onOpen, onDropSpool, readOnly }: Pick<SlotProps, "onOpe
  * then the bays are at least as tall as this device drew them last: the meters sit at their foot, and nothing moves.
  */
 function Bays({ name, children }: { name: string; children: ReactNode }) {
-  const keep = useKeepHeight(name);
-  const [held, setHeld] = useState(() => heldHeight(name));
-  useEffect(() => {
-    // Let go once it has come: the bays then follow what is loaded.
-    const timer = setTimeout(() => setHeld(undefined), 5000);
-    return () => clearTimeout(timer);
-  }, []);
   return (
-    <div ref={keep} style={{ minHeight: held }} className="grid grid-cols-4 gap-2 md:gap-3">
+    <div {...useSettlingHeight(name)} className="grid grid-cols-4 gap-2 md:gap-3">
       {children}
     </div>
   );
