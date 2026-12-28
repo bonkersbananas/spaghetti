@@ -226,3 +226,24 @@ it("keeps words that are sent again after a save that failed, on the page and in
     expect(copy?.attempts[0]?.note).toBe("New");
   }
 });
+
+it("lets the other phone take off a photo that was saved while a note's save has no answer", async () => {
+  db.set("a", idea("a"));
+  show(items.itemQuery("a"));
+  show(items.ideasQuery);
+  const { outbox }: Any = await lib("outbox");
+  outbox.resume = async () => undefined;
+  items.connectOutbox(client);
+  serve = () => ({ json: {}, after: 120_000 });
+  void items.saveItemChanges(client, "a", { note: "Mine" });
+  await wait(1000);
+  const photo = { id: "p", itemId: "a", attemptId: null, position: 0, createdAt: 1 } as unknown as Photo;
+  outbox.handlers.photoSaved(photo);
+  await wait(1000);
+  expect(shown("a")?.photos).toHaveLength(1);
+  // The server has neither: the note isn't saved yet, and the photo was taken off again.
+  void client.invalidateQueries();
+  await wait(1000);
+  for (const copy of [shown("a"), client.getQueryData<Item[]>(IDEAS)?.[0]])
+    expect(copy).toMatchObject({ note: "Mine", photos: [] });
+});

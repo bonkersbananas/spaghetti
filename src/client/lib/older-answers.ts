@@ -78,11 +78,14 @@ function put(before: unknown, after: unknown, theirs: unknown): unknown {
 /** An item was changed in the caches here, or came (no `before`) or went (no `after`). */
 export function changedHere(id: string, after: Item | null, before?: Item) {
   if (before && same(before, after)) return;
-  // Until its own write starts it may wait for one that is on its way.
+  // Until its own write starts it may wait for that of an older change of the same field or row (or of the same turn:
+  // the item's other copy): one that would undo this one if it were put over it.
   const writes = new Set<symbol>();
   for (const change of changes) {
     if (change.id !== id) continue;
-    for (const write of change.writes) writes.add(write);
+    const over = change.before && change.after && after && put(change.before, change.after, after);
+    if (change.fresh || !before || !after || (over && !same(over, after)))
+      for (const write of change.writes) writes.add(write);
     // The older one no longer says what this one does, whichever is saved first.
     if (!before || !after) change.after = undefined;
     else {
