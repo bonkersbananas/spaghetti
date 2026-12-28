@@ -322,7 +322,7 @@ describe("attempts", () => {
       printedAt: minutesAgo(5),
       settings: { bedTemperature: 65, brim: true },
     });
-    expect(second.changes.map((change) => change.text)).toEqual(["added a brim", "bed 60 → 65 °C"]);
+    expect(second.changes.map((change) => change.text)).toEqual(["added a brim", "bed 60 → 65\u00A0°C"]);
 
     const item = await getItem(build.id);
     expect(item.attempts.map((attempt) => attempt.id)).toEqual([first.id, second.id]);
@@ -396,7 +396,7 @@ describe("attempts", () => {
     expect(item.attempts.map((attempt) => attempt.id)).toEqual([first.id, last.id]);
     expect(item.photos.map((photo) => photo.id)).toEqual([own]);
     // The comparison skips the deleted attempt.
-    expect(item.attempts[1]?.changes.map((change) => change.text)).toEqual(["bed 60 → 70 °C"]);
+    expect(item.attempts[1]?.changes.map((change) => change.text)).toEqual(["bed 60 → 70\u00A0°C"]);
     // Its photos can't be uploaded again meanwhile, and its id can't be reused.
     expect((await uploadPhoto(build.id, crypto.randomUUID(), cookie, { attemptId: middle.id })).status).toBe(404);
     expect((await postAttempt(build.id, { id: middle.id })).status).toBe(409);
@@ -404,7 +404,7 @@ describe("attempts", () => {
     const restored = await request(`/api/attempts/${middle.id}/restore`, { method: "POST", cookie });
     expect(restored.status).toBe(200);
     expect((await restored.json<AttemptResponse>()).attempt.changes.map((change) => change.text)).toEqual([
-      "bed 60 → 65 °C",
+      "bed 60 → 65\u00A0°C",
     ]);
     item = await getItem(build.id);
     expect(item.attempts.map((attempt) => attempt.id)).toEqual([first.id, middle.id, last.id]);

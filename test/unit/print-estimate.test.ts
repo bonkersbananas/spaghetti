@@ -14,7 +14,7 @@ describe("printEstimate", () => {
     const estimate = printEstimate({ files: [file(240)] });
     expect(estimate).toEqual({ minutes: 240, from: false, source: "files" });
     expect(estimateWords(estimate as NonNullable<typeof estimate>)).toBe("~4h");
-    expect(estimateLabel(estimate as NonNullable<typeof estimate>)).toBe("Prints in about 4 h");
+    expect(estimateLabel(estimate as NonNullable<typeof estimate>)).toBe("Prints in about 4\u00A0h");
   });
 
   it("is that estimate when the files agree, and 'from' the shortest when they differ; never a total", () => {
@@ -22,7 +22,7 @@ describe("printEstimate", () => {
     const differ = printEstimate({ files: [file(190), file(70), file()] });
     expect(differ).toEqual({ minutes: 70, from: true, source: "files" });
     expect(estimateWords(differ as NonNullable<typeof differ>)).toBe("~1h+");
-    expect(estimateLabel(differ as NonNullable<typeof differ>)).toBe("Prints in 1 h 10 min or more");
+    expect(estimateLabel(differ as NonNullable<typeof differ>)).toBe("Prints in 1\u00A0h 10\u00A0min or more");
   });
 });
 
@@ -33,7 +33,7 @@ describe("printEstimate with MakerWorld's prediction", () => {
     const estimate = printEstimate({ files: [], modelTime });
     expect(estimate).toEqual({ minutes: 210, from: false, source: "makerworld" });
     expect(estimateWords(estimate as NonNullable<typeof estimate>)).toBe("~4h");
-    expect(estimateLabel(estimate as NonNullable<typeof estimate>)).toBe("Prints in about 3 h 30 min");
+    expect(estimateLabel(estimate as NonNullable<typeof estimate>)).toBe("Prints in about 3\u00A0h 30\u00A0min");
     expect(printEstimate({ files: [file()], modelTime })?.source).toBe("makerworld");
   });
 

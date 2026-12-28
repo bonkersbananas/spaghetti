@@ -38,7 +38,7 @@ interface PlatePickerProps {
 export const plateLabel = (plate: Pick<PlateOption, "index" | "name">) => plate.name || `Plate ${plate.index}`;
 
 /** "96 mm tall", "58 mm tall": whole millimetres, as "Lay it down" says a height. */
-export const plateHeight = (mm: number) => `${Math.round(mm)} mm tall`;
+export const plateHeight = (mm: number) => `${Math.round(mm)}\u00A0mm tall`;
 
 /** What a plate is, in pieces for a `MetaList`: "Plate 2 of 3", "96 mm tall". */
 export function plateParts(plates: readonly PlateOption[], value: number): string[] {

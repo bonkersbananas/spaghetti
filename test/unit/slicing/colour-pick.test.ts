@@ -145,7 +145,7 @@ describe("a colour pick and the slice made with it", () => {
     const black = { from: "f2", filament: { material: "PLA", colorHex: "#1d1d1f", colorName: "Black" } };
     expect(changeWords(before, slicingFor({ colours: [jade] }, before))).toBe("Jade white");
     expect(changeWords(before, slicingFor({ colours: [jade, black] }, before))).toBe(
-      "the colours printed in other filaments",
+      "the colors printed in other filaments",
     );
     const had = slicingFor({ colours: [jade] }, before);
     expect(changeWords(had, slicingFor({ colours: [] }, had))).toBe("the nearest spools");

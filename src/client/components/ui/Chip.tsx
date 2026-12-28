@@ -19,13 +19,17 @@ const suggestedTones: Record<ChipTone, string> = {
   semolina: "border border-dashed border-semolina/70 text-semolina-ink",
 };
 
-const base = "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-pill px-2.5 text-small font-semibold md:h-6";
+const shape = "inline-flex shrink-0 items-center gap-1.5 rounded-pill font-semibold";
+const base = `${shape} h-7 px-2.5 text-small md:h-6`;
+const small = `${shape} h-5 px-1.5 text-caption md:h-6 md:px-2.5 md:text-small`;
 
 interface ChipProps {
   tone?: ChipTone;
   icon?: Icon;
   /** Outlined instead of filled: a suggestion, not yet anyone's choice. */
   suggested?: boolean;
+  /** Smaller on a phone, for the corner of a small tile (a spool's slot beside its disc); the usual size from `md`. */
+  corner?: boolean;
   /** Drawn over a photo: the neutral tone is dark glass (veil) like every badge over a photo, since its 6 % tint would let the picture through. */
   onPhoto?: boolean;
   children: ReactNode;
@@ -33,11 +37,19 @@ interface ChipProps {
 }
 
 /** A label: status, material, tag. Static; for filters use ToggleChip. */
-export function Chip({ tone = "neutral", icon: IconComponent, suggested, onPhoto, children, className }: ChipProps) {
+export function Chip({
+  tone = "neutral",
+  icon: IconComponent,
+  suggested,
+  corner,
+  onPhoto,
+  children,
+  className,
+}: ChipProps) {
   return (
     <span
       className={cn(
-        base,
+        corner ? small : base,
         suggested
           ? suggestedTones[tone]
           : onPhoto && tone === "neutral"

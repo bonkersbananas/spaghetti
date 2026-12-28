@@ -191,7 +191,7 @@ describe("not enough for this print", () => {
     );
     expect(found).toHaveLength(1);
     expect(notEnoughText(found[0] as (typeof found)[number])).toBe(
-      "Sunflower yellow has about 40 g left; this plate needs 66 g.",
+      "Sunflower yellow has about 40\u00A0g left; this plate needs 66\u00A0g.",
     );
   });
 

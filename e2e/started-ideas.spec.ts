@@ -116,7 +116,7 @@ test("a build that began as an idea goes back to Ideas from its header, and Undo
   await page.getByRole("button", { name: "Back to Ideas", exact: true }).click();
   tapped.resolve();
   await expect(page.getByText("Back in Ideas", { exact: true })).toBeVisible();
-  await expect(page.getByText("Flexi hummingbird is back in Ideas")).toBeVisible();
+  await expect(page.getByText("Flexi hummingbird", { exact: true })).toBeVisible();
   await expect.poll(async () => (await getItem(page, id)).stage).toBe("idea");
   expect((await getItem(page, id)).attempts).toHaveLength(0);
 

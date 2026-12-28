@@ -91,7 +91,7 @@ export function LabelFacts({ value, onChange, mark }: LabelFactsProps) {
               selected={value.diameterMm === mm}
               onClick={() => onChange({ diameterMm: value.diameterMm === mm ? null : mm })}
             >
-              {mm} mm
+              {mm}&nbsp;mm
             </ToggleChip>
           ))}
         </div>

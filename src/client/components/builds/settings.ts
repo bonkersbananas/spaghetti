@@ -34,20 +34,20 @@ export function summarizeSettings(settings: AttemptSettings): string[] {
   if (settings.processPreset) parts.push(shortPreset(settings.processPreset));
   // "0.20mm Standard" already says the layer height.
   const layer = settings.layerHeight === undefined ? undefined : decimals(settings.layerHeight, 2);
-  if (layer && !settings.processPreset?.startsWith(`${layer}mm`)) parts.push(`${layer} mm`);
+  if (layer && !settings.processPreset?.startsWith(`${layer}mm`)) parts.push(`${layer}\u00A0mm`);
   if (settings.infillDensity !== undefined) parts.push(`${settings.infillDensity}% infill`);
   if (settings.wallLoops !== undefined)
     parts.push(`${settings.wallLoops} ${settings.wallLoops === 1 ? "wall" : "walls"}`);
   if (settings.bedType) parts.push(plateName(settings.bedType));
   if (settings.nozzle === "auxiliary") parts.push("aux nozzle");
   if (settings.nozzleDiameter !== undefined && settings.nozzleDiameter !== 0.4) {
-    parts.push(`${settings.nozzleDiameter} mm nozzle`);
+    parts.push(`${settings.nozzleDiameter}\u00A0mm nozzle`);
   }
   if (settings.supportEnabled) parts.push(settings.supportType === "tree" ? "tree supports" : "supports");
   if (settings.brim) parts.push("brim");
-  if (settings.nozzleTemperature !== undefined) parts.push(`nozzle ${settings.nozzleTemperature} °C`);
-  if (settings.bedTemperature !== undefined) parts.push(`bed ${settings.bedTemperature} °C`);
-  if (settings.chamberTemperature !== undefined) parts.push(`chamber ${settings.chamberTemperature} °C`);
+  if (settings.nozzleTemperature !== undefined) parts.push(`nozzle ${settings.nozzleTemperature}\u00A0°C`);
+  if (settings.bedTemperature !== undefined) parts.push(`bed ${settings.bedTemperature}\u00A0°C`);
+  if (settings.chamberTemperature !== undefined) parts.push(`chamber ${settings.chamberTemperature}\u00A0°C`);
   if (settings.filamentDried) parts.push("dried");
   return parts;
 }
@@ -76,7 +76,7 @@ export function summarizeResults(settings: AttemptSettings): string[] {
   } else if (settings.estimatedMinutes !== undefined && settings.actualMinutes === undefined) {
     parts.push(`est. ${formatMinutes(settings.estimatedMinutes)}`);
   }
-  if (settings.weightGrams !== undefined) parts.push(`${settings.weightGrams} g`);
+  if (settings.weightGrams !== undefined) parts.push(`${settings.weightGrams}\u00A0g`);
   return parts;
 }
 

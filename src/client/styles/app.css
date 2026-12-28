@@ -522,16 +522,34 @@ ol[data-sonner-toaster] {
 [data-just-added] > a {
   animation: sg-just-added 2.4s var(--sg-ease-out, ease-out) both;
 }
+/* A semolina chip on the marked row (a spool's slot) would melt into the wash: it stands on cream until that settles. */
+@keyframes sg-on-just-added {
+  0%,
+  55% {
+    background-color: var(--sg-cream);
+  }
+}
+[data-just-added] .on-just-added {
+  animation: sg-on-just-added 2.4s var(--sg-ease-out, ease-out) both;
+}
 [data-just-added="still"] > a {
   animation: none;
   background-color: var(--sg-semolina-soft);
   box-shadow: 0 0 0 3px var(--sg-semolina);
+}
+[data-just-added="still"] .on-just-added {
+  animation: none;
+  background-color: var(--sg-cream);
 }
 @media (prefers-reduced-motion: reduce) {
   [data-just-added] > a {
     animation: none;
     background-color: var(--sg-semolina-soft);
     box-shadow: 0 0 0 3px var(--sg-semolina);
+  }
+  [data-just-added] .on-just-added {
+    animation: none;
+    background-color: var(--sg-cream);
   }
 }
 

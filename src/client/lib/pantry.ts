@@ -299,7 +299,7 @@ export async function weighSpool(
     couldnt(error, "Couldn't save the weighing", "It's back the way it was.");
     return;
   }
-  toast.undo(`Weighed: about ${left} g`, {
+  toast.undo(`Weighed: about ${left}\u00A0g`, {
     description: [spool.colorName, spool.material].filter(Boolean).join(" "),
     onUndo: async () => {
       restoreWeight(queryClient, spool);

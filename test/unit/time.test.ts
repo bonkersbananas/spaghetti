@@ -8,8 +8,8 @@ describe("daysAgo", () => {
   it("says today within a day, then counts whole days", () => {
     expect(daysAgo(now, now)).toBe("today");
     expect(daysAgo(now - 23 * 60 * 60_000, now)).toBe("today");
-    expect(daysAgo(now - DAY, now)).toBe("1 d ago");
-    expect(daysAgo(now - 12.9 * DAY, now)).toBe("12 d ago");
+    expect(daysAgo(now - DAY, now)).toBe("1\u00A0d ago");
+    expect(daysAgo(now - 12.9 * DAY, now)).toBe("12\u00A0d ago");
   });
 
   it("never reads negative if the clocks disagree", () => {

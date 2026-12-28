@@ -13,6 +13,7 @@ import { MetaList } from "@/components/ui/MetaList";
 import { SpoolDisc } from "@/components/ui/SpoolDisc";
 import { StandInPalette } from "@/components/ui/StandInPalette";
 import { Swatch } from "@/components/ui/Swatch";
+import { centreInRow } from "@/lib/centre-in-row";
 import { cn } from "@/lib/cn";
 import { duration, ease, scrollBehavior } from "@/lib/motion";
 
@@ -126,7 +127,7 @@ export function ColourMatches({
         ))}
       </span>
       <span>
-        {colours.length} {projectRows ? (colours.length === 1 ? "filament" : "filaments") : "colours"} on{" "}
+        {colours.length} {projectRows ? (colours.length === 1 ? "filament" : "filaments") : "colors"} on{" "}
         {filaments.size} {filaments.size === 1 ? "spool" : "spools"}
         {shared ? ` · ${shared} shared` : ""}
         {standIns ? ` · ${standIns} not in the Pantry yet` : ""}
@@ -202,14 +203,14 @@ export function ColourMatches({
           // The rows open below the fold of a sheet: bring them into view.
           if (next) setTimeout(() => box.current?.scrollIntoView({ block: "start", behavior: scrollBehavior() }), 250);
         }}
-        title="Colours"
+        title="Colors"
         icon={PaletteIcon}
         summary={summary}
       >
         <p className="text-small text-ink-soft mb-2 text-pretty">
           {projectRows
             ? "Each filament of the project, and the spool that prints it."
-            : "Each colour in the model, and the spool that prints it."}
+            : "Each color in the model, and the spool that prints it."}
         </p>
         <ul className={wide ? "grid grid-cols-2 gap-x-6 gap-y-0" : "flex flex-col"}>
           {colours.map((colour, index) => {
@@ -317,15 +318,7 @@ function Picker({
   const box = useRef<HTMLDivElement>(null);
   // The picked tile is in view when the row opens, though the row of tiles scrolls sideways.
   useEffect(() => {
-    const picked = box.current?.querySelector<HTMLElement>("input:checked")?.parentElement;
-    // Only the row of tiles scrolls: scrollIntoView would also push the sheet's own clipped content sideways (WebKit at
-    // 375 px cut the first letters off every line).
-    const row = picked?.parentElement;
-    if (!picked || !row) return;
-    const at = picked.getBoundingClientRect();
-    const in_ = row.getBoundingClientRect();
-    const left = row.scrollLeft + (at.left - in_.left) - (row.clientWidth - at.width) / 2;
-    row.scrollTo({ left: Math.max(0, left), behavior: scrollBehavior() });
+    centreInRow(box.current?.querySelector<HTMLElement>("input:checked")?.parentElement);
   }, []);
   const filament = colour.filament;
   // A stand-in in a colour of its own, not the model's: the palette is open under the tiles.
@@ -347,7 +340,7 @@ function Picker({
           },
           {
             value: ANY,
-            label: custom ? (filament.colorName ?? "Your colour") : "Any colour…",
+            label: custom ? (filament.colorName ?? "Your color") : "Any color…",
             detail: "Not in the Pantry",
             glyph: custom ? (
               <SpoolDisc color={filament.colorHex} size="md" empty />
@@ -367,7 +360,7 @@ function Picker({
             {!colour.inPantry
               ? custom
                 ? "a stand-in to try, not in the Pantry"
-                : "a stand-in in the model's colour, not in the Pantry yet"
+                : "a stand-in in the model's color, not in the Pantry yet"
               : `${spool?.slot ? `loaded ${slotPlace(spool.slot)}` : "on the shelf"}${colour.chosen ? "" : " · the nearest in the Pantry"}`}
           </>
         }
@@ -380,7 +373,7 @@ function Picker({
       {palette && (
         <StandInPalette
           value={custom ? filament.colorHex : undefined}
-          label={`A colour for ${nameOf(colour)}`}
+          label={`A color for ${nameOf(colour)}`}
           onPick={onColour}
         />
       )}

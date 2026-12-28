@@ -159,8 +159,8 @@ describe("gentle printer checks", () => {
 
   it("notes temperatures past the printer's limits", () => {
     expect(texts({ nozzleTemperature: 320, bedTemperature: 130 })).toEqual([
-      "nozzleTemperature: The X2D's nozzles top out at 300 °C.",
-      "bedTemperature: The bed tops out at 120 °C.",
+      "nozzleTemperature: The X2D's nozzles top out at 300\u00A0°C.",
+      "bedTemperature: The bed tops out at 120\u00A0°C.",
     ]);
     expect(texts({ nozzleTemperature: 300, bedTemperature: 120 })).toEqual([]);
   });
@@ -191,7 +191,7 @@ describe("gentle printer checks", () => {
       nozzles: { main: { diameter: 0.6, hardened: false }, auxiliary: { diameter: 0.4, hardened: true } },
     };
     expect(texts({ filaments: [{ type: "PLA-CF" }], nozzleDiameter: 0.4 }, soft)).toEqual([
-      "nozzleDiameter: The main nozzle fitted is 0.6 mm.",
+      "nozzleDiameter: The main nozzle fitted is 0.6\u00A0mm.",
       "filament0: PLA-CF wears a nozzle that isn't hardened.",
     ]);
     expect(texts({ nozzle: "auxiliary", filaments: [{ type: "PLA-CF" }], nozzleDiameter: 0.4 }, soft)).toEqual([]);
@@ -238,7 +238,7 @@ describe("the Printer page's bridge line", () => {
     unknownTrays: [],
     ...over,
   });
-  const since = (time: number) => (now - time > 600_000 ? "2 h ago" : "5 min ago");
+  const since = (time: number) => (now - time > 600_000 ? "2\u00A0h ago" : "5\u00A0min ago");
 
   it("says not set up, connected, no printer, or when it was last heard", () => {
     expect(bridgeLine(null, now, since)).toEqual({ state: "none", text: "No printer bridge set up." });
@@ -253,7 +253,7 @@ describe("the Printer page's bridge line", () => {
     expect(bridgeLine(status({ printerState: "offline", problems: [camera] }), now, since).state).toBe("no-printer");
     expect(bridgeLine(status({ lastSeenAt: now - 7_200_000 }), now, since)).toEqual({
       state: "quiet",
-      text: "Printer bridge last heard 2 h ago.",
+      text: "Printer bridge last heard 2\u00A0h ago.",
     });
   });
 });

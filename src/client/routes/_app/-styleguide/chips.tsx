@@ -56,6 +56,10 @@ export function ChipSection() {
           </Chip>
           <Chip icon={Icons.LayersIcon}>0.2 mm</Chip>
           <Chip icon={Icons.TemperatureIcon}>220 °C</Chip>
+          {/* In a small tile's corner: smaller on a phone. */}
+          <Chip corner tone="semolina" className="tabular self-center">
+            A1
+          </Chip>
         </div>
         <div className="flex flex-wrap gap-2">
           {["PLA", "PETG", "TPU", "ABS"].map((m) => (

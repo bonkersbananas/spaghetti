@@ -50,7 +50,7 @@ const ordered: Entered[] = [
       colorHex: null,
       colors: [hex.black, hex.purple],
     }),
-    label: "Anycubic PLA Silk · Black/Purple dual colour",
+    label: "Anycubic PLA Silk · Black/Purple dual color",
     kind: "dual",
     preset: on("Generic PLA Silk"),
     nozzle: [210, 240],
@@ -64,7 +64,7 @@ const ordered: Entered[] = [
       colorHex: null,
       colors: [hex.black, hex.blue],
     }),
-    label: "Anycubic PLA Silk · Black/Blue dual colour",
+    label: "Anycubic PLA Silk · Black/Blue dual color",
     kind: "dual",
     preset: on("Generic PLA Silk"),
     nozzle: [210, 240],
@@ -78,7 +78,7 @@ const ordered: Entered[] = [
       colorHex: null,
       colors: [hex.pink, hex.gold],
     }),
-    label: "Anycubic PLA Silk · Pink/Gold dual colour",
+    label: "Anycubic PLA Silk · Pink/Gold dual color",
     kind: "dual",
     preset: on("Generic PLA Silk"),
     nozzle: [210, 240],
@@ -148,7 +148,7 @@ const ordered: Entered[] = [
       colorHex: null,
       colors: [hex.black, hex.gold, hex.purple],
     }),
-    label: "SUNLU PLA+ Silk · Black/Gold/Purple tri-colour",
+    label: "SUNLU PLA+ Silk · Black/Gold/Purple tri-color",
     kind: "tri",
     preset: on("Generic PLA Silk"),
     nozzle: [205, 235],
@@ -183,10 +183,10 @@ describe("the thirteen first spools", () => {
   });
 
   it("splits a label into a name and what it is, saying how many colours a silk has", () => {
-    expect(spoolName(ordered[0]!.spool)).toEqual({ title: "Black/Purple", detail: "Anycubic PLA Silk · dual colour" });
+    expect(spoolName(ordered[0]!.spool)).toEqual({ title: "Black/Purple", detail: "Anycubic PLA Silk · dual color" });
     expect(spoolName(ordered[9]!.spool)).toEqual({
       title: "Black/Gold/Purple",
-      detail: "SUNLU PLA+ Silk · tri-colour",
+      detail: "SUNLU PLA+ Silk · tri-color",
     });
     expect(spoolName(ordered[5]!.spool)).toEqual({ title: "Forest Green", detail: "Polymaker PolyTerra PLA" });
   });

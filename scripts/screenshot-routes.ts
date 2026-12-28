@@ -1321,7 +1321,7 @@ async function openSliceSettings(page: Page, model = { idea: FUSILLI_IDEA, file:
 
 /** The Colours block opened (it starts folded to one line), and which of its rows: the first, or one with a stand-in. */
 async function openColour(page: Page, settings: Locator, which: "first" | "second" | "stand-in" | "none" = "first") {
-  const summary = settings.getByRole("button", { name: /^Colours/ });
+  const summary = settings.getByRole("button", { name: /^Colors/ });
   await summary.evaluate((button) => button.scrollIntoView({ block: "center", behavior: "instant" }));
   await summary.click({ force: true });
   await page.waitForTimeout(400);
@@ -1355,12 +1355,12 @@ async function settleSliceSettings(page: Page) {
 
 /**
  * A model with parts in several filaments (SPAGHETTI_HOTDOG=the zipper pull's 3MF, whose filaments 1 and 2 are the
- * body and the logo) with filament 1 tried in neon yellow and filament 2 in black from "Any colour…", sliced again.
+ * body and the logo) with filament 1 tried in neon yellow and filament 2 in black from "Any color…", sliced again.
  * Leaves the settings sheet open at the Colours rows, every row folded.
  */
 async function tryNeonAndBlack(page: Page) {
   const settings = await openSliceSettings(page, { idea: HOTDOG_IDEA, file: HOTDOG });
-  await settings.getByText("Colours", { exact: true }).waitFor();
+  await settings.getByText("Colors", { exact: true }).waitFor();
   const tryColour = async (which: "first" | "second", colour: string) => {
     if (which === "first") await openColour(page, settings, "first");
     else {
@@ -1370,7 +1370,7 @@ async function tryNeonAndBlack(page: Page) {
       await row.click({ force: true });
       await page.waitForTimeout(400);
     }
-    await settings.getByText("Any colour…").first().click({ force: true });
+    await settings.getByText("Any color…").first().click({ force: true });
     await settings.locator(`button[role="radio"][aria-label="${colour}"]`).last().click({ force: true });
     await settings.getByText("a stand-in to try").first().waitFor({ timeout: 30_000 });
     await page.waitForTimeout(300);
@@ -6600,7 +6600,7 @@ export const shots: Shot[] = [
     path: "/ideas",
     prepare: async (page) => {
       const settings = await openSliceSettings(page, { idea: HOTDOG_IDEA, file: HOTDOG });
-      await settings.getByText("Colours", { exact: true }).waitFor();
+      await settings.getByText("Colors", { exact: true }).waitFor();
       // On a phone the sheet scrolls to Supports, so Colours is seen where it sits, under the other choices.
       if ((page.viewportSize()?.width ?? 1440) < 768) {
         await settings
@@ -6617,7 +6617,7 @@ export const shots: Shot[] = [
     path: "/ideas",
     prepare: async (page) => {
       const settings = await openSliceSettings(page, { idea: HOTDOG_IDEA, file: HOTDOG });
-      await settings.getByText("Colours", { exact: true }).waitFor();
+      await settings.getByText("Colors", { exact: true }).waitFor();
       await openColour(page, settings, "first");
     },
     beforeShot: settleSliceSettings,
@@ -6629,7 +6629,7 @@ export const shots: Shot[] = [
     path: "/ideas",
     prepare: async (page) => {
       const settings = await openSliceSettings(page, { idea: HOTDOG_IDEA, file: HOTDOG });
-      await settings.getByText("Colours", { exact: true }).waitFor();
+      await settings.getByText("Colors", { exact: true }).waitFor();
       await openColour(page, settings, "second");
     },
     beforeShot: settleSliceSettings,
@@ -6641,7 +6641,7 @@ export const shots: Shot[] = [
     path: "/ideas",
     prepare: async (page) => {
       const settings = await openSliceSettings(page, { idea: HOTDOG_IDEA, file: HOTDOG });
-      await settings.getByText("Colours", { exact: true }).waitFor();
+      await settings.getByText("Colors", { exact: true }).waitFor();
       await openColour(page, settings, "stand-in");
     },
     beforeShot: settleSliceSettings,
@@ -6653,9 +6653,9 @@ export const shots: Shot[] = [
     path: "/ideas",
     prepare: async (page) => {
       const settings = await openSliceSettings(page, { idea: HOTDOG_IDEA, file: HOTDOG });
-      await settings.getByText("Colours", { exact: true }).waitFor();
+      await settings.getByText("Colors", { exact: true }).waitFor();
       await openColour(page, settings, "first");
-      await settings.getByText("Any colour…").first().click({ force: true });
+      await settings.getByText("Any color…").first().click({ force: true });
       await settings.locator('button[role="radio"][aria-label="Neon yellow"]').last().click({ force: true });
       await settings.getByText(/^Slicing with/).waitFor({ timeout: 30_000 });
     },
@@ -6669,7 +6669,7 @@ export const shots: Shot[] = [
     prepare: async (page) => {
       const settings = await tryNeonAndBlack(page);
       await settings
-        .getByRole("button", { name: /^Colours/ })
+        .getByRole("button", { name: /^Colors/ })
         .evaluate((button) => button.scrollIntoView({ block: "center", behavior: "instant" }));
     },
     beforeShot: settleSliceSettings,
@@ -6711,12 +6711,12 @@ export const shots: Shot[] = [
     path: "/ideas",
     prepare: async (page) => {
       const settings = await openSliceSettings(page);
-      const group = settings.getByText("Any colour…");
+      const group = settings.getByText("Any color…");
       await group.click({ force: true });
       await settings.locator('button[role="radio"][aria-label="Neon yellow"]').click({ force: true });
       await settings.getByText("a stand-in to try").first().waitFor({ timeout: 30_000 });
       await settings
-        .getByRole("radiogroup", { name: "Any colour" })
+        .getByRole("radiogroup", { name: "Any color" })
         .evaluate((element) => element.scrollIntoView({ block: "center", behavior: "instant" }));
     },
     beforeShot: settleSliceSettings,
@@ -6728,9 +6728,9 @@ export const shots: Shot[] = [
     path: "/ideas",
     prepare: async (page) => {
       const settings = await openSliceSettings(page, { idea: HOTDOG_IDEA, file: HOTDOG });
-      await settings.getByText("Colours", { exact: true }).waitFor();
+      await settings.getByText("Colors", { exact: true }).waitFor();
       await openColour(page, settings, "first");
-      await settings.getByText("Any colour…").first().click({ force: true });
+      await settings.getByText("Any color…").first().click({ force: true });
       await settings.getByRole("radio", { name: "Neon yellow" }).click({ force: true });
       // The pick is kept: the row says so once the settings have it.
       await settings.getByText("a stand-in to try").first().waitFor({ timeout: 30_000 });
@@ -6751,13 +6751,13 @@ export const shots: Shot[] = [
     cleanup: removeModelItems,
   },
   {
-    // The same, on "Model's colours": the picture as the file has them.
+    // The same, on "Model's colors": the picture as the file has them.
     name: "idea-model-colours-original",
     path: "/ideas",
     prepare: async (page) => {
       await ideaWithModel(page, HOTDOG_IDEA, HOTDOG, /Sliced by/);
       await sliceSaved(page);
-      await page.getByRole("radio", { name: "Model's colours" }).click();
+      await page.getByRole("radio", { name: "Model's colors" }).click();
       await page.waitForFunction(() =>
         Array.from(document.querySelectorAll("figure img")).every((img) => (img as HTMLImageElement).complete),
       );
@@ -6770,7 +6770,7 @@ export const shots: Shot[] = [
     path: "/ideas",
     prepare: async (page) => {
       const settings = await openSliceSettings(page, { idea: HOTDOG_IDEA, file: HOTDOG });
-      await settings.getByText("Colours", { exact: true }).waitFor();
+      await settings.getByText("Colors", { exact: true }).waitFor();
       await openColour(page, settings, "none");
     },
     beforeShot: settleSliceSettings,
@@ -6782,7 +6782,7 @@ export const shots: Shot[] = [
     path: "/ideas",
     prepare: async (page) => {
       const settings = await openSliceSettings(page, { idea: PLAQUE_IDEA, file: PLAQUE });
-      await settings.getByText("Colours", { exact: true }).waitFor();
+      await settings.getByText("Colors", { exact: true }).waitFor();
       await openColour(page, settings, "none");
     },
     beforeShot: settleSliceSettings,
@@ -6805,7 +6805,7 @@ export const shots: Shot[] = [
     path: "/ideas",
     prepare: async (page) => {
       const settings = await openSliceSettings(page, { idea: HOTDOG_IDEA, file: HOTDOG });
-      await settings.getByText("Colours", { exact: true }).waitFor();
+      await settings.getByText("Colors", { exact: true }).waitFor();
       await openColour(page, settings, "none");
       const row = settings.locator("li button[aria-expanded]").nth(1);
       await row.evaluate((button) => button.scrollIntoView({ block: "center", behavior: "instant" }));
@@ -7312,7 +7312,7 @@ export const shots: Shot[] = [
     },
   },
   {
-    // The same, on "Model's colours": the toolpaths and the legend in the colours the file has.
+    // The same, on "Model's colors": the toolpaths and the legend in the colours the file has.
     name: "idea-model-colours-3d-original",
     path: "/ideas",
     prepare: async (page) => {
@@ -7321,7 +7321,7 @@ export const shots: Shot[] = [
       await files.getByRole("button", { name: `See ${HOTDOG.name} in 3D` }).click();
       const viewer = page.getByRole("dialog", { name: "3D view" });
       await viewer.locator("[data-viewer=ready]").waitFor({ timeout: 60_000 });
-      await viewer.getByRole("radio", { name: "Model's colours" }).click();
+      await viewer.getByRole("radio", { name: "Model's colors" }).click();
     },
     beforeShot: async (page) => {
       await page.waitForTimeout(600);
@@ -8530,7 +8530,7 @@ export const shots: Shot[] = [
     cleanup: dropAttemptDraft,
   },
   {
-    // Settings open on a filament from the pantry: one ✕ (remove) and its Change; "Type it in instead" is behind Change.
+    // Settings open on a filament from the pantry: one ✕ (remove) and its Change; "Not from the Pantry" is behind Change.
     name: "attempt-settings-filament",
     path: `/builds/${SEED_IDS.desiccantHook}`,
     prepare: async (page) => {
@@ -8549,7 +8549,7 @@ export const shots: Shot[] = [
       await sheet.getByRole("button", { name: /Change spool for filament 1/ }).click();
       await page.waitForTimeout(600);
       await sheet
-        .getByRole("button", { name: /Type it in instead/ })
+        .getByRole("button", { name: /Not from the Pantry/ })
         .evaluate((element) => element.scrollIntoView({ block: "center", behavior: "instant" }));
       await page.waitForTimeout(400);
     },
@@ -9869,7 +9869,7 @@ export const shots: Shot[] = [
       const sheet = page.getByRole("dialog", { name: "New spool" });
       await sheet.waitFor();
       await sheet.getByRole("radio", { name: "Three" }).click({ force: true });
-      await sheet.getByRole("radiogroup", { name: "Colour to change" }).scrollIntoViewIfNeeded();
+      await sheet.getByRole("radiogroup", { name: "Color to change" }).scrollIntoViewIfNeeded();
       await page.waitForTimeout(400);
     },
     cleanup: async (page) => {
