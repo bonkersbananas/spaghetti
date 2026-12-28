@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
+import { holdAnswer } from "./fixtures/answer-lost";
 import { clearIdeas, signIn } from "./helpers";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -24,6 +25,7 @@ test.beforeEach(async ({ page }) => {
   await clearIdeas(page);
 });
 test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: "ignoreErrors" });
   await clearIdeas(page);
 });
 
@@ -46,6 +48,61 @@ test("offers a tag the idea's words name: one tap takes it, the cross puts it aw
   await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("Jar lid");
   await expect(page.getByRole("button", { name: "Add tag Kitchen, suggested" })).toHaveCount(0);
   expect(await tagsOnServer(page, lid)).toEqual([]);
+});
+
+/** The ideas open on this phone, its feed silent; then the other phone changes the idea. Answers the idea's card. */
+async function changedElsewhere(page: Page, id: string, data: { title?: string; note?: string }) {
+  await page.route("**/api/changes*", (route) =>
+    route.fulfill({ json: { changes: [], cursor: 1, more: false, reset: false } }),
+  );
+  await page.goto("/ideas");
+  const card = page.locator(`main a[href="/ideas/${id}"]`).first();
+  await expect(card).toBeVisible();
+  const changed = await page.request.patch(`/api/items/${id}`, { headers: { Origin: origin(page) }, data });
+  expect(changed.ok()).toBe(true);
+  return card;
+}
+
+test("a suggestion put away before the idea's answer comes stays away, and its Undo brings it back", async ({
+  page,
+}) => {
+  await makeIdea(page, { title: "Spice rack", tags: ["Kitchen"] });
+  const id = await makeIdea(page, { title: "Jar lid", note: "Kitchen jar, 70 mm" });
+  const card = await changedElsewhere(page, id, { title: "Lid for a jar" });
+  // The server reads the idea before the tap, and that answer comes after it.
+  const old = await holdAnswer(page, `**/api/items/${id}`, { method: "GET" });
+  await card.click();
+  await old.landed;
+  const saved = page.waitForResponse((response) => response.request().method() === "PUT" && response.ok());
+  await page.getByRole("button", { name: "Not Kitchen" }).click();
+  await saved;
+  await old.release();
+  // The answer is in: it has the other phone's title.
+  await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("Lid for a jar");
+  const offer = page.getByRole("button", { name: "Add tag Kitchen, suggested" });
+  await expect(offer).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(offer).toBeVisible();
+});
+
+test("a suggestion put away as an idea opens on a slow line keeps nobody's words from it", async ({ page }) => {
+  await makeIdea(page, { title: "Spice rack", tags: ["Kitchen"] });
+  const id = await makeIdea(page, { title: "Jar lid", note: "Kitchen jar." });
+  const card = await changedElsewhere(page, id, { note: "Kitchen jar. Theirs: 70 mm." });
+  // Every request about the idea takes a second.
+  await page.route(`**/api/items/${id}**`, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    await route.continue().catch(() => undefined);
+  });
+  await card.click();
+  await page.getByRole("button", { name: "Not Kitchen" }).click();
+  await page.waitForTimeout(1500);
+  await page.getByRole("button", { name: "Edit note" }).click();
+  await page.getByRole("textbox", { name: "Note", exact: true }).press("ControlOrMeta+End");
+  await page.keyboard.type(" Mine: the red one.");
+  await expect
+    .poll(async () => (await (await page.request.get(`/api/items/${id}`)).json()).item.note, { timeout: 10_000 })
+    .toBe("Kitchen jar. Theirs: 70 mm. Mine: the red one.");
 });
 
 test("at an event, the next capture offers the tag of the one just before", async ({ page }) => {

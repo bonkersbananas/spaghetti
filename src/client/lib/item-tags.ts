@@ -88,6 +88,18 @@ export const removeTag = (
   tag: string,
 ) => sendTag(queryClient, item, tag, false);
 
+/**
+ * The suggestions put away in this visit, by idea. An answer about the idea that was asked for before the tap doesn't
+ * know of it yet, and would offer the tag again until the next one.
+ */
+const putAway = new Map<string, readonly string[]>();
+
+/** The idea for `suggestTags`, with what was put away here counted in, whatever an answer says. */
+export const withPutAway = <T extends { id: string; dismissedTags?: string[] }>(idea: T): T => ({
+  ...idea,
+  dismissedTags: [...(idea.dismissedTags ?? []), ...(putAway.get(idea.id) ?? [])],
+});
+
 /** The dismissals (and their Undos) still on their way, per idea and tag. */
 const dismissals = new Map<string, Promise<void>>();
 
@@ -101,7 +113,9 @@ export function dismissTag(
 ) {
   if (!canEdit(item.pending) || item.pending) return;
   const before = cachedItem(queryClient, item.id);
-  const set = (dismissed: boolean) =>
+  const set = (dismissed: boolean) => {
+    const others = (putAway.get(item.id) ?? []).filter((key) => key !== suggestion.key);
+    putAway.set(item.id, dismissed ? [...others, suggestion.key] : others);
     patchCachedItem(queryClient, item.id, (cached) => ({
       ...cached,
       dismissedTags: dismissed
@@ -111,6 +125,7 @@ export function dismissTag(
         ? (cached.tagOffers ?? []).filter((offer) => tagKey(offer.label) !== suggestion.key)
         : (before?.tagOffers ?? cached.tagOffers),
     }));
+  };
   // One after the other per idea and tag: an Undo tapped at once never overtakes its dismissal.
   const chainKey = `${item.id}/${suggestion.key}`;
   const send = (dismissed: boolean) => {
