@@ -541,6 +541,8 @@ export function lostRules(known: string[]): { found: Stray[]; seen: string[] } {
         const now = drawn.getPropertyValue(property);
         const had = el.style.getPropertyValue(property);
         const priority = el.style.getPropertyPriority(property);
+        // `inline` lists longhands: a shorthand is asked for by its own name.
+        const isInline = inline.has(property) || had !== "";
         el.style.setProperty(property, wanted, "important");
         const then = drawn.getPropertyValue(property);
         if (had) el.style.setProperty(property, had, priority);
@@ -569,14 +571,14 @@ export function lostRules(known: string[]): { found: Stray[]; seen: string[] } {
         const winner = whole ? rivals[0] : rivals.find((other) => draws(other, property) === now);
         // A responsive class (md:, @3xl:) beats the plain one on purpose.
         if (
-          !inline.has(property) &&
+          !isInline &&
           !beatenBy &&
           matched.some((r) => r.ours && r.conditional && r.style.getPropertyValue(property))
         )
           continue;
         const classes = Array.from(el.classList);
         const at = ({ selector }: Rule) => classes.indexOf(selector.slice(1).replaceAll("\\", ""));
-        const kind = inline.has(property)
+        const kind = isInline
           ? "loses to inline"
           : beatenBy
             ? "loses to a library"
