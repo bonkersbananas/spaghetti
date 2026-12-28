@@ -1,5 +1,5 @@
 import { INK } from "../art/palette.ts";
-import { type Point, through } from "../art/path.ts";
+import { type Point, relax, through } from "../art/path.ts";
 import { ease, reel } from "../art/stage.ts";
 import { Strand } from "../art/strand.ts";
 import { at, Fit, from, type Page, Picture, type SlideMaker } from "../slide.tsx";
@@ -11,7 +11,7 @@ const TURNS = 3;
 const plan = (page: Pick<Page, "height" | "top" | "bottom">) => {
   const { height, top, bottom } = page;
   const under = height - bottom - 224;
-  const words = top + 172;
+  const words = top + 178;
   const r = Math.min(88, (under - words) / 2 - WIDE * (TURNS + 0.4));
   return {
     floor: under + 2,
@@ -65,7 +65,7 @@ export const first: SlideMaker = (doc) => ({
     }
     // It comes in where the year's ribbon left the page.
     const { exit } = coverRows({ height, top, bottom });
-    const line = through([
+    const whole = through([
       [470, exit - 10],
       [408, exit - 4],
       ...neat,
@@ -73,6 +73,7 @@ export const first: SlideMaker = (doc) => ({
       ...mess,
       [470, height - bottom - 6],
     ]);
+    const line = relax(whole, WIDE * 0.75);
     return {
       paint: reel([
         { ctx: back, print: () => ({ length: height + 30 - floor, to: rise }), from: 0, to: 520, ease: ease.out },

@@ -27,6 +27,10 @@ export interface StrandLook {
    * one's line. Its shadow falls on nothing else, and its ends don't show on the strand it is a piece of.
    */
   onto?: readonly Point[];
+  /** Its line ends as it began, on a stretch laid over its beginning (`ahead`). */
+  ring?: boolean;
+  /** How far past its flat ends what it throws a shadow for reaches: the shadow is then as soft there as along its sides. */
+  soft?: number;
   /** How thick it is along its length, as a share of `width` (0 to 1 along the line gives the share). */
   swell?: (along: number) => number;
 }
@@ -75,6 +79,13 @@ interface Slice {
 
 const HALF = Math.PI / 2;
 
+/** A slice moved along the strand. */
+const along = (slice: Slice, by: number): Slice => ({
+  ...slice,
+  x: slice.x + slice.ny * by,
+  y: slice.y - slice.nx * by,
+});
+
 /** A shadow is a few flat layers, each a share of the strand's thickness wide and so dark; a thick one takes more. */
 const SHADOW = [
   [1.5, 0.1],
@@ -103,7 +114,7 @@ export class Strand implements Print {
 
   constructor(line: Line | readonly Point[], look: StrandLook) {
     this.look = look;
-    const shut = !("step" in line) && look.cut === true && closes(line);
+    const shut = look.ring || (!("step" in line) && look.cut === true && closes(line));
     this.line =
       "step" in line
         ? line
@@ -113,7 +124,7 @@ export class Strand implements Print {
     this.bands = bandsOf(look.color, look.width, look.matte ?? false);
     const { points } = this.line;
     const last = points.length - 1;
-    const before = shut ? (line as readonly Point[]).at(-2) : undefined;
+    const before = shut ? points.at(-2) : undefined;
     this.slices = points.map(([x, y], i) => {
       const [ax, ay] = (i ? points[i - 1] : (before ?? points[0])) as Point;
       const [bx, by] = points[Math.min(last, i + 1)] as Point;
@@ -181,13 +192,12 @@ export class Strand implements Print {
   }
 
   /** A piece that lies on more of the same: each band reaches further than the one under it at both ends, so neither shows. */
-  private patch(ctx: CanvasRenderingContext2D) {
-    const last = this.slices.length - 1;
-    this.shade(ctx, last);
+  private patch(ctx: CanvasRenderingContext2D, slices: Slice[]) {
+    const last = slices.length - 1;
     for (const [i, band] of this.bands.entries()) {
-      const inset = ((this.bands.length - 1 - i) * 0.4) / this.line.step;
-      const whole = this.slices.slice(Math.ceil(inset), Math.floor(last - inset) + 1);
-      this.band(ctx, band, [this.between(inset), ...whole, this.between(last - inset)]);
+      const inset = Math.min(last / 2, ((this.bands.length - 1 - i) * 0.4) / this.line.step);
+      const whole = slices.slice(Math.ceil(inset), Math.floor(last - inset) + 1);
+      this.band(ctx, band, [this.between(inset, slices), ...whole, this.between(last - inset, slices)]);
     }
   }
 
@@ -222,12 +232,9 @@ export class Strand implements Print {
   }
 
   /** The strand's slice at a place between two of its points: across it as well, or in a tight bend it folds over the next. */
-  private between(place: number): Slice {
+  private between(place: number, slices = this.slices): Slice {
     const at = Math.max(0, place);
-    const [a, b] = [
-      this.slices[Math.floor(at)] as Slice,
-      this.slices[Math.min(this.slices.length - 1, Math.floor(at) + 1)] as Slice,
-    ];
+    const [a, b] = [slices[Math.floor(at)] as Slice, slices[Math.min(slices.length - 1, Math.floor(at) + 1)] as Slice];
     const t = at - Math.floor(at);
     const mix = (from: number, to: number) => from + (to - from) * t;
     const long = Math.hypot(mix(a.nx, b.nx), mix(a.ny, b.ny)) || 1;
@@ -257,19 +264,25 @@ export class Strand implements Print {
   }
 
   /** Throws its shadow on what is already there, up to slice `to`, and past the piece of itself that ends at `drawn`. */
-  private shade(ctx: CanvasRenderingContext2D, to: number, drawn?: number) {
-    const { shadow = 0, shadowColor = "#000000" } = this.look;
+  private shade(ctx: CanvasRenderingContext2D, upTo: number, drawn?: number) {
+    const { shadow = 0, shadowColor = "#000000", soft } = this.look;
+    const last = this.slices.length - 1;
+    // Where it fades out short of its end, that part comes in one piece.
+    const fades = soft && soft < 0 ? Math.ceil((-soft * 1.2) / this.line.step) : 0;
+    const to = upTo < last ? Math.min(upTo, last - fades) : last;
     if (!shadow || to <= this.shaded) return;
-    const slices = this.slices.slice(this.shaded, to + 1);
-    if (this.edge) slices[0] = this.edge;
-    if (to < this.slices.length - 1) {
+    const [begins, ends] = [this.shaded === 0, to === last];
+    const whole = this.slices.slice(this.shaded, to + 1);
+    if (this.edge) whole[0] = this.edge;
+    if (!ends) {
       this.edge = this.onPixel(ctx, to);
-      slices[slices.length - 1] = this.edge;
+      whole[whole.length - 1] = this.edge;
     }
     if (this.look.cut !== true) {
-      if (this.shaded === 0 && !this.look.cut) slices.unshift(...this.round(0, -1).reverse());
-      if (to === this.slices.length - 1) slices.push(...this.round(to, 1));
+      if (begins && !this.look.cut) whole.unshift(...this.round(0, -1).reverse());
+      if (ends) whole.push(...this.round(to, 1));
     }
+    const [first, end] = [whole[0] as Slice, whole.at(-1) as Slice];
     ctx.save();
     if (drawn) this.spare(ctx, drawn);
     if (this.look.onto) {
@@ -282,12 +295,18 @@ export class Strand implements Print {
     }
     if (this.comesRound && to * this.line.step > this.length - this.look.width * 1.5) {
       this.spare(ctx, Math.ceil((this.look.width * 2.4) / this.line.step));
-      if (to === this.slices.length - 1) slices[slices.length - 1] = this.between(this.comesRound / this.line.step);
+      if (ends) whole[whole.length - 1] = this.between(this.comesRound / this.line.step);
     }
     ctx.fillStyle = shadowColor;
     for (const [grow, strength] of this.look.width > 40 ? WIDE_SHADOW : SHADOW) {
       ctx.globalAlpha = shadow * strength;
       ctx.beginPath();
+      // Each layer a little shorter than the fainter one under it.
+      const by = soft === undefined ? 0 : (grow - 1) * first.r + soft;
+      const gone = Math.max(0, Math.ceil(-by / this.line.step));
+      const slices = whole.slice(begins ? gone : 0, whole.length - (ends ? gone : 0));
+      if (by && begins) slices[0] = along(first, -by);
+      if (by && ends) slices[slices.length - 1] = along(end, by);
       slices.forEach(({ x, y, nx, ny, r, right }, i) => {
         const across = Math.min(r * grow, right);
         const [px, py] = [x + r * LEANS_X + nx * across, y + r * LEANS_Y + ny * across];
@@ -331,7 +350,8 @@ export class Strand implements Print {
     if (upTo <= this.drawn) return;
     if (this.look.onto) {
       this.drawn = last;
-      return this.patch(ctx);
+      this.shade(ctx, last);
+      return this.patch(ctx, this.slices);
     }
     // In pieces of about a strand's width, each with its shadow thrown a little ahead of it, as far as its round end and
     // the shadow's own lean reach: where the strand crosses itself the later pass lies on the earlier one, and never
@@ -350,6 +370,11 @@ export class Strand implements Print {
       at = next;
     }
     this.drawn = upTo;
+    // Where a ring has closed, a short piece of it goes over both its ends.
+    if (this.comesRound && upTo === last) {
+      const piece = Math.ceil(9 / this.line.step);
+      this.patch(ctx, [...this.slices.slice(-piece), ...this.slices.slice(1, piece + 1)]);
+    }
   }
 
   /** Only its shadow, up to `length`: a bundle throws one for all its strands, which have been drawn up to `drawn`. */
@@ -383,6 +408,8 @@ export interface BundleLook {
   shadow?: number;
   shadowColor?: string;
   cut?: boolean;
+  /** How far past its ends its shadow fades out; short of them, for an end that lies under something. */
+  soft?: number;
   matte?: boolean;
 }
 
@@ -411,7 +438,6 @@ export class Bundle implements Print {
   private readonly strands: Strand[];
   private readonly body: Strand;
   private readonly piece: number;
-  private readonly shadowEnd: number;
   private drawn = 0;
 
   constructor(points: readonly Point[], look: BundleLook) {
@@ -421,13 +447,20 @@ export class Bundle implements Print {
     const line = resample(closed ? [...points, ...ahead(points, PAST)] : points, 2.5);
     this.length = line.length;
     this.piece = width * colors.length * 0.5;
-    this.shadowEnd = this.length - (closed ? this.piece * 0.3 : 0);
-    this.body = new Strand(line, { width: width * colors.length, color: "#000000", shadow, shadowColor, cut: true });
+    this.body = new Strand(line, {
+      width: width * colors.length,
+      color: "#000000",
+      shadow,
+      shadowColor,
+      cut: true,
+      ring: closed,
+      soft: look.soft ?? (cut ? undefined : width / 2),
+    });
     this.strands = colors.map(
       (color, i) =>
         new Strand(
           { ...line, points: beside(line, (i - (colors.length - 1) / 2) * width) },
-          { width, color, cut, matte },
+          { width, color, cut, matte, ring: closed },
         ),
     );
   }
@@ -436,7 +469,7 @@ export class Bundle implements Print {
     const end = Math.min(this.length, length);
     while (this.drawn < end) {
       const next = Math.min(end, this.drawn + this.piece);
-      this.body.cast(ctx, Math.min(this.shadowEnd, next + this.piece * 0.9), this.drawn);
+      this.body.cast(ctx, Math.min(this.length, next + this.piece * 0.9), this.drawn);
       for (const strand of this.strands) strand.to(ctx, next);
       this.drawn = next;
     }

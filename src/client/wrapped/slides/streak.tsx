@@ -1,6 +1,6 @@
 import { blend } from "../art/color.ts";
 import { INK } from "../art/palette.ts";
-import { arc, type Point, through } from "../art/path.ts";
+import { arc, type Point, relax, through } from "../art/path.ts";
 import { type Cue, ease, type Play, reel } from "../art/stage.ts";
 import { Strand } from "../art/strand.ts";
 import { at, Fit, from, type SlideMaker } from "../slide.tsx";
@@ -74,7 +74,10 @@ export const streak: SlideMaker = (doc) => ({
         ctx: back,
         print: () =>
           new Strand(
-            [...edge, ...through([[ex, ey] as Point, ...fall.map(([x, y]) => [ex + x, ey + y] as Point)]).slice(1)],
+            relax(
+              [...edge, ...through([[ex, ey] as Point, ...fall.map(([x, y]) => [ex + x, ey + y] as Point)]).slice(1)],
+              LOOSE,
+            ),
             {
               width: LOOSE,
               color: INK.orange,

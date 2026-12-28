@@ -44,7 +44,14 @@ export function ribbonFigure(
   strand: number,
 ): Point[][] {
   const half = (strand * RIBBON.length) / 2;
-  return figure(digit, x + half, y + half, width - half * 2, height - half * 2);
+  const lines = figure(digit, x + half, y + half, width - half * 2, height - half * 2);
+  // The foot of a 2 is as wide as the figure, or the ribbon that comes down to it shows past its end.
+  if (digit === "2")
+    lines[1] = [
+      [x + strand / 2, y + height - half],
+      [x + width - strand / 2, y + height - half],
+    ];
+  return lines;
 }
 
 /**
@@ -66,7 +73,7 @@ export function knot(x: number, y: number, size: number, comesFrom: Point[], goe
         [6, 27],
         [-26, 13],
         [-60, 17],
-        [-92, 27],
+        [-84, 25],
       ] as const
     ).map(([px, py]) => [x + px * size * way, y + py * size * way] as const);
   return { one: through([...comesFrom, ...half(1)]), other: through([...goesTo, ...half(-1)]) };
@@ -98,14 +105,16 @@ const OVER = [false, true, false, false, true, false];
 export function tie(
   ctx: CanvasRenderingContext2D,
   { one, other }: ReturnType<typeof knot>,
-  look: { width: number; shadow: number },
+  /** `oneGoesOn`: `one` begins on the end of a strand that is there already. */
+  { oneGoesOn, ...look }: { width: number; shadow: number; oneGoesOn?: boolean },
   times: { one: [from: number, to: number]; other: [from: number, to: number] },
 ): Cue[] {
   const lines = { one, other };
   const colors = { one: ONE, other: OTHER };
   const cues: Cue[] = (["other", "one"] as const).map((who) => ({
     ctx,
-    print: () => new Strand(lines[who], { ...look, color: colors[who] }),
+    print: () =>
+      new Strand(lines[who], { ...look, color: colors[who], cut: oneGoesOn && who === "one" ? "start" : false }),
     from: times[who][0],
     to: times[who][1],
   }));

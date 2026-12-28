@@ -58,7 +58,9 @@ export function curtain(ctx: CanvasRenderingContext2D, wide: number, high: numbe
     const tip = (width + tail + r) * (1 - (1 - t) ** 1.7) - r;
     const x = (along: number) => (back ? width - along : along);
     ctx.fillStyle = color;
-    ctx.fillRect(back ? x(tip) : 0, y - r - 0.5, Math.max(0, tip), r * 2 + 1);
+    // As far as it lies flat: beside what is still round, nothing of the ground may show.
+    const flat = Math.max(0, tip - tail);
+    ctx.fillRect(back ? x(flat) : 0, y - r - 0.5, flat, r * 2 + 1);
     if (t === 1) return;
     for (const { color: tone, low, high: top, sinks, lit } of bands) {
       const middle = (low + top) / 2;

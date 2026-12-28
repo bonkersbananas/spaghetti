@@ -1,5 +1,5 @@
 import { INK } from "../art/palette.ts";
-import { type Point, through } from "../art/path.ts";
+import { type Point, resample, through } from "../art/path.ts";
 import { reel } from "../art/stage.ts";
 import { Strand } from "../art/strand.ts";
 import { at, Fit, from, type Page, type SlideMaker } from "../slide.tsx";
@@ -105,13 +105,27 @@ export const colours: SlideMaker = (doc) => {
                   [x, edge],
                   [x, end],
                 ];
-                const run = new Strand(line, { width: wide, color, shadow: 0.4, cut: "start", swell: drip });
+                const run = new Strand(resample(line, 1.5), {
+                  width: wide,
+                  color,
+                  shadow: 0.4,
+                  cut: "start",
+                  swell: drip,
+                });
                 let out = 0;
                 return {
                   length: run.length,
                   to: (_: CanvasRenderingContext2D, length: number) => {
                     run.to(front, length);
-                    if (out < 40) lip().all(front);
+                    // The upper half of the lip goes over where it comes from; the lower half flows into it.
+                    if (out < 40) {
+                      front.save();
+                      front.beginPath();
+                      front.rect(0, 0, 390, edge + 3);
+                      front.clip();
+                      lip().all(front);
+                      front.restore();
+                    }
                     out = length;
                   },
                 };
@@ -172,7 +186,7 @@ export const colours: SlideMaker = (doc) => {
             key={name}
             className={`wr-sheet wr-rise ${i ? "" : "wr-sheet-first"}`}
             style={{
-              ...at(16, y + 13, 358, thick - 8),
+              ...at(16, y + (i ? 10 : 13), 358, thick - 8),
               color: light(hex) ? INK.black : INK.white,
               ...from(begins(i) + 500),
             }}
