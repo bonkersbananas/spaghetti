@@ -84,6 +84,14 @@ export const pairs: Pair[] = [
   { label: "Meta on sheets", fg: "ink-faint", bg: "lifted", min: 4.5 },
   { label: "Meta on the sidebar", fg: "ink-faint", bg: "paper-deep", min: 4.5 },
   { label: "A key on the sidebar", fg: "ink-soft", bg: "ink/0.06", under: "paper-deep", min: 4.5 },
+  // The row's 5 % and the cap's 6 %.
+  {
+    label: "A section's key on the sidebar, its row hovered",
+    fg: "ink-soft",
+    bg: "ink/0.11",
+    under: "paper-deep",
+    min: 4.5,
+  },
   { label: "A key on a sheet", fg: "ink-soft", bg: "ink/0.06", under: "lifted", min: 4.5 },
   { label: "A key on a primary button", fg: "on-accent", bg: "tomato-pressed/0.5", under: "tomato", min: 4.5 },
   { label: "Jump to… on the sidebar", fg: "ink-soft", bg: "ink/0.04", under: "paper-deep", min: 4.5 },
