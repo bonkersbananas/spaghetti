@@ -178,7 +178,7 @@ export function remedy(slice: FileSlice, phone: boolean): { label: string; chang
   if (slice.fitScale && (slice.problem === "too-big" || slice.problem === "too-tall" || slice.problem === "too-many")) {
     return { label: `Scale to ${slice.fitScale}% and slice`, change: { scale: slice.fitScale } };
   }
-  if (slice.problem === "nozzle") return { label: "Slice for the 0.4 mm nozzle", change: { nozzle: 0.4 } };
+  if (slice.problem === "nozzle") return { label: "Slice for the 0.4\u00A0mm nozzle", change: { nozzle: 0.4 } };
   if (worthRetrying(slice) && !(slice.problem === "memory" && phone)) return { label: "Try again", change: {} };
   return null;
 }
@@ -547,7 +547,7 @@ function statusOf(
               mainNozzle !== undefined &&
               // Quiet: the filled button is Print it's or the page's one; the way back is also More's Nozzle.
               button(
-                `Slice for the ${mainNozzle} mm`,
+                `Slice for the ${mainNozzle}\u00A0mm`,
                 () => {
                   const { nozzle, layerHeight } = withNozzle(sliced, mainNozzle);
                   // The main nozzle's size is no pick of the model's own: it follows the main nozzle again.
@@ -977,7 +977,7 @@ export default function ModelFileCard({
   const plateNote =
     change && file.previous && file.slice?.status === "sliced" && plate
       ? (slicingOfSlice(file.previous.slice).modelPlate ?? 1) !== (slicingOfSlice(file.slice).modelPlate ?? 1)
-        ? `Now plate ${plate.index} of ${plate.count} · ${Math.round(plate.height)} mm tall`
+        ? `Now plate ${plate.index} of ${plate.count} · ${Math.round(plate.height)}\u00A0mm tall`
         : undefined
       : undefined;
   // A project with several plates says which this is of how many, first (the settings' own "Plate 3" gives way).

@@ -367,7 +367,7 @@ function StandInPaletteDemo() {
       <div className="flex items-center gap-3">
         <SpoolDisc color={hex} size="md" empty />
         <span className="text-small text-ink-soft">
-          The disc is the colour it prints in; the dashed ring says it is not a spool from the Pantry.
+          The disc is the color it prints in; the dashed ring says it is not a spool from the Pantry.
         </span>
       </div>
       <StandInPalette value={hex} onPick={setHex} />
@@ -686,15 +686,15 @@ export function SlicingSection() {
       <div className="mt-10 grid gap-10 lg:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-4">
           <Label>
-            A model with colours of its own, in the Filament section (live): each colour with the filament that prints
-            it, the nearest spool until another is picked, and "not in the Pantry yet" for a colour none is near
+            A model with colors of its own, in the Filament section (live): each color with the filament that prints it,
+            the nearest spool until another is picked, and "not in the Pantry yet" for a color none is near
           </Label>
           <Panel className="max-w-md">
             <ColourMatchesDemo />
           </Panel>
           <Label>
-            Any colour…, under a row or a one-filament model's spools: common filament colours and one of your own, for
-            a stand-in that isn't in the Pantry; once picked, its tile reads as that colour
+            Any color…, under a row or a one-filament model's spools: common filament colors and one of your own, for a
+            stand-in that isn't in the Pantry; once picked, its tile reads as that color
           </Label>
           <Panel className="max-w-md">
             <StandInPaletteDemo />

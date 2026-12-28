@@ -27,18 +27,18 @@ describe("describeChanges", () => {
   });
 
   it("says what changed in a few words", () => {
-    expect(texts({ bedTemperature: 60 }, { bedTemperature: 65 })).toEqual(["bed 60 → 65 °C"]);
+    expect(texts({ bedTemperature: 60 }, { bedTemperature: 65 })).toEqual(["bed 60 → 65\u00A0°C"]);
     expect(texts({}, { brim: true })).toEqual(["added a brim"]);
     expect(texts({ brim: true }, { brim: false })).toEqual(["no brim"]);
     expect(texts({ brim: false }, {})).toEqual([]);
-    expect(texts({ layerHeight: 0.2 }, { layerHeight: 0.16 })).toEqual(["layers 0.20 → 0.16 mm"]);
+    expect(texts({ layerHeight: 0.2 }, { layerHeight: 0.16 })).toEqual(["layers 0.20 → 0.16\u00A0mm"]);
     expect(texts({}, { infillDensity: 15 })).toEqual(["infill 15%"]);
     expect(texts({ nozzleTemperature: 220 }, {})).toEqual(["no nozzle temperature"]);
     expect(texts({ bedType: "Textured PEI Plate" }, { bedType: "Cool Plate" })).toEqual(["Textured PEI → Cool Plate"]);
     expect(texts({}, { bedType: "Smooth PEI Plate" })).toEqual(["Smooth PEI plate"]);
     expect(texts({}, { bedType: "Engineering Plate" })).toEqual(["Engineering Plate"]);
     expect(texts({ processPreset: "0.20mm Standard @BBL X2D" }, { processPreset: "0.16mm Optimal @BBL X2D" })).toEqual([
-      "0.20 mm Standard → 0.16 mm Optimal",
+      "0.20\u00A0mm Standard → 0.16\u00A0mm Optimal",
     ]);
     expect(texts({}, { filamentDried: true })).toEqual(["dried the filament"]);
   });
@@ -84,7 +84,7 @@ describe("changesSince", () => {
   it("takes what the printer left out as unknown, and still says what it changed", () => {
     expect(changesSince(before, { settings: {}, createdVia: "bridge" })).toEqual([]);
     expect(changesSince(before, { settings: { layerHeight: 0.16 }, createdVia: "bridge" }).map((c) => c.text)).toEqual([
-      "layers 0.20 → 0.16 mm",
+      "layers 0.20 → 0.16\u00A0mm",
     ]);
   });
 });
@@ -199,12 +199,15 @@ describe("diffSettings", () => {
   it("gives before and after as words, for the table in the compare sheet", () => {
     expect(row({ bedTemperature: 60 }, { bedTemperature: 65 }, "bedTemperature")).toMatchObject({
       label: "Bed",
-      before: "60 °C",
-      after: "65 °C",
+      before: "60\u00A0°C",
+      after: "65\u00A0°C",
       changed: true,
       unset: false,
     });
-    expect(row({}, { chamberTemperature: 35 }, "chamberTemperature")).toMatchObject({ before: "none", after: "35 °C" });
+    expect(row({}, { chamberTemperature: 35 }, "chamberTemperature")).toMatchObject({
+      before: "none",
+      after: "35\u00A0°C",
+    });
     expect(row({}, { filamentDried: true }, "filamentDried")).toMatchObject({ before: "not dried", after: "dried" });
     expect(row({ bedType: "Smooth PEI Plate" }, { bedType: "Textured PEI Plate" }, "bedType")).toMatchObject({
       before: "Smooth PEI",
@@ -219,7 +222,13 @@ describe("diffSettings", () => {
 
   it("marks what is the same, with its value, and what neither attempt says", () => {
     const same = row({ layerHeight: 0.2 }, { layerHeight: 0.2 }, "layerHeight");
-    expect(same).toMatchObject({ before: "0.20 mm", after: "0.20 mm", changed: false, unset: false, changes: [] });
+    expect(same).toMatchObject({
+      before: "0.20\u00A0mm",
+      after: "0.20\u00A0mm",
+      changed: false,
+      unset: false,
+      changes: [],
+    });
     expect(row({}, {}, "brim")).toMatchObject({ changed: false, unset: true });
     expect(row({ brim: false }, {}, "brim")).toMatchObject({ changed: false, unset: false });
   });

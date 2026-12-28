@@ -46,6 +46,20 @@ export async function signInWithForm(page: Page) {
   await expect(page.getByRole("heading", { level: 1, name: "Ideas" })).toBeVisible();
 }
 
+/**
+ * Rests the pointer on the toast that says `words`, which keeps it (and its Undo) up for as long as the pointer stays.
+ * It waits for the toast to stop first: a plain hover() can aim at one still sliding in, which then comes to rest above
+ * the pointer and goes after its usual 6 s (Playwright's own check for a still element passes when a frame stalls).
+ */
+export async function restOnToast(page: Page, words: string) {
+  const toast = page.locator("[data-sonner-toast]").filter({ hasText: words });
+  await expect
+    .poll(() => toast.evaluate((el: HTMLElement) => el.dataset.mounted === "true" && el.getAnimations().length === 0))
+    .toBe(true);
+  await toast.hover();
+  await expect(toast).toHaveAttribute("data-expanded", "true");
+}
+
 /** Removes every idea and build through the API, so the next test starts with an empty inbox. */
 export async function clearIdeas(page: Page) {
   const origin = new URL(page.url()).origin;
@@ -78,6 +92,16 @@ export async function clearTwists(page: Page) {
  * Links inside running text are left out, as WCAG does.
  */
 export async function smallTargets(page: Page, within = "body") {
+  // A fold or a sheet still opening cuts off the hit areas in it: only what is still small once it is at rest counts.
+  let small = await smallTargetsNow(page, within);
+  for (let i = 0; small.length && i < 20; i++) {
+    await page.waitForTimeout(100);
+    small = await smallTargetsNow(page, within);
+  }
+  return small;
+}
+
+function smallTargetsNow(page: Page, within: string) {
   return page.evaluate((selector) => {
     const root = document.querySelector(selector) ?? document.body;
     const small: string[] = [];
@@ -105,8 +129,33 @@ export async function smallTargets(page: Page, within = "body") {
         const rect = element.getBoundingClientRect();
         const hit = getComputedStyle(element, "::after");
         const extended = hit.content !== "none" && hit.position === "absolute";
-        width = Math.max(width, rect.width, extended ? Number.parseFloat(hit.width) || 0 : 0);
-        height = Math.max(height, rect.height, extended ? Number.parseFloat(hit.height) || 0 : 0);
+        // The ::after is placed in the nearest positioned box: the control, or the row a link is stretched over. It is
+        // cut off by whatever hides its overflow from there up, the control itself too.
+        let holder: Element = element;
+        while (holder.parentElement && getComputedStyle(holder).position === "static") holder = holder.parentElement;
+        const within = holder.getBoundingClientRect();
+        const middle = { x: within.left + within.width / 2, y: within.top + within.height / 2 };
+        const reach = { x: Number.parseFloat(hit.width) / 2 || 0, y: Number.parseFloat(hit.height) / 2 || 0 };
+        const area = {
+          left: middle.x - reach.x,
+          right: middle.x + reach.x,
+          top: middle.y - reach.y,
+          bottom: middle.y + reach.y,
+        };
+        for (let at: Element | null = extended ? holder : null; at && at !== document.body; at = at.parentElement) {
+          const { overflowX, overflowY } = getComputedStyle(at);
+          const cut = at.getBoundingClientRect();
+          if (overflowX === "hidden" || overflowX === "clip") {
+            area.left = Math.max(area.left, cut.left);
+            area.right = Math.min(area.right, cut.right);
+          }
+          if (overflowY === "hidden" || overflowY === "clip") {
+            area.top = Math.max(area.top, cut.top);
+            area.bottom = Math.min(area.bottom, cut.bottom);
+          }
+        }
+        width = Math.max(width, rect.width, extended ? area.right - area.left : 0);
+        height = Math.max(height, rect.height, extended ? area.bottom - area.top : 0);
       }
       if (width < 43.5 || height < 43.5) {
         const name = (control.getAttribute("aria-label") ?? control.textContent ?? "").trim().slice(0, 40);
@@ -115,6 +164,27 @@ export async function smallTargets(page: Page, within = "body") {
     }
     return small;
   }, within);
+}
+
+/**
+ * Text on screen in a font that isn't ours: Figtree, Fraunces, the emoji's or the monospace's (docs/design.md). A
+ * library's stylesheet can win over app.css without anything looking wrong in the code, as sonner's did for the toasts.
+ */
+export async function strayFonts(page: Page) {
+  return page.evaluate(() => {
+    const stray = new Set<string>();
+    for (const el of Array.from(document.body.querySelectorAll<HTMLElement>("*"))) {
+      const words =
+        Array.from(el.childNodes, (node) => (node.nodeType === Node.TEXT_NODE ? node.textContent : ""))
+          .join("")
+          .trim() || (el as HTMLInputElement).placeholder;
+      if (!words || !el.checkVisibility()) continue;
+      const font = getComputedStyle(el).fontFamily;
+      if (!/^"?(Figtree Variable|Fraunces Variable|Apple Color Emoji|ui-monospace)\b/.test(font))
+        stray.add(`"${words.slice(0, 40)}" in ${font}`);
+    }
+    return Array.from(stray);
+  });
 }
 
 /** Rows that scroll sideways with nothing for the keyboard: no tabindex, no focusable item inside. */
@@ -145,3 +215,25 @@ export async function strandedScrollers(page: Page) {
 export async function rovingReady(chip: Locator) {
   await expect(chip.locator("xpath=ancestor::*[@data-roved]")).toHaveCount(1);
 }
+
+/**
+ * Whether the persisted query cache (IndexedDB) holds the text, or anything at all when none is given. Poll it before
+ * leaving a page whose next visit must draw from it: it is saved a moment after a change, and the save made as a page
+ * goes doesn't always land.
+ */
+export const cacheHolds = (page: Page, text?: string) =>
+  page.evaluate(
+    (needle) =>
+      new Promise<boolean>((resolve) => {
+        const open = indexedDB.open("spaghetti-cache");
+        open.onerror = () => resolve(false);
+        open.onsuccess = () => {
+          const db = open.result;
+          if (!db.objectStoreNames.contains("queries")) return resolve(false);
+          const all = db.transaction("queries").objectStore("queries").getAll();
+          all.onsuccess = () => resolve(needle ? JSON.stringify(all.result).includes(needle) : all.result.length > 0);
+          all.onerror = () => resolve(false);
+        };
+      }),
+    text,
+  );

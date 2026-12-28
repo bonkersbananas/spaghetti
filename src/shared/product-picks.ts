@@ -33,7 +33,7 @@ export function productName(product: Product): string {
     product.line,
     product.material,
     product.finish ? finishLabel(product.finish) : null,
-    product.colours === 2 ? "dual colour" : product.colours === 3 ? "tri-colour" : null,
+    product.colours === 2 ? "dual color" : product.colours === 3 ? "tri-color" : null,
   ];
   const kind = words.filter(Boolean).join(" ");
   return product.colour ? `${kind} · ${product.colour.name}` : kind;

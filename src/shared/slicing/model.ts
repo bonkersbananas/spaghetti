@@ -59,7 +59,7 @@ function asSliced(chosen: SlicingSettings, sliced: SlicingSettings, byRows = fal
   };
 }
 
-/** "Jade white" for one colour's pick, "the nearest spools" for taking one back, else "the colours printed in other filaments". */
+/** "Jade white" for one colour's pick, "the nearest spools" for taking one back, else "the colors printed in other filaments". */
 function colourPickWords(before: SlicingSettings, after: SlicingSettings): string {
   const had = before.colours ?? [];
   const now = after.colours ?? [];
@@ -73,7 +73,7 @@ function colourPickWords(before: SlicingSettings, after: SlicingSettings): strin
     return filament.colorName ?? filamentWords(filament);
   }
   if (!picked.length && dropped.length) return "the nearest spools";
-  return "the colours printed in other filaments";
+  return "the colors printed in other filaments";
 }
 
 /**
@@ -90,7 +90,7 @@ export function changeWords(before: SlicingSettings, after: SlicingSettings): st
   }
   // Another nozzle moves the layer height with it (the same quality, at that nozzle's height): one change.
   if (changed.length === 2 && changed.includes("nozzle") && changed.includes("layerHeight")) {
-    return `the ${after.nozzle} mm nozzle`;
+    return `the ${after.nozzle}\u00A0mm nozzle`;
   }
   if (changed.length !== 1) return "the new settings";
   switch (changed[0]) {
@@ -109,7 +109,7 @@ export function changeWords(before: SlicingSettings, after: SlicingSettings): st
     case "plate":
       return `the ${after.plate}`;
     case "nozzle":
-      return `the ${after.nozzle} mm nozzle`;
+      return `the ${after.nozzle}\u00A0mm nozzle`;
     case "scale":
       return `${after.scale}%`;
     case "orientation":

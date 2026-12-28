@@ -29,7 +29,7 @@ export const DEFAULT_UPKEEP: readonly DefaultUpkeepTask[] = [
   {
     id: "purge-chute",
     name: "Empty the purge chute",
-    note: "Colour changes drop waste there; a full chute jams.",
+    note: "Color changes drop waste there; a full chute jams.",
     intervalHours: 15,
     intervalDays: 14,
   },

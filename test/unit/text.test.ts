@@ -25,8 +25,8 @@ describe("relativeTime", () => {
   const now = new Date(2026, 10, 9, 15, 0).getTime();
   it("reads naturally", () => {
     expect(relativeTime(now - 20_000, now)).toBe("Just now");
-    expect(relativeTime(now - 12 * 60_000, now)).toBe("12 min ago");
-    expect(relativeTime(now - 3 * 3_600_000, now)).toBe("3 h ago");
+    expect(relativeTime(now - 12 * 60_000, now)).toBe("12\u00A0min ago");
+    expect(relativeTime(now - 3 * 3_600_000, now)).toBe("3\u00A0h ago");
     expect(relativeTime(new Date(2026, 10, 8, 23, 0).getTime(), now)).toBe("Yesterday");
     expect(relativeTime(new Date(2026, 10, 5, 9, 0).getTime(), now)).toBe("4 days ago");
   });

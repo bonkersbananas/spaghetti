@@ -1256,6 +1256,11 @@ export const operations: Record<string, Operation> = {
     response: any("The week.", { week: z.looseObject({}) }),
     errors: { 400: "invalid: not a Monday, as YYYY-MM-DD." },
   },
+  "GET /wrapped/:year": {
+    summary: "The year's story for the two people, until January 6, 2027: one document, as it was made. People only.",
+    response: any("The story (WrappedDocument in src/shared/wrapped).", { names: z.tuple([z.string(), z.string()]) }),
+    errors: { 404: "not_found: no story for that year, or it is over." },
+  },
   "GET /links/preview": {
     summary: "The title and site of a public web page.",
     response: any("The page.", { url: z.string(), title: z.string().nullable(), site: z.string().nullable() }),

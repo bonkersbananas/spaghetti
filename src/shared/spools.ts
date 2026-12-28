@@ -69,7 +69,7 @@ export const QUICK_COLORS: ReadonlyArray<{ name: string; hex: string }> = [
   { name: "Beige", hex: "#d8c3a0" },
 ];
 
-/** Most colours one co-extruded spool carries: two (dual colour) or three (tri-colour). */
+/** Most colours one co-extruded spool carries: two (dual color) or three (tri-color). */
 export const MAX_SPOOL_COLORS = 3;
 
 /** How a spool's colour is drawn: one colour, a split of two or of three, or none set. */
@@ -102,12 +102,12 @@ export function colourKind(spool: SpoolColours): ColourKind {
   return count === 0 ? "none" : count === 1 ? "single" : count === 2 ? "dual" : "tri";
 }
 
-/** "dual colour", "tri-colour": how a label says it; nothing for one colour. */
+/** "dual color", "tri-color": how a label says it; nothing for one colour. */
 export const COLOUR_KIND_WORDS: Record<ColourKind, string> = {
   none: "",
   single: "",
-  dual: "dual colour",
-  tri: "tri-colour",
+  dual: "dual color",
+  tri: "tri-color",
 };
 
 export type ColorTone = "light" | "mid" | "dark";
@@ -460,7 +460,7 @@ export function colorsName(colors: readonly string[]): string {
   return [...new Set(names)].join("/");
 }
 
-/** "Black/Purple dual colour", "Forest Green": the colour part of a spool's label. */
+/** "Black/Purple dual color", "Forest Green": the colour part of a spool's label. */
 function colourPart(spool: Pick<SpoolLike, "colorName" | "colorHex" | "colors">): string {
   const colors = spoolColors(spool);
   const word = COLOUR_KIND_WORDS[colourKind(spool)];
@@ -482,7 +482,7 @@ export function spoolName(
   return title ? { title, detail } : { title: kind || spool.material, detail: word };
 }
 
-/** The whole label in one line, as it reads on the spool: "Anycubic PLA Silk · Black/Purple dual colour". */
+/** The whole label in one line, as it reads on the spool: "Anycubic PLA Silk · Black/Purple dual color". */
 export function spoolLabel(
   spool: Pick<SpoolLike, "colorName" | "material" | "brand" | "line" | "finish" | "colorHex" | "colors">,
 ): string {
@@ -513,15 +513,18 @@ export function printerHints(settings: AttemptSettings, setup: PrinterSetup = DE
   const nozzle: Nozzle = settings.nozzle ?? "main";
   const fitted = setup.nozzles[nozzle];
   if (settings.nozzleTemperature !== undefined && settings.nozzleTemperature > X2D.maxNozzleTemperature) {
-    hints.push({ field: "nozzleTemperature", text: `The X2D's nozzles top out at ${X2D.maxNozzleTemperature} °C.` });
+    hints.push({
+      field: "nozzleTemperature",
+      text: `The X2D's nozzles top out at ${X2D.maxNozzleTemperature}\u00A0°C.`,
+    });
   }
   if (settings.bedTemperature !== undefined && settings.bedTemperature > X2D.maxBedTemperature) {
-    hints.push({ field: "bedTemperature", text: `The bed tops out at ${X2D.maxBedTemperature} °C.` });
+    hints.push({ field: "bedTemperature", text: `The bed tops out at ${X2D.maxBedTemperature}\u00A0°C.` });
   }
   if (settings.nozzleDiameter !== undefined && fitted && settings.nozzleDiameter !== fitted.diameter) {
     hints.push({
       field: "nozzleDiameter",
-      text: `The ${nozzle === "main" ? "main" : "auxiliary"} nozzle fitted is ${fitted.diameter} mm.`,
+      text: `The ${nozzle === "main" ? "main" : "auxiliary"} nozzle fitted is ${fitted.diameter}\u00A0mm.`,
     });
   }
   const filaments = settings.filaments ?? [];

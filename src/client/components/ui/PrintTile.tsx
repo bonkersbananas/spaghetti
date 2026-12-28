@@ -73,7 +73,7 @@ export function PrintTile({ link, photo, note, title, meta, lead, className }: P
           )}
         </div>
         <span className="min-w-0 px-1">
-          {title && <span className="text-ink text-body line-clamp-2 block font-semibold break-words">{title}</span>}
+          {title && <span className="text-ink text-body line-clamp-2 font-semibold break-words">{title}</span>}
           {meta && <span className="text-small text-ink-faint block truncate">{meta}</span>}
         </span>
       </Link>

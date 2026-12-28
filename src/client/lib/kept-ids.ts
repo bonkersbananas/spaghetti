@@ -12,6 +12,8 @@
  *   busy). They are the person's again: never sent from here, only when the person sends them.
  * - The same thing made again (the same `what`: the place and the words) while one is kept and not being sent here
  *   goes under its id: the same words sent from the box they came back to, or typed again because they looked lost.
+ *   Not when the screen shows that the kept one has become something else since (`stillSame`: the line was ticked off,
+ *   the comment has other words): the server would answer with that older thing, and what was made now would be lost.
  */
 const STORE = "spaghetti:kept-ids";
 /**
@@ -115,8 +117,20 @@ const sending = new Set<string>();
 /**
  * The id to make `what` under: a kept one of the same `what` by the same person that no send here holds (the words
  * came back, or looked lost), or a new one. It is kept, with `words` to make it again, until `sentId`.
+ * `stillSame` says whether a kept one, as the screen shows it now, is still what is being made.
  */
-export function keptId(what: string, send: Pick<Kept, "words" | "by" | "box"> = {}): string {
+export const keptId = (what: string, send?: Pick<Kept, "words" | "by" | "box">, stillSame?: (id: string) => boolean) =>
+  takeId(what, send, stillSame).id;
+
+/**
+ * `keptId`, with what was kept under the id if it is a kept one (`before`). Only the server knows what a kept one is by
+ * now (the other person may have changed it): its answer to one sent again may be something else than what was asked.
+ */
+export function takeId(
+  what: string,
+  send: Pick<Kept, "words" | "by" | "box"> = {},
+  stillSame: (id: string) => boolean = () => true,
+): { id: string; before?: Kept } {
   const kept = read();
   const now = Date.now();
   const before = Object.entries(kept).find(
@@ -126,14 +140,15 @@ export function keptId(what: string, send: Pick<Kept, "words" | "by" | "box"> = 
       (entry.by === undefined || entry.by === send.by) &&
       !entry.deleted &&
       !sending.has(id) &&
-      (lasting(entry) || now - entry.at <= KEEP_MS),
+      (lasting(entry) || now - entry.at <= KEEP_MS) &&
+      stillSame(id),
   );
   const id = before?.[0] ?? crypto.randomUUID();
   const { back: _back, waiting: _waiting, ...rest } = before?.[1] ?? { what, at: now };
   kept[id] = { ...rest, ...send };
   write(kept);
   sending.add(id);
-  return id;
+  return { id, before: before?.[1] };
 }
 
 /** Makes a kept send this page's to send again (`unsettled` listed it). False when this page sends it already. */

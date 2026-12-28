@@ -1,0 +1,163 @@
+/** Lines the strand follows: curves flattened to points a fixed distance apart, so a length along one is an index. */
+
+export type Point = readonly [x: number, y: number];
+
+export interface Line {
+  points: Point[];
+  /** The distance between two points in a row, in the line's own units. */
+  step: number;
+  length: number;
+}
+
+const STEP = 3;
+
+/** The same path with its points `step` apart (the last piece is stretched by less than a point's worth). */
+export function resample(points: readonly Point[], step = STEP): Line {
+  let length = 0;
+  for (let i = 1; i < points.length; i++) {
+    const [ax, ay] = points[i - 1] as Point;
+    const [bx, by] = points[i] as Point;
+    length += Math.hypot(bx - ax, by - ay);
+  }
+  const count = Math.max(1, Math.round(length / step));
+  const even = length / count;
+  const out: Point[] = [points[0] as Point];
+  let left = even;
+  for (let i = 1; i < points.length && out.length < count; i++) {
+    let [ax, ay] = points[i - 1] as Point;
+    const [bx, by] = points[i] as Point;
+    let piece = Math.hypot(bx - ax, by - ay);
+    while (piece >= left && out.length < count) {
+      ax += ((bx - ax) * left) / piece;
+      ay += ((by - ay) * left) / piece;
+      out.push([ax, ay]);
+      piece -= left;
+      left = even;
+    }
+    left -= piece;
+  }
+  out.push(points.at(-1) as Point);
+  return { points: out, step: even, length };
+}
+
+function cubic(out: Point[], a: Point, b: Point, c: Point, d: Point) {
+  const rough =
+    Math.hypot(b[0] - a[0], b[1] - a[1]) + Math.hypot(c[0] - b[0], c[1] - b[1]) + Math.hypot(d[0] - c[0], d[1] - c[1]);
+  const n = Math.max(4, Math.ceil(rough / 4));
+  for (let i = 1; i <= n; i++) {
+    const t = i / n;
+    const u = 1 - t;
+    const [p, q, r, s] = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t];
+    out.push([p * a[0] + q * b[0] + r * c[0] + s * d[0], p * a[1] + q * b[1] + r * c[1] + s * d[1]]);
+  }
+}
+
+/** An SVG-like path of absolute M, L and C commands as points, moved and scaled into place. */
+export function trace(path: string, x = 0, y = 0, scaleX = 1, scaleY = scaleX): Point[] {
+  const out: Point[] = [];
+  for (const [, command, rest] of path.matchAll(/([MLC])([^MLC]*)/g)) {
+    const n = (rest ?? "")
+      .trim()
+      .split(/[\s,]+/)
+      .map(Number);
+    const at = (i: number): Point => [x + (n[i] as number) * scaleX, y + (n[i + 1] as number) * scaleY];
+    if (command === "C") {
+      for (let i = 0; i + 5 < n.length; i += 6) cubic(out, out.at(-1) as Point, at(i), at(i + 2), at(i + 4));
+    } else for (let i = 0; i + 1 < n.length; i += 2) out.push(at(i));
+  }
+  return out;
+}
+
+/** A smooth curve through every point given (Catmull-Rom), for lines made up as they go. */
+export function through(points: readonly Point[], tension = 1): Point[] {
+  const at = (i: number) => points[Math.min(points.length - 1, Math.max(0, i))] as Point;
+  const out: Point[] = [at(0)];
+  const k = tension / 6;
+  for (let i = 0; i < points.length - 1; i++) {
+    const [p, a, b, q] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
+    cubic(
+      out,
+      a,
+      [a[0] + (b[0] - p[0]) * k, a[1] + (b[1] - p[1]) * k],
+      [b[0] - (q[0] - a[0]) * k, b[1] - (q[1] - a[1]) * k],
+      b,
+    );
+  }
+  return out;
+}
+
+export function arc(cx: number, cy: number, r: number, from: number, to: number, ry = r): Point[] {
+  const n = Math.max(6, Math.ceil((Math.abs(to - from) * Math.max(r, ry)) / 4));
+  return Array.from({ length: n + 1 }, (_, i) => {
+    const angle = from + ((to - from) * i) / n;
+    return [cx + r * Math.cos(angle), cy + ry * Math.sin(angle)] as const;
+  });
+}
+
+/** Rounds a path's corners to radius `r`, as a nozzle does. */
+export function rounded(points: readonly Point[], r: number): Point[] {
+  const out: Point[] = [points[0] as Point];
+  for (let i = 1; i < points.length - 1; i++) {
+    const [a, b, c] = [points[i - 1] as Point, points[i] as Point, points[i + 1] as Point];
+    const [la, lc] = [Math.hypot(a[0] - b[0], a[1] - b[1]), Math.hypot(c[0] - b[0], c[1] - b[1])];
+    const cut = Math.min(r, la / 2, lc / 2);
+    const p: Point = [b[0] + ((a[0] - b[0]) * cut) / la, b[1] + ((a[1] - b[1]) * cut) / la];
+    const q: Point = [b[0] + ((c[0] - b[0]) * cut) / lc, b[1] + ((c[1] - b[1]) * cut) / lc];
+    const k = 0.55;
+    out.push(p);
+    cubic(
+      out,
+      p,
+      [p[0] + (b[0] - p[0]) * k, p[1] + (b[1] - p[1]) * k],
+      [q[0] + (b[0] - q[0]) * k, q[1] + (b[1] - q[1]) * k],
+      q,
+    );
+  }
+  out.push(points.at(-1) as Point);
+  return out;
+}
+
+/**
+ * The figures as a nozzle would draw them, in a box 100 wide and 140 tall: stroke by stroke, so that nothing as thick as
+ * a strand has to turn a sharp corner. A later stroke lies over the end of the one before.
+ */
+export const DIGITS: Record<string, string[]> = {
+  "0": ["M50 0C18 0 0 28 0 70C0 112 18 140 50 140C82 140 100 112 100 70C100 28 82 0 50 0"],
+  "1": ["M10 40C28 32 40 20 52 2", "M56 0L56 140", "M12 140L100 140"],
+  "2": ["M3 42C5 14 24 0 50 0C78 0 97 16 97 42C97 78 34 98 8 138", "M4 140L100 140"],
+  "3": [
+    "M6 24C14 8 30 0 50 0C76 0 93 13 93 33C93 54 74 65 44 65",
+    "M44 65C78 65 100 78 100 102C100 127 79 140 50 140C26 140 8 130 0 112",
+  ],
+  "4": ["M62 0L8 84C0 97 4 102 18 102L104 102", "M76 58L76 140"],
+  "5": ["M20 0L12 62C24 53 36 49 51 49C81 49 99 67 99 94C99 122 79 140 48 140C26 140 10 131 1 116", "M20 0L92 0"],
+  "6": [
+    "M4 100C6 72 26 54 53 54C81 54 99 70 99 96C99 122 80 140 50 140C19 140 0 122 0 90C0 40 20 0 58 0C70 0 80 3 90 10",
+  ],
+  "7": ["M0 0L98 0", "M98 0C72 42 48 90 40 140"],
+  "8": [
+    "M50 65C22 65 8 52 8 33C8 13 24 0 50 0C76 0 92 13 92 33C92 52 78 65 50 65C20 65 0 80 0 103C0 127 20 140 50 140C80 140 100 127 100 103C100 80 80 65 50 65",
+  ],
+  "9": [
+    "M96 40C94 68 74 86 47 86C19 86 1 70 1 44C1 18 20 0 50 0C81 0 100 18 100 50C100 100 80 140 42 140C30 140 20 137 10 130",
+  ],
+};
+
+/** The strokes of a figure set down at a place, as wide and tall as asked. */
+export const figure = (digit: string, x: number, y: number, width: number, height: number): Point[][] =>
+  (DIGITS[digit] ?? []).map((stroke) => trace(stroke, x, y, width / 100, height / 140));
+
+/** The same line run beside itself, `by` to its right: one strand of a bundle. */
+export function beside(line: Line, by: number): Point[] {
+  const { points } = line;
+  const last = points.length - 1;
+  const out: Point[] = [];
+  for (let i = 0; i <= last; i++) {
+    const [ax, ay] = points[Math.max(0, i - 2)] as Point;
+    const [bx, by_] = points[Math.min(last, i + 2)] as Point;
+    const [x, y] = points[i] as Point;
+    const long = Math.hypot(bx - ax, by_ - ay) || 1;
+    out.push([x - ((by_ - ay) / long) * by, y + ((bx - ax) / long) * by]);
+  }
+  return out;
+}

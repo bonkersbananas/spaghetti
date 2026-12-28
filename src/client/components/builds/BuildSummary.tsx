@@ -56,7 +56,7 @@ export function BuildSummary({
   const { minutes, grams, filaments } = summary;
   const figures = [
     minutes && `${minutes.approximate ? "about " : ""}${formatMinutes(minutes.value)} of printing`,
-    grams && `${grams.atLeast ? "at least " : ""}${Math.round(grams.value)} g of filament`,
+    grams && `${grams.atLeast ? "at least " : ""}${Math.round(grams.value)}\u00A0g of filament`,
   ].filter((figure): figure is string => !!figure);
   return (
     <Section id="build-summary" title={open ? "So far" : "In all"} size="overline" className="mt-2">

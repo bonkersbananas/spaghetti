@@ -269,7 +269,7 @@ function roughSize(slice: { size?: unknown; copies?: number }): string {
   const size = readSize(slice.size);
   if (!size) return "";
   const mm = (n: number) => String(n < 10 ? Math.round(n * 10) / 10 : Math.round(n));
-  return `${size.map(mm).join(" × ")} mm${slice.copies && slice.copies > 1 ? " each" : ""}`;
+  return `${size.map(mm).join(" × ")}\u00A0mm${slice.copies && slice.copies > 1 ? " each" : ""}`;
 }
 
 /** The colours of a list, each checked: null for none, so the viewer falls back as the app's does. */

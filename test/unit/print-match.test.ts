@@ -1206,11 +1206,9 @@ describe("an identical reprint joins the printer's build that still asks (decisi
     });
     expect(placed("Haarreif_2027", [late]).kind).not.toBe("match");
   });
-  it("asks when another build has anything firm going for the print, or holds the name too", () => {
+  it("asks when another build has a file or a print of the name", () => {
     const withFile = build({ id: "f", title: "Other", files: [{ id: "x", name: "Haarreif_2027.3mf" }] });
     expect(placed("Haarreif_2027", [asking(), withFile]).kind).toBe("ask");
-    const twin = asking({ id: "twin" });
-    expect(placed("Haarreif_2027", [asking(), twin], ["own", "twin"]).kind).toBe("ask");
     const placedTwin = build({ id: "p", title: "Headband", prints: [{ name: "Haarreif_2027", attempt: 1 }] });
     expect(placed("Haarreif_2027", [asking(), placedTwin]).kind).toBe("ask");
   });

@@ -88,7 +88,7 @@ export function bridgeLine(
 ): { state: BridgeLineState; text: string } {
   if (!status) return { state: "none", text: "No printer bridge set up." };
   if (!isFresh(status.lastSeenAt, now, BRIDGE_CONNECTED_MS)) {
-    return { state: "quiet", text: `Printer bridge last heard ${since(status.lastSeenAt).toLowerCase()}.` };
+    return { state: "quiet", text: `Printer bridge last heard ${since(status.lastSeenAt)}.` };
   }
   // The camera is optional: its problem is a note on a working bridge, not a failed connection.
   const problem = status.problems?.find((p) => p.code !== "camera");

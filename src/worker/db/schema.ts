@@ -18,6 +18,7 @@ import type { FileKind, FileSlice, PreviousSlice } from "../../shared/slicing/ty
 import type { PrinterSetup, Remaining } from "../../shared/spools.ts";
 import type { TwistChange } from "../../shared/twists.ts";
 import type { DeliveryStatus, WebhookKind, WebhookState } from "../../shared/webhooks.ts";
+import type { WrappedDocument } from "../../shared/wrapped/document.ts";
 
 /** The two people who share the workspace. Made with `pnpm user:add`. */
 export const users = sqliteTable("users", {
@@ -405,7 +406,7 @@ export const photos = sqliteTable(
     needsResize: integer("needs_resize", { mode: "boolean" }).notNull().default(false),
     /** When a browser took the job of resizing it, so two people's browsers don't both do it. */
     resizeClaimedAt: integer("resize_claimed_at", { mode: "timestamp_ms" }),
-    /** The printer bridge added it: a frame from the printer's camera, which a person's photo outranks as a cover. */
+    /** The printer bridge added it: a frame from the printer's camera, not a photo a person took. */
     fromPrinter: integer("from_printer", { mode: "boolean" }).notNull().default(false),
   },
   (table) => [index("photos_item_idx").on(table.itemId, table.position)],
@@ -1769,3 +1770,13 @@ export const ideaMoves = sqliteTable(
   },
   (table) => [index("idea_moves_idea_idx").on(table.ideaId)],
 );
+
+/**
+ * The year's story (src/shared/wrapped): one document a year, made once by hand from the notebook. The row is the
+ * switch: without it nobody sees a story.
+ */
+export const wrapped = sqliteTable("wrapped", {
+  year: integer("year").primaryKey(),
+  data: text("data", { mode: "json" }).$type<WrappedDocument>().notNull(),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+});

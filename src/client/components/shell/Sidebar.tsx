@@ -63,10 +63,7 @@ function NavItems({ items }: { items: Section[] }) {
           <span className="flex-1">{label}</span>
           {/* After the name, so the link is "Today, something new". */}
           {to === "/today" && unread && !isActive && <span className="sr-only">, something new</span>}
-          <Kbd
-            keys={shortcutCaps(shortcut)}
-            className="duration-fast opacity-60 transition-opacity group-hover:opacity-100"
-          />
+          <Kbd keys={shortcutCaps(shortcut)} tone="quiet" />
         </>
       )}
     </Link>
@@ -113,7 +110,7 @@ export function Sidebar() {
           setPaletteOpen(true);
         }}
         aria-keyshortcuts="Control+K Meta+K"
-        className="pressable focus-ring bg-ink/4 shadow-well text-small text-ink-faint hover:text-ink-soft mt-3 flex h-9 w-full items-center gap-2.5 rounded-md px-3 text-left"
+        className="pressable focus-ring bg-ink/4 shadow-well text-small text-ink-soft hover:text-ink mt-3 flex h-9 w-full items-center gap-2.5 rounded-md px-3 text-left"
       >
         <SearchIcon size={16} aria-hidden />
         <span className="flex-1">Jump to…</span>

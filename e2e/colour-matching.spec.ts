@@ -49,7 +49,7 @@ test("a model with colours of its own prints each in a filament matched to it, a
   await page.reload();
   const cover = page.getByRole("img", { name: /Slicer preview/ });
   const matchedSrc = await cover.getAttribute("src");
-  await page.getByRole("radio", { name: "Model's colours" }).click();
+  await page.getByRole("radio", { name: "Model's colors" }).click();
   await expect(cover).toHaveAttribute("src", /original-thumb/);
   await page.getByRole("radio", { name: "In our filaments" }).click();
   await expect(cover).toHaveAttribute("src", matchedSrc ?? "");
@@ -58,18 +58,18 @@ test("a model with colours of its own prints each in a filament matched to it, a
   await files.getByRole("button", { name: /^See .* in 3D$/ }).click();
   const viewer = page.getByRole("dialog", { name: "3D view" });
   await expect(viewer.locator("[data-viewer=ready]")).toBeVisible({ timeout: 30_000 });
-  await viewer.getByRole("radio", { name: "Model's colours" }).click();
-  await expect(viewer.getByRole("radio", { name: "Model's colours" })).toBeChecked();
+  await viewer.getByRole("radio", { name: "Model's colors" }).click();
+  await expect(viewer.getByRole("radio", { name: "Model's colors" })).toBeChecked();
   await viewer.getByRole("radio", { name: "In our filaments" }).click();
   await page.keyboard.press("Escape");
   await expect(viewer).toBeHidden();
 
   await files.getByRole("button", { name: "Slice with…" }).click();
   const settings = page.getByRole("dialog", { name: "How to slice it" });
-  await expect(settings.getByText("Colours", { exact: true })).toBeVisible();
+  await expect(settings.getByText("Colors", { exact: true })).toBeVisible();
   // Folded to one line: how many colours on how many spools.
-  const summary = settings.getByRole("button", { name: /^Colours/ });
-  await expect(summary).toContainText("6 colours on 6 spools");
+  const summary = settings.getByRole("button", { name: /^Colors/ });
+  await expect(summary).toContainText("6 colors on 6 spools");
   await summary.click();
   const first = settings.getByRole("button", { name: /Ketchup Red/ });
   await expect(first).toContainText("Not in the Pantry yet");

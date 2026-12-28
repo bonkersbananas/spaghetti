@@ -187,9 +187,9 @@ describe("a shared thing's models", () => {
     for (const words of [
       "The model",
       "fusilli-knob.stl",
-      "About 1 h 26 min",
-      "13.2 g",
-      "30 × 12 × 11 mm",
+      "About 1\u00A0h 26\u00A0min",
+      "13.2\u00A0g",
+      "30 × 12 × 11\u00A0mm",
       "Parts of it float in the air.",
       "No supports",
     ]) {

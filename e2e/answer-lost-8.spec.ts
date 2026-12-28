@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { holdAnswer, killAndReopen, loseAnswer } from "./fixtures/answer-lost";
-import { clearIdeas, signIn } from "./helpers";
+import { clearIdeas, restOnToast, signIn } from "./helpers";
 
 /**
  * Principle 7, the answer-lost case, part eight: what a page left kept on the device always ends (docs/decisions/0083),
@@ -289,7 +289,7 @@ test("Undo of a comment whose send failed while deleted brings its words back, a
   await lost.landed(1);
   await deleteFromMenu(page, "Kept words");
   // The pointer rests on the Undo toast, which keeps it up.
-  await page.getByText("Comment deleted").hover();
+  await restOnToast(page, "Comment deleted");
   // Every try lands and loses its answer; then the connection is back and the thread is fetched: it deletes the
   // comment it finds, as asked.
   // (Its last try is two sends; the probe for its failure answers after the first of them.)

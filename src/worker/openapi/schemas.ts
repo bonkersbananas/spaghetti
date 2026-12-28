@@ -172,6 +172,7 @@ export const Attempt = z
     print: z
       .object({
         name: z.string().nullable().describe("The job's name as the printer said it."),
+        plate: z.number().int().nullable().optional().describe("The plate of the file it printed, when known."),
         placed: z.enum(["matched", "new"]),
         reasons: z.array(z.looseObject({})).describe("Why it was put in the build it is in."),
         asking: z.boolean().describe('Still asks "which build is this?"'),

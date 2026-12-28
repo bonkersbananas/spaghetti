@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { AutoHeight } from "@/components/ui/AutoHeight";
 import { Button } from "@/components/ui/Button";
-import { ToggleChip } from "@/components/ui/Chip";
+import { Chip, ToggleChip } from "@/components/ui/Chip";
 import { IdeasIcon } from "@/components/ui/icons";
 import { PullHint } from "@/components/ui/PullToGo";
 import { cn } from "@/lib/cn";
@@ -178,7 +178,7 @@ function PressedPanel() {
     <Panel className="flex min-w-0 flex-col gap-4">
       <p className="text-small text-ink-soft max-w-prose">
         Held: <code>pressable</code> shrinks to 97% and takes a tint in 90 ms (a primary button deepens to the pressed
-        tomato, chips, cards and rows to a veil of their own text colour, so selected and toned ones keep their tone, a
+        tomato, chips, cards and rows to a veil of their own text color, so selected and toned ones keep their tone, a
         tab bar item gets a round highlight); tappable things without it (inline links, plain rows) dim to 60%. Both
         start on the touch itself, never after it.
       </p>
@@ -207,9 +207,13 @@ function JustAddedPanel() {
     >
       <a
         href="#just-added"
-        className="bg-cream shadow-soft text-body flex h-16 items-center rounded-lg px-4 font-semibold"
+        className="bg-cream shadow-soft text-body flex h-16 items-center justify-between rounded-lg px-4 font-semibold"
       >
         {name}
+        {/* A semolina chip stands on cream while the wash is up. */}
+        <Chip tone="semolina" className="on-just-added tabular">
+          A1
+        </Chip>
       </a>
     </li>
   );

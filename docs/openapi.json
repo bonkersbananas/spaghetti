@@ -128,6 +128,9 @@
     },
     {
       "name": "wishlists"
+    },
+    {
+      "name": "wrapped"
     }
   ],
   "paths": {
@@ -19615,6 +19618,85 @@
         ]
       }
     },
+    "/api/wrapped/{year}": {
+      "get": {
+        "operationId": "getWrappedByYear",
+        "summary": "The year's story for the two people, until January 6, 2027: one document, as it was made. People only.",
+        "description": "Only a signed-in person, never an agent token.",
+        "tags": [
+          "wrapped"
+        ],
+        "parameters": [
+          {
+            "name": "year",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "names": {
+                      "type": "array",
+                      "prefixItems": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "string"
+                        }
+                      ],
+                      "items": false,
+                      "minItems": 2,
+                      "maxItems": 2
+                    }
+                  },
+                  "required": [
+                    "names"
+                  ],
+                  "additionalProperties": {},
+                  "description": "The story (WrappedDocument in src/shared/wrapped)."
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "signed_out or invalid_token: no credentials, or a token that is unknown or revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: no story for that year, or it is over.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "x-scopes": "person"
+      }
+    },
     "/api/links/preview": {
       "get": {
         "operationId": "getLinksPreview",
@@ -20742,6 +20824,19 @@
                     "type": [
                       "string",
                       "null"
+                    ]
+                  },
+                  "plate": {
+                    "description": "The plate of the file it printed, when known.",
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      {
+                        "type": "null"
+                      }
                     ]
                   },
                   "placed": {

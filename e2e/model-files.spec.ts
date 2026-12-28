@@ -41,7 +41,7 @@ test("an .stl kept with an idea is sliced in the browser, kept beside its origin
   // Sliced: the card says how (each piece of the line carries its dot: they are matched at their end), and leads
   // with the print, not the file. ("Slice with…" is there while it slices too.)
   await expect(files.getByText(/Sliced by Spaghetti$/)).toBeVisible({ timeout: SLICED });
-  await expect(files.getByText(/^About \d+ min$/)).toBeVisible();
+  await expect(files.getByText(/^About \d+\smin$/)).toBeVisible();
   await expect(files.getByRole("button", { name: /^Slice with… Standard,/ })).toBeVisible();
 
   // It is on the server: after a reload it is still sliced. With no photo, its plate picture is the idea's cover.
@@ -146,7 +146,7 @@ test("an .stl dropped in the attempt sheet is sliced there, fills in the attempt
     timeout: SLICED,
   });
   // The card leads with what the slice says, which is now the attempt's too, as a dropped .gcode.3mf's would be.
-  await expect(sheet.getByText(/^About \d+ min$/)).toBeVisible();
+  await expect(sheet.getByText(/^About \d+\smin$/)).toBeVisible();
   await sheet.getByRole("button", { name: "Start print" }).click();
   await expect(sheet).toBeHidden();
 

@@ -407,6 +407,7 @@ export async function printViews(
       print: job
         ? {
             name: job.name,
+            plate: job.plate,
             placed: job.placed === "calibration" ? "new" : job.placed,
             reasons: here && job.placed === "matched" ? job.reasons : [],
             asking: here && job.asking,
@@ -656,7 +657,7 @@ export async function fileThePrint(
   })();
   const candidates = await loadCandidates(db, [item.id], facts.startedAt);
   const unplaced = new Set(candidates.filter((one) => one.unplaced && !one.reopened).map((one) => one.id));
-  const placement = placePrint(scorePrint(facts, candidates), unplaced);
+  const placement = placePrint(scorePrint(facts, candidates), unplaced, candidates);
   const target =
     placement.kind === "match"
       ? await db

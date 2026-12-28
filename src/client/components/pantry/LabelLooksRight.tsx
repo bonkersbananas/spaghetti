@@ -15,7 +15,7 @@ import { confirmLabelRead } from "@/lib/label-read";
 export function labelFactsLine(spool: Spool): string[] {
   const has = (field: (typeof spool.fromLabel)[number]) => spool.fromLabel.includes(field);
   return [
-    has("diameterMm") && spool.diameterMm ? `${spool.diameterMm} mm` : null,
+    has("diameterMm") && spool.diameterMm ? `${spool.diameterMm}\u00A0mm` : null,
     has("nozzleTempMin") || has("nozzleTempMax")
       ? ((r) => (r ? `Nozzle ${r}` : null))(tempRange(spool.nozzleTempMin, spool.nozzleTempMax))
       : null,
@@ -23,14 +23,14 @@ export function labelFactsLine(spool: Spool): string[] {
       ? ((r) => (r ? `Bed ${r}` : null))(tempRange(spool.bedTempMin, spool.bedTempMax))
       : null,
     has("dryTempC") && spool.dryTempC
-      ? `Dry ${spool.dryTempC} °C${spool.dryHours ? `, ${spool.dryHours} h` : ""}`
+      ? `Dry ${spool.dryTempC}\u00A0°C${spool.dryHours ? `, ${spool.dryHours}\u00A0h` : ""}`
       : null,
     has("productCode") && spool.productCode ? `Code ${spool.productCode}` : null,
   ].filter((part): part is string => !!part);
 }
 
 const weightText = (grams: number | null) =>
-  grams === null ? "not read" : grams % 1000 === 0 ? `${grams / 1000} kg` : `${grams} g`;
+  grams === null ? "not read" : grams % 1000 === 0 ? `${grams / 1000}\u00A0kg` : `${grams}\u00A0g`;
 
 interface LabelLooksRightProps {
   spool: Spool;
@@ -90,7 +90,7 @@ export function LabelLooksRight({
         >
           <SpoolDisc color={value.colorHex} colors={value.colors} size="sm" />
           <span className="text-body text-ink flex-1">
-            {unread ? "Colour wasn't read" : value.colorName?.trim() ? `Colour · ${value.colorName.trim()}` : "Colour"}
+            {unread ? "Color wasn't read" : value.colorName?.trim() ? `Color · ${value.colorName.trim()}` : "Color"}
           </span>
           <span className="text-small text-ink-faint">{unread ? "Pick it" : "Change"}</span>
         </button>

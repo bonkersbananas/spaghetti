@@ -402,6 +402,10 @@ export interface DurationFieldProps
   onChange: (minutes: number | undefined) => void;
 }
 
+/** What the field holds: plain spaces, as someone would type them. */
+const fieldText = (value: number | undefined) =>
+  value === undefined ? "" : formatDuration(value).replaceAll("\u00A0", " ");
+
 /**
  * A duration typed the way people say it: "2h 10", "2:10" or "130" for
  * minutes. Shown as "2 h 10 min" once you leave the field.
@@ -411,9 +415,9 @@ export const DurationField = forwardRef<HTMLInputElement, DurationFieldProps>(fu
   ref,
 ) {
   const [focused, setFocused] = useState(false);
-  const [text, setText] = useState(value === undefined ? "" : formatDuration(value));
+  const [text, setText] = useState(fieldText(value));
   useEffect(() => {
-    if (!focused) setText(value === undefined ? "" : formatDuration(value));
+    if (!focused) setText(fieldText(value));
   }, [value, focused]);
   return (
     <TextField
@@ -430,7 +434,7 @@ export const DurationField = forwardRef<HTMLInputElement, DurationFieldProps>(fu
       }}
       onBlur={(event) => {
         setFocused(false);
-        setText(value === undefined ? "" : formatDuration(value));
+        setText(fieldText(value));
         onBlur?.(event);
       }}
       {...props}

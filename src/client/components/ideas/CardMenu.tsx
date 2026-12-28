@@ -233,7 +233,7 @@ export function CardMenu({
   }
   return (
     <>
-      <Popover label={`Options for ${name}`} side="bottom" align="end" className="w-56 p-1.5" trigger={button}>
+      <Popover label={`Options for ${name}`} side="bottom" align="end" size="compact" trigger={button}>
         {actions}
       </Popover>
       {picker}

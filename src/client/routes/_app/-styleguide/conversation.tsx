@@ -102,7 +102,7 @@ export function ConversationSection() {
               </div>
             </div>
             <p className="text-small text-ink-faint mt-3">
-              Any emoji, the system's colour ones (Apple's on iPhones and Macs). Yours are tinted, the other person's
+              Any emoji, the system's color ones (Apple's on iPhones and Macs). Yours are tinted, the other person's
               plain, and "2" means both of you; a tap on a pill gives it or takes yours back, and its tooltip says who.
               The smiley opens a quick row of the emoji the two of you use most (six defaults until there is a history)
               and "more", which swaps in the full picker: search by name or keyword, categories, recent picks, a skin

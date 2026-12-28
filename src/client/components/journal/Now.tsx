@@ -17,6 +17,7 @@ import { useScout, waitingPicks } from "@/lib/scout";
 import { useStripStart } from "@/lib/strip-start";
 import { useDueUpkeep } from "@/lib/upkeep";
 import { useNow } from "@/lib/use-now";
+import { WrappedWayIn } from "@/wrapped/WayIn";
 
 /**
  * What is happening now, at the top of the phone's Journal (it replaces the Today tab): under a "Now" label, the prints on the
@@ -48,6 +49,7 @@ export default function Now() {
 
   return (
     <>
+      <WrappedWayIn />
       {/* The catch-up after a while away sits above Now. Here rather than in the Journal, so its gate stays out of the
           Journal's first load (desktop never shows it there) and arrives with the rest of the block. */}
       <Since />

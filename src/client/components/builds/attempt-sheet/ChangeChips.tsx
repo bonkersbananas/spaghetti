@@ -62,11 +62,11 @@ export function ChangeChips({
   if (filamentLabel) chips.push({ key: "filament", label: filamentLabel });
   if (settings.bedType) chips.push({ key: "bedType", label: plateName(settings.bedType) });
   if (settings.layerHeight !== undefined)
-    chips.push({ key: "layerHeight", label: `${settings.layerHeight.toFixed(2)} mm layers` });
+    chips.push({ key: "layerHeight", label: `${settings.layerHeight.toFixed(2)}\u00A0mm layers` });
   if (settings.nozzleTemperature !== undefined)
-    chips.push({ key: "nozzleTemperature", label: `Nozzle ${settings.nozzleTemperature} °C` });
+    chips.push({ key: "nozzleTemperature", label: `Nozzle ${settings.nozzleTemperature}\u00A0°C` });
   if (settings.bedTemperature !== undefined)
-    chips.push({ key: "bedTemperature", label: `Bed ${settings.bedTemperature} °C` });
+    chips.push({ key: "bedTemperature", label: `Bed ${settings.bedTemperature}\u00A0°C` });
   if (settings.infillDensity !== undefined)
     chips.push({ key: "infillDensity", label: `${settings.infillDensity}% infill` });
   // A field emptied to type a new number has no value to name its chip: the chip stays while its field is open.
@@ -143,7 +143,7 @@ export function ChangeChips({
           options={LAYER_HEIGHTS as readonly number[]}
           value={settings.layerHeight}
           onChange={(layerHeight) => set({ layerHeight })}
-          format={(height) => `${height.toFixed(2)} mm`}
+          format={(height) => `${height.toFixed(2)}\u00A0mm`}
         />
       )}
       {editing === "bedType" && (

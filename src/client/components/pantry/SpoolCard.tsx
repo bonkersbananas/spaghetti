@@ -61,14 +61,24 @@ export function SpoolCard({
             {name.detail || spool.material}
           </span>
           {spool.labelRead?.status === "reading" ? (
-            <ReadingLine className="text-caption mt-1" />
+            <ReadingLine small className="mt-1" />
           ) : (
             <RemainingMeter remaining={spool.remaining} gramsLeft={spool.gramsLeft} showLabel className="mt-1" />
           )}
         </div>
         {spool.slot && (
-          <Chip tone="semolina" className="tabular absolute top-3.5 right-3.5 md:static md:self-start">
-            {spool.slot === "Ext" ? "External" : slotLabel(spool.slot)}
+          <Chip
+            corner
+            tone="semolina"
+            className="on-just-added tabular absolute top-2.5 right-2.5 md:static md:self-start"
+          >
+            {spool.slot === "Ext" ? (
+              <span>
+                Ext<span className="hidden md:inline">ernal</span>
+              </span>
+            ) : (
+              slotLabel(spool.slot)
+            )}
           </Chip>
         )}
       </Link>
@@ -93,9 +103,9 @@ export function SpoolChip({ spool, marked }: { spool: Spool; marked?: boolean })
         <div className="bg-ink/3 flex h-16 w-full items-center justify-center rounded-md">
           <SpoolDisc color={spool.colorHex} colors={spool.colors} size="md" />
         </div>
-        {/* In the tile's corner, clear of the disc, as the Tiles view has it. */}
+        {/* In the corner of the disc's own ground, small enough to stay clear of the disc. */}
         {spool.slot && (
-          <Chip tone="semolina" className="tabular absolute top-2.5 right-2.5">
+          <Chip corner tone="semolina" className="on-just-added tabular absolute top-1.5 right-1.5">
             {spool.slot === "Ext" ? "Ext" : spool.slot}
           </Chip>
         )}
@@ -103,7 +113,7 @@ export function SpoolChip({ spool, marked }: { spool: Spool; marked?: boolean })
           {softSlashes(name.title)}
         </span>
         {spool.labelRead?.status === "reading" ? (
-          <ReadingLine className="text-caption" />
+          <ReadingLine small />
         ) : (
           <RemainingMeter
             remaining={spool.remaining}

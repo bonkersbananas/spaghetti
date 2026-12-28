@@ -1,7 +1,7 @@
 import type { ShoppingItem } from "@shared/api";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { Reorder, useDragControls } from "motion/react";
+import { Reorder } from "motion/react";
 import { type FormEvent, lazy, type RefObject, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { EmptyBasket } from "@/components/illustrations/EmptyBasket";
 import { PageHeader } from "@/components/shell/PageHeader";
@@ -18,7 +18,9 @@ import { OfferCard } from "@/components/ui/OfferCard";
 import { Section } from "@/components/ui/Section";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { toast } from "@/components/ui/Toast";
+import { WaitingWords } from "@/components/ui/WaitingWords";
 import { cn } from "@/lib/cn";
+import { useHandleDrag } from "@/lib/handle-drag";
 import { tap } from "@/lib/haptics";
 import { shortcutCaps, useHotkeys } from "@/lib/hotkeys";
 import { useScreenActions } from "@/lib/palette";
@@ -316,11 +318,7 @@ function AddToList({
           </Button>
         )}
       </form>
-      {waiting && (
-        <p role="status" className="text-small text-ink-faint line-clamp-3 px-1 break-words">
-          <span className="text-ink font-medium">{waiting}</span> goes back in the field when you leave it.
-        </p>
-      )}
+      <WaitingWords words={waiting} />
     </div>
   );
 }
@@ -463,7 +461,7 @@ function ToBuyRow({
   onUnpended,
   onOpen,
 }: ToBuyRowProps) {
-  const controls = useDragControls();
+  const controls = useHandleDrag();
   const name = useShoppingName(item);
   return (
     <Reorder.Item

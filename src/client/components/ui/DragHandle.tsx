@@ -5,7 +5,7 @@ import { DragIcon } from "./icons";
 interface DragHandleProps {
   /** "Move Tugboat": what it moves. */
   label: string;
-  /** Starts a drag (pointer, mouse or touch); the list follows the finger. */
+  /** Starts a drag (pointer, mouse or touch); the list follows the finger. Its controls come from `useHandleDrag`. */
   onPointerDown: (event: PointerEvent<HTMLButtonElement>) => void;
   /** Arrow keys move it a place up (-1) or down (+1). */
   onMove: (step: -1 | 1) => void;

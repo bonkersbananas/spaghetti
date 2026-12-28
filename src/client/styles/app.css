@@ -422,11 +422,11 @@
   }
 }
 
-/* Toasts (sonner), restyled with tokens. The toaster ancestor outranks sonner's own injected styles. */
-[data-sonner-toaster] {
+/* Toasts (sonner), restyled with tokens. Sonner puts its own styles in the page after these, so ours must outrank them:
+   the toaster by its element, what is in it by the toaster around it. (Its width is set in ToastHost.tsx.) */
+ol[data-sonner-toaster] {
   /* Above sheets and dialogs (z-50), and pressable while a modal sheet has made the rest of the page inert. */
   z-index: 100;
-  --width: 22rem;
   font-family: var(--font-sans);
 }
 [data-sonner-toaster] [data-sonner-toast] {
@@ -442,6 +442,10 @@
   font-size: var(--sg-text-small);
   line-height: var(--sg-text-small-lh);
   gap: 0.75rem;
+}
+/* Sonner gives each line a line height of its own (1.5 and 1.4); here both are on the type scale. */
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] :is([data-title], [data-description]) {
+  line-height: var(--sg-text-small-lh);
 }
 [data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-description] {
   color: var(--sg-toast-fg);
@@ -470,6 +474,11 @@
     position: absolute;
     inset: -0.375rem -0.25rem;
   }
+}
+/* Our own focus ring: sonner's is black at 40 %, which a dark toast hides. */
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"]:focus-visible,
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-button]:focus-visible {
+  box-shadow: var(--sg-ring);
 }
 @media (hover: hover) and (pointer: fine) {
   [data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-button]:hover {
@@ -513,16 +522,34 @@
 [data-just-added] > a {
   animation: sg-just-added 2.4s var(--sg-ease-out, ease-out) both;
 }
+/* A semolina chip on the marked row (a spool's slot) would melt into the wash: it stands on cream until that settles. */
+@keyframes sg-on-just-added {
+  0%,
+  55% {
+    background-color: var(--sg-cream);
+  }
+}
+[data-just-added] .on-just-added {
+  animation: sg-on-just-added 2.4s var(--sg-ease-out, ease-out) both;
+}
 [data-just-added="still"] > a {
   animation: none;
   background-color: var(--sg-semolina-soft);
   box-shadow: 0 0 0 3px var(--sg-semolina);
+}
+[data-just-added="still"] .on-just-added {
+  animation: none;
+  background-color: var(--sg-cream);
 }
 @media (prefers-reduced-motion: reduce) {
   [data-just-added] > a {
     animation: none;
     background-color: var(--sg-semolina-soft);
     box-shadow: 0 0 0 3px var(--sg-semolina);
+  }
+  [data-just-added] .on-just-added {
+    animation: none;
+    background-color: var(--sg-cream);
   }
 }
 
