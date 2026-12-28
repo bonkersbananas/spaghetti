@@ -170,10 +170,11 @@ export const AttemptRow = forwardRef<HTMLLIElement, AttemptRowProps>(function At
               </div>
               {/* In the card's order: what it changed, then the words. */}
               <ChangeLine changes={changes} label={`Changed since attempt ${attempt.number - 1}: `} />
-              {/* Phones say when at the start of this line (the first has no room for it), and give the note three lines. */}
+              {/* Below xl when starts this line (the first has no room for it). A phone's row, and one beside the photo on a
+                small laptop, give the note three lines. */}
               <p
                 className={cn(
-                  "text-small line-clamp-3 min-w-0 text-pretty break-words md:line-clamp-1",
+                  "text-small line-clamp-3 min-w-0 text-pretty break-words md:line-clamp-1 lg:max-xl:line-clamp-3",
                   !line && "xl:hidden",
                 )}
               >
