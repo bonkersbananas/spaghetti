@@ -4,6 +4,7 @@ import { isOffTheBed } from "@shared/print-progress";
 import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { BedPlace } from "@/components/builds/BedPlace";
 import { BuildCard, BuildRow, BuildTile } from "@/components/builds/BuildCard";
 import { LazyStartBuildSheet } from "@/components/builds/LazyStartBuildSheet";
 import { SpoolStrand } from "@/components/illustrations/SpoolStrand";
@@ -12,7 +13,7 @@ import { RecentlyDeletedLink } from "@/components/shell/RecentlyDeletedLink";
 import { ActionBar } from "@/components/ui/ActionBar";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { HeldPlace, useKeepHeight } from "@/components/ui/HeldPlace";
+import { useKeepHeight } from "@/components/ui/HeldPlace";
 import { PlusIcon } from "@/components/ui/icons";
 import { printTileGrid } from "@/components/ui/PrintTile";
 import { Reflow } from "@/components/ui/Reflow";
@@ -104,7 +105,7 @@ function Builds() {
   // heading counts only what is printing, and never says a print that came off hours ago is on the plate.
   const bedCount = asRow ? printing.length : bed.length;
   // Their place is as tall as they were last time, by what is on the bed, so "In progress" never drops as they come.
-  const bedKey = `builds-bed-${isDesktop ? "wide" : "phone"}-${bed.length}-${waiting.length}`;
+  const bedKey = `builds-bed-${bed.length}-${waiting.length}`;
   const answerKey = `builds-answer-${waiting.length}`;
   const keepBed = useKeepHeight(bedKey);
   const keepAnswer = useKeepHeight(answerKey);
@@ -148,7 +149,7 @@ function Builds() {
           {bed.length > 0 && (
             <Section title="On the bed" count={bedCount > 1 ? bedCount : undefined}>
               {!BedCards || !PrintingCard || !ToAnswerRow ? (
-                <HeldPlace name={bedKey} className="h-108 md:h-44" />
+                <BedPlace name={bedKey} className="h-108 md:h-44" cards={bedCount} row={asRow} />
               ) : asRow ? (
                 // A phone with two or more prints off the bed: what is still printing keeps its compact card, and the
                 // waiting ones are one row that opens the answer sheet, not a card each (six after a long evening
@@ -184,7 +185,7 @@ function Builds() {
                   <BedCards prints={waiting} people={byId} via={via} unread={unread} spread />
                 </div>
               ) : (
-                <HeldPlace name={answerKey} className="h-44" />
+                <BedPlace name={answerKey} className="h-44" cards={waiting.length} />
               )}
             </Section>
           )}

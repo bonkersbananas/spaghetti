@@ -1,32 +1,43 @@
-import { useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useState } from "react";
 import { Skeleton } from "./Skeleton";
 
-const at = (key: string) => `sg-height-${key}`;
+const at = (name: string) => `sg-height-${name}`;
 
-/**
- * How tall something was when this device last drew it (px), or undefined before it ever has: the height its place is
- * held at while its code or its answer is on the way, so what is under it doesn't move when it comes.
- */
-export function heldHeight(key: string): number | undefined {
+/** A width and the height drawn at it (px). */
+type Drawn = [width: number, height: number];
+/** Widths this near are one layout: a scrollbar comes and goes. */
+const NEAR = 16;
+
+/** What this device drew under `name`, the last three widths, newest first: one block may stand on two pages. */
+function drawn(name: string): Drawn[] {
   try {
-    return Number(localStorage.getItem(at(key))) || undefined;
+    return JSON.parse(localStorage.getItem(at(name)) ?? "[]");
   } catch {
     // Storage blocked (Safari without site data): every open is a first one.
-    return undefined;
+    return [];
   }
 }
 
+const heightAt = (name: string, width: number) => drawn(name).find(([other]) => Math.abs(other - width) <= NEAR)?.[1];
+const px = (height?: number) => (height ? `${height}px` : "");
+
+/** How tall something was when this device last drew it, at any width; 0 when it drew nothing, or never did. */
+export const lastHeight = (name: string) => drawn(name)[0]?.[1] ?? 0;
+
 /**
- * Keeps the element's height under `key`, as it changes. Put in the key what decides the height (how many cards, a
- * phone or a desktop), so a place held for one print isn't the height of three.
+ * Keeps the element's height under `name`, with the width it was drawn at, as it changes: the ref of the real thing,
+ * never of a skeleton. Put in the name what else decides the height (how many cards), so a place held for one print
+ * isn't the height of three.
  */
-export function useKeepHeight(key: string) {
+export function useKeepHeight(name: string) {
   return useCallback(
     (element: HTMLElement | null) => {
       if (!element) return;
       const save = () => {
+        const { offsetWidth: width, offsetHeight: height } = element;
+        const others = drawn(name).filter(([other]) => Math.abs(other - width) > NEAR);
         try {
-          localStorage.setItem(at(key), String(element.offsetHeight));
+          localStorage.setItem(at(name), JSON.stringify([[width, height], ...others.slice(0, 2)]));
         } catch {
           // Storage blocked: nothing is kept.
         }
@@ -37,42 +48,62 @@ export function useKeepHeight(key: string) {
       observer.observe(element);
       return () => observer.disconnect();
     },
-    [key],
+    [name],
   );
 }
 
 /**
- * For something that grows a line once the page is idle ("Dry first", its rules load late): it is at least as tall as
- * this device drew it last until that line has had the time to come, then follows what is in it. Spread the answer on
- * the element.
+ * For something that grows a line once the page is idle ("Dry first", its rules load late): the ref of an element that
+ * is at least as tall as this device drew it last at this width until that line has had the time to come, then follows
+ * what is in it.
  */
 export function useSettlingHeight(name: string) {
   const keep = useKeepHeight(name);
-  const [held] = useState(() => heldHeight(name));
-  const [settled, setSettled] = useState(false);
-  useEffect(() => {
-    // useIdle waits 1.5 s at most; three more for the code and the answer.
-    const timer = setTimeout(() => setSettled(true), 4500);
-    return () => clearTimeout(timer);
-  }, []);
-  return settled ? { ref: keep } : { style: { minHeight: held } };
+  // useIdle waits 1.5 s at most; three more for the code and the answer.
+  const [until] = useState(() => performance.now() + 4500);
+  return useCallback(
+    (element: HTMLElement | null) => {
+      if (!element) return;
+      const left = until - performance.now();
+      element.style.minHeight = left > 0 ? px(heightAt(name, element.offsetWidth)) : "";
+      let stop: (() => void) | undefined;
+      const timer = setTimeout(() => {
+        element.style.minHeight = "";
+        stop = keep(element);
+      }, left);
+      return () => {
+        clearTimeout(timer);
+        stop?.();
+      };
+    },
+    [name, keep, until],
+  );
 }
 
 interface HeldPlaceProps {
   /** What `useKeepHeight` keeps the height under, once the real thing is drawn. */
   name: string;
-  /** Its height the first time, before this device has drawn it: about what it will be ("h-44"). */
-  className: string;
+  /** Its height when this device never drew it at this width: about what it will be ("h-44"). None: its shape's own. */
+  className?: string;
+  /** The shape of what is coming, `h-full` (`BedPlace`, `UpkeepPlace`); a low strip needs none. */
+  children?: ReactNode;
 }
 
 /**
- * The place of something whose code or answer is still on its way, as tall as it was when this device last drew it, so
- * nothing under it moves when it comes. Put `ref={useKeepHeight(name)}` on what takes its place.
+ * The place of something whose code or answer is still on its way, as tall as it was when this device last drew it at
+ * this width, so nothing under it moves when it comes. Put `ref={useKeepHeight(name)}` on what takes its place.
  */
-export function HeldPlace({ name, className }: HeldPlaceProps) {
+export function HeldPlace({ name, className, children }: HeldPlaceProps) {
+  // Read in the ref, before the paint: only there is the width known.
+  const hold = useCallback(
+    (element: HTMLElement | null) => {
+      if (element) element.style.height = px(heightAt(name, element.offsetWidth));
+    },
+    [name],
+  );
   return (
-    <div aria-hidden className={className} style={{ height: heldHeight(name) }}>
-      <Skeleton className="h-full rounded-lg" />
+    <div ref={hold} data-place={name} className={className}>
+      {children ?? <Skeleton className="h-full rounded-lg" />}
     </div>
   );
 }

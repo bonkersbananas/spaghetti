@@ -22,7 +22,7 @@ import { shortcutCaps, useHotkeys } from "@/lib/hotkeys";
 import { useListPicker } from "@/lib/list-picker";
 import { scrollBehavior } from "@/lib/motion";
 import { useScreenActions } from "@/lib/palette";
-import { printerQuery, spoolsQuery } from "@/lib/pantry-queries";
+import { printerQuery, spoolsQuery, waitsFor } from "@/lib/pantry-queries";
 import { loadSlot } from "@/lib/pantry-slots";
 import { COMPACT_ABOVE, type PantryDensity, type PantryView, usePantryDensity, usePantryView } from "@/lib/pantry-view";
 import { preloaded } from "@/lib/preloaded";
@@ -132,8 +132,8 @@ function Pantry() {
   const isDesktop = useIsDesktop();
   const { data: spools, isPending: spoolsPending } = useQuery(spoolsQuery);
   // What is loaded is asked for with the spools, not once they are drawn: the AMS said "0 of 4 loaded" until its answer
-  // came, then grew and pushed the shelf down. (An answer that fails isn't pending: the shelf shows without it.)
-  const isPending = useQuery(printerQuery).isPending || spoolsPending;
+  // came, then grew and pushed the shelf down. (Once that has failed, the shelf shows without it, and stays.)
+  const isPending = waitsFor(useQuery(printerQuery)) || spoolsPending;
   const { add } = Route.useSearch();
   const { low } = useRunningLow();
   // Cards or a list, remembered on this device. Phones always show cards.

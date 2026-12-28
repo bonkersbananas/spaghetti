@@ -257,7 +257,17 @@
   animation: sg-shimmer 1.6s var(--sg-ease-in-out) infinite;
 }
 [data-theme="dark"] .sg-skeleton {
+  /* Lighter than what it lies on, as a picture's tile is: the well is near black, and a large one read as a hole. */
+  background-color: color-mix(in srgb, var(--sg-ink) 9%, transparent);
   background-image: linear-gradient(100deg, transparent 30%, rgb(255 255 255 / 0.05) 50%, transparent 70%);
+}
+/* At rest it is an even fill, not a gradient stopped halfway. */
+@media (prefers-reduced-motion: reduce) {
+  .sg-skeleton,
+  [data-theme="dark"] .sg-skeleton {
+    background-image: none;
+    animation: none;
+  }
 }
 
 @keyframes sg-shake {

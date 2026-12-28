@@ -4,7 +4,7 @@ import { isOffTheBed } from "@shared/print-progress";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { PrintingCard } from "@/components/builds/PrintingCard";
-import { HeldPlace } from "@/components/ui/HeldPlace";
+import { useKeepHeight } from "@/components/ui/HeldPlace";
 import { ArrowRightIcon } from "@/components/ui/icons";
 import { Section } from "@/components/ui/Section";
 import { useVia } from "@/lib/agents-query";
@@ -12,8 +12,10 @@ import { useAnswerHere, waitingRun } from "@/lib/answer-here";
 import { printingAttempts } from "@/lib/builds";
 import { useBuilds } from "@/lib/items";
 import { printerQuery } from "@/lib/pantry-queries";
+import { bedName } from "@/lib/printer-bed";
 import { peopleQuery } from "@/lib/queries";
 import { useNow } from "@/lib/use-now";
+import { PrinterBedPlace } from "./PrinterBedPlace";
 
 /**
  * What the printer is printing now, at the top of the Printer page: the print as one compact `PrintingCard` (the same
@@ -37,40 +39,47 @@ export function OnTheBed() {
   const firstWaiting = waitingPrints.find(({ attempt }) => attempt.id === firstId);
   const answerHere = useAnswerHere();
 
-  // The page's own place for it, until the builds say what is on the bed: as tall as it was last time.
-  if (isPending) return <HeldPlace name="printer-bed" className="h-104 md:h-52" />;
+  // Kept twice: as it was last time (all there is to go by before the builds are here), and for what is on it.
+  const keepLast = useKeepHeight("printer-bed");
+  const keep = useKeepHeight(bedName(items));
+
+  if (isPending) return <PrinterBedPlace />;
   return (
-    <Section
-      id="printer-printing"
-      // An empty bed says so in its heading, once, instead of "Printing now" over "Nothing printing."
-      title={printing ? "Printing now" : "The bed is clear"}
-      aside={
-        // Said on the heading's line, not as a row of its own under the card: the page stays one column of things.
-        waiting > 0 ? (
-          <button
-            type="button"
-            onClick={() => firstWaiting && answerHere(firstWaiting.attempt.id, null, firstWaiting.item.id)}
-            className="focus-ring touch-target text-small text-ink hover:text-ink-soft relative inline-flex items-center gap-1 rounded-sm font-semibold whitespace-nowrap"
-          >
-            {waiting} to answer
-            <ArrowRightIcon size={14} aria-hidden />
-          </button>
-        ) : undefined
-      }
-    >
-      {printing ? (
-        <PrintingCard
-          compact
-          // The picture leads, as in the Journal's Now (one layout for the print on the bed everywhere).
-          lead="wide"
-          item={printing.item}
-          attempt={printing.attempt}
-          person={byId.get(creditedTo(printing.attempt) ?? "")}
-          via={via(printing.attempt.createdVia)}
-        />
-      ) : (
-        <p className="text-body text-ink-soft">The next print shows up here.</p>
-      )}
-    </Section>
+    <div ref={keepLast}>
+      <div ref={keep}>
+        <Section
+          id="printer-printing"
+          // An empty bed says so in its heading, once, instead of "Printing now" over "Nothing printing."
+          title={printing ? "Printing now" : "The bed is clear"}
+          aside={
+            // Said on the heading's line, not as a row of its own under the card: the page stays one column of things.
+            waiting > 0 ? (
+              <button
+                type="button"
+                onClick={() => firstWaiting && answerHere(firstWaiting.attempt.id, null, firstWaiting.item.id)}
+                className="focus-ring touch-target text-small text-ink hover:text-ink-soft relative inline-flex items-center gap-1 rounded-sm font-semibold whitespace-nowrap"
+              >
+                {waiting} to answer
+                <ArrowRightIcon size={14} aria-hidden />
+              </button>
+            ) : undefined
+          }
+        >
+          {printing ? (
+            <PrintingCard
+              compact
+              // The picture leads, as in the Journal's Now (one layout for the print on the bed everywhere).
+              lead="wide"
+              item={printing.item}
+              attempt={printing.attempt}
+              person={byId.get(creditedTo(printing.attempt) ?? "")}
+              via={via(printing.attempt.createdVia)}
+            />
+          ) : (
+            <p className="text-body text-ink-soft">The next print shows up here.</p>
+          )}
+        </Section>
+      </div>
+    </div>
   );
 }

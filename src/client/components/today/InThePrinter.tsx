@@ -51,7 +51,7 @@ export function InThePrinter({ setup, slots, spools }: InThePrinterProps) {
     .slice(0, 2);
 
   return (
-    <div {...settling}>
+    <div ref={settling}>
       <Section
         id="today-printer"
         title="In the printer"

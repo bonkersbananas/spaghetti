@@ -31,6 +31,17 @@ async function hold(page: Page, what: RegExp) {
   return { release, wasAsked };
 }
 
+/** A spool on the shelf (an empty pantry draws no AMS); answers with what deletes it. */
+async function aSpool(page: Page) {
+  const headers = { Origin: origin(page) };
+  const id = crypto.randomUUID();
+  await page.request.post("/api/spools", {
+    headers,
+    data: { id, material: "PLA", brand: "Durum", colorName: "Semolina", colorHex: "#d9a441" },
+  });
+  return () => page.request.delete(`/api/spools/${id}`, { headers });
+}
+
 test.beforeEach(async ({ page }) => {
   await signIn(page);
   await clearIdeas(page);
@@ -80,12 +91,7 @@ test("the prints on the bed come into a place as tall as they are, so In progres
 test("the Pantry's shelf waits for what is in the printer rather than being pushed down by it", {
   tag: "@phone",
 }, async ({ page }) => {
-  const headers = { Origin: origin(page) };
-  const id = crypto.randomUUID();
-  await page.request.post("/api/spools", {
-    headers,
-    data: { id, material: "PLA", brand: "Durum", colorName: "Semolina", colorHex: "#d9a441" },
-  });
+  const takeAway = await aSpool(page);
   try {
     const printer = await hold(page, /\/api\/printer$/);
     await page.goto("/pantry", { waitUntil: "commit" });
@@ -98,6 +104,66 @@ test("the Pantry's shelf waits for what is in the printer rather than being push
     await expect(page.getByText("of 4 loaded").first()).toBeVisible();
     await expect(page.getByText("Semolina").first()).toBeVisible();
   } finally {
-    await page.request.delete(`/api/spools/${id}`, { headers });
+    await takeAway();
   }
+});
+
+test("a height kept at another width holds no place: the Pantry's bays aren't the Printer page's", async ({ page }) => {
+  // What the other page drew, far taller, at its own width.
+  await page.addInitScript(() => {
+    for (const count of [0, 1, 2, 3, 4]) localStorage.setItem(`sg-height-ams-A-${count}`, "[[300,900]]");
+  });
+  const takeAway = await aSpool(page);
+  try {
+    await page.goto("/pantry");
+    const unit = page.getByRole("region", { name: "AMS A" });
+    await expect(unit).toBeVisible();
+    expect((await unit.boundingBox())?.height).toBeLessThan(500);
+  } finally {
+    await takeAway();
+  }
+});
+
+test("the Pantry's shelf stays when the printer's answer fails, also as it is asked again", async ({ page }) => {
+  const takeAway = await aSpool(page);
+  try {
+    await page.goto("about:blank");
+    let again = () => {};
+    const asked = new Promise<void>((done) => (again = done));
+    let holding = false;
+    await page.route(/\/api\/printer$/, async (route) => {
+      if (!holding) return route.fulfill({ status: 500, json: { error: "No" } });
+      again();
+    });
+    await page.goto("/pantry");
+    const spool = page.locator("main").getByText("Semolina").first();
+    await expect(spool).toBeVisible({ timeout: 15_000 });
+    holding = true;
+    await page.evaluate(() => {
+      // Coming back to the tab asks again.
+      document.dispatchEvent(new Event("visibilitychange"));
+      window.dispatchEvent(new Event("focus"));
+    });
+    await asked;
+    await expect(spool).toBeVisible();
+  } finally {
+    await takeAway();
+  }
+});
+
+test("the Printer page holds what waits for the spools, and never says the bays are empty meanwhile", {
+  tag: "@phone",
+}, async ({ page }) => {
+  // Something was low last time.
+  await page.addInitScript(() => localStorage.setItem("sg-height-printer-low", "[[350,200]]"));
+  const spools = await hold(page, /\/api\/spools$/);
+  await page.goto("/printer", { waitUntil: "commit" });
+  await expect(page.getByRole("heading", { name: "Upkeep" })).toBeVisible();
+  await spools.wasAsked;
+  // Its own heading from the start, and its list, while what is low still waits above it.
+  await expect(page.getByRole("button", { name: "Add a task" })).toBeVisible();
+  await expect(page.getByText("of 4 loaded")).toHaveCount(0);
+  await expect(page.locator('[data-place="printer-low"]')).toBeVisible();
+  spools.release();
+  await expect(page.getByText("of 4 loaded").first()).toBeVisible();
 });

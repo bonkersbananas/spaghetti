@@ -5,13 +5,14 @@ import { daysAgo } from "@shared/time";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type DragEvent, type ReactNode, useState } from "react";
 import { DryIt } from "@/components/pantry/DryIt";
-import { useSettlingHeight } from "@/components/ui/HeldPlace";
+import { HeldPlace, useKeepHeight, useSettlingHeight } from "@/components/ui/HeldPlace";
 import { DriedIcon, PlusIcon } from "@/components/ui/icons";
 import { MetaList } from "@/components/ui/MetaList";
 import { RemainingMeter } from "@/components/ui/RemainingMeter";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { SpoolDisc } from "@/components/ui/SpoolDisc";
 import { cn } from "@/lib/cn";
-import { printerQuery, spoolsQuery } from "@/lib/pantry-queries";
+import { printerQuery, spoolsQuery, waitsFor } from "@/lib/pantry-queries";
 import { loadSlot } from "@/lib/pantry-slots";
 import { preloaded } from "@/lib/preloaded";
 import { useWarmSoon } from "@/lib/warm-soon";
@@ -257,9 +258,30 @@ function QuietExternal({ onOpen, onDropSpool, readOnly }: Pick<SlotProps, "onOpe
  */
 function Bays({ name, children }: { name: string; children: ReactNode }) {
   return (
-    <div {...useSettlingHeight(name)} className="grid grid-cols-4 gap-2 md:gap-3">
+    <div ref={useSettlingHeight(name)} className="grid grid-cols-4 gap-2 md:gap-3">
       {children}
     </div>
+  );
+}
+
+/** Where the units come: a card with its four bays, and the external holder under it. */
+function AmsPlace({ name, className }: { name: string; className?: string }) {
+  return (
+    <HeldPlace name={name} className={className}>
+      <div aria-hidden className="flex h-full flex-col gap-3 md:gap-4">
+        <div className="bg-cream shadow-soft flex min-h-0 flex-1 flex-col gap-3 rounded-xl p-3 md:p-4">
+          <Skeleton className="h-4 w-20 shrink-0" />
+          <div className="grid min-h-28 flex-1 grid-cols-4 gap-2 md:gap-3">
+            {unitSlots("A").map((slot) => (
+              <Skeleton key={slot} className="rounded-lg" />
+            ))}
+          </div>
+        </div>
+        <div className="bg-cream shadow-soft h-16 shrink-0 rounded-xl p-2">
+          <Skeleton className="h-full rounded-lg" />
+        </div>
+      </div>
+    </HeldPlace>
   );
 }
 
@@ -304,6 +326,8 @@ export function AmsLoadout({ readOnly, onSlot, onAddSpool, slots: given, classNa
   };
   // Empty slots are drawn quiet in their places; picking where a spool goes (onSlot) draws every bay as a bay.
   const quiet = !onSlot;
+  const place = quiet ? "ams" : "ams-pick";
+  const keep = useKeepHeight(place);
   const units = amsUnitLetters(printer.data?.setup.amsUnits ?? 1);
 
   const open = (slot: string) => {
@@ -324,8 +348,10 @@ export function AmsLoadout({ readOnly, onSlot, onAddSpool, slots: given, classNa
     );
   };
 
+  // What is loaded isn't known yet: a place in its shape, not "0 of 4 loaded" that grows as the spools come.
+  if (!given && (waitsFor(spools) || waitsFor(printer))) return <AmsPlace name={place} className={className} />;
   return (
-    <div className={cn("flex flex-col gap-3 md:gap-4", className)} data-ams>
+    <div ref={keep} className={cn("flex flex-col gap-3 md:gap-4", className)} data-ams>
       {units.map((letter) => {
         const loaded = unitSlots(letter).filter((slot) => spoolIn(slot)).length;
         return (
