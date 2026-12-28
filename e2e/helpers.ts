@@ -92,6 +92,16 @@ export async function clearTwists(page: Page) {
  * Links inside running text are left out, as WCAG does.
  */
 export async function smallTargets(page: Page, within = "body") {
+  // A fold or a sheet still opening cuts off the hit areas in it: only what is still small once it is at rest counts.
+  let small = await smallTargetsNow(page, within);
+  for (let i = 0; small.length && i < 20; i++) {
+    await page.waitForTimeout(100);
+    small = await smallTargetsNow(page, within);
+  }
+  return small;
+}
+
+function smallTargetsNow(page: Page, within: string) {
   return page.evaluate((selector) => {
     const root = document.querySelector(selector) ?? document.body;
     const small: string[] = [];
