@@ -3,15 +3,13 @@ import { creditedTo } from "@shared/attempts";
 import { isOffTheBed } from "@shared/print-progress";
 import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { lazy, type ReactNode, Suspense, useEffect, useMemo, useState } from "react";
 import { BuildCard, BuildRow, BuildTile } from "@/components/builds/BuildCard";
 import { LazyStartBuildSheet } from "@/components/builds/LazyStartBuildSheet";
-import { SpoolStrand } from "@/components/illustrations/SpoolStrand";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { RecentlyDeletedLink } from "@/components/shell/RecentlyDeletedLink";
 import { ActionBar } from "@/components/ui/ActionBar";
 import { Button } from "@/components/ui/Button";
-import { EmptyState } from "@/components/ui/EmptyState";
 import { PlusIcon } from "@/components/ui/icons";
 import { printTileGrid } from "@/components/ui/PrintTile";
 import { Reflow } from "@/components/ui/Reflow";
@@ -37,6 +35,9 @@ import { useWarmAttemptParts } from "@/lib/warm-attempt-parts";
 // through React.lazy: that suspended at each first draw of the page, even with the code in from the Journal or Today,
 // and React held the cards back ~300 ms behind their skeleton (see lib/preloaded.ts).
 const bedCards = preloaded(() => import("@/components/builds/BuildsBed"));
+
+// The list with nothing in it, and its drawing: not part of the first load.
+const BuildsEmpty = lazy(() => import("@/components/builds/BuildsEmpty").then((m) => ({ default: m.BuildsEmpty })));
 
 export const Route = createFileRoute("/_app/builds/")({
   component: Builds,
@@ -133,7 +134,9 @@ function Builds() {
           ))}
         </div>
       ) : items.length === 0 ? (
-        <BuildsEmpty onNew={newBuild} onScratch={fromScratch} />
+        <Suspense fallback={null}>
+          <BuildsEmpty onNew={newBuild} onScratch={fromScratch} />
+        </Suspense>
       ) : (
         <div className="flex flex-col gap-12 md:gap-16">
           {/* Only what is physically on the plate; with nothing there the section isn't drawn. On a laptop the prints
@@ -284,26 +287,4 @@ function useNewBuild() {
     const id = createBuild(user.id);
     void navigate({ to: "/builds/$buildId", params: { buildId: id }, search: { new: true } });
   };
-}
-
-function BuildsEmpty({ onNew, onScratch }: { onNew: () => void; onScratch: () => void }) {
-  const isDesktop = useIsDesktop();
-  return (
-    <EmptyState
-      illustration={<SpoolStrand />}
-      title="Nothing cooking yet"
-      action={
-        <div className="flex flex-col items-center gap-2">
-          <Button variant={isDesktop ? "secondary" : "primary"} onClick={onNew}>
-            Pick an idea to print
-          </Button>
-          <Button variant="quiet" size="sm" onClick={onScratch}>
-            From scratch
-          </Button>
-        </div>
-      }
-    >
-      A build follows one print from the first try to the one that worked: every attempt, setting and photo.
-    </EmptyState>
-  );
 }
