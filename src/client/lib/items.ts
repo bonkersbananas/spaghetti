@@ -265,10 +265,11 @@ export function patchCachedItem(queryClient: QueryClient, id: string, make: (ite
         }
       : data,
   );
-  // An answer read before this change doesn't undo it (lib/older-answers.ts), nor hides an item no copy of which is here.
+  // An answer read before this change doesn't undo it (lib/older-answers.ts).
   const change = (item: Item) => {
-    changedHere(id);
-    return make(item);
+    const next = make(item);
+    changedHere(id, next, item);
+    return next;
   };
   let moved: Item | undefined;
   for (const list of LISTS) {
@@ -294,7 +295,7 @@ export function patchCachedItem(queryClient: QueryClient, id: string, make: (ite
 
 /** Puts an item into its list (newest first) and its detail cache. */
 export function insertCachedItem(queryClient: QueryClient, item: Item) {
-  changedHere(item.id);
+  changedHere(item.id, item, cachedItem(queryClient, item.id));
   for (const list of LISTS) {
     queryClient.setQueryData<Item[]>(itemKeys.list(list), (items) => {
       if (!items) return items;
@@ -812,7 +813,7 @@ export function deleteItem(queryClient: QueryClient, item: ItemView, { silent = 
   // Gone from the palette's Recent too (it comes back when the item is next opened).
   forgetItem(item.id);
   // Also when no copy of it was here (a blank build swept away): a list on its way may still have it.
-  if (onServer) changedHere(item.id);
+  if (onServer) changedHere(item.id, null);
   const deleted = onServer
     ? api(`/items/${item.id}`, { method: "DELETE" })
         .then(() => undefined)

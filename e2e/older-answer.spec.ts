@@ -174,3 +174,43 @@ test("a new Up next order that waits for another idea's change isn't put back by
   expect((await ordered).ok()).toBe(true);
   expect(await hrefs()).toEqual([`/ideas/${second}`, `/ideas/${first}`, `/ideas/${third}`]);
 });
+
+test("words the other phone added stay, though something is tapped before they come", async ({ page, browser }) => {
+  const id = await make(page, { title: "Jar lid", note: "For the jam jars." });
+  const addToNote = async (on: Page, text: string) => {
+    await on.getByRole("button", { name: "Edit note" }).click();
+    await on.getByRole("textbox", { name: "Note", exact: true }).press("ControlOrMeta+End");
+    await on.keyboard.type(text);
+  };
+  // This phone has the idea as it was, and its feed says nothing.
+  await page.route("**/api/changes*", (route) =>
+    route.fulfill({ json: { changes: [], cursor: 1, more: false, reset: false } }),
+  );
+  await page.goto("/ideas");
+  const card = page.locator(`main a[href="/ideas/${id}"]`).first();
+  await expect(card).toBeVisible();
+
+  // The other phone adds to the note.
+  const words = async () => (await (await page.request.get(`/api/items/${id}`)).json()).item.note;
+  const context = await browser.newContext({ baseURL: new URL(page.url()).origin });
+  const other = await context.newPage();
+  await signIn(other);
+  await other.goto(`/ideas/${id}`);
+  await addToNote(other, " Theirs: 70 mm.");
+  await expect.poll(words).toBe("For the jam jars. Theirs: 70 mm.");
+  await context.close();
+
+  // Opened here on a slow line: Up next is tapped before the answer is in, then something is added to the note.
+  const slow = await holdAnswer(page, `**/api/items/${id}`, { method: "GET" });
+  await card.click();
+  await slow.landed;
+  await expect(page.getByRole("button", { name: "Edit note" })).toBeVisible();
+  const saved = page.waitForResponse((response) => response.request().method() === "PATCH" && response.ok());
+  await page.getByRole("button", { name: "Up next", pressed: false }).click();
+  await saved;
+  await slow.release();
+  // A second on, whatever the field says is added to.
+  await page.waitForTimeout(1000);
+  await addToNote(page, " Mine: the red one.");
+  await expect.poll(words).toBe("For the jam jars. Theirs: 70 mm. Mine: the red one.");
+});

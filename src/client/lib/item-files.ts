@@ -7,7 +7,7 @@ import { api } from "./api";
 import { discardUpload, dropUpload, isRefusal, setUpload, uploadInParts } from "./big-upload";
 import { dropItemFile, keepItemFile, settleItemFile, whileSending } from "./item-file-store";
 import { noteFileAddedHere, patchCachedItem } from "./items";
-import { changedHere } from "./older-answers";
+import { writeStarts } from "./older-answers";
 import { setPreview } from "./previews";
 import { fileSettings, plateOf, plateThumb, readSlicerFile, type SlicerFileDraft } from "./slicer-files";
 
@@ -226,13 +226,13 @@ export function removeItemFile(queryClient: QueryClient, itemId: string, file: A
   withFiles(queryClient, itemId, (files) => files.filter((f) => f.id !== file.id));
   // A model still slicing stops: brought back, it offers "Slice it".
   if (file.kind === "model") void import("./slicing/jobs").then(({ cancelSlice }) => cancelSlice(file.id));
+  const path = `/items/${itemId}/files/${file.id}`;
+  // On its way from now, though it may wait for the upload: an answer that comes meanwhile doesn't bring the file back.
+  const over = writeStarts(path, undefined);
   const deleted = (uploading.get(file.id) ?? Promise.resolve())
-    .then(() => {
-      // After an upload that took a while, an answer may have the file until this lands.
-      changedHere(itemId);
-      return api(`/items/${itemId}/files/${file.id}`, { method: "DELETE" });
-    })
-    .catch(() => undefined);
+    .then(() => api(path, { method: "DELETE" }))
+    .catch(() => undefined)
+    .finally(over);
   toast.undo("File removed", {
     description: file.name,
     onUndo: async () => {

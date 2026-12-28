@@ -77,8 +77,9 @@ async function change(id: string, make: (item: Item) => Item | null, ms?: number
 }
 function patch(id: string, make: (item: Item) => Item | null) {
   const to = (item: Item) => {
-    lib.changedHere(id);
-    return make(item);
+    const next = make(item);
+    lib.changedHere(id, next, item);
+    return next;
   };
   for (const list of [IDEAS, BUILDS])
     client.setQueryData<Item[]>(list, (items) =>
@@ -134,7 +135,7 @@ describe("typing on a slow line", () => {
     expect(shown("a")?.note).toBe("word 59");
   });
 
-  it("shows the other phone's news of every other idea meanwhile, and of this one once the typing stops", async () => {
+  it("shows the other phone's news meanwhile, of this idea too", async () => {
     db.set("a", idea("a"));
     db.set("b", idea("b"));
     await show("a");
@@ -143,7 +144,7 @@ describe("typing on a slow line", () => {
     let seen = 0;
     const stop = client.getQueryCache().subscribe(() => {
       notes.push(shown("a")?.note ?? "gone");
-      if (at && !seen && listed("b")?.title === "Renamed") seen = Date.now() - at;
+      if (at && !seen && listed("b")?.title === "Renamed" && shown("a")?.forWhom === "Mila") seen = Date.now() - at;
     });
     await type(
       (n) => (item) => ({ ...item, note: `word ${n}` }),
@@ -185,7 +186,7 @@ describe("a write that is never answered", () => {
     expect(took).toEqual([300, 300]);
   });
 
-  it("keeps the words it was to save on screen however long it takes, and hides no other idea's news", async () => {
+  it("keeps the words it was to save on screen however long it takes, and hides no other news", async () => {
     db.set("a", idea("a", { note: "old words" }));
     db.set("b", idea("b"));
     await show("a");
@@ -194,12 +195,13 @@ describe("a write that is never answered", () => {
     void change("b", (item) => ({ ...item, upNext: 1 }), 200, "/photos/p");
     for (let n = 0; n < 4; n++) {
       await vi.advanceTimersByTimeAsync(4500);
-      db.set("b", { ...(db.get("b") as Item), title: `Renamed ${n}` });
+      for (const id of ["a", "b"]) db.set(id, { ...(db.get(id) as Item), title: `Renamed ${n}` });
       refetch();
       await vi.advanceTimersByTimeAsync(500);
       expect(shown("a")?.note).toBe("new words");
       expect(listed("a")?.note).toBe("new words");
       expect(listed("b")?.title).toBe(`Renamed ${n}`);
+      expect(shown("a")?.title).toBe(`Renamed ${n}`);
     }
     await vi.advanceTimersByTimeAsync(60_000);
     expect(shown("a")?.note).toBe("new words");
@@ -216,7 +218,7 @@ describe("an answer older than a change made here", () => {
     await vi.advanceTimersByTimeAsync(300);
   }
 
-  it("keeps the changed idea as it is shown, takes the others, and is asked once more", async () => {
+  it("keeps the field that was changed, takes all the rest, and is asked once more", async () => {
     db.set("a", idea("a", { tags: ["Kitchen"] }));
     db.set("b", idea("b"));
     await show("a");
@@ -227,8 +229,8 @@ describe("an answer older than a change made here", () => {
         db.set("b", { ...(db.get("b") as Item), title: "Renamed too" });
       },
     );
-    expect(shown("a")?.tags).toEqual([]);
-    expect(listed("a")?.tags).toEqual([]);
+    expect(shown("a")).toMatchObject({ tags: [], title: "Renamed" });
+    expect(listed("a")).toMatchObject({ tags: [], title: "Renamed" });
     expect(listed("b")?.title).toBe("Renamed too");
     const before = line.reads;
     await vi.advanceTimersByTimeAsync(6000);
@@ -238,7 +240,7 @@ describe("an answer older than a change made here", () => {
     expect(line.reads - before).toBeLessThanOrEqual(3);
   });
 
-  it("keeps the list's own copy, not the older one an idea's page left behind", async () => {
+  it("keeps the change over a newer answer, whichever copies are here", async () => {
     db.set("a", idea("a"));
     await show("a");
     // The page closed; the list went on, and has the other phone's name for it.
@@ -271,7 +273,7 @@ describe("an answer older than a change made here", () => {
     void change("b", () => null, 100);
     const made = idea("d", { createdAt: 2 });
     client.setQueryData<Item[]>(IDEAS, (items) => [made, ...(items ?? [])]);
-    lib.changedHere("d");
+    lib.changedHere("d", made);
     await vi.advanceTimersByTimeAsync(300);
     expect(client.getQueryData<Item[]>(IDEAS)?.map((item) => item.id)).toEqual(["d", "c"]);
   });
@@ -285,6 +287,71 @@ describe("an answer older than a change made here", () => {
     refetch();
     await vi.advanceTimersByTimeAsync(400);
     expect(shown("a")?.upNext).toBe(4);
+  });
+});
+
+describe("the rows of a list", () => {
+  const rows = (...ids: string[]) => ids.map((id, position) => ({ id, note: "", settings: { nozzle: 0.4 }, position }));
+  const build = (fields: object) => idea("a", { stage: "building", ...fields } as Partial<Item>);
+  const write = (item: Item, list: "attempts" | "parts", id: string, note = "Mine") => ({
+    ...item,
+    [list]: item[list].map((row) => (row.id === id ? { ...row, note } : row)),
+  });
+  /** The other phone's change is read by the server, and this one's is made while that answer is on its way. */
+  async function both(before: object, theirs: object, mine: (item: Item) => Item) {
+    db.set("a", build(before));
+    await show("a");
+    db.set("a", build(theirs));
+    refetch();
+    await vi.advanceTimersByTimeAsync(100);
+    void change("a", mine, 5000, "/attempts/x");
+    await vi.advanceTimersByTimeAsync(300);
+    return shown("a") as unknown as Record<string, Array<Record<string, unknown>>>;
+  }
+
+  it("keeps the words of one attempt and takes the other phone's in another, and in the same one's other fields", async () => {
+    const [one, two] = rows("one", "two");
+    const theirs = [
+      { ...one, settings: { nozzle: 0.6 } },
+      { ...two, note: "Theirs" },
+    ];
+    const here = await both({ attempts: [one, two] }, { attempts: theirs }, (item) => write(item, "attempts", "one"));
+    expect(here.attempts).toEqual([
+      { ...one, note: "Mine", settings: { nozzle: 0.6 } },
+      { ...two, note: "Theirs" },
+    ]);
+  });
+
+  it("keeps a photo that was added, one that was removed and the new order, with the other phone's among them", async () => {
+    const [p, q, s] = rows("p", "q", "s");
+    const theirs = { id: "theirs", position: 3 };
+    const added = { id: "mine", position: 4 };
+    const here = await both({ photos: [p, q, s] }, { photos: [p, q, s, theirs] }, (item) => ({
+      ...item,
+      photos: [{ ...s, position: 0 }, { ...p, position: 1 }, added] as unknown as Item["photos"],
+    }));
+    expect(here.photos?.map(({ id }) => id)).toEqual(["s", "p", "theirs", "mine"]);
+  });
+
+  it("keeps the new name of a row that is still being added, once that is saved", async () => {
+    const [part] = rows("part");
+    db.set("a", build({ parts: [] }));
+    await show("a");
+    patch("a", (item) => ({ ...item, parts: [part] as unknown as Item["parts"] }));
+    lib.writeStarts("/items/a/parts", "{}");
+    await vi.advanceTimersByTimeAsync(100);
+    void change("a", (item) => write(item, "parts", "part", "New name"), 200);
+    await vi.advanceTimersByTimeAsync(300);
+    // The server is still at work on both: its answer has neither.
+    refetch();
+    await vi.advanceTimersByTimeAsync(400);
+    expect(shown("a")?.parts).toMatchObject([{ note: "New name" }]);
+  });
+
+  it("leaves out a row the other phone removed, though it was changed here", async () => {
+    const [one, two] = rows("one", "two");
+    const here = await both({ parts: [one, two] }, { parts: [two] }, (item) => write(item, "parts", "one"));
+    expect(here.parts?.map(({ id }) => id)).toEqual(["two"]);
   });
 });
 
@@ -304,6 +371,29 @@ describe("writeStarts", () => {
     expect(lib.writeStarts("/items/a/files/f", new FormData())).toBeUndefined();
     for (const path of ["/items/a/comments", "/items/a/draft", "/spools/a", "/session"])
       expect(lib.writeStarts(path, "{}"), path).toBeUndefined();
+  });
+  it("brings the changes that waited for another write too, and lets go of one whose own write is over", async () => {
+    db.set("a", idea("a"));
+    await show("a");
+    const tag = (item: Item) => ({ ...item, tags: [...(item.tags ?? []), "New"] });
+    patch("a", (item) => ({ ...tag(item), note: "Mine", upNext: 1 }));
+    const first = lib.writeStarts("/items/a", "{}");
+    await vi.advanceTimersByTimeAsync(10);
+    patch("a", tag);
+    await vi.advanceTimersByTimeAsync(10);
+    // Another item's write goes out meanwhile: it isn't the one the tag waits for.
+    const other = lib.writeStarts("/photos/x", undefined);
+    await vi.advanceTimersByTimeAsync(10);
+    first?.();
+    const second = lib.writeStarts("/items/a/tags/New", undefined);
+    await vi.advanceTimersByTimeAsync(10);
+    other?.();
+    await vi.advanceTimersByTimeAsync(10);
+    db.set("a", { ...(db.get("a") as Item), note: "Theirs", upNext: null });
+    refetch();
+    await vi.advanceTimersByTimeAsync(400);
+    expect(shown("a")).toMatchObject({ note: "Theirs", upNext: null, tags: ["New", "New"] });
+    second?.();
   });
   it("counts a move, and a file's or attempt's write, for every item: their paths don't name the build", async () => {
     for (const path of ["/items/b/move", "/items/b/unmove", "/files/f", "/attempts/t"]) {

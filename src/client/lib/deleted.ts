@@ -3,7 +3,7 @@ import { type QueryClient, queryOptions } from "@tanstack/react-query";
 import { toast } from "@/components/ui/Toast";
 import { couldnt } from "@/lib/couldnt";
 import { ApiError, api } from "./api";
-import { itemKeys } from "./items";
+import { insertCachedItem } from "./items";
 import { updateKept } from "./kept-ids";
 
 /** Everything people deleted in the last 30 days that can still come back, newest first. */
@@ -58,7 +58,9 @@ function failed(queryClient: QueryClient, key: Key, entry: Entry, error: unknown
 export async function restoreDeletedItem(queryClient: QueryClient, entry: DeletedItem, view: () => void) {
   take(queryClient, "items", entry.id);
   try {
-    await api<ItemResponse>(`/items/${entry.id}/restore`, { method: "POST" });
+    const { item } = await api<ItemResponse>(`/items/${entry.id}/restore`, { method: "POST" });
+    // Here at once, also when its delete has no answer yet: until that comes, the lists' answers would leave it out.
+    insertCachedItem(queryClient, item);
     void queryClient.invalidateQueries({ predicate: (query) => query.queryKey[0] !== deletedQuery.queryKey[0] });
     toast.action(
       entry.stage === "idea" ? "Idea restored" : "Build restored",

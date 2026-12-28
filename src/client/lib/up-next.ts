@@ -122,7 +122,8 @@ export async function reorderUpNext(queryClient: QueryClient, ids: string[]) {
     await Promise.all(sending);
     await api<ItemsResponse>(path, { method: "PUT", json: { ids } });
   } catch (error) {
-    if (before) queryClient.setQueryData(itemKeys.list("ideas"), before);
+    for (const { id, upNext } of before ?? [])
+      if (ids.includes(id)) patchCachedItem(queryClient, id, (cached) => ({ ...cached, upNext }));
     couldnt(error, "Couldn't save the new order", "It's back the way it was. Try again in a moment.");
   } finally {
     over?.();
