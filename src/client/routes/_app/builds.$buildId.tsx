@@ -888,7 +888,7 @@ function Build({ item }: { item: ItemView }) {
                 {!isWide && worked && answer}
                 {isTablet && printing && (
                   <div className="flex flex-wrap items-center gap-3">
-                    <Button variant="primary" onClick={answerPrint}>
+                    <Button variant={deleting ? "secondary" : "primary"} onClick={answerPrint}>
                       How did it go?
                     </Button>
                     {underReprint && offTheBedWaiting && (

@@ -86,7 +86,7 @@ function FilamentGlance({ filaments }: { filaments: NonNullable<AttemptView["set
       {first.colorHex && <Swatch color={first.colorHex} />}
       {/* The colour's name gives way, never what it is made of or how many more there are. */}
       <CutName
-        keep={first.colorName ? (first.type ?? "") + more : undefined}
+        keep={(first.colorName ? (first.type ?? "") : "") + more}
         draw={(words) => (
           <>
             {more && words.endsWith(more) ? words.slice(0, -more.length) : words}
