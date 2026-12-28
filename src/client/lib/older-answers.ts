@@ -12,15 +12,13 @@ import { itemKeys } from "./item-keys";
  * reads as were asked for. One more follows once the changes have stopped, for what the kept item may have hidden.
  */
 
-/** Every item: for a write whose path names none, and for the lists. */
+/** For a write whose path names no item. */
 const ANY = "*";
-/** A write nobody has answered for this long since it started is not waited for: what the server says stands. */
-const WAIT_MS = 10_000;
 /** Without a change for this long, the changes have stopped. More than the pause between two saves while typing. */
 const QUIET_MS = 5000;
 
-/** The writes on their way, each with the item it is about and when it started. */
-const writes = new Map<symbol, { item: string; at: number }>();
+/** The writes on their way, each with the items it brings the server: however long it takes, those are not there yet. */
+const writes = new Map<symbol, ReadonlySet<string>>();
 /** The items changed here in a way the server may not have yet. */
 const unsettled = new Set<string>();
 /** For each read on its way, the items its answer may be too old for. */
@@ -28,15 +26,9 @@ const reads = new Set<Set<string>>();
 /** When each item was last changed here. */
 const changedAt = new Map<string, number>();
 
-const concerns = (about: string, item: string) => about === ANY || item === ANY || about === item;
-const writing = (about: string) => {
-  const since = Date.now() - WAIT_MS;
-  return [...writes.values()].some(({ item, at }) => at > since && concerns(about, item));
-};
-
 /** Changes with no write on its way are on the server (or were put back): the reads asked from now on know of them. */
 function settle() {
-  for (const id of unsettled) if (!writing(id)) unsettled.delete(id);
+  for (const id of unsettled) if (![...writes.values()].some((items) => items.has(id))) unsettled.delete(id);
 }
 // Once this turn is over: a change's write starts right after it, and what waits for a write (an Undo) right after that.
 const settleSoon = () => void setTimeout(settle);
@@ -69,11 +61,10 @@ export function writeStarts(path: string, body: unknown): (() => void) | undefin
   const item = body === undefined || body === null || typeof body === "string" ? itemOf(path) : undefined;
   if (item === undefined) return undefined;
   const write = Symbol(path);
-  writes.set(write, { item, at: Date.now() });
-  const expired = setTimeout(settle, WAIT_MS);
+  // What a path that names no item is about was changed just now: a write starts right after its change.
+  writes.set(write, item === ANY ? new Set(unsettled) : new Set([item]));
   return () => {
     writes.delete(write);
-    clearTimeout(expired);
     settleSoon();
   };
 }
@@ -89,11 +80,13 @@ function shownItem(client: QueryClient, id: string): Item | undefined {
   return undefined;
 }
 
-/** A list's answer with these items as they are shown: there, gone, or in the other list. */
+/** A list's answer with these items as the list shows them: there, or gone (deleted, or in the other list). */
 function keptList(client: QueryClient, ideas: boolean, changed: ReadonlySet<string>, answer: Item[]): Item[] {
   const items = new Map(answer.map((item) => [item.id, item]));
+  // Its own copies: the one an idea's page left behind can be older. Without a list yet, what else is here.
+  const list = client.getQueryData<Item[]>(itemKeys.list(ideas ? "ideas" : "builds"));
   for (const id of changed) {
-    const shown = shownItem(client, id);
+    const shown = list ? list.find((item) => item.id === id) : shownItem(client, id);
     if (shown && (shown.stage === "idea") === ideas) items.set(id, shown);
     else items.delete(id);
   }
@@ -104,13 +97,15 @@ function keptList(client: QueryClient, ideas: boolean, changed: ReadonlySet<stri
 const again = new Map<string, { timer: ReturnType<typeof setTimeout>; read: number }>();
 let asked = 0;
 
-function askOnceQuiet(client: QueryClient, queryKey: QueryKey, about: string, read: number) {
+/** Asks for the key once more when the items kept over its answer are on the server and haven't changed for a while. */
+function askOnceQuiet(client: QueryClient, queryKey: QueryKey, kept: ReadonlySet<string>, read: number) {
   const key = JSON.stringify(queryKey);
   clearTimeout(again.get(key)?.timer);
-  const last = about === ANY ? Math.max(0, ...changedAt.values()) : (changedAt.get(about) ?? 0);
-  const left = Math.max(last + QUIET_MS - Date.now(), writing(about) ? 1000 : 0);
+  const ids = [...kept];
+  const last = Math.max(...ids.map((id) => changedAt.get(id) ?? 0));
+  const left = ids.some((id) => unsettled.has(id)) ? QUIET_MS : Math.max(0, last + QUIET_MS - Date.now());
   const look = () => {
-    if (left > 0) return askOnceQuiet(client, queryKey, about, read);
+    if (left > 0) return askOnceQuiet(client, queryKey, kept, read);
     again.delete(key);
     void client.invalidateQueries({ queryKey, exact: true });
   };
@@ -139,7 +134,7 @@ export async function askAfterChanges<T>(
     reads.delete(changed);
   }
   if (item === undefined ? changed.size : changed.has(item)) {
-    askOnceQuiet(client, queryKey, item ?? ANY, read);
+    askOnceQuiet(client, queryKey, item === undefined ? changed : new Set([item]), read);
     if (item !== undefined) return (shownItem(client, item) ?? null) as T;
     return keptList(client, key === JSON.stringify(itemKeys.list("ideas")), changed, answer as Item[]) as T;
   }

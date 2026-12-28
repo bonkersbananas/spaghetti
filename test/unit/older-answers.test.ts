@@ -185,18 +185,24 @@ describe("a write that is never answered", () => {
     expect(took).toEqual([300, 300]);
   });
 
-  it("keeps its change on screen for ten seconds, then what the server says stands", async () => {
-    db.set("a", idea("a"));
+  it("keeps the words it was to save on screen however long it takes, and hides no other idea's news", async () => {
+    db.set("a", idea("a", { note: "old words" }));
+    db.set("b", idea("b"));
     await show("a");
-    void change("a", (item) => ({ ...item, tags: ["Kitchen"] }));
-    await vi.advanceTimersByTimeAsync(5000);
-    refetch();
-    await vi.advanceTimersByTimeAsync(1000);
-    expect(shown("a")?.tags).toEqual(["Kitchen"]);
-    await vi.advanceTimersByTimeAsync(5000);
-    refetch();
-    await vi.advanceTimersByTimeAsync(1000);
-    expect(shown("a")?.tags).toEqual([]);
+    void change("a", (item) => ({ ...item, note: "new words" }), 40_000);
+    // Saved meanwhile, and over long before that one: its news isn't held up by it.
+    void change("b", (item) => ({ ...item, upNext: 1 }), 200, "/photos/p");
+    for (let n = 0; n < 4; n++) {
+      await vi.advanceTimersByTimeAsync(4500);
+      db.set("b", { ...(db.get("b") as Item), title: `Renamed ${n}` });
+      refetch();
+      await vi.advanceTimersByTimeAsync(500);
+      expect(shown("a")?.note).toBe("new words");
+      expect(listed("a")?.note).toBe("new words");
+      expect(listed("b")?.title).toBe(`Renamed ${n}`);
+    }
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(shown("a")?.note).toBe("new words");
   });
 });
 
@@ -230,6 +236,19 @@ describe("an answer older than a change made here", () => {
     await vi.advanceTimersByTimeAsync(60_000);
     // The idea and the two lists, once each.
     expect(line.reads - before).toBeLessThanOrEqual(3);
+  });
+
+  it("keeps the list's own copy, not the older one an idea's page left behind", async () => {
+    db.set("a", idea("a"));
+    await show("a");
+    // The page closed; the list went on, and has the other phone's name for it.
+    client.setQueryData<Item[]>(IDEAS, (items) => items?.map((item) => ({ ...item, title: "Renamed" })));
+    db.set("a", { ...(db.get("a") as Item), title: "Renamed" });
+    void client.invalidateQueries({ queryKey: IDEAS, exact: true });
+    await vi.advanceTimersByTimeAsync(100);
+    void change("a", (item) => ({ ...item, upNext: 1 }), 100);
+    await vi.advanceTimersByTimeAsync(250);
+    expect(listed("a")).toMatchObject({ title: "Renamed", upNext: 1 });
   });
 
   it("keeps a change made and taken back while it was read", async () => {
