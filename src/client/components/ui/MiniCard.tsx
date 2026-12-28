@@ -3,7 +3,6 @@ import { Link, type LinkComponentProps } from "@tanstack/react-router";
 import { m } from "motion/react";
 import type { HTMLAttributes, ReactNode, Ref } from "react";
 import { cn } from "@/lib/cn";
-import { CutName } from "./CutName";
 import { ImageIcon } from "./icons";
 import { NoteCardThumb } from "./NoteCardThumb";
 import { NoteFace } from "./NoteFace";
@@ -42,6 +41,8 @@ interface MiniCardProps {
    * under it: a strip of builds, not a row of thumbnails (Search's Lately).
    */
   roomy?: boolean;
+  /** Draws a `roomy` card's title: a `CutName`, given here so the screens without one don't load it. */
+  drawTitle?: (title: string) => ReactNode;
   /** Fill its cell on a phone (three across a grid) instead of the strip's fixed width. */
   fill?: boolean;
   /** An inbox tile: the picture, or the note's face, is always square, so a note alone in a row is as big as the photos beside it. */
@@ -89,6 +90,7 @@ export function MiniCard({
   linkName,
   sub,
   roomy,
+  drawTitle,
   fill,
   tile,
   headingLevel = 3,
@@ -240,7 +242,7 @@ export function MiniCard({
                   )}
                 >
                   {/* A word too long for the card's line breaks with a hyphen, not mid-word with none. */}
-                  {roomy ? <CutName>{heading}</CutName> : hyphenateLongWords(heading, 10)}
+                  {drawTitle ? drawTitle(heading) : hyphenateLongWords(heading, 10)}
                 </Heading>
               ) : (
                 <p className="text-small text-ink-faint min-h-[2lh] leading-snug">{meta}</p>

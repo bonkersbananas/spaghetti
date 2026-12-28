@@ -3,6 +3,7 @@ import { isOffTheBed } from "@shared/print-progress";
 import { relativeTime } from "@shared/time";
 import { useMemo } from "react";
 import { coverPhoto } from "@/components/ui/Card";
+import { CutName } from "@/components/ui/CutName";
 import { MiniCard } from "@/components/ui/MiniCard";
 import { Reflow } from "@/components/ui/Reflow";
 import { Section } from "@/components/ui/Section";
@@ -66,6 +67,7 @@ function LatelyTile({ build }: { build: ItemView }) {
   return (
     <MiniCard
       roomy
+      drawTitle={(title) => <CutName>{title}</CutName>}
       link={{ to: "/builds/$buildId", params: { buildId: build.id } }}
       photo={coverPhoto(cover, "")}
       note={cover.kind === "note" ? cover.text : build.note || undefined}
