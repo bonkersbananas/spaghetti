@@ -354,7 +354,8 @@ export function WhichBuildLine({
                   size="sm"
                   disabled={disabled}
                   onClick={guess.onPick}
-                  className="max-w-56 max-md:h-auto max-md:max-w-none max-md:py-1.5"
+                  // On a phone up to the line's width and no wider: a long name ran off the screen, and the page with it.
+                  className="max-w-56 max-md:h-auto max-md:max-w-full max-md:py-1.5"
                 >
                   {guess.tell && guess.cover && (
                     <CoverPicture

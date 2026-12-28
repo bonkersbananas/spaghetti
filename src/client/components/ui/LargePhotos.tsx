@@ -38,7 +38,7 @@ export interface LargePhotosProps {
    * from it (the Journal): its name links where `link` (the card's own link) goes, and a click on it follows that link
    * (the viewer closes first).
    */
-  place?: { name: string; link: HTMLAnchorElement } | null;
+  place?: { name: string; link?: HTMLAnchorElement } | null;
   /** Where focus goes back to when it closes: the photo that opened it. */
   opener: HTMLElement | null;
   onClose: () => void;
@@ -161,18 +161,22 @@ export default function LargePhotos({
                       oneLine
                       factClassName=""
                       name={
-                        <a
-                          href={place.link.href}
-                          onClick={(event) => {
-                            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-                            event.preventDefault();
-                            onClose();
-                            place.link.click();
-                          }}
-                          className="focus-ring decoration-ink/30 rounded-xs underline-offset-4 hover:underline"
-                        >
-                          {place.name}
-                        </a>
+                        !place.link ? (
+                          place.name
+                        ) : (
+                          <a
+                            href={place.link.href}
+                            onClick={(event) => {
+                              if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                              event.preventDefault();
+                              onClose();
+                              place.link?.click();
+                            }}
+                            className="focus-ring decoration-ink/30 rounded-xs underline-offset-4 hover:underline"
+                          >
+                            {place.name}
+                          </a>
+                        )
                       }
                     >
                       {title}

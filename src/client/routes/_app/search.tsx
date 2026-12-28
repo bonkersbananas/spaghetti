@@ -17,6 +17,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { TextField } from "@/components/ui/Field";
 import { ChipRow } from "@/components/ui/FilterChips";
 import { FoldButton } from "@/components/ui/FoldButton";
+import { HeldPlace } from "@/components/ui/HeldPlace";
 import { CloseIcon, RecentIcon, SearchIcon, TagIcon } from "@/components/ui/icons";
 import { Kbd } from "@/components/ui/Kbd";
 import { Overline } from "@/components/ui/Overline";
@@ -371,7 +372,8 @@ function Search() {
             {...common}
             action={
               didWork(result) && (
-                <Suspense fallback={null}>
+                // A button tall while its code comes, so the results under it don't move down.
+                <Suspense fallback={<span aria-hidden className="block h-8" />}>
                   <Extra part="start" hit={result.hit} onStart={common.onOpen} />
                 </Suspense>
               )
@@ -662,7 +664,7 @@ function Suggestions({
       {/* On a phone the strip leads (the tags and materials would push it under the tab bar), and its room is held while its
           code arrives so nothing below it jumps; from md it sits last. */}
       <div className="empty:hidden max-md:order-first">
-        <Suspense fallback={<div className="h-52 md:hidden" />}>
+        <Suspense fallback={<HeldPlace name="search-lately" className="h-62 md:hidden" />}>
           <Lately />
         </Suspense>
       </div>

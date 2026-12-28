@@ -66,9 +66,12 @@ export const FixResult = forwardRef<HTMLAnchorElement, FixResultProps>(function 
             {relativeTime(attempt.printedAt)}
           </span>
         </span>
-        <NameFacts name={<Highlight text={title} terms={terms} />} className="text-body text-ink font-semibold">
-          {/* On a phone the number stands beside the time, above. */}
-          <span className="max-md:hidden">attempt {fix.number}</span>
+        <NameFacts
+          name={<Highlight text={title} terms={terms} />}
+          className="text-body text-ink font-semibold"
+          // On a phone the number stands beside the time, above.
+          fromMd={`attempt ${fix.number}`}
+        >
           {fix.partsLabel}
         </NameFacts>
         <span className="text-small text-ink-faint">{afterWords(after, tags)}</span>

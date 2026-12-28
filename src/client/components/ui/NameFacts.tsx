@@ -5,7 +5,9 @@ interface NameFactsProps {
   /** The name: two lines at most, then it gives way. */
   name: ReactNode;
   /** What must always be read whole: which attempt, when, how many. Empty ones are skipped. */
-  children: ReactNode;
+  children?: ReactNode;
+  /** A fact said here only from md, before the others: a phone says it somewhere else on the row. */
+  fromMd?: ReactNode;
   className?: string;
   /** The facts' own type, when they are as loud as the name. */
   factClassName?: string;
@@ -21,29 +23,27 @@ interface NameFactsProps {
 export function NameFacts({
   name,
   children,
+  fromMd,
   className,
   factClassName = "text-small text-ink-faint font-medium",
   oneLine,
 }: NameFactsProps) {
-  const facts = Children.toArray(children).filter((child) => child !== "" && child !== null);
+  const fact = (words: ReactNode, key: number | string, only?: string) => (
+    <span key={key} className={cn("relative shrink-0 pl-3 whitespace-nowrap", factClassName, only)}>
+      <span aria-hidden className="text-ink-faint absolute left-0 w-3 text-center font-medium">
+        ·
+      </span>
+      {words}
+    </span>
+  );
   return (
     <span className="block min-w-0 overflow-x-clip">
       <span className={cn("-ml-3 flex flex-wrap items-baseline", oneLine && "md:flex-nowrap")}>
         <span className={cn("ml-3 line-clamp-2 min-w-0 break-words", oneLine && "md:line-clamp-1", className)}>
           {name}
         </span>
-        {facts.map((fact, index) => (
-          <span
-            // biome-ignore lint/suspicious/noArrayIndexKey: the facts are their place in the line.
-            key={index}
-            className={cn("relative shrink-0 pl-3 whitespace-nowrap", factClassName)}
-          >
-            <span aria-hidden className="text-ink-faint absolute left-0 w-3 text-center font-medium">
-              ·
-            </span>
-            {fact}
-          </span>
-        ))}
+        {fromMd && fact(fromMd, "md", "max-md:hidden")}
+        {Children.toArray(children).map((words, index) => (words === "" ? null : fact(words, index)))}
       </span>
     </span>
   );
