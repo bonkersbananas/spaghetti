@@ -42,6 +42,25 @@ export function clockTime(time: number): string {
   return dateFormat({ hour: "numeric", minute: "2-digit" }).format(time);
 }
 
+/**
+ * When something happened, on a row under no heading with its day (Today's newest entries): "8:00 PM" today,
+ * "Yesterday, 8:00 PM", then the day, "Thu, Dec 17" ("Mon, Sep 21, 2026": see `needsYear`). By the calendar's days,
+ * not by 24 hours.
+ */
+export function rowTime(time: number, now = Date.now()): string {
+  const today = new Date(now);
+  const midnight = (daysBack: number) =>
+    new Date(today.getFullYear(), today.getMonth(), today.getDate() - daysBack).getTime();
+  if (time >= midnight(0)) return clockTime(time);
+  if (time >= midnight(1)) return `Yesterday, ${clockTime(time)}`;
+  return dateFormat({
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    ...(needsYear(time, now) ? { year: "numeric" } : {}),
+  }).format(time);
+}
+
 /** relativeTime for the middle of a sentence: "started yesterday", "done 12 Oct". */
 export function inlineTime(time: number, now = Date.now()): string {
   const text = relativeTime(time, now);

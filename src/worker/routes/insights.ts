@@ -2,7 +2,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { InsightsResponse } from "../../shared/api.ts";
-import { computeInsights } from "../../shared/insights.ts";
+import { computeInsights, localClock } from "../../shared/insights.ts";
 import { itemName } from "../../shared/item-name.ts";
 import { attempts, items, photos, tags } from "../db/schema.ts";
 import type { AppEnv } from "../env.ts";
@@ -11,6 +11,8 @@ import { linkTitles } from "../link-titles.ts";
 
 const query = z.object({
   year: z.coerce.number().int().min(2000).max(2200).optional(),
+  /** The viewer's zone by name ("Europe/Stockholm"). One that isn't known is no error: `tz` is used instead. */
+  zone: z.string().optional(),
   /** The viewer's zone in minutes behind UTC (`Date.getTimezoneOffset()`). */
   tz: z.coerce.number().int().min(-840).max(840).optional(),
 });
@@ -19,8 +21,8 @@ const query = z.object({
 export const insightRoutes = new Hono<AppEnv>().get("/", async (c) => {
   const parsed = query.safeParse(c.req.query());
   if (!parsed.success) return apiError(c, 400, "invalid", "That year or time zone isn't one I know.");
-  const tz = parsed.data.tz ?? 0;
-  const year = parsed.data.year ?? new Date(Date.now() - tz * 60_000).getUTCFullYear();
+  const clock = localClock(parsed.data.zone, parsed.data.tz);
+  const year = parsed.data.year ?? clock(Date.now()).year;
   const { db } = c.var;
 
   const [rows, builds, pictures, custom] = await Promise.all([
@@ -80,7 +82,7 @@ export const insightRoutes = new Hono<AppEnv>().get("/", async (c) => {
     ),
     pictures.map((photo) => ({ ...photo, createdAt: photo.createdAt.getTime() })),
     year,
-    tz,
+    clock,
     custom.filter((tag) => tag.kind === "failure"),
   );
   return c.json<InsightsResponse>({ insights });

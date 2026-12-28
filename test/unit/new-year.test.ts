@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { computeInsights, type InsightAttempt } from "../../src/shared/insights.ts";
+import { computeInsights, type InsightAttempt, localClock } from "../../src/shared/insights.ts";
 import { groupJournal, monthLabel } from "../../src/shared/journal.ts";
 import { sinceLabel } from "../../src/shared/since.ts";
 import { needsYear, relativeTime } from "../../src/shared/time.ts";
@@ -70,10 +70,9 @@ describe("a print ten minutes into the new year", () => {
       failureTags: [],
       settings: {},
     };
-    // What the client asks with: the offset at that New Year, whatever today's is.
-    const tz = new Date(2027, 0, 1).getTimezoneOffset();
-    expect(computeInsights([attempt], new Map(), [], 2027, tz).prints).toBe(1);
-    expect(computeInsights([attempt], new Map(), [], 2026, tz).prints).toBe(0);
+    const clock = localClock("Europe/Stockholm");
+    expect(computeInsights([attempt], new Map(), [], 2027, clock).prints).toBe(1);
+    expect(computeInsights([attempt], new Map(), [], 2026, clock).prints).toBe(0);
     expect(groupJournal([{ at: print }], print)[0]?.key).toBe("2027-01");
     expect(mondayOf(print)).toBe("2026-12-28");
     expect(weekRangeLabel("2026-12-28")).toMatch(/2026.*2027/);

@@ -177,21 +177,21 @@ export function JournalSection() {
         entry={entry("attempt", clips, "sample-clips-1")}
         item={clips}
         person={first}
-        when="time"
+        when={compact ? "row" : "time"}
         compact={compact}
       />
       <JournalEntry
         entry={entry("attempt", dragon, "sample-dragon-3")}
         item={dragon}
         person={second}
-        when="time"
+        when={compact ? "row" : "time"}
         compact={compact}
       />
       <JournalEntry
         entry={entry("attempt", bare, "sample-bare-1")}
         item={bare}
         person={first}
-        when="time"
+        when={compact ? "row" : "time"}
         compact={compact}
       />
     </div>
