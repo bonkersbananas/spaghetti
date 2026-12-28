@@ -49,19 +49,25 @@ interface SwatchPickerProps {
   value: string | undefined;
   onChange: (color: string) => void;
   label?: string;
+  /** Its size and corners, in place of its own: one of a row of round colours, say. */
   className?: string;
 }
 
 /**
  * A swatch to tap: opens the device's color picker, with common filament
- * colors offered first. 44 px on phones.
+ * colors offered first. 44 px to press on touch screens, whatever its size.
  */
-export function SwatchPicker({ value, onChange, label = "Filament color", className }: SwatchPickerProps) {
+export function SwatchPicker({
+  value,
+  onChange,
+  label = "Filament color",
+  className = "size-11 rounded-md md:size-9",
+}: SwatchPickerProps) {
   const id = useId();
   return (
     <label
       className={cn(
-        "pressable bg-ink/4 shadow-well hover:bg-ink/6 has-focus-visible:shadow-ring relative flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-md md:size-9",
+        "pressable touch-target bg-ink/4 shadow-well hover:bg-ink/6 has-focus-visible:shadow-ring relative flex shrink-0 cursor-pointer items-center justify-center",
         className,
       )}
       title={label}
