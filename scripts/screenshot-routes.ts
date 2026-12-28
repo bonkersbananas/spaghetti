@@ -3326,6 +3326,35 @@ async function forgetCalmIdea(page: Page) {
   calmIdeaId = null;
 }
 
+/** The page as it is on the first Friday of 2027, at noon. */
+async function inJanuary(page: Page, path: string) {
+  await page.clock.setFixedTime(Date.UTC(2027, 0, 1, 12));
+  await page.goto(path);
+}
+const backToOctober = (page: Page) => page.clock.setFixedTime(SEED_NOW);
+
+/** A build with three prints of the year before the seed's, taken out again by `forget2025`. */
+const OLD_BUILD = "5eed0000-0000-4000-8000-000000002025";
+async function printsIn2025(page: Page) {
+  const headers = { Origin: new URL(page.url()).origin };
+  await page.request.post("/api/items", { headers, data: { id: OLD_BUILD, title: "Test cube", stage: "building" } });
+  for (const [month, outcome] of [
+    [10, "failed"],
+    [10, "partial"],
+    [11, "success"],
+  ] as const) {
+    await page.request.post(`/api/items/${OLD_BUILD}/attempts`, {
+      headers,
+      data: { id: crypto.randomUUID(), outcome, printedAt: Date.UTC(2025, month, 12) },
+    });
+  }
+  await page.goto("/year?year=2025");
+  await page.getByText("3", { exact: true }).first().waitFor();
+}
+async function forget2025(page: Page) {
+  await page.request.delete(`/api/items/${OLD_BUILD}`, { headers: { Origin: new URL(page.url()).origin } });
+}
+
 export const shots: Shot[] = [
   { name: "sign-in", path: "/sign-in", signedOut: true },
   // A public link as a guest sees it (decision 0075): no app around it, photos first, read-only.
@@ -8201,6 +8230,18 @@ export const shots: Shot[] = [
   },
   // The year so far: figures, months, success by material and plate, what fixed each failure.
   { name: "year", path: "/year?year=2026", fullPage: true },
+  // The same year once it is over, seen on January 2: "First" and "Last", no month dimmed.
+  {
+    name: "year-finished",
+    path: "/year?year=2026",
+    fullPage: true,
+    prepare: (page) => inJanuary(page, "/year?year=2026"),
+    cleanup: backToOctober,
+  },
+  // A year with too few prints for a first and a last.
+  { name: "year-few", path: "/year?year=2025", fullPage: true, prepare: printsIn2025, cleanup: forget2025 },
+  // What the Year page's "turned to spaghetti" opens.
+  { name: "journal-year", path: "/journal?outcome=failed&year=2026" },
   // 2026 Wrapped (src/client/wrapped): its first slide and its last, as they are once drawn. The Worker goes by the real
   // date, so there is nothing to shoot once the story is over.
   ...(wrappedIsOn(Date.now()) ? (["", "-last"] as const) : []).map(

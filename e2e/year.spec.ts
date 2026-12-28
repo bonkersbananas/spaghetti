@@ -272,3 +272,50 @@ test("the year's spaghetti opens the Journal with just those prints, and Back re
   await expect(page.getByText("Held at last")).toBeVisible();
   await expect(page.getByText("A summer one")).toHaveCount(0);
 });
+
+/** A build's prints with a verdict, one a day at noon from `from` on (Stockholm, winter). */
+async function seedPrints(page: Page, title: string, from: string, outcomes: string[]) {
+  const headers = { Origin: new URL(page.url()).origin };
+  const id = crypto.randomUUID();
+  await page.request.post("/api/items", { headers, data: { id, title, stage: "building" } });
+  const attempts = [];
+  for (const [day, outcome] of outcomes.entries()) {
+    const attempt = crypto.randomUUID();
+    const response = await page.request.post(`/api/items/${id}/attempts`, {
+      headers,
+      data: { id: attempt, outcome, settings: {}, printedAt: Date.parse(`${from}T12:00:00+01:00`) + day * 86_400_000 },
+    });
+    expect(response.ok()).toBe(true);
+    attempts.push(attempt);
+  }
+  return { id, attempts };
+}
+
+test("the year's first and last print stand side by side from ten prints on, and open their attempt", {
+  tag: "@phone",
+}, async ({ page }) => {
+  await signInAnywhere(page);
+  await clearIdeas(page);
+  const nine = await seedPrints(page, "Test cube", "2025-01-10", ["failed", ...Array(8).fill("success")]);
+  const first = page.getByRole("region", { name: "First" });
+  const last = page.getByRole("region", { name: "Last" });
+  await page.goto("/year?year=2025");
+  await expect(page.getByRole("heading", { name: "Prints by month" })).toBeVisible();
+  await expect(first).toHaveCount(0);
+
+  await seedPrints(page, "Reindeer", "2025-12-20", ["success"]);
+  // Late enough that the saved copy of the builds is asked for again.
+  await page.clock.setFixedTime(Date.now() + 20 * 60_000);
+  await page.reload();
+  await expect(first).toContainText("Test cube");
+  await expect(first).toContainText("Spaghetti");
+  await expect(first).toContainText("Jan 10");
+  await expect(last).toContainText("Reindeer");
+  await expect(last).toContainText("Worked");
+  await expect(page.getByText("8 prints in between.")).toBeVisible();
+  const [left, right] = [await first.boundingBox(), await last.boundingBox()];
+  expect(left?.y).toBe(right?.y);
+  expect((left?.x ?? 0) + (left?.width ?? 0)).toBeLessThan(right?.x ?? 0);
+  await first.getByRole("link").click();
+  await expect(page).toHaveURL(new RegExp(`/builds/${nine.id}\\?attempt=${nine.attempts[0]}`));
+});

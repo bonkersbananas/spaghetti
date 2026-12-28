@@ -1,6 +1,7 @@
+import type { Item } from "@shared/api";
 import { OUTCOME_LABELS, type Outcome } from "@shared/attempts";
 import { fixSentence, type Insights, type LongBuild, type RateRow } from "@shared/insights";
-import { neighbourYears, shownYear, yearsWithPrints } from "@shared/years";
+import { ENDS_FROM, neighbourYears, printsOf, shownYear, yearsWithPrints } from "@shared/years";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
@@ -10,6 +11,7 @@ import { OpenNotebook } from "@/components/illustrations/OpenNotebook";
 import { MonthBars } from "@/components/insights/MonthBars";
 import { Mosaic } from "@/components/insights/Mosaic";
 import { RateRows } from "@/components/insights/RateRows";
+import { YearEnds } from "@/components/insights/YearEnds";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { CutName } from "@/components/ui/CutName";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -17,6 +19,7 @@ import { Photo } from "@/components/ui/Photo";
 import { Section } from "@/components/ui/Section";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { StepNav } from "@/components/ui/StepNav";
+import { cn } from "@/lib/cn";
 import { readYear } from "@/lib/filters";
 import { useHotkeys } from "@/lib/hotkeys";
 import { insightsQuery } from "@/lib/insights";
@@ -36,7 +39,8 @@ function Year() {
   // Which years have prints comes from the builds and ideas the app already holds: their attempts say when.
   const builds = useQuery(buildsQuery);
   const ideas = useQuery(ideasQuery);
-  const years = yearsWithPrints([...(builds.data ?? []), ...(ideas.data ?? [])]);
+  const items = [...(builds.data ?? []), ...(ideas.data ?? [])];
+  const years = yearsWithPrints(items);
   // Wait for them before choosing, unless they aren't coming (offline with nothing saved).
   const choosing = builds.isLoading || ideas.isLoading;
   const current = new Date().getFullYear();
@@ -98,7 +102,7 @@ function Year() {
             : "Once there are prints with a verdict, this page adds them up."}
         </EmptyState>
       ) : (
-        <Story insights={data} finished={year < current} />
+        <Story insights={data} finished={year < current} items={items} />
       )}
     </>
   );
@@ -106,16 +110,34 @@ function Year() {
 
 const sentenceLink = "text-ink decoration-ink/30 hover:decoration-ink underline underline-offset-4";
 
+/**
+ * Where the blocks stand from lg. With the first and last print, those are a column of their own from xl, beside the
+ * figures and the months, over the other pictures; between lg and xl, where that column would leave the figures no
+ * room, they are a row between the two.
+ */
+const plain = { wide: "lg:col-span-2", months: "lg:row-start-2", columns: "lg:row-start-3" };
+const withEnds = {
+  wide: "lg:col-span-2 xl:col-span-1",
+  months: "lg:row-start-3 xl:row-start-2",
+  columns: "lg:row-start-4 xl:row-start-3",
+};
+
 const percent = (insights: Insights) => Math.round((insights.outcomes.success / insights.prints) * 100);
 
-function Story({ insights, finished }: { insights: Insights; finished: boolean }) {
+function Story({ insights, finished, items }: { insights: Insights; finished: boolean; items: Item[] }) {
   const { outcomes, year } = insights;
+  // The year's first and last print, from the builds this device holds: with their pictures, also offline.
+  const prints = insights.prints >= ENDS_FROM ? printsOf(items, year) : [];
+  const first = prints[0];
+  const last = prints.at(-1);
+  const ends = first && last && first !== last;
+  const rows = ends ? withEnds : plain;
   const through = finished ? 11 : new Date().getMonth();
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-12 pb-10 md:pb-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] lg:gap-x-20 lg:gap-y-16">
       <section
         aria-label="In numbers"
-        className="flex flex-row flex-wrap items-end gap-x-8 gap-y-5 md:gap-16 lg:col-span-2"
+        className={cn("flex flex-row flex-wrap items-end gap-x-8 gap-y-5 md:gap-16", rows.wide)}
       >
         <Figure value={String(insights.prints)} words={insights.prints === 1 ? "print" : "prints"} />
         {outcomes.success > 0 ? (
@@ -143,8 +165,18 @@ function Story({ insights, finished }: { insights: Insights; finished: boolean }
         )}
       </section>
 
+      {ends && (
+        <YearEnds
+          first={first}
+          last={last}
+          between={insights.prints - 2}
+          finished={finished}
+          className="lg:col-span-2 lg:row-start-2 xl:col-span-1 xl:col-start-2 xl:row-span-2 xl:row-start-1"
+        />
+      )}
+
       {insights.made.length > 0 && (
-        <div className="contents lg:col-start-2 lg:row-start-3 lg:flex lg:flex-col lg:gap-12">
+        <div className={cn("contents lg:col-start-2 lg:flex lg:flex-col lg:gap-12", rows.columns)}>
           <Section id="made" title="What got made" size="overline">
             <Mosaic builds={insights.made} total={insights.madeTotal} />
           </Section>
@@ -152,11 +184,11 @@ function Story({ insights, finished }: { insights: Insights; finished: boolean }
         </div>
       )}
 
-      <Section id="by-month" title="Prints by month" size="overline" className="lg:col-span-2 lg:row-start-2">
+      <Section id="by-month" title="Prints by month" size="overline" className={cn(rows.wide, rows.months)}>
         <MonthBars months={insights.months} through={through} />
       </Section>
 
-      <div className="contents lg:col-start-1 lg:row-start-3 lg:flex lg:flex-col lg:gap-16">
+      <div className={cn("contents lg:col-start-1 lg:flex lg:flex-col lg:gap-16", rows.columns)}>
         {(insights.byMaterial.length > 0 || insights.byPlate.length > 0) && (
           <div className="grid gap-12 md:grid-cols-2 md:gap-12">
             {insights.byMaterial.length > 0 && (
@@ -203,7 +235,7 @@ function Story({ insights, finished }: { insights: Insights; finished: boolean }
       </div>
 
       {insights.made.length === 0 && insights.longestBuilds.length > 0 && (
-        <div className="lg:col-start-2 lg:row-start-3">
+        <div className={cn("lg:col-start-2", rows.columns)}>
           <Tries builds={insights.longestBuilds} />
         </div>
       )}

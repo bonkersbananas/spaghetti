@@ -27,6 +27,8 @@ interface CoverPictureProps {
   shape?: "wide" | "strip";
   /** A tile of 48 px or less (a row's, the sidebar's): a render gets the deeper tile ground and a firmer edge. */
   small?: boolean;
+  /** The photo in its large size, for a picture wider than a card's. */
+  large?: boolean;
   /** Sizes the frame: the picture fills it. */
   className?: string;
 }
@@ -46,9 +48,10 @@ export function CoverPicture({
   inset = "p-3",
   shape,
   small,
+  large,
   className,
 }: CoverPictureProps) {
-  const picture = coverPhoto(cover, alt);
+  const picture = coverPhoto(cover, alt, large ? "large" : "thumb");
   const plate = picture?.fit === "contain";
   const text = cover.kind === "note" ? cover.text : "";
   // A 4:3 frame is about three fifths as tall as a card's for its width, a 5:2 strip a third.
