@@ -246,7 +246,8 @@ function Cropper({ file, bitmap, view, problem, update }: { file: File } & Crop)
             view &&
             update(zoomView(bitmap.width, bitmap.height, view, Number(event.target.value) / view.zoom, SIZE))
           }
-          className="accent-ink min-w-0 flex-1"
+          // 44 px to press on a phone, in the room the row already has.
+          className="accent-ink -my-3 h-11 min-w-0 flex-1 md:my-0 md:h-auto"
         />
       </label>
     </div>

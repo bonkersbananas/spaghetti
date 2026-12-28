@@ -46,10 +46,15 @@ function PartRow({ itemId, part, photos }: { itemId: string; part: Part; photos:
             title="Pick a photo"
             aria-expanded={picking}
             onClick={() => setPicking((open) => !open)}
-            className="bg-ink/4 shadow-well focus-ring text-ink-faint touch-target relative flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-md md:size-9"
+            className="bg-ink/4 shadow-well focus-ring text-ink-faint touch-target relative flex size-11 shrink-0 items-center justify-center rounded-md md:size-9"
           >
             {photo ? (
-              <Photo src={photoSrc(photo.id, "thumb")} alt="" color={photo.color || undefined} className="size-full" />
+              <Photo
+                src={photoSrc(photo.id, "thumb")}
+                alt=""
+                color={photo.color || undefined}
+                className="size-full rounded-md"
+              />
             ) : (
               <ImageIcon size={18} aria-hidden />
             )}

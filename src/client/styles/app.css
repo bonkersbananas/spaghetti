@@ -443,6 +443,10 @@ ol[data-sonner-toaster] {
   line-height: var(--sg-text-small-lh);
   gap: 0.75rem;
 }
+/* Sonner gives each line a line height of its own (1.5 and 1.4); here both are on the type scale. */
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] :is([data-title], [data-description]) {
+  line-height: var(--sg-text-small-lh);
+}
 [data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-description] {
   color: var(--sg-toast-fg);
   opacity: 0.7;
@@ -470,6 +474,11 @@ ol[data-sonner-toaster] {
     position: absolute;
     inset: -0.375rem -0.25rem;
   }
+}
+/* Our own focus ring: sonner's is black at 40 %, which a dark toast hides. */
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"]:focus-visible,
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-button]:focus-visible {
+  box-shadow: var(--sg-ring);
 }
 @media (hover: hover) and (pointer: fine) {
   [data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-button]:hover {

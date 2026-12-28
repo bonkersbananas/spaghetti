@@ -111,7 +111,7 @@ export default function EmojiPicker({ onPick, given, recent, layout, className }
           value={search}
           onChange={(event) => setSearch(event.target.value)}
           placeholder="Search emoji, like fire or pasta"
-          className="peer text-body text-ink placeholder:text-ink-faint min-w-0 flex-1 appearance-none border-0 bg-transparent p-0 shadow-none outline-none"
+          className="peer text-body text-ink placeholder:text-ink-faint h-full min-w-0 flex-1 appearance-none border-0 bg-transparent p-0 shadow-none outline-none"
         />
         {/* The browser's own × is hidden (app.css): the design system's, as tall as the pill. */}
         {search && <ClearButton size="sm" />}

@@ -394,7 +394,8 @@ html:has(.gp-lightbox:target) {
   background: color-mix(in srgb, var(--sg-tomato) 25%, transparent);
 }
 
-.gp-note--face {
+/* Both classes, to outrank .gp-note further down. */
+.gp-note.gp-note--face {
   margin-top: 0;
   gap: 0.6em;
   font-family: var(--gp-display);
@@ -510,7 +511,7 @@ html:has(.gp-lightbox:target) {
   flex: none;
   width: 2.5rem;
   height: 2.5rem;
-  border-radius: 0.5rem;
+  border-radius: 0.625rem;
   background: color-mix(in srgb, var(--sg-ink) 5%, transparent);
   color: var(--sg-ink-soft);
   font-family: var(--gp-display);
@@ -763,7 +764,7 @@ html:has(.gp-lightbox:target) {
 /* A value or a change on the semolina highlight, as the app marks them. */
 .gp-mark {
   padding: 0 0.25rem;
-  border-radius: 0.25rem;
+  border-radius: 0.375rem;
   background: color-mix(in srgb, var(--sg-semolina-soft) 70%, transparent);
   color: var(--sg-ink);
   font-weight: 500;
@@ -857,7 +858,7 @@ html:has(.gp-lightbox:target) {
   place-items: center;
   width: 4.25rem;
   height: 4.25rem;
-  border-radius: 0.75rem;
+  border-radius: 0.875rem;
   object-fit: cover;
 }
 
@@ -1847,7 +1848,7 @@ html.gp-viewing {
 .gp-foot-mark {
   width: 1.25rem;
   height: 1.25rem;
-  border-radius: 0.3125rem;
+  border-radius: 0.375rem;
 }
 
 /* ---- Not shared anymore ---- */

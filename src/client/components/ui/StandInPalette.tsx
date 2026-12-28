@@ -45,7 +45,7 @@ export function StandInPalette({
             title={color.name}
             onClick={() => onPick(color.hex, color.name)}
             className={cn(
-              "pressable focus-ring shadow-well ring-ink/15 size-10 rounded-full ring-1 ring-inset md:size-8",
+              "pressable focus-ring touch-target shadow-well ring-ink/15 relative size-10 rounded-full ring-1 ring-inset md:size-8",
               selected && "ring-ink ring-offset-paper ring-2 ring-offset-2",
             )}
             style={{ backgroundColor: color.hex }} // design-lint-ignore: a filament's color is data

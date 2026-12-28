@@ -34,6 +34,24 @@ function around(lines: string[], index: number): string[] {
   return lines.slice(start, end + 1);
 }
 
+export const CLIPPED_TARGET_MESSAGE =
+  "touch-target and overflow-hidden on one element: the element cuts off its own hit area (clip what is inside it instead)";
+
+const clips = /(?<![\w:-])overflow-(?:hidden|clip)(?![\w-])/;
+/** A control already 44 px or more needs no hit area beyond itself. */
+const bigEnough = /(?<![\w:-])(?:size|h)-(?:1[1-9]|[2-9]\d|full)(?![\w-])/;
+
+/** Unless it gets smaller from a breakpoint up: a tablet is wide, and has a finger on it. */
+const smallerOnWide = /(?<![\w-])(?:sm|md|lg|xl):(?:size|h)-(?:\d|10)(?:\.5)?(?![\w-])/;
+
+/** Line numbers (1-based) of `touch-target` in a class string that also hides the element's overflow. */
+export function clippedTouchTargets(source: string): number[] {
+  return source.split("\n").flatMap((line, index) => {
+    if (isComment(line) || line.includes("design-lint-ignore") || !touchTarget.test(line)) return [];
+    return clips.test(line) && !(bigEnough.test(line) && !smallerOnWide.test(line)) ? [index + 1] : [];
+  });
+}
+
 /** Line numbers (1-based) of `touch-target` uses with no position class in the same call. */
 export function unpositionedTouchTargets(source: string): number[] {
   const lines = source.split("\n");
