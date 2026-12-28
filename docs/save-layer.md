@@ -71,13 +71,6 @@ A phone can still be sending for something the other phone moved. The server rec
 - **Ideas** (decision 0084): `POST /items/:id/move` records `idea_moves` (`worker/idea-moves.ts`: `ideaHome` follows chains with a seen set, `noteFollowed` records what came after). It never touches `merged_into`, which belongs to the printer's merged builds. A create retry (`POST /items`, same id) answers `200` with the build; photos and slicer files PUT to the idea land in the build; prints are logged there. `POST /items/:id/moved-words` adds typed words after the build's note once. `POST /items/:id/unmove` takes back everything carried and followed; `/restore` ends the record. An idea deleted outright, or whose build was then deleted, answers 404 or `409 deleted`, and the outbox drops what waits.
 - **Client**: `client/lib/move.ts` (`moveIntoBuild`: caches change at once, a failure puts everything back, one Undo toast undoes it), `client/lib/idea-moved.ts` (`addTypedWords`, `followIdea`: what the outbox does when its create is answered with the build).
 
-### 9. Answers older than a change made here
-
-- `client/lib/older-answers.ts`: an answer about an idea or build that the server read before a change made here would undo it on the screen until the next read (a tag put away came back for up to 10 s). So the reads of an item and of the two lists (`askAfterChanges` in `client/lib/items.ts`) wait for the writes that change them, and one overtaken by a change is asked again instead of taken.
-- Nothing to do for a new write: `api()` notes every write to `/items`, `/attempts`, `/photos` and `/files` (`writeStarts`), and `patchCachedItem` and `insertCachedItem` note what changes in the caches (`changedHere`). Left out: uploads (they take minutes, and `keepFilesAddedHere` and the outbox keep what they add), comments, and a draft being written. A write nobody answers holds the reads up for at most 10 s.
-- A screen with nothing to show yet takes the first answer as it is, and asks again once the writes are over.
-- The pantry does the same for the AMS and the spools (`callOffReads` in `client/lib/pantry-slots.ts`). The Journal's own list doesn't yet.
-
 ## Rules for every write path
 
 1. **Pick the id on the client** for anything created (items, photos, comments, shopping lines, attempts) and let the server take a known id for the row it has. Rows made again after a lost answer reuse the id through `client/lib/kept-ids.ts`; do not invent a second mechanism.
