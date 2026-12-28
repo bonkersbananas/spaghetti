@@ -73,6 +73,7 @@ import { useVia } from "@/lib/agents-query";
 import { useAnswerHere } from "@/lib/answer-here";
 import { deleteAttempt, finishBuild, heroPhoto, reopenBuild, setCover, shelveBuild } from "@/lib/builds";
 import { useCaptureHere } from "@/lib/capture";
+import { cn } from "@/lib/cn";
 import { ariaShortcuts, shortcutCaps, useHotkeys } from "@/lib/hotkeys";
 import { useSelectorInView } from "@/lib/in-view";
 import { useItemFields } from "@/lib/item-fields";
@@ -957,7 +958,8 @@ function Build({ item }: { item: ItemView }) {
                     isDesktop &&
                     !printing && (
                       <Button
-                        variant={finishNext ? "secondary" : "primary"}
+                        // One red button at a time: while the page asks "Back to Ideas?", that answer has it.
+                        variant={finishNext || deleting ? "secondary" : "primary"}
                         icon={PlusIcon}
                         shortcut={shortcutCaps("buildLog")}
                         onClick={primary}
@@ -1049,6 +1051,7 @@ function Build({ item }: { item: ItemView }) {
                                   }}
                                   onFinish={(outcome) => openSheet(attempt.id, outcome)}
                                   askOnCard={isDesktop}
+                                  askQuietly={deleting}
                                   askShortcut={shortcutCaps("buildLog")}
                                   onCompare={onCompare}
                                   onSaveRecipe={onSaveRecipe}
@@ -1079,7 +1082,13 @@ function Build({ item }: { item: ItemView }) {
                     {foldedLast > 0 && (
                       <FoldedAttempts onOpen={() => setShowEarlier(true)}>{foldedLast} earlier attempts</FoldedAttempts>
                     )}
-                    <div className="text-small text-ink-faint mt-1 flex items-center gap-3 pl-0.5">
+                    <div
+                      className={cn(
+                        "text-small text-ink-faint flex items-center gap-3 pl-0.5",
+                        // The end of the thread; with no attempts there is none, and it stands clear of the empty pot.
+                        story.length ? "mt-1" : "mt-5",
+                      )}
+                    >
                       <span className="bg-ink/10 flex size-3 items-center justify-center rounded-full" aria-hidden />
                       {item.fromPrinter ? (
                         <PrinterMark size="xs" decorative />

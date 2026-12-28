@@ -144,7 +144,7 @@ const fileSlice = z.object({
   originalPicture: z
     .boolean()
     .optional()
-    .describe("The plate's picture in the model's own colours is kept too (`/api/files/:id/original-thumb`)."),
+    .describe("The plate's picture in the model's own colors is kept too (`/api/files/:id/original-thumb`)."),
   colours: z
     .array(
       z.object({
@@ -171,7 +171,7 @@ const fileSlice = z.object({
     )
     .max(16)
     .optional()
-    .describe("A model with colours of its own: each, and the filament that printed it."),
+    .describe("A model with colors of its own: each, and the filament that printed it."),
   plate: z
     .object({
       index: z.number().int().min(1).max(99),

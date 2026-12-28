@@ -39,7 +39,7 @@ const slicingFilament = z
       .min(2)
       .max(3)
       .optional()
-      .describe("The two or three colours of a multi-colour spool, in order (colorHex is the first)."),
+      .describe("The two or three colors of a multi-color spool, in order (colorHex is the first)."),
     brand: z.string().trim().min(1).max(60).optional(),
     line: z.string().trim().min(1).max(40).optional().describe('The product line before the material: "PolyTerra".'),
     finish: z.string().trim().min(1).max(40).optional().describe('The Pantry\'s finish: "basic", "matte", "silk"…'),
@@ -91,7 +91,7 @@ export const slicingSettingsShape = z
       .max(16)
       .optional()
       .describe(
-        "What prints each of a model's own colours, where someone chose: the colour (#rrggbb, as the slice lists it) and the filament. A colour not listed prints in the Pantry spool nearest it.",
+        "What prints each of a model's own colors, where someone chose: the color (#rrggbb, as the slice lists it) and the filament. A color not listed prints in the Pantry spool nearest it.",
       ),
     modelPlate: z
       .number()
