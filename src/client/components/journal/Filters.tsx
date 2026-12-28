@@ -68,6 +68,15 @@ export function Filters({ value, onChange, layout, tags = false }: FiltersProps)
       {OUTCOME_FILTER_LABELS[outcome]}
     </ToggleChip>
   ));
+  // Only the Year page's links set a year: there is no picker, so the chip carries a cross and goes when it is tapped.
+  const yearChips = value.year
+    ? [
+        <ToggleChip key={value.year} selected onClick={() => toggle("year", value.year)}>
+          {value.year}
+          <CloseIcon size={14} weight="bold" aria-hidden />
+        </ToggleChip>,
+      ]
+    : [];
   const materialChips = materials.map((material) => (
     <ToggleChip key={material} selected={value.material === material} onClick={() => toggle("material", material)}>
       {material}
@@ -104,7 +113,8 @@ export function Filters({ value, onChange, layout, tags = false }: FiltersProps)
     </Button>
   );
 
-  const base: { kind: "outcome" | "material" | "tag" | "person"; chips: ReactNode[] }[] = [
+  const base: { kind: "year" | "outcome" | "material" | "tag" | "person"; chips: ReactNode[] }[] = [
+    { kind: "year", chips: yearChips },
     { kind: "outcome", chips: outcomeChips },
     { kind: "material", chips: materialChips },
     ...(tags ? [{ kind: "tag" as const, chips: tagChips }] : []),
@@ -116,7 +126,7 @@ export function Filters({ value, onChange, layout, tags = false }: FiltersProps)
   const leads = (kind: string, chip: ReactNode) => {
     const key = isValidElement(chip) ? String(chip.key) : "";
     if (kind === "tag") return opened.tag !== undefined && key.slice(key.indexOf("-") + 1) === opened.tag;
-    return opened[kind as "outcome" | "material" | "person"] === key;
+    return String(opened[kind as "year" | "outcome" | "material" | "person"]) === key;
   };
 
   if (layout === "row") {
@@ -146,6 +156,7 @@ export function Filters({ value, onChange, layout, tags = false }: FiltersProps)
   }
   return (
     <div className="flex flex-col gap-6">
+      {yearChips.length > 0 && <FilterGroup label="Year">{yearChips}</FilterGroup>}
       <FilterGroup label="Outcome">{outcomeChips}</FilterGroup>
       {materialChips.length > 0 && <FilterGroup label="Material">{materialChips}</FilterGroup>}
       {tags && wrongChips.length > 0 && <FilterGroup label="What went wrong">{wrongChips}</FilterGroup>}

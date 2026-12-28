@@ -214,3 +214,61 @@ test("on January 1 the year opens on the one just ended, and steps to the new on
   await page.keyboard.press("ArrowRight");
   await expect(title("2026 so far")).toBeVisible();
 });
+
+test("the year's spaghetti opens the Journal with just those prints, and Back returns to the same place", {
+  tag: "@phone",
+}, async ({ page }) => {
+  await signInAnywhere(page);
+  await clearIdeas(page);
+  const headers = { Origin: new URL(page.url()).origin };
+  const id = crypto.randomUUID();
+  await page.request.post("/api/items", { headers, data: { id, title: "Hook for the hose", stage: "building" } });
+  // One either side of New Year by half an hour, in Stockholm.
+  for (const [at, outcome, note] of [
+    ["2024-12-31T23:30:00+01:00", "failed", "The old year's last"],
+    ["2025-01-01T00:30:00+01:00", "failed", "The new year's first"],
+    ["2025-06-10T12:00:00+02:00", "failed", "A summer one"],
+    ["2025-06-11T12:00:00+02:00", "success", "Held at last"],
+  ] as const) {
+    const response = await page.request.post(`/api/items/${id}/attempts`, {
+      headers,
+      data: { id: crypto.randomUUID(), outcome, note, settings: {}, printedAt: Date.parse(at) },
+    });
+    expect(response.ok()).toBe(true);
+  }
+  // A low window, so there is a page to scroll at both widths.
+  const width = page.viewportSize()?.width ?? 1440;
+  await page.setViewportSize({ width, height: 420 });
+  await page.goto("/year?year=2025");
+  const spaghetti = page.getByRole("link", { name: "2 turned to spaghetti" });
+  await expect(spaghetti).toBeVisible();
+  // As far down as the link is still well in view, so the tap itself scrolls nothing.
+  await spaghetti.evaluate((link) => window.scrollBy(0, link.getBoundingClientRect().top - 120));
+  const left = await page.evaluate(() => window.scrollY);
+  expect(left).toBeGreaterThan(50);
+  await spaghetti.click();
+
+  await expect(page).toHaveURL(/\/journal\?outcome=failed&year=2025$/);
+  await expect(page.getByText("The new year's first")).toBeVisible();
+  await expect(page.getByText("A summer one")).toBeAttached();
+  await expect(page.getByText("The old year's last")).toHaveCount(0);
+  await expect(page.getByText("Held at last")).toHaveCount(0);
+
+  // The year is a filter like the others, but one that goes when it is taken away.
+  const year = page.getByRole("button", { name: "2025", exact: true }).filter({ visible: true });
+  await expect(year).toHaveAttribute("aria-pressed", "true");
+  await year.click();
+  await expect(page.getByText("The old year's last")).toBeAttached();
+  await expect(year).toHaveCount(0);
+  await expect(page).toHaveURL(/\/journal\?outcome=failed$/);
+
+  await page.goBack();
+  await expect(page.getByRole("heading", { level: 1, name: "2025", exact: true })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(left);
+
+  // "worked" leads there as well.
+  await page.getByRole("link", { name: "33% worked" }).click();
+  await expect(page).toHaveURL(/\/journal\?outcome=success&year=2025$/);
+  await expect(page.getByText("Held at last")).toBeVisible();
+  await expect(page.getByText("A summer one")).toHaveCount(0);
+});

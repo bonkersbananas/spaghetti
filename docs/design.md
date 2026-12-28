@@ -533,6 +533,8 @@ One screen (`/year`, linked quietly from the journal's first month line, "See th
 
 **Figures.** A count of zero isn't said: the sentence names only what happened, and isn't drawn when every print worked. 0% is ink, not basil. No dot beside the percentage (it reads as a full stop): the sentence's dots explain the colors. A month's bar is measured against at least five prints, so one print is a small bar.
 
+**From the year to the prints.** What the page counts leads to exactly those prints: "63% worked" (a link only the pointer underlines, as quiet as the figure beside it), "8 came out partly", "7 turned to spaghetti" and each material open the Journal with that filter and the year. The Journal shows the year as a picked chip with a cross ("2026 ×"), first in the phone's row and a group of its own in the desktop's column. It is drawn only while it is set and goes when it is tapped: there is no year picker. A year runs from one New Year's midnight to the next where the viewer is, on both pages.
+
 **Dates and their year.** A date is written without its year while it can't be taken for another: this year's, or less than 90 days from now (`needsYear`, `src/shared/time.ts`).
 
 ## The week

@@ -1,4 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { readYear } from "../../src/client/lib/filters.ts";
+import { filterParams } from "../../src/client/lib/journal.ts";
 import { computeInsights, type InsightAttempt, localClock } from "../../src/shared/insights.ts";
 import { groupJournal, monthLabel } from "../../src/shared/journal.ts";
 import { sinceLabel } from "../../src/shared/since.ts";
@@ -94,5 +96,35 @@ describe("a date from last year", () => {
 
   it("heads its month with the year", () => {
     expect(monthLabel(at("2026-12-01T00:00:00+01:00"), now)).toMatch(/2026/);
+  });
+});
+
+describe("the Journal's year", () => {
+  it("runs from one New Year's midnight to the next on the device's clock", () => {
+    const params = filterParams({ outcome: "failed", year: 2026 }, undefined);
+    expect(params.get("outcome")).toBe("failed");
+    const from = Number(params.get("from"));
+    const to = Number(params.get("to"));
+    expect(from).toBe(at("2026-01-01T00:00:00+01:00"));
+    expect(to).toBe(at("2027-01-01T00:00:00+01:00") - 1);
+    // New Year's Eve at 23:30 is the old year's; 00:01 the new one's. The Year page's own clock says the same.
+    const clock = localClock("Europe/Stockholm");
+    for (const [time, year] of [
+      ["2025-12-31T23:59:00+01:00", 2025],
+      ["2026-01-01T00:01:00+01:00", 2026],
+      ["2026-12-31T23:30:00+01:00", 2026],
+      ["2026-12-31T23:59:59+01:00", 2026],
+      ["2027-01-01T00:01:00+01:00", 2027],
+    ] as const) {
+      expect(at(time) >= from && at(time) <= to, time).toBe(year === 2026);
+      expect(clock(at(time)).year, time).toBe(year);
+    }
+  });
+
+  it("is read from the URL, and is no filter when it makes no sense", () => {
+    expect(readYear({ year: 2026 })).toEqual({ year: 2026 });
+    expect(readYear({ year: "2026" })).toEqual({ year: 2026 });
+    for (const year of [undefined, "soon", 12, 2026.5]) expect(readYear({ year })).toEqual({});
+    expect(filterParams({ outcome: "failed" }, undefined).toString()).toBe("outcome=failed");
   });
 });

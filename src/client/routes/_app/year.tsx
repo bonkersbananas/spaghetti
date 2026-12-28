@@ -17,6 +17,7 @@ import { Photo } from "@/components/ui/Photo";
 import { Section } from "@/components/ui/Section";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { StepNav } from "@/components/ui/StepNav";
+import { readYear } from "@/lib/filters";
 import { useHotkeys } from "@/lib/hotkeys";
 import { insightsQuery } from "@/lib/insights";
 import { buildsQuery, ideasQuery } from "@/lib/items";
@@ -24,10 +25,7 @@ import { photoSrc } from "@/lib/previews";
 import { WrappedWayIn } from "@/wrapped/WayIn";
 
 export const Route = createFileRoute("/_app/year")({
-  validateSearch: (search: Record<string, unknown>): { year?: number } => {
-    const year = Number(search.year);
-    return Number.isInteger(year) && year >= 2000 && year <= 2200 ? { year } : {};
-  },
+  validateSearch: readYear,
   component: Year,
 });
 
@@ -111,7 +109,7 @@ const sentenceLink = "text-ink decoration-ink/30 hover:decoration-ink underline 
 const percent = (insights: Insights) => Math.round((insights.outcomes.success / insights.prints) * 100);
 
 function Story({ insights, finished }: { insights: Insights; finished: boolean }) {
-  const { outcomes } = insights;
+  const { outcomes, year } = insights;
   const through = finished ? 11 : new Date().getMonth();
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-12 pb-10 md:pb-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] lg:gap-x-20 lg:gap-y-16">
@@ -120,17 +118,23 @@ function Story({ insights, finished }: { insights: Insights; finished: boolean }
         className="flex flex-row flex-wrap items-end gap-x-8 gap-y-5 md:gap-16 lg:col-span-2"
       >
         <Figure value={String(insights.prints)} words={insights.prints === 1 ? "print" : "prints"} />
-        <Figure value={`${percent(insights)}%`} words="worked" tone={percent(insights) > 0 ? "basil" : undefined} />
+        {outcomes.success > 0 ? (
+          <Link to="/journal" search={{ outcome: "success", year }} className="group focus-ring rounded-md">
+            <Figure value={`${percent(insights)}%`} words="worked" tone={percent(insights) > 0 ? "basil" : undefined} />
+          </Link>
+        ) : (
+          <Figure value="0%" words="worked" />
+        )}
         {(outcomes.partial > 0 || outcomes.failed > 0) && (
           <p className="text-lead text-ink-soft w-full text-balance">
             {outcomes.partial > 0 && (
-              <Link to="/journal" search={{ outcome: "partial" }} className={sentenceLink}>
+              <Link to="/journal" search={{ outcome: "partial", year }} className={sentenceLink}>
                 <Count outcome="partial" count={outcomes.partial} /> came out {OUTCOME_LABELS.partial.toLowerCase()}
               </Link>
             )}
             {outcomes.partial > 0 && outcomes.failed > 0 && ", and "}
             {outcomes.failed > 0 && (
-              <Link to="/journal" search={{ outcome: "failed" }} className={sentenceLink}>
+              <Link to="/journal" search={{ outcome: "failed", year }} className={sentenceLink}>
                 <Count outcome="failed" count={outcomes.failed} /> turned to spaghetti
               </Link>
             )}
@@ -156,7 +160,7 @@ function Story({ insights, finished }: { insights: Insights; finished: boolean }
         {(insights.byMaterial.length > 0 || insights.byPlate.length > 0) && (
           <div className="grid gap-12 md:grid-cols-2 md:gap-12">
             {insights.byMaterial.length > 0 && (
-              <Rates title="By material" id="by-material" rows={insights.byMaterial} link="material" />
+              <Rates title="By material" id="by-material" rows={insights.byMaterial} year={year} />
             )}
             {insights.byPlate.length > 0 && <Rates title="By plate" id="by-plate" rows={insights.byPlate} />}
           </div>
@@ -276,22 +280,26 @@ function Figure({ value, words, tone }: { value: string; words: string; tone?: "
       <span className={`font-display tabular text-figure ${tone === "basil" ? "text-basil-ink" : "text-ink"}`}>
         {value}
       </span>
-      <span className="text-lead text-ink-soft">{words}</span>
+      {/* The figure that is a link says so under the pointer only: it stays as quiet as the one beside it. */}
+      <span className="text-lead text-ink-soft decoration-ink/30 underline-offset-4 group-hover:underline">
+        {words}
+      </span>
     </p>
   );
 }
 
-function Rates({ title, id, rows, link }: { title: string; id: string; rows: RateRow[]; link?: "material" }) {
+/** `year`: each name leads to the Journal with that material's prints of the year. */
+function Rates({ title, id, rows, year }: { title: string; id: string; rows: RateRow[]; year?: number }) {
   return (
     <Section id={id} title={title} size="overline" className="min-w-0">
       <RateRows
         rows={rows}
         label={
-          link
+          year
             ? (row) => (
                 <Link
                   to="/journal"
-                  search={{ material: row.label }}
+                  search={{ material: row.label, year }}
                   // On touch screens the link spreads over its whole row, a little past it (the row is the positioned
                   // ancestor, so the name's truncation doesn't clip it): the name, the bar and the figure are one 44 px tap.
                   className="focus-ring rounded-sm hover:underline pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-1.5 pointer-coarse:after:content-['']"
