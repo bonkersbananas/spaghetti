@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 import { holdAnswer } from "./fixtures/answer-lost";
-import { clearIdeas, signIn } from "./helpers";
+import { cacheHolds, clearIdeas, signIn } from "./helpers";
 
 const DAY = 24 * 60 * 60 * 1000;
 const origin = (page: Page) => new URL(page.url()).origin;
@@ -81,6 +81,34 @@ test("a suggestion put away before the idea's answer comes stays away, and its U
   await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("Lid for a jar");
   const offer = page.getByRole("button", { name: "Add tag Kitchen, suggested" });
   await expect(offer).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(offer).toBeVisible();
+});
+
+test("its Undo brings a suggestion back when older answers have replaced both the idea and the list", async ({
+  page,
+}) => {
+  await makeIdea(page, { title: "Spice rack", tags: ["Kitchen"] });
+  const id = await makeIdea(page, { title: "Jar lid", note: "Kitchen jar, 70 mm" });
+  await changedElsewhere(page, id, { title: "Lid for a jar" });
+  // Opened from the copy kept on this device, while the server's answers, read before the tap, are on their way.
+  await expect.poll(() => cacheHolds(page, "Jar lid")).toBe(true);
+  const [idea, list] = [
+    await holdAnswer(page, `**/api/items/${id}`, { method: "GET" }),
+    await holdAnswer(page, "**/api/items?stage=idea*", { method: "GET" }),
+  ];
+  await page.goto(`/ideas/${id}`);
+  await Promise.all([idea.landed, list.landed]);
+  const saved = page.waitForResponse((response) => response.request().method() === "PUT" && response.ok());
+  await page.getByRole("button", { name: "Not Kitchen" }).click();
+  await saved;
+  await list.release();
+  await idea.release();
+  await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("Lid for a jar");
+  const offer = page.getByRole("button", { name: "Add tag Kitchen, suggested" });
+  await expect(offer).toHaveCount(0);
+  // Nothing else is about to draw the page again.
+  await page.waitForTimeout(1500);
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(offer).toBeVisible();
 });

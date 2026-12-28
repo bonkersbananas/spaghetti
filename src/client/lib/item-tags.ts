@@ -1,6 +1,7 @@
 import { withoutTag, withTag } from "@shared/idea-tag-edits";
 import { cleanTag, tagKey } from "@shared/idea-tags";
 import type { QueryClient } from "@tanstack/react-query";
+import { useSyncExternalStore } from "react";
 import { toast } from "@/components/ui/Toast";
 import { couldnt } from "@/lib/couldnt";
 import { api } from "./api";
@@ -93,12 +94,18 @@ export const removeTag = (
  * know of it yet, and would offer the tag again until the next one.
  */
 const putAway = new Map<string, readonly string[]>();
+const listeners = new Set<() => void>();
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+};
 
 /** The idea for `suggestTags`, with what was put away here counted in, whatever an answer says. */
-export const withPutAway = <T extends { id: string; dismissedTags?: string[] }>(idea: T): T => ({
-  ...idea,
-  dismissedTags: [...(idea.dismissedTags ?? []), ...(putAway.get(idea.id) ?? [])],
-});
+export function useWithPutAway<T extends { id: string; dismissedTags?: string[] }>(idea: T): T {
+  // Its own store: an Undo may change nothing in the caches (older answers have put the idea back already).
+  const here = useSyncExternalStore(subscribe, () => putAway.get(idea.id));
+  return here ? { ...idea, dismissedTags: [...(idea.dismissedTags ?? []), ...here] } : idea;
+}
 
 /** The dismissals (and their Undos) still on their way, per idea and tag. */
 const dismissals = new Map<string, Promise<void>>();
@@ -116,6 +123,7 @@ export function dismissTag(
   const set = (dismissed: boolean) => {
     const others = (putAway.get(item.id) ?? []).filter((key) => key !== suggestion.key);
     putAway.set(item.id, dismissed ? [...others, suggestion.key] : others);
+    for (const listener of listeners) listener();
     patchCachedItem(queryClient, item.id, (cached) => ({
       ...cached,
       dismissedTags: dismissed
