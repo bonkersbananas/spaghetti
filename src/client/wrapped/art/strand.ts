@@ -78,6 +78,9 @@ const SHADOW = [
   [1.08, 0.17],
   [0.94, 0.2],
 ] as const;
+/** How far it falls to the side and down, in shares of half the strand's thickness. */
+const LEANS_X = 0.26;
+const LEANS_Y = 0.42;
 const WIDE_SHADOW = Array.from({ length: 11 }, (_, i) => [1.56 - i * 0.062, 0.05 + i * 0.0045] as const);
 
 export class Strand implements Print {
@@ -86,18 +89,28 @@ export class Strand implements Print {
   readonly look: StrandLook;
   private readonly bands: Band[];
   private readonly slices: Slice[];
+  /** For a ring, where it has come round: the last of it lies on its beginning, and throws no shadow there. */
+  private readonly comesRound: number;
   private drawn = 0;
   private shaded = 0;
+  /** Where its shadow has come to, if that isn't at one of its points. */
+  private edge: Slice | undefined;
 
   constructor(line: Line | readonly Point[], look: StrandLook) {
     this.look = look;
-    this.line = "step" in line ? line : resample(line, Math.max(1.5, Math.min(4, look.width / 6)));
+    const shut = !("step" in line) && look.cut === true && closes(line);
+    this.line =
+      "step" in line
+        ? line
+        : resample(shut ? [...line, ...ahead(line, PAST)] : line, Math.max(1.5, Math.min(4, look.width / 6)));
+    this.comesRound = shut ? this.line.length - PAST : 0;
     this.length = this.line.length;
     this.bands = bandsOf(look.color, look.width, look.matte ?? false);
     const { points } = this.line;
     const last = points.length - 1;
+    const before = shut ? (line as readonly Point[]).at(-2) : undefined;
     this.slices = points.map(([x, y], i) => {
-      const [ax, ay] = points[Math.max(0, i - 1)] as Point;
+      const [ax, ay] = (i ? points[i - 1] : (before ?? points[0])) as Point;
       const [bx, by] = points[Math.min(last, i + 1)] as Point;
       const long = Math.hypot(bx - ax, by - ay) || 1;
       const [nx, ny] = [-(by - ay) / long, (bx - ax) / long];
@@ -188,7 +201,7 @@ export class Strand implements Print {
     }
   }
 
-  /** The strand's slice at a place between two of its points. */
+  /** The strand's slice at a place between two of its points: across it as well, or in a tight bend it folds over the next. */
   private between(place: number): Slice {
     const at = Math.max(0, place);
     const [a, b] = [
@@ -196,7 +209,31 @@ export class Strand implements Print {
       this.slices[Math.min(this.slices.length - 1, Math.floor(at) + 1)] as Slice,
     ];
     const t = at - Math.floor(at);
-    return { ...a, x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+    const mix = (from: number, to: number) => from + (to - from) * t;
+    const long = Math.hypot(mix(a.nx, b.nx), mix(a.ny, b.ny)) || 1;
+    const [nx, ny] = [mix(a.nx, b.nx) / long, mix(a.ny, b.ny) / long];
+    return {
+      ...(t < 0.5 ? a : b),
+      x: mix(a.x, b.x),
+      y: mix(a.y, b.y),
+      nx,
+      ny,
+      turn: Math.asin(LIGHT_X * nx + LIGHT_Y * ny),
+    };
+  }
+
+  /**
+   * The strand's slice at a point, moved along by less than a pixel where it runs straight across or down: its shadow
+   * then ends on the edge of a pixel, and what it goes on with leaves no line between them.
+   */
+  private onPixel(ctx: CanvasRenderingContext2D, at: number): Slice {
+    const { x, y, nx, ny, r } = this.slices[at] as Slice;
+    const { a: sharp } = ctx.getTransform();
+    const across = Math.abs(ny) > 0.999;
+    if (!across && Math.abs(nx) < 0.999) return this.slices[at] as Slice;
+    const place = (across ? x + r * LEANS_X : y + r * LEANS_Y) * sharp;
+    const way = across ? ny : -nx;
+    return this.between(at + (Math.round(place) - place) / sharp / way / this.line.step);
   }
 
   /** Throws its shadow on what is already there, up to slice `to`, and past the piece of itself that ends at `drawn`. */
@@ -204,26 +241,35 @@ export class Strand implements Print {
     const { shadow = 0, shadowColor = "#000000" } = this.look;
     if (!shadow || to <= this.shaded) return;
     const slices = this.slices.slice(this.shaded, to + 1);
+    if (this.edge) slices[0] = this.edge;
+    if (to < this.slices.length - 1) {
+      this.edge = this.onPixel(ctx, to);
+      slices[slices.length - 1] = this.edge;
+    }
     if (this.look.cut !== true) {
       if (this.shaded === 0 && !this.look.cut) slices.unshift(...this.round(0, -1).reverse());
       if (to === this.slices.length - 1) slices.push(...this.round(to, 1));
     }
     ctx.save();
     if (drawn) this.spare(ctx, drawn);
+    if (this.comesRound && to * this.line.step > this.length - this.look.width * 1.5) {
+      this.spare(ctx, Math.ceil((this.look.width * 2.4) / this.line.step));
+      if (to === this.slices.length - 1) slices[slices.length - 1] = this.between(this.comesRound / this.line.step);
+    }
     ctx.fillStyle = shadowColor;
     for (const [grow, strength] of this.look.width > 40 ? WIDE_SHADOW : SHADOW) {
       ctx.globalAlpha = shadow * strength;
       ctx.beginPath();
       slices.forEach(({ x, y, nx, ny, r, right }, i) => {
         const across = Math.min(r * grow, right);
-        const [px, py] = [x + r * 0.26 + nx * across, y + r * 0.42 + ny * across];
+        const [px, py] = [x + r * LEANS_X + nx * across, y + r * LEANS_Y + ny * across];
         if (i === 0) ctx.moveTo(px, py);
         else ctx.lineTo(px, py);
       });
       for (let i = slices.length - 1; i >= 0; i--) {
         const { x, y, nx, ny, r, left } = slices[i] as Slice;
         const across = Math.min(r * grow, left);
-        ctx.lineTo(x + r * 0.26 - nx * across, y + r * 0.42 - ny * across);
+        ctx.lineTo(x + r * LEANS_X - nx * across, y + r * LEANS_Y - ny * across);
       }
       ctx.fill();
     }
@@ -308,6 +354,14 @@ export interface BundleLook {
   matte?: boolean;
 }
 
+/** How far a line that ends as it began runs on over its beginning: a hair, so that no seam shows there. */
+const PAST = 1.2;
+
+function closes(points: readonly Point[]): boolean {
+  const [first, last] = [points[0], points.at(-1)];
+  return points.length > 2 && !!first && !!last && Math.hypot(first[0] - last[0], first[1] - last[1]) < 1;
+}
+
 /** The first `length` of a line: what a closed one runs on over. */
 function ahead(points: readonly Point[], length: number): Point[] {
   const [first, next] = points;
@@ -330,11 +384,9 @@ export class Bundle implements Print {
 
   constructor(points: readonly Point[], look: BundleLook) {
     const { width, colors, shadow = 0.5, shadowColor, matte } = look;
-    const [first, last] = [points[0], points.at(-1)];
-    const closed = !!first && !!last && Math.hypot(first[0] - last[0], first[1] - last[1]) < 1;
+    const closed = closes(points);
     const cut = look.cut ?? closed;
-    // A hair past where it began, so that no seam shows there.
-    const line = resample(closed ? [...points, ...ahead(points, 1.2)] : points, 2.5);
+    const line = resample(closed ? [...points, ...ahead(points, PAST)] : points, 2.5);
     this.length = line.length;
     this.piece = width * colors.length * 0.5;
     this.shadowEnd = this.length - (closed ? this.piece * 0.3 : 0);
