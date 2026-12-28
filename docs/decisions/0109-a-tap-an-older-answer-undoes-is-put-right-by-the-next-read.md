@@ -6,7 +6,7 @@ Status: Accepted (Dec 28, 2026: built in #942, built again in #945, and taken ou
 
 **Decision:** it stays that way. Nothing new holds, repeats, calls off or merges the reads of ideas and builds to hide it.
 
-**The guards that are there stay,** each for one thing where the old copy did real harm or stayed too long. In `client/lib/items.ts`: words and who an idea is for (`withSavedWords`), since old words would be typed on and saved; every field of an attempt changed here, the printer's question too (`withAttemptEdits`); deleted and archived ideas (`withoutDeletedHere`, `withArchivedHere`); files on their way (`keepFilesAddedHere`). In `client/lib/slicing/jobs.ts`: `changeSlicing` calls off the item's read for new slicing settings.
+**The guards that are there stay,** each for one thing where the old copy did real harm or stayed too long. In `client/lib/items.ts`: words and who an idea is for (`withSavedWords`), since old words would be typed on and saved; what `saveAttemptChanges` saves of an attempt (`withAttemptEdits`), but not the taps with a write of their own ("Its own build", who started it, a dismissed suggestion); deleted and archived ideas (`withoutDeletedHere`, `withArchivedHere`); files on their way (`keepFilesAddedHere`). In `client/lib/slicing/jobs.ts`: `changeSlicing` calls off the item's read for new slicing settings.
 
 **What was tried,** each on slow lines:
 
