@@ -20,7 +20,6 @@ import { toast } from "@/components/ui/Toast";
 import { couldnt } from "@/lib/couldnt";
 import { ApiError, api, wasAnswered } from "./api";
 import { type ItemList, itemKeys } from "./item-keys";
-import { askAfterChanges, changedHere } from "./older-answers";
 import {
   type OutboxEntry,
   type OutboxState,
@@ -86,19 +85,14 @@ const withArchivedHere = (items: Item[]) => {
  */
 export const ideasQuery = queryOptions({
   queryKey: itemKeys.list("ideas"),
-  queryFn: ({ client, queryKey }) =>
-    askAfterChanges(client, queryKey, undefined, async () =>
-      withArchivedHere(withoutDeletedHere((await api<ItemsResponse>("/items?stage=idea&archived=include")).items)),
-    ),
+  queryFn: async () =>
+    withArchivedHere(withoutDeletedHere((await api<ItemsResponse>("/items?stage=idea&archived=include")).items)),
 });
 
 /** Every build, whatever its stage; the builds screen sorts and groups them. */
 export const buildsQuery = queryOptions({
   queryKey: itemKeys.list("builds"),
-  queryFn: ({ client, queryKey }) =>
-    askAfterChanges(client, queryKey, undefined, async () =>
-      withoutDeletedHere((await api<ItemsResponse>("/items?stage=building,done,shelved")).items),
-    ),
+  queryFn: async () => withoutDeletedHere((await api<ItemsResponse>("/items?stage=building,done,shelved")).items),
   // Today's print card shows Claude's suggestion too: ask again while it is looking, as the build page does.
   refetchInterval: (current) => whileReading(current.state.data ?? []),
 });
@@ -193,18 +187,17 @@ function keepFilesAddedHere(client: QueryClient, item: Item, askedAt: number): I
 export function itemQuery(id: string) {
   return queryOptions({
     queryKey: itemKeys.detail(id),
-    queryFn: ({ client, queryKey }) =>
-      askAfterChanges(client, queryKey, id, async () => {
-        const sentAt = performance.now();
-        const askedAt = Date.now();
-        try {
-          const fetched = (await api<ItemResponse>(`/items/${id}`)).item;
-          return withEditedAttempts(withSavedWords(id, keepFilesAddedHere(client, fetched, askedAt), sentAt), askedAt);
-        } catch (error) {
-          if (error instanceof ApiError && error.status === 404) return null;
-          throw error;
-        }
-      }),
+    queryFn: async ({ client }) => {
+      const sentAt = performance.now();
+      const askedAt = Date.now();
+      try {
+        const fetched = (await api<ItemResponse>(`/items/${id}`)).item;
+        return withEditedAttempts(withSavedWords(id, keepFilesAddedHere(client, fetched, askedAt), sentAt), askedAt);
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 404) return null;
+        throw error;
+      }
+    },
   });
 }
 
@@ -298,8 +291,6 @@ const sortByNewest = (items: Item[]) => items.sort((a, b) => b.createdAt - a.cre
  * detail. A change of stage moves it from the ideas to the builds or back.
  */
 export function patchCachedItem(queryClient: QueryClient, id: string, change: (item: Item) => Item | null) {
-  // An answer read before this change doesn't undo it: the reads on their way ask again (lib/older-answers.ts).
-  changedHere(id);
   // The journal's pages carry the items their entries draw: a print logged here reads as logged there at once (the
   // phone's Journal shows its attempt again only then). Changes only: an item deleted or moved stays until the journal
   // asks again, so an Undo has nothing to put back. First, so the fresher copies below are the last `change` sees.
@@ -338,7 +329,6 @@ export function patchCachedItem(queryClient: QueryClient, id: string, change: (i
 
 /** Puts an item into its list (newest first) and its detail cache. */
 export function insertCachedItem(queryClient: QueryClient, item: Item) {
-  changedHere(item.id);
   for (const list of LISTS) {
     queryClient.setQueryData<Item[]>(itemKeys.list(list), (items) => {
       if (!items) return items;

@@ -102,6 +102,9 @@ export function ButtonSection() {
           <span className="text-small text-ink-faint hidden items-center gap-2 md:flex">
             Keyboard hints: <Kbd keys={["G", "I"]} /> <Kbd keys={["/"]} /> <Kbd keys={["Ctrl", "K"]} /> (a chord gets a
             quiet +)
+            <span className="group hover:bg-ink/5 inline-flex items-center gap-3 rounded-sm px-2 py-1">
+              In a column, the cap comes on hover <Kbd keys={["G", "I"]} tone="quiet" />
+            </span>
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-3">

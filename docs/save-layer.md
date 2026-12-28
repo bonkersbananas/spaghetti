@@ -62,6 +62,7 @@ From the server outwards.
 
 - `client/lib/connection.ts`: whether the server can be reached. `navigator.onLine` is not enough, so `api()` reports every answer (`reportReachable`) and every request that got none (`reportUnreachable`), except when the page is leaving (cancelled requests on `pagehide` say nothing about the connection) or the caller cancelled. While offline a probe asks `/api/health` at 1, 3, then every 8 s; a spell offline after a short spell online (`isFlapping`) does not restart the probing from 1 s.
 - `client/lib/read-only.ts`: offline, saved data is read-only (`useReadOnly`, `canEdit`), because a change would be made on a copy that may be out of date. Things still in the outbox (`pending`) stay editable. After any lost answer the app is read-only until `/api/health` answers (a few seconds, `e2e/probe-after-lost-answer.spec.ts`).
+- An answer about an idea or build that was read before a tap made here can undo that tap on the screen until the next read. That is accepted ([0109](decisions/0109-a-tap-an-older-answer-undoes-is-put-right-by-the-next-read.md)): add nothing that holds, repeats, calls off or merges those reads. The guards already in `client/lib/items.ts` (words, what `saveAttemptChanges` saves, deleted and archived ideas, files on their way) and in `changeSlicing` stay.
 
 ### 8. Moves and merges (a late write must find where its target went)
 
@@ -70,13 +71,6 @@ A phone can still be sending for something the other phone moved. The server rec
 - **Attempts**: `attempt_moves` (`worker/prints.ts`: `movedFrom`, `latestMove`; `attemptHome` in `worker/routes/items.ts` for photos). A retry of `POST /items/:id/attempts` whose attempt left `:id` answers `201` with the attempt where it is now, like a merged build or a bridge print. A deleted attempt is `409 deleted`, an attempt that belongs elsewhere without a move row is `409 conflict` (`worker/routes/attempts.ts`). Photo PUTs to the old build follow the attempt.
 - **Ideas** (decision 0084): `POST /items/:id/move` records `idea_moves` (`worker/idea-moves.ts`: `ideaHome` follows chains with a seen set, `noteFollowed` records what came after). It never touches `merged_into`, which belongs to the printer's merged builds. A create retry (`POST /items`, same id) answers `200` with the build; photos and slicer files PUT to the idea land in the build; prints are logged there. `POST /items/:id/moved-words` adds typed words after the build's note once. `POST /items/:id/unmove` takes back everything carried and followed; `/restore` ends the record. An idea deleted outright, or whose build was then deleted, answers 404 or `409 deleted`, and the outbox drops what waits.
 - **Client**: `client/lib/move.ts` (`moveIntoBuild`: caches change at once, a failure puts everything back, one Undo toast undoes it), `client/lib/idea-moved.ts` (`addTypedWords`, `followIdea`: what the outbox does when its create is answered with the build).
-
-### 9. Answers older than a change made here
-
-- `client/lib/older-answers.ts`: an answer about an idea or build that the server read before a change made here would undo it on the screen until the next read (a tag put away came back for up to 10 s). So the reads of an item and of the two lists (`askAfterChanges` in `client/lib/items.ts`) wait for the writes that change them, and one overtaken by a change is asked again instead of taken.
-- Nothing to do for a new write: `api()` notes every write to `/items`, `/attempts`, `/photos` and `/files` (`writeStarts`), and `patchCachedItem` and `insertCachedItem` note what changes in the caches (`changedHere`). Left out: uploads (they take minutes, and `keepFilesAddedHere` and the outbox keep what they add), comments, and a draft being written. A write nobody answers holds the reads up for at most 10 s.
-- A screen with nothing to show yet takes the first answer as it is, and asks again once the writes are over.
-- The pantry does the same for the AMS and the spools (`callOffReads` in `client/lib/pantry-slots.ts`). The Journal's own list doesn't yet.
 
 ## Rules for every write path
 
