@@ -12646,6 +12646,11 @@ const reprintShots = (asking: boolean): Shot[] => {
         await at(() => "/search?q=headband")(page);
         await page.getByRole("searchbox", { name: "Search" }).blur();
       },
+      // The last of them takes the build out, so the shots after it have the seed's own data.
+      cleanup: async (page) => {
+        await removeModelItems(page);
+        reprints = undefined;
+      },
     },
   ];
 };
