@@ -44,6 +44,7 @@ import { Chip } from "@/components/ui/Chip";
 import { ConfirmDelete } from "@/components/ui/ConfirmDelete";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { TextArea } from "@/components/ui/Field";
+import { HeldPlace, useKeepHeight } from "@/components/ui/HeldPlace";
 import {
   ArrowRightIcon,
   CheckIcon,
@@ -91,11 +92,12 @@ import {
 import { scrollBehavior } from "@/lib/motion";
 import { useBackTo } from "@/lib/origin";
 import { useScreenActions } from "@/lib/palette";
+import { waitsFor } from "@/lib/pantry-queries";
 import { coverOf } from "@/lib/previews";
 import { peopleQuery, sessionQuery } from "@/lib/queries";
 import { canEdit, useKeepEditing, useReadOnly } from "@/lib/read-only";
 import { itemName, useRememberItem } from "@/lib/recent";
-import { canBeRecipe, type RecipeSourceAttempt, useRecipes } from "@/lib/recipes";
+import { canBeRecipe, type RecipeSourceAttempt, recipesQuery } from "@/lib/recipes";
 import { useSlicerDropTarget } from "@/lib/slicer-drop";
 import { useStickyColumn } from "@/lib/sticky-column";
 import { useTagOptions } from "@/lib/tag-options";
@@ -127,6 +129,11 @@ const back = { to: "/builds", label: "Builds" } as const;
 function BuildDetail() {
   const { buildId } = Route.useParams();
   const { item, isPending, error } = useItem(buildId);
+  // What the page also says (its recipes, its twist, who is who) is asked for with the build, not after its answer:
+  // later, it would push down what is already being read.
+  useQuery(recipesQuery);
+  useTwists();
+  useQuery(peopleQuery);
   const navigate = useNavigate();
   const isIdea = item?.stage === "idea";
   // Taken back to an idea (undo, or on the other phone): it lives under Ideas again. Not when this page is already on
@@ -622,7 +629,8 @@ function Build({ item }: { item: ItemView }) {
   // does a page opened for one attempt (from a print's card), which opens scrolled to it.
   const [forAttempt] = useState(() => !!linkedAttempt);
   const restShown = afterPaint || isDesktop || forAttempt;
-  const allRecipes = useRecipes();
+  const recipesAnswer = useQuery(recipesQuery);
+  const allRecipes = recipesAnswer.data ?? [];
   const recipeSource = (attempt: AttemptView): RecipeSourceAttempt | undefined =>
     canBeRecipe(attempt) && !attempt.pending && !readOnly
       ? { id: attempt.id, itemId: item.id, number: attempt.number, title: item.title, settings: attempt.settings }
@@ -717,6 +725,7 @@ function Build({ item }: { item: ItemView }) {
       onOpen={() => openSheet(worked.id)}
       material={settingsMaterial(worked.settings)}
       recipes={workedRecipes}
+      recipesAre={waitsFor(recipesAnswer) ? "coming" : recipesAnswer.data ? "here" : "unknown"}
       saved={allRecipes.some((recipe) => recipe.source?.attemptId === worked.id)}
       onSaveRecipe={recipeSource(worked) && (() => setSavingRecipe(recipeSource(worked) ?? null))}
       onOpenRecipe={setOpenRecipe}
@@ -1304,6 +1313,7 @@ function WhatWorked({
   attempt,
   onOpen,
   recipes,
+  recipesAre,
   saved,
   onSaveRecipe,
   onOpenRecipe,
@@ -1317,12 +1327,16 @@ function WhatWorked({
   attempt: AttemptView;
   onOpen: () => void;
   recipes: Recipe[];
+  /** On their way (their place is held), answered, or not to be had. */
+  recipesAre: "coming" | "here" | "unknown";
   /** This attempt is already a recipe. */
   saved: boolean;
   onSaveRecipe?: () => void;
   onOpenRecipe: (id: string) => void;
 }) {
   const successOptions = useTagOptions("success");
+  const place = `recipes-${material}`;
+  const keepHeight = useKeepHeight(place);
   const settings = summarizeSettings(attempt.settings);
   const filaments = attempt.settings.filaments ?? [];
   const readOnly = useReadOnly();
@@ -1362,48 +1376,74 @@ function WhatWorked({
           </span>
         )}
       </button>
-      {(recipes.length > 0 || onSaveRecipe || saved) && (
-        <div className="flex flex-col gap-1 px-4 pb-3">
-          {recipes.length > 0 && (
-            <Overline tone="basil" className="pt-1">
-              Recipes for {material ?? "this filament"}
-            </Overline>
-          )}
-          {recipes.map((recipe) => (
-            <button
-              key={recipe.id}
-              type="button"
-              onClick={() => onOpenRecipe(recipe.id)}
-              className="focus-ring text-small text-ink touch-target relative -mx-1 flex items-center gap-2 rounded-md px-1 py-1.5 text-left font-semibold"
-            >
-              <RecipeIcon size={18} aria-hidden className="shrink-0" />
-              <span className="min-w-0 truncate">{recipe.name}</span>
-              <span className="text-ink-faint font-medium whitespace-nowrap">{recipeKind(recipe)}</span>
-              <ArrowRightIcon size={14} aria-hidden className="shrink-0" />
-            </button>
-          ))}
-          {saved ? (
-            <p className="text-small text-basil-ink flex items-center gap-1.5 px-0.5 py-1.5 font-semibold">
-              <CheckIcon size={16} weight="bold" aria-hidden />
-              Saved as a recipe
-            </p>
-          ) : (
-            onSaveRecipe && (
-              <Button
-                variant="quiet"
-                size="sm"
-                icon={RecipeIcon}
-                disabled={readOnly}
-                onClick={onSaveRecipe}
-                className="-ml-2 self-start"
+      {recipesAre === "coming" && onSaveRecipe ? (
+        <HeldPlace name={place} className="h-11 px-4 pb-3">
+          <RecipeLinesComing />
+        </HeldPlace>
+      ) : (
+        (recipes.length > 0 || onSaveRecipe || saved) && (
+          <div ref={recipesAre === "here" ? keepHeight : undefined} className="flex flex-col gap-1 px-4 pb-3">
+            {recipes.length > 0 && (
+              <Overline tone="basil" className="pt-1">
+                Recipes for {material ?? "this filament"}
+              </Overline>
+            )}
+            {recipes.map((recipe) => (
+              <button
+                key={recipe.id}
+                type="button"
+                onClick={() => onOpenRecipe(recipe.id)}
+                className="focus-ring text-small text-ink touch-target relative -mx-1 flex items-center gap-2 rounded-md px-1 py-1.5 text-left font-semibold"
               >
-                Save as recipe
-              </Button>
-            )
-          )}
-        </div>
+                <RecipeIcon size={18} aria-hidden className="shrink-0" />
+                <span className="min-w-0 truncate">{recipe.name}</span>
+                <span className="text-ink-faint font-medium whitespace-nowrap">{recipeKind(recipe)}</span>
+                <ArrowRightIcon size={14} aria-hidden className="shrink-0" />
+              </button>
+            ))}
+            {saved ? (
+              <p className="text-small text-basil-ink flex items-center gap-1.5 px-0.5 py-1.5 font-semibold">
+                <CheckIcon size={16} weight="bold" aria-hidden />
+                Saved as a recipe
+              </p>
+            ) : (
+              onSaveRecipe && (
+                <Button
+                  variant="quiet"
+                  size="sm"
+                  icon={RecipeIcon}
+                  disabled={readOnly}
+                  onClick={onSaveRecipe}
+                  className="-ml-2 self-start"
+                >
+                  Save as recipe
+                </Button>
+              )
+            )}
+          </div>
+        )
       )}
     </section>
+  );
+}
+
+/**
+ * The recipes' lines and "Save as recipe" while they are on their way: as many, from the last up, as their place takes.
+ * One that doesn't fit whole wraps out of sight, so none is ever cut through.
+ */
+function RecipeLinesComing() {
+  return (
+    <div
+      className="flex h-full flex-col-reverse flex-wrap content-start gap-y-4.5 overflow-hidden pb-1.5 md:gap-y-4"
+      aria-hidden
+    >
+      {["w-32", "w-3/5", "w-1/2", "w-28"].map((width) => (
+        <span key={width} className="h-4 w-full shrink-0">
+          {/* A deeper green than the card: the well a Skeleton is drawn in reads pink here. */}
+          <span className={cn("bg-basil/12 block h-full rounded-sm", width)} />
+        </span>
+      ))}
+    </div>
   );
 }
 

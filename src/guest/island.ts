@@ -2,8 +2,10 @@
  * The shared page's one script (decision 0077): a tap on a plate's picture opens the 3D view of how it prints. The
  * sheet opens at once, from here (plain DOM, styled by guest.css); the viewer itself (React, three.js and the app's
  * own PrintViewer, src/guest/viewer.tsx) is fetched as a finger or the pointer nears a plate, never with the page, so
- * a phone at a friend's downloads nothing for it until someone asks. Imports nothing else: it loads with every page.
+ * a phone at a friend's downloads nothing for it until someone asks. It also keeps the end of long file names
+ * (names.ts). Imports nothing else: it loads with every page.
  */
+import { keepNameEnd } from "./names";
 
 type Viewer = typeof import("./viewer");
 
@@ -158,6 +160,7 @@ function openSheet(opener: HTMLButtonElement, plate: Plate) {
 
   document.documentElement.classList.add("gp-viewing");
   dialog.showModal();
+  keepNameEnd(name);
   stage.focus({ preventScroll: true });
 
   const failed = (words: string, retry: boolean) => {
@@ -193,6 +196,7 @@ function openSheet(opener: HTMLButtonElement, plate: Plate) {
 }
 
 function start() {
+  for (const name of document.querySelectorAll<HTMLElement>(".gp-attempt-file-name")) keepNameEnd(name);
   for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-view3d]")) {
     // The code comes as a finger or the pointer nears a plate, so the sheet's viewer is ready by the tap.
     const warm = () => void loadViewer().catch(() => undefined);

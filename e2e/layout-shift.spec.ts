@@ -167,3 +167,52 @@ test("the Printer page holds what waits for the spools, and never says the bays 
   spools.release();
   await expect(page.getByText("of 4 loaded").first()).toBeVisible();
 });
+
+test("a build asks for its recipes with itself, and holds their place when they come later", {
+  tag: "@phone",
+}, async ({ page }) => {
+  const headers = { Origin: origin(page) };
+  const [build, attempt, recipe] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
+  await page.request.post("/api/items", {
+    headers,
+    data: { id: build, title: "Gnocchi board", note: "", stage: "building" },
+  });
+  await page.request.post(`/api/items/${build}/attempts`, {
+    headers,
+    data: { id: attempt, outcome: "success", settings: { filaments: [{ type: "PLA" }], layerHeight: 0.2 } },
+  });
+  await page.request.post("/api/recipes", {
+    headers,
+    data: { id: recipe, name: "Slow PLA", note: "", sourceAttemptId: attempt },
+  });
+  try {
+    await page.goto(`/builds/${build}`);
+    const worked = page.getByRole("region", { name: "What worked" });
+    await expect(worked.getByText("Slow PLA")).toBeVisible();
+    await page.goto("about:blank");
+
+    // As after an update: the saved answers are gone, the heights are not.
+    await page.addInitScript(() => indexedDB.deleteDatabase("spaghetti-cache"));
+    await page.addInitScript(watchShifts);
+    const item = await hold(page, new RegExp(`/api/items/${build}$`));
+    const recipes = await hold(page, /\/api\/recipes$/);
+    await page.goto(`/builds/${build}`, { waitUntil: "commit" });
+    await item.wasAsked;
+    await recipes.wasAsked;
+    item.release();
+    await expect(worked).toBeVisible();
+    // Not offered, then taken back: it is a recipe already.
+    await expect(worked.getByRole("button", { name: "Save as recipe" })).toHaveCount(0);
+    await page.waitForTimeout(300);
+    await page.evaluate(() => {
+      window.__shifts = [];
+    });
+    recipes.release();
+    await expect(worked.getByText("Slow PLA")).toBeVisible();
+    await expect(worked.getByText("Saved as a recipe")).toBeVisible();
+    await page.waitForTimeout(300);
+    expect(await moved(page)).toEqual([]);
+  } finally {
+    await page.request.delete(`/api/recipes/${recipe}`, { headers });
+  }
+});

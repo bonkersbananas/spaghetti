@@ -495,11 +495,12 @@ function Files({ token, files }: { token: string; files: GuestFile[] }) {
 }
 
 /**
- * An attempt's file on its card, small as the app's story card has it: the plate and the file's name. Where it can be
+ * An attempt's file on its card, small as the app's story card has it: the plate and the file's name, on two lines that
+ * keep its end (src/guest/names.ts). Where it can be
  * seen in 3D, the whole row is the button, and says so: "See how it prints".
  */
 function AttemptFile({ token, file }: { token: string; file: GuestFile }) {
-  const name = <span class="gp-attempt-file-name">{file.name}</span>;
+  const name = <span class="gp-attempt-file-name">{breakable(file.name)}</span>;
   return (
     <div class={`gp-attempt-file ${file.view ? "gp-attempt-file--3d" : ""}`}>
       <Plate token={token} file={file} compact />

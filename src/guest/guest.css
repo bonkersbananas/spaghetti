@@ -1271,21 +1271,41 @@ html:has(.gp-lightbox:target) {
   font-variant-numeric: tabular-nums;
 }
 
-.gp-file-lead--name,
-.gp-file-name,
-.gp-attempt-file-name {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 /* A model's long name wraps (MakerWorld's run to 100 characters), at its separators (`breakable`), so it is never cut. */
 .gp-file-lead--name,
 .gp-file-name {
-  overflow: visible;
+  display: block;
   overflow-wrap: anywhere;
-  white-space: normal;
+}
+
+/* An attempt's file and the 3D view's: two lines, the end kept by src/guest/names.ts, which measures in this box. */
+.gp-attempt-file-name,
+.gp-viewer-name {
+  position: relative;
+  display: -webkit-box;
+  align-self: stretch;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* Cut to what fits: the whole name is a line nobody sees, over the two that show. */
+.gp-name-cut {
+  display: block;
+}
+
+.gp-name-whole {
+  display: block;
+  height: 1px;
+  margin-bottom: -1px;
+  overflow: hidden;
+  opacity: 0;
+  white-space: nowrap;
+}
+
+.gp-name-cut > [data-whole] {
+  display: block;
 }
 
 .gp-file-name {
@@ -1629,12 +1649,9 @@ html.gp-viewing {
 }
 
 .gp-viewer-name {
-  overflow: hidden;
   font-size: var(--sg-text-small);
   line-height: var(--sg-text-small-lh);
   color: var(--sg-ink-faint);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .gp-viewer-close {
