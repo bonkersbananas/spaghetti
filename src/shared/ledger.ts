@@ -149,7 +149,7 @@ export const gramsFromScale = (onScale: number, tare: number | null | undefined)
   Math.max(0, Math.round(onScale - (tare ?? 0)));
 
 /** "420 g", "about 420 g" (grams are never exact once prints came off). */
-export const gramsText = (grams: number) => `${Math.round(grams).toLocaleString("en")} g`;
+export const gramsText = (grams: number) => `${Math.round(grams).toLocaleString("en")}\u00A0g`;
 
 /** What a spool offers a print check. */
 export interface StockedSpool {

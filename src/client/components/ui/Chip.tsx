@@ -19,13 +19,17 @@ const suggestedTones: Record<ChipTone, string> = {
   semolina: "border border-dashed border-semolina/70 text-semolina-ink",
 };
 
-const base = "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-pill px-2.5 text-small font-semibold md:h-6";
+const shape = "inline-flex shrink-0 items-center gap-1.5 rounded-pill font-semibold";
+const base = `${shape} h-7 px-2.5 text-small md:h-6`;
+const small = `${shape} h-5 px-1.5 text-caption md:h-6 md:px-2.5 md:text-small`;
 
 interface ChipProps {
   tone?: ChipTone;
   icon?: Icon;
   /** Outlined instead of filled: a suggestion, not yet anyone's choice. */
   suggested?: boolean;
+  /** Smaller on a phone, for the corner of a small tile (a spool's slot beside its disc); the usual size from `md`. */
+  corner?: boolean;
   /** Drawn over a photo: the neutral tone is dark glass (veil) like every badge over a photo, since its 6 % tint would let the picture through. */
   onPhoto?: boolean;
   children: ReactNode;
@@ -33,11 +37,19 @@ interface ChipProps {
 }
 
 /** A label: status, material, tag. Static; for filters use ToggleChip. */
-export function Chip({ tone = "neutral", icon: IconComponent, suggested, onPhoto, children, className }: ChipProps) {
+export function Chip({
+  tone = "neutral",
+  icon: IconComponent,
+  suggested,
+  corner,
+  onPhoto,
+  children,
+  className,
+}: ChipProps) {
   return (
     <span
       className={cn(
-        base,
+        corner ? small : base,
         suggested
           ? suggestedTones[tone]
           : onPhoto && tone === "neutral"
@@ -61,9 +73,10 @@ interface ToggleChipProps extends Omit<ComponentPropsWithRef<"button">, "childre
   /** Starts with a picture (a spool disc, a swatch) that sits closer to the edge than a word would. */
   lead?: boolean;
   /**
-   * `quiet`: words with no chip around them until picked, for a filter that must sit in running text (Ideas' filters are plain chips); picked, the same ink pill as a picked chip, tight around the label and count. With a `tone` other than neutral it is a status instead (Up next, My wishlist on an idea): picked, the tone's soft fill.
+   * `quiet`: words with no chip around them until picked, for a filter that must sit in running text (Ideas' filters are plain chips); picked, the same ink pill as a picked chip, tight around the label and count. With a `tone` other than neutral it is a status instead (Up next, My wishlist on an idea): picked, the tone's soft fill. `add`: not one more choice but the way to write your own, after the choices: a hairline
+   * outline around faint words, no fill.
    */
-  appearance?: "chip" | "quiet";
+  appearance?: "chip" | "quiet" | "add";
   /** How many it would show, after the label: faint at rest, in the pill's own ink once picked. */
   count?: number;
   /**
@@ -135,7 +148,9 @@ export function ToggleChip({
             ? "text-ink-soft hover:bg-ink/5 hover:text-ink"
             : suggested
               ? cn("text-ink-soft hover:text-ink border-2 border-dashed", suggestedToggleTones[tone])
-              : "bg-cream text-ink-soft shadow-soft hover:text-ink",
+              : appearance === "add"
+                ? "text-ink-faint hover:text-ink ring-ink/10 ring-1 ring-inset"
+                : "bg-cream text-ink-soft shadow-soft hover:text-ink",
         className,
       )}
       {...props}

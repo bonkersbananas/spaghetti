@@ -115,14 +115,14 @@ describe("what is due", () => {
       text: "Clean the build plate: 22 print hours overdue",
       name: "Clean the build plate",
       words: "22 print hours overdue",
-      shortWords: "22 h overdue",
+      shortWords: "22\u00A0h overdue",
       more: null,
     });
     expect(dueLine([plate, { ...plate, name: "Check the belts", fraction: 1.1 }])).toEqual({
       text: "Clean the build plate: 22 print hours overdue",
       name: "Clean the build plate",
       words: "22 print hours overdue",
-      shortWords: "22 h overdue",
+      shortWords: "22\u00A0h overdue",
       more: "1 more due",
     });
     expect(dueLine([])).toBeNull();
@@ -132,14 +132,18 @@ describe("what is due", () => {
     const line = {
       name: "Clean the nozzle and wiper",
       words: "25 print hours overdue",
-      shortWords: "25 h overdue",
+      shortWords: "25\u00A0h overdue",
       more: "2 more due",
     };
     const within = (chars: number) => (text: string) => text.length <= chars;
     expect(fitDueLine(line, within(80))).toMatchObject({ more: "2 more due" });
     expect(fitDueLine(line, within(52))).toEqual({ name: line.name, words: line.words, more: null });
-    expect(fitDueLine(line, within(42))).toEqual({ name: line.name, words: "25 h overdue", more: null });
-    expect(fitDueLine(line, within(35))).toEqual({ name: "Clean the nozzle and…", words: "25 h overdue", more: null });
+    expect(fitDueLine(line, within(42))).toEqual({ name: line.name, words: "25\u00A0h overdue", more: null });
+    expect(fitDueLine(line, within(35))).toEqual({
+      name: "Clean the nozzle and…",
+      words: "25\u00A0h overdue",
+      more: null,
+    });
     expect(fitDueLine(line, within(5)).name).toBe("Clean the nozzle and wiper");
   });
 });

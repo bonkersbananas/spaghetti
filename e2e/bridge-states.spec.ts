@@ -144,7 +144,7 @@ test("Worked on a print off the bed takes no suggested tag along", async ({ page
 test("the printer's own progress replaces the estimate while it is fresh", async ({ page }) => {
   const { itemId, attemptId } = await build(page, { printedAt: Date.now() - 10 * 60_000 });
   await page.goto(`/builds/${itemId}`);
-  await expect(page.getByText(/About 80 min left|Done around|min left/).first()).toBeVisible();
+  await expect(page.getByText(/About 80\smin left|Done around|min left/).first()).toBeVisible();
   await page.request.put("/api/printer/bridge", {
     headers: { Origin: origin(page) },
     data: {
@@ -160,7 +160,7 @@ test("the printer's own progress replaces the estimate while it is fresh", async
   );
 
   await page.goto("/builds");
-  await expect(page.getByText(/layer 112 of 240 · 38 min left/i)).toBeVisible();
+  await expect(page.getByText(/layer 112 of 240 · 38\smin left/i)).toBeVisible();
 });
 
 test("the Printer page says the bridge is connected, and asks about a spool it can't place", async ({ page }) => {

@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { lazy, Suspense } from "react";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { AppearanceSection } from "./-styleguide/appearance";
 import { AvatarSection } from "./-styleguide/avatars";
@@ -46,6 +47,8 @@ import { WebhooksSection } from "./-styleguide/webhooks";
 import { WishlistsSection } from "./-styleguide/wishlists";
 import { YearSection } from "./-styleguide/year";
 
+const WrappedStills = lazy(() => import("@/wrapped/Stills"));
+
 export const Route = createFileRoute("/_app/styleguide")({
   component: Styleguide,
 });
@@ -79,6 +82,7 @@ const toc = [
   ["recipes", "Recipes"],
   ["twists", "Twists"],
   ["year", "Year so far"],
+  ["wrapped", "2026 Wrapped"],
   ["search", "Journal & search"],
   ["journal", "Journal entries"],
   ["today", "Today"],
@@ -143,6 +147,9 @@ function Styleguide() {
           <RecipesSection />
           <TwistsSection />
           <YearSection />
+          <Suspense fallback={null}>
+            <WrappedStills />
+          </Suspense>
           <SearchSection />
           <JournalSection />
           <TodaySection />

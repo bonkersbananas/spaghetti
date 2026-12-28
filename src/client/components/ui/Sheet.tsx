@@ -134,7 +134,7 @@ function PhoneSheet({
         >
           <div className="rounded-pill bg-ink/15 mx-auto mt-2.5 mb-1 h-1.5 w-10 shrink-0" aria-hidden />
           <div className={cn("shrink-0", headerEdge(scrolled))}>
-            <div className={cn("flex items-start justify-between gap-3 px-5 pt-2 pb-1", !!lead && "items-center")}>
+            <div className={cn("flex justify-between gap-3 px-5 pt-2 pb-1", lead ? "items-center" : "items-start")}>
               {back && <IconButton icon={BackIcon} label={back.label} onClick={back.onClick} className="-ml-2.5" />}
               {titleMark}
               <div className="min-w-0 flex-1">
@@ -257,7 +257,7 @@ function DesktopSheet({
           )}
         >
           <div className={cn("shrink-0", headerEdge(scrolled))}>
-            <div className={cn("flex items-start justify-between gap-4 px-6 pt-5 pb-1", !!lead && "items-center")}>
+            <div className={cn("flex justify-between gap-4 px-6 pt-5 pb-1", lead ? "items-center" : "items-start")}>
               {back && (
                 <IconButton
                   icon={BackIcon}

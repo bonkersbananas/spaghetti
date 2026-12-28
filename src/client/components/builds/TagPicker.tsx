@@ -159,12 +159,7 @@ export function TagPicker({
             // 16 px on phones: iOS Safari zooms into any field set smaller.
           />
         ) : (
-          <ToggleChip
-            selected={false}
-            icon={PlusIcon}
-            onClick={() => setAdding(true)}
-            className="text-ink-faint ring-ink/10 bg-transparent shadow-none ring-1 ring-inset"
-          >
+          <ToggleChip appearance="add" icon={PlusIcon} onClick={() => setAdding(true)}>
             Add your own
           </ToggleChip>
         )}

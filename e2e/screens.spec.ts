@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 import { mondayOf } from "../src/shared/week.ts";
-import { clearIdeas, signIn, smallTargets } from "./helpers";
+import { clearIdeas, signIn, smallTargets, strayFonts } from "./helpers";
 
 /**
  * Every screen and sheet opens, at the project's width, on a small seeded notebook (an idea with a photo, a build
@@ -95,6 +95,7 @@ async function clearSpools(page: Page) {
 async function screen(page: Page, path: string, heading: string | RegExp) {
   await page.goto(path);
   await expect(page.getByRole("heading", { level: 1, name: heading }).first()).toBeVisible();
+  expect(await strayFonts(page), `${path}: text in a font that isn't ours`).toEqual([]);
 }
 
 let data: Seeded;
@@ -248,6 +249,8 @@ const CHECKED_ROUTES = [
   "workshop",
   "agents",
   "year",
+  // The year's story has a spec of its own (e2e/wrapped.spec.ts).
+  "wrapped",
   "week.$monday",
   "deleted",
   "styleguide",

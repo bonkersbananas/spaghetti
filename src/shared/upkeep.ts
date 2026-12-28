@@ -122,8 +122,8 @@ export function progressWords(
 
 /** "42 print hours", "1 h", "3 days": the meter's label for a task. */
 export function formatHours(hours: number): string {
-  if (hours < 10) return `${Math.round(hours * 10) / 10} h`;
-  return `${Math.round(hours).toLocaleString("en")} h`;
+  if (hours < 10) return `${Math.round(hours * 10) / 10}\u00A0h`;
+  return `${Math.round(hours).toLocaleString("en")}\u00A0h`;
 }
 
 /** "Clean the build plate" → "clean the build plate", for use inside a sentence. */
@@ -159,7 +159,7 @@ export function overdueWords(task: UpkeepGapTask): string {
 export function overdueWordsShort(task: UpkeepGapTask): string {
   const { amount, unit } = gap(task);
   const n = Math.floor(amount);
-  return unit === "h" && n >= 1 ? `${n} h overdue` : overdueWords(task);
+  return unit === "h" && n >= 1 ? `${n}\u00A0h overdue` : overdueWords(task);
 }
 
 /** How long a task that is not due has left, short: "in 40 print hours", "in 5 days", "in 3 weeks", "in 4 months". */

@@ -28,7 +28,7 @@ import { MeshPreview } from "./MeshPreview";
 export type AdaptedChange = ReturnType<typeof describeAdaptation>[number];
 
 const mm = (n: number) => `${Number(n.toFixed(2))}`;
-const size = (s: readonly [number, number, number]) => `${mm(s[0])} × ${mm(s[1])} × ${mm(s[2])} mm`;
+const size = (s: readonly [number, number, number]) => `${mm(s[0])} × ${mm(s[1])} × ${mm(s[2])}\u00A0mm`;
 /** "84", "84,5" or "84.5 %" as a number; NaN for anything else. */
 const readNumber = (text: string) => Number(text.replace(",", ".").replace(/[%\s]/g, ""));
 

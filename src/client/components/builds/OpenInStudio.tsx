@@ -103,7 +103,7 @@ export function OpenInStudio({
   );
   if (!several) return trigger;
   return (
-    <Popover trigger={trigger} side="bottom" align="end" label="Open in Bambu Studio" className="w-64 p-2">
+    <Popover trigger={trigger} side="bottom" align="end" label="Open in Bambu Studio" size="narrow">
       <MenuGroup size="sm" className="mx-0">
         {choices.map((choice) => (
           <PopoverClose asChild key={choice.part}>

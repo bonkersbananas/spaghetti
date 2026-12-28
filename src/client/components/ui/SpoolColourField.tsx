@@ -77,7 +77,7 @@ export function SpoolColourField({ value, onChange, className }: SpoolColourFiel
   return (
     <div className={cn("flex flex-col gap-3", className)}>
       <SegmentedControl
-        label="How many colours: one, two or three"
+        label="How many colors: one, two or three"
         labelHidden
         options={COUNTS}
         value={String(count)}
@@ -85,8 +85,8 @@ export function SpoolColourField({ value, onChange, className }: SpoolColourFiel
       />
       {count > 1 && (
         <div className="flex items-center gap-3">
-          <SpoolDisc color={null} colors={colors} size="md" label={`${count} colours`} />
-          <div ref={slotsRef} className="flex gap-2" role="radiogroup" aria-label="Colour to change">
+          <SpoolDisc color={null} colors={colors} size="md" label={`${count} colors`} />
+          <div ref={slotsRef} className="flex gap-2" role="radiogroup" aria-label="Color to change">
             {colors.map((hex, index) => (
               // biome-ignore lint/a11y/useSemanticElements: a swatch, not a form radio.
               <button
@@ -95,7 +95,7 @@ export function SpoolColourField({ value, onChange, className }: SpoolColourFiel
                 data-roving=""
                 role="radio"
                 aria-checked={index === slot}
-                aria-label={`Colour ${index + 1}`}
+                aria-label={`Color ${index + 1}`}
                 onClick={() => setActive(index)}
                 className={cn(
                   "pressable focus-ring touch-target relative grid size-10 place-items-center rounded-full md:size-8",
@@ -108,7 +108,7 @@ export function SpoolColourField({ value, onChange, className }: SpoolColourFiel
           </div>
         </div>
       )}
-      {count > 1 && <p className="text-small text-ink-faint">Pick the colours in order.</p>}
+      {count > 1 && <p className="text-small text-ink-faint">Pick the colors in order.</p>}
       <div ref={commonRef} className="flex flex-wrap gap-2" role="radiogroup" aria-label="Common colors">
         {QUICK_COLORS.map((color) => {
           const selected = colors[slot] === color.hex;

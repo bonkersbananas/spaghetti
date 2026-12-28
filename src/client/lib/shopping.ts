@@ -13,10 +13,10 @@ import {
   isOld,
   type KeptSend,
   keepBack,
-  keptId,
   keptSend,
   sentId,
   subscribeKept,
+  takeId,
   unsettled,
   updateKept,
   waitingWords,
@@ -183,6 +183,16 @@ export function useWaitingLine(me: string | undefined): string {
 /** A line that waits for the field goes into it, if it is empty and not focused: when it opens, or is left. */
 export const takeWaitingLine = (me: string | undefined) => takeWaiting(field, FIELD, "shopping:", me);
 
+type Line = Pick<ShoppingItem, "name" | "link" | "priceLink">;
+/**
+ * Whether a line already has all that is typed now: its name and its links. (A bare link's row may have its page's name
+ * by now, and a named one a link found since: those take nothing away from what is typed.)
+ */
+const holds = (line: Line, typed: Line) =>
+  (!typed.name || sameWords(line.name, typed.name)) &&
+  (!typed.link || line.link === typed.link) &&
+  (!typed.priceLink || line.priceLink === typed.priceLink);
+
 /** Lines taken off on this page whose delete hasn't been answered: a fetch of the list never deletes them again. */
 const deletingHere = new Set<string>();
 
@@ -205,12 +215,22 @@ export async function addToShopping(
   const entry = parseEntry(words);
   if (!entry.name && !entry.link && !entry.priceLink) return false;
   // Kept on the device until an answer comes. The same line added again while an earlier add of it is unsettled (it
-  // came back, or its page went and it looked lost) goes under its id: the server may have it already.
+  // came back, or its page went and it looked lost) goes under its id: the server may have it already. A line the list
+  // shows ticked off (from the device's copy, before the server's list has come) or renamed isn't that line any more:
+  // under its id the server would answer with it, and the new line would be nowhere.
   const what = `shopping:${shoppingName(entry) ?? words}`.toLowerCase();
-  const id = keptId(what, { words, by: userId, box: fromField });
   const before = queryClient.getQueryData<ShoppingItem[]>(shoppingQuery.queryKey) ?? [];
+  const { id, before: sentBefore } = takeId(what, { words, by: userId, box: fromField }, (kept) => {
+    // Ticked off as its page went, after the copy of the list was kept: only the kept tick says so.
+    if (tickOf(kept)?.bought) return false;
+    // The first send may be what the server has, and the row what it was made into since: both must hold this line.
+    const first = keptSend(kept)?.words;
+    if (first !== undefined && !holds(parseEntry(first), entry)) return false;
+    const row = before.find((item) => item.id === kept);
+    return !row || (row.boughtAt === null && !waitingTicks.has(kept) && holds(row, entry));
+  });
   const send = { id, what, words, by: userId, box: fromField, at: Date.now() };
-  return sendAdd(queryClient, send, newLinePosition(before), true);
+  return sendAdd(queryClient, send, newLinePosition(before), sentBefore ? "again" : "new");
 }
 
 /** Takes a line taken off the list here, whose page went before its add was answered, off the server's list too. */
@@ -227,10 +247,16 @@ async function deleteKept(id: string) {
 let addsInFlight: Promise<void> = Promise.resolve();
 
 /**
- * Sends an add under its id. `byPerson`: the person added it just now (not an add made again for a page that went), so
- * a refusal saying that id's line was taken off the list is a new line asked for.
+ * Sends an add under its id. `byPerson`: the person added it just now, not a page that went: as something `new`, or
+ * `again` under the id of an earlier send. Then an answer saying that id's line was taken off the list, or is something
+ * else by now (bought, renamed), is a new line asked for.
  */
-async function sendAdd(queryClient: QueryClient, send: KeptSend, position: number, byPerson = false): Promise<boolean> {
+async function sendAdd(
+  queryClient: QueryClient,
+  send: KeptSend,
+  position: number,
+  byPerson?: "new" | "again",
+): Promise<boolean> {
   const { id } = send;
   const words = send.words ?? "";
   const entry = parseEntry(words);
@@ -243,14 +269,17 @@ async function sendAdd(queryClient: QueryClient, send: KeptSend, position: numbe
     suggestState: null,
     pricesTriedAt: null,
     position,
-    boughtAt: null,
-    boughtBy: null,
+    // Ticked off before it ever got there: it comes back ticked off, and the tick goes after it.
+    ...(!byPerson && tickOf(id)?.bought
+      ? { boughtAt: Date.now(), boughtBy: send.by ?? null }
+      : { boughtAt: null, boughtBy: null }),
     spoolId: null,
     createdBy: send.by ?? "",
     createdVia: null,
     createdAt: send.at,
     updatedAt: send.at,
   };
+  const edit = edits.get(id);
   unsentLines.set(id, optimistic);
   placedAt.set(id, position);
   queryClient.setQueryData<ShoppingItem[]>(shoppingQuery.queryKey, (items) =>
@@ -297,6 +326,18 @@ async function sendAdd(queryClient: QueryClient, send: KeptSend, position: numbe
     const placed = placedAt.get(id);
     placedAt.delete(id);
     answeredAt.set(id, ++answers);
+    // It had landed, and is something else by now (the other person bought or renamed it): the list shows that, and the
+    // line typed now is a new one. Changed here since it was typed, it is what the person made of it.
+    const unchanged = !!kept && !kept.deleted && edits.get(id) === edit;
+    if (
+      byPerson === "again" &&
+      send.by &&
+      unchanged &&
+      (shoppingItem.boughtAt !== null || !holds(shoppingItem, entry))
+    ) {
+      patchList(queryClient, (items) => items.map((item) => (item.id === id ? shoppingItem : item)));
+      return addToShopping(queryClient, words, send.by, !!send.box);
+    }
     patchList(queryClient, (items) =>
       items.map((item) => {
         if (item.id !== id) return item;
@@ -306,6 +347,7 @@ async function sendAdd(queryClient: QueryClient, send: KeptSend, position: numbe
       }),
     );
     if (!entry.name) void nameFromPage(queryClient, shoppingItem);
+    if (!byPerson) sendKeptTick(queryClient, shoppingItem, send.by ?? null);
     return true;
   } catch (error) {
     placedAt.delete(id);
@@ -411,6 +453,20 @@ function keepTick(id: string, tick: { bought: boolean; key: string } | undefined
   keepUnsent(TICKS, Object.keys(ticks).length ? ticks : undefined);
 }
 
+/** What a thing's kept tick set, and its key (an older version's has none). */
+function tickOf(id: string): { bought: boolean; key?: string } | undefined {
+  const tick = keptTicks()[id];
+  return typeof tick === "boolean" ? { bought: tick } : tick;
+}
+
+/** Sends the tick made of a line before it had landed, now that it has. Not one a call here is still making. */
+function sendKeptTick(queryClient: QueryClient, item: ShoppingItem, userId: string | null) {
+  const tick = tickOf(item.id);
+  if (!tick || latestTick.has(item.id)) return;
+  if (tick.bought !== (item.boughtAt !== null)) void setBought(queryClient, item, tick.bought, userId, tick.key);
+  else keepTick(item.id, undefined);
+}
+
 /** The newest tick made here for each thing, by call: an older call's answer must not forget what a newer one keeps. */
 const latestTick = new Map<string, number>();
 let tickCalls = 0;
@@ -427,12 +483,22 @@ function forgetTick(id: string, call: number) {
  * server: the add has landed by then, or the thing is gone and its tick is dropped.
  */
 export function replayTicks(queryClient: QueryClient, items: ShoppingItem[], userId: string | null) {
-  for (const [id, tick] of Object.entries(keptTicks())) {
-    const { bought, key } = typeof tick === "boolean" ? { bought: tick, key: undefined } : tick;
+  for (const id of Object.keys(keptTicks())) {
+    // A line being added again for a page that went: its tick follows it (sendAdd).
+    if (adding.has(id)) continue;
     const item = items.find((candidate) => candidate.id === id);
-    if (item && bought !== (item.boughtAt !== null)) void setBought(queryClient, item, bought, userId, key);
+    if (item) sendKeptTick(queryClient, item, userId);
     else keepTick(id, undefined);
   }
+}
+
+/** Things ticked off whose tick waits its short pause (ShoppingRow): bought for the person, not yet in the list here. */
+const waitingTicks = new Set<string>();
+
+/** A row's tick waits its pause (`on`), or was sent or taken back. */
+export function tickWaits(id: string, on: boolean) {
+  if (on) waitingTicks.add(id);
+  else waitingTicks.delete(id);
 }
 
 /** Ticks a thing off (bought) or puts it back on the list, at once. Back on the list goes to the top. */
@@ -466,14 +532,38 @@ export async function setBought(
     keepTick(item.id, { bought, key });
     if (adding.has(item.id)) await afterAdd(item.id);
     let replayed = false;
-    const { shoppingItem } = await api<ShoppingItemResponse>(`/shopping-items/${item.id}`, {
-      method: "PATCH",
-      json: { bought },
-      idempotencyKey: key,
-      onReplayed: () => {
-        replayed = true;
-      },
+    const send = (idempotencyKey: string) =>
+      api<ShoppingItemResponse>(`/shopping-items/${item.id}`, {
+        method: "PATCH",
+        json: { bought },
+        idempotencyKey,
+        onReplayed: () => {
+          replayed = true;
+        },
+      });
+    const answer = await send(key).catch(async (error) => {
+      if (!(error instanceof ApiError && error.status === 404)) throw error;
+      // The list sent it again meanwhile: the tick goes after it. (Under a new key: the old one holds the refusal.)
+      const again = crypto.randomUUID();
+      if (adding.has(item.id) || answeredAt.has(item.id)) {
+        const newest = () => latestTick.get(item.id) === call;
+        if (newest()) keepTick(item.id, { bought, key: again });
+        await afterAdd(item.id);
+        // Ticked the other way meanwhile: that newer tick is the one that counts.
+        return newest() ? send(again) : undefined;
+      }
+      const unsent = keptSend(item.id);
+      if (!unsent || unsent.deleted) throw error;
+      // A line a page left before it was ever sent, ticked off on the device's copy of the list: the list's answer sends
+      // it (shoppingQuery), and the tick, still kept, goes after it (sendAdd).
+      if (latestTick.get(item.id) === call) {
+        latestTick.delete(item.id);
+        keepTick(item.id, { bought, key: again });
+      }
+      return undefined;
     });
+    if (!answer) return;
+    const { shoppingItem } = answer;
     forgetTick(item.id, call);
     // Done before: the answer is as of then, and the other person may have changed it since. The list is fetched.
     if (replayed) void queryClient.invalidateQueries({ queryKey: shoppingQuery.queryKey });

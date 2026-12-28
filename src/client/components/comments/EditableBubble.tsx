@@ -179,7 +179,7 @@ export function EditableBubble({
       label={label}
       side="bottom"
       align={mine ? "end" : "start"}
-      className={more ? "w-auto p-3" : "w-auto p-1.5"}
+      size={more ? "fit" : "bar"}
       trigger={menuButton}
       open={menuOpen}
       onOpenChange={changeMenu}

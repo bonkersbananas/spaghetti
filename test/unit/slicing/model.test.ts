@@ -82,8 +82,8 @@ describe("a model's settings", () => {
 describe('what a change is, after "Slicing with"', () => {
   it("names the one thing that changed", () => {
     expect(changeWords(DEFAULT_SLICING, fine)).toBe("Fine");
-    expect(changeWords(DEFAULT_SLICING, { ...DEFAULT_SLICING, layerHeight: 0.16 })).toBe("0.16 mm layers");
-    expect(changeWords(DEFAULT_SLICING, withNozzle(DEFAULT_SLICING, 0.2))).toBe("the 0.2 mm nozzle");
+    expect(changeWords(DEFAULT_SLICING, { ...DEFAULT_SLICING, layerHeight: 0.16 })).toBe("0.16\u00A0mm layers");
+    expect(changeWords(DEFAULT_SLICING, withNozzle(DEFAULT_SLICING, 0.2))).toBe("the 0.2\u00A0mm nozzle");
     expect(changeWords(DEFAULT_SLICING, { ...DEFAULT_SLICING, supports: "where-needed" })).toBe(
       "supports where needed",
     );
@@ -119,10 +119,10 @@ describe("a slice's settings in full, for the story", () => {
         filaments: [{ material: "PLA", colorHex: "#f2754e", colorName: "Orange", finish: "matte", brand: "Bambu Lab" }],
       }),
     ).toBe(
-      "Fine (0.12 mm layers), 2 walls and 15% crosshatch infill, tree supports where needed, a brim where needed, PLA Matte orange (Bambu Lab), Textured PEI Plate, 0.4 mm nozzle",
+      "Fine (0.12\u00A0mm layers), 2 walls and 15% crosshatch infill, tree supports where needed, a brim where needed, PLA Matte orange (Bambu Lab), Textured PEI Plate, 0.4\u00A0mm nozzle",
     );
     expect(slicingDetail({ ...DEFAULT_SLICING, layerHeight: 0.16, brim: "off", scale: 80 })).toBe(
-      "0.16 mm layers, 2 walls and 15% crosshatch infill, no supports, no brim, PLA, Textured PEI Plate, 0.4 mm nozzle, scaled to 80%",
+      "0.16\u00A0mm layers, 2 walls and 15% crosshatch infill, no supports, no brim, PLA, Textured PEI Plate, 0.4\u00A0mm nozzle, scaled to 80%",
     );
   });
 });

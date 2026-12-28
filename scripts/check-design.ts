@@ -14,11 +14,22 @@
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
-import { TOUCH_TARGET_MESSAGE, unpositionedTouchTargets } from "./lib/touch-target.ts";
+import {
+  CLIPPED_TARGET_MESSAGE,
+  clippedTouchTargets,
+  TOUCH_TARGET_MESSAGE,
+  unpositionedTouchTargets,
+} from "./lib/touch-target.ts";
 import { root } from "./lib/wrangler.ts";
 
 const clientDir = join(root, "src/client");
-const skip = [join(clientDir, "styles"), join(clientDir, "assets"), join(clientDir, "routeTree.gen.ts")];
+const skip = [
+  join(clientDir, "styles"),
+  join(clientDir, "assets"),
+  join(clientDir, "routeTree.gen.ts"),
+  // The year's story is loud on purpose, in its own colours and type (docs/design.md, "2026 Wrapped").
+  join(clientDir, "wrapped"),
+];
 
 const rules: Array<{ pattern: RegExp; message: string }> = [
   { pattern: /(?<![\w&])#[0-9a-fA-F]{3,8}\b(?![\w-]*["'`]?\s*:)/g, message: "color literal: use a color token" },
@@ -55,6 +66,8 @@ for (const file of files(clientDir)) {
   const source = readFileSync(file, "utf8");
   const lines = source.split("\n");
   if (!file.endsWith(".css")) {
+    for (const line of clippedTouchTargets(source))
+      problems.push(`${relative(root, file)}:${line}  touch-target  ${CLIPPED_TARGET_MESSAGE}`);
     for (const line of unpositionedTouchTargets(source)) {
       problems.push(`${relative(root, file)}:${line}  touch-target  ${TOUCH_TARGET_MESSAGE}`);
     }

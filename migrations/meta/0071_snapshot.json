@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "62689a1a-10d0-4f5f-93c8-ade01b3b2dbc",
+  "id": "923f071e-b507-4fb0-8e4e-73f234e3608b",
   "prevId": "d6800ee3-05e5-475d-87e5-308bf5ffc1a1",
   "tables": {
     "agent_tokens": {
@@ -3325,14 +3325,6 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
-        },
-        "from_printer": {
-          "name": "from_printer",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": false
         }
       },
       "indexes": {
@@ -6769,6 +6761,37 @@
           "name": "wishlist_entries_user_id_item_id_pk"
         }
       },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "wrapped": {
+      "name": "wrapped",
+      "columns": {
+        "year": {
+          "name": "year",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "data": {
+          "name": "data",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {}
     }

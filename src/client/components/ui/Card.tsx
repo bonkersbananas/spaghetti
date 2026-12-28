@@ -230,17 +230,19 @@ export function Card({
           <Heading
             key={title ? "title" : "note"}
             className={cn(
-              "text-body text-ink font-semibold break-words",
+              "text-body break-words",
+              title && !standIn ? "text-ink font-semibold" : "font-sans font-medium",
+              standIn ? "text-ink-faint" : "text-ink",
               // Notes standing in for a title read as text, not as a heading, and get a third line
               // so they aren't cut off mid-thought. Real titles stay at two.
               // A title is in the display face at any heading level (an h4 under Ideas' day lines has no face of its own).
               title
                 ? cn(
-                    "font-display text-balance",
+                    "text-balance",
+                    !standIn && "font-display",
                     longName || title.length > LONG_CARD_TITLE ? "line-clamp-3" : "line-clamp-2",
                   )
-                : "line-clamp-3 font-sans font-medium",
-              standIn && "text-ink-faint font-sans font-medium",
+                : "line-clamp-3",
               title && !standIn && untitled && "sg-arrive",
             )}
           >

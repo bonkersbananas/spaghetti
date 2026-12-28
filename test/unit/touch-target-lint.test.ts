@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { unpositionedTouchTargets } from "../../scripts/lib/touch-target.ts";
+import { clippedTouchTargets, unpositionedTouchTargets } from "../../scripts/lib/touch-target.ts";
 
 describe("design lint: touch-target needs a position", () => {
   it("passes a class string that positions the control", () => {
@@ -31,5 +31,23 @@ describe("design lint: touch-target needs a position", () => {
     expect(unpositionedTouchTargets(`className="focus-ring touch-target rounded-xs font-semibold underline"`)).toEqual([
       1,
     ]);
+  });
+});
+
+describe("design lint: a hit area its own element cuts off", () => {
+  it("flags touch-target with overflow-hidden on one element", () => {
+    expect(clippedTouchTargets(`"touch-target relative h-7 overflow-hidden rounded-full"`)).toEqual([1]);
+  });
+
+  it("flags one that is 44 px on a phone but smaller on a tablet", () => {
+    expect(clippedTouchTargets(`"touch-target relative size-11 overflow-hidden md:size-9"`)).toEqual([1]);
+  });
+
+  it("passes one that clips nothing, or is 44 px already", () => {
+    expect(clippedTouchTargets(`"touch-target relative h-7 rounded-full"`)).toEqual([]);
+    expect(clippedTouchTargets(`"touch-target relative size-11 overflow-hidden"`)).toEqual([]);
+    expect(
+      clippedTouchTargets(`"touch-target relative overflow-hidden" // design-lint-ignore: its label is the target`),
+    ).toEqual([]);
   });
 });

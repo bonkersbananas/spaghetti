@@ -158,13 +158,13 @@ describe("who sliced it", () => {
   });
 
   it("says how long it took the way people say it", () => {
-    expect(durationWords(119)).toBe("0.1 s");
-    expect(durationWords(20)).toBe("0.1 s");
-    expect(durationWords(2_531)).toBe("2.5 s");
-    expect(durationWords(9_960)).toBe("10 s");
-    expect(durationWords(27_400)).toBe("27 s");
-    expect(durationWords(60_000)).toBe("1 min");
-    expect(durationWords(72_400)).toBe("1 min 12 s");
+    expect(durationWords(119)).toBe("0.1\u00A0s");
+    expect(durationWords(20)).toBe("0.1\u00A0s");
+    expect(durationWords(2_531)).toBe("2.5\u00A0s");
+    expect(durationWords(9_960)).toBe("10\u00A0s");
+    expect(durationWords(27_400)).toBe("27\u00A0s");
+    expect(durationWords(60_000)).toBe("1\u00A0min");
+    expect(durationWords(72_400)).toBe("1\u00A0min 12\u00A0s");
   });
 });
 

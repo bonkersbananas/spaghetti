@@ -3,7 +3,7 @@ import { relativeTime } from "@shared/time";
 import { moveBy } from "@shared/wishlist";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { Reorder, useDragControls } from "motion/react";
+import { Reorder } from "motion/react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button, IconButton } from "@/components/ui/Button";
 import { BuildsIcon } from "@/components/ui/icons";
@@ -11,6 +11,7 @@ import { linkLetter } from "@/components/ui/NoteCardThumb";
 import { DragHandle, RankRow } from "@/components/ui/RankRow";
 import { startBuild } from "@/lib/builds";
 import { useForLine } from "@/lib/for-whom";
+import { useHandleDrag } from "@/lib/handle-drag";
 import { tap } from "@/lib/haptics";
 import { itemName } from "@/lib/item-name";
 import type { ItemView } from "@/lib/items";
@@ -210,7 +211,7 @@ function EditableRow({
   onMove,
   onRemove,
 }: EditableRowProps) {
-  const controls = useDragControls();
+  const controls = useHandleDrag();
   const forLine = useForLine();
   const props = rowProps(item, rank, forLine);
   return (

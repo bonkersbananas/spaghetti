@@ -22,10 +22,10 @@ export function printerName(machine: string): string {
 }
 
 /** "0.2" → "0.20 mm", as slicers write layer heights (the details' "Layers" line). */
-export const layerHeightText = (millimetres: number) => `${millimetres.toFixed(2)} mm`;
+export const layerHeightText = (millimetres: number) => `${millimetres.toFixed(2)}\u00A0mm`;
 
 /** "0.2" → "0.2 mm layers", "0.16" → "0.16 mm layers": the layer height in plain words, for the card's line. */
-export const layersText = (millimetres: number) => `${Number(millimetres.toFixed(2))} mm layers`;
+export const layersText = (millimetres: number) => `${Number(millimetres.toFixed(2))}\u00A0mm layers`;
 
 /**
  * The quality word of a process preset, "0.20mm Standard @BBL X2D" → "Standard", when the preset is for the layer
@@ -72,7 +72,7 @@ export function sliceSummary(settings: SliceSettings): string[] {
  */
 export function slicingDetail(settings: SlicingSettings, { slicer = true }: { slicer?: boolean } = {}): string {
   const quality = qualityOf(settings.layerHeight, settings.nozzle);
-  const layers = `${settings.layerHeight.toFixed(2)} mm layers`;
+  const layers = `${settings.layerHeight.toFixed(2)}\u00A0mm layers`;
   const standIn = settings.filaments.map((filament) => filamentStandIn(filament, settings.nozzle)).find(Boolean);
   return [
     quality ? `${quality.label} (${layers})` : layers,
@@ -83,7 +83,7 @@ export function slicingDetail(settings: SlicingSettings, { slicer = true }: { sl
       .map((filament) => `${filamentWords(filament)}${filament.brand ? ` (${filament.brand})` : ""}`)
       .join(" + "),
     settings.plate,
-    `${settings.nozzle} mm nozzle${standIn ? ` (${standIn.material} sliced as ${standIn.as}, which has a preset for it)` : ""}`,
+    `${settings.nozzle}\u00A0mm nozzle${standIn ? ` (${standIn.material} sliced as ${standIn.as}, which has a preset for it)` : ""}`,
     orientationWords(settings) ? `laid ${orientationWords(settings)}` : "",
     settings.scale !== 100 ? `scaled to ${settings.scale}%` : "",
     slicer && settings.slicer !== DEFAULT_SLICER ? `by ${slicerWords(settings.slicer)}` : "",
@@ -99,7 +99,7 @@ export function slicingDetail(settings: SlicingSettings, { slicer = true }: { sl
 export function standInSentence(settings: Pick<SlicingSettings, "filaments" | "nozzle">): string | null {
   for (const filament of settings.filaments) {
     const standIn = filamentStandIn(filament, settings.nozzle);
-    if (standIn) return `No ${settings.nozzle} mm preset for ${standIn.material}: sliced as ${standIn.as}.`;
+    if (standIn) return `No ${settings.nozzle}\u00A0mm preset for ${standIn.material}: sliced as ${standIn.as}.`;
   }
   return null;
 }
@@ -116,7 +116,7 @@ export function nozzleSentence(settings: Pick<SlicingSettings, "nozzle">, mainNo
 }
 
 /** "312 mm" */
-const mm = (value: number) => `${Math.round(value)} mm`;
+const mm = (value: number) => `${Math.round(value)}\u00A0mm`;
 
 /** Why a model couldn't be sliced, in one short sentence. `phone` says it about the device in hand. */
 export function problemSentence(slice: FileSlice, options: { phone?: boolean } = {}): string {
@@ -145,10 +145,10 @@ export function problemSentence(slice: FileSlice, options: { phone?: boolean } =
     case "engine":
       return "The slicer couldn't start. It needs a connection the first time.";
     case "too-large":
-      return "The sliced file is over 25 MB, too large to keep.";
+      return "The sliced file is over 25\u00A0MB, too large to keep.";
     case "nozzle": {
       const size = slice.settings.slicing?.nozzle;
-      return `This slicer has no presets for ${size ? `the ${size} mm` : "this"} nozzle.`;
+      return `This slicer has no presets for ${size ? `the ${size}\u00A0mm` : "this"} nozzle.`;
     }
     default: {
       // The engine refusing a setting says it in its own keys and ranges: a person gets what happened, and the

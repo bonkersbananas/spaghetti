@@ -27,6 +27,7 @@ import { Route as AppStyleguideRouteImport } from './routes/_app/styleguide'
 import { Route as AppTodayRouteImport } from './routes/_app/today'
 import { Route as AppWishlistRouteImport } from './routes/_app/wishlist'
 import { Route as AppWorkshopRouteImport } from './routes/_app/workshop'
+import { Route as AppWrappedRouteImport } from './routes/_app/wrapped'
 import { Route as AppYearRouteImport } from './routes/_app/year'
 import { Route as AppBuildsIndexRouteImport } from './routes/_app/builds.index'
 import { Route as AppBuildsBuildIdRouteImport } from './routes/_app/builds.$buildId'
@@ -127,6 +128,11 @@ const AppWorkshopRoute = AppWorkshopRouteImport.update({
   path: '/workshop',
   getParentRoute: () => AppRoute,
 } as any)
+const AppWrappedRoute = AppWrappedRouteImport.update({
+  id: '/wrapped',
+  path: '/wrapped',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppYearRoute = AppYearRouteImport.update({
   id: '/year',
   path: '/year',
@@ -196,6 +202,7 @@ export interface FileRoutesByFullPath {
   '/today': typeof AppTodayRoute
   '/wishlist': typeof AppWishlistRoute
   '/workshop': typeof AppWorkshopRoute
+  '/wrapped': typeof AppWrappedRoute
   '/year': typeof AppYearRoute
   '/builds/$buildId': typeof AppBuildsBuildIdRoute
   '/ideas/$ideaId': typeof AppIdeasIdeaIdRoute
@@ -224,6 +231,7 @@ export interface FileRoutesByTo {
   '/today': typeof AppTodayRoute
   '/wishlist': typeof AppWishlistRoute
   '/workshop': typeof AppWorkshopRoute
+  '/wrapped': typeof AppWrappedRoute
   '/year': typeof AppYearRoute
   '/': typeof AppIndexRoute
   '/builds/$buildId': typeof AppBuildsBuildIdRoute
@@ -255,6 +263,7 @@ export interface FileRoutesById {
   '/_app/today': typeof AppTodayRoute
   '/_app/wishlist': typeof AppWishlistRoute
   '/_app/workshop': typeof AppWorkshopRoute
+  '/_app/wrapped': typeof AppWrappedRoute
   '/_app/year': typeof AppYearRoute
   '/_app/': typeof AppIndexRoute
   '/_app/builds/$buildId': typeof AppBuildsBuildIdRoute
@@ -287,6 +296,7 @@ export interface FileRouteTypes {
     | '/today'
     | '/wishlist'
     | '/workshop'
+    | '/wrapped'
     | '/year'
     | '/builds/$buildId'
     | '/ideas/$ideaId'
@@ -315,6 +325,7 @@ export interface FileRouteTypes {
     | '/today'
     | '/wishlist'
     | '/workshop'
+    | '/wrapped'
     | '/year'
     | '/'
     | '/builds/$buildId'
@@ -345,6 +356,7 @@ export interface FileRouteTypes {
     | '/_app/today'
     | '/_app/wishlist'
     | '/_app/workshop'
+    | '/_app/wrapped'
     | '/_app/year'
     | '/_app/'
     | '/_app/builds/$buildId'
@@ -494,6 +506,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppWorkshopRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/wrapped': {
+      id: '/_app/wrapped'
+      path: '/wrapped'
+      fullPath: '/wrapped'
+      preLoaderRoute: typeof AppWrappedRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/year': {
       id: '/_app/year'
       path: '/year'
@@ -580,6 +599,7 @@ interface AppRouteChildren {
   AppTodayRoute: typeof AppTodayRoute
   AppWishlistRoute: typeof AppWishlistRoute
   AppWorkshopRoute: typeof AppWorkshopRoute
+  AppWrappedRoute: typeof AppWrappedRoute
   AppYearRoute: typeof AppYearRoute
   AppIndexRoute: typeof AppIndexRoute
   AppBuildsBuildIdRoute: typeof AppBuildsBuildIdRoute
@@ -606,6 +626,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppTodayRoute: AppTodayRoute,
   AppWishlistRoute: AppWishlistRoute,
   AppWorkshopRoute: AppWorkshopRoute,
+  AppWrappedRoute: AppWrappedRoute,
   AppYearRoute: AppYearRoute,
   AppIndexRoute: AppIndexRoute,
   AppBuildsBuildIdRoute: AppBuildsBuildIdRoute,

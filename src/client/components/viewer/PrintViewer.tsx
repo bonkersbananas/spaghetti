@@ -412,7 +412,7 @@ export default function PrintViewer({
           // biome-ignore lint/a11y/useSemanticElements: a row of chips, not a form fieldset
           <div
             role="group"
-            aria-label="What the colours mean"
+            aria-label="What the colors mean"
             // biome-ignore lint/a11y/noNoninteractiveTabindex: a row that scrolls sideways on a phone must be reachable by keyboard
             tabIndex={0}
             data-own-arrows
@@ -446,13 +446,13 @@ export default function PrintViewer({
         {state === "ready" && originalColors && mode === "filament" && (
           <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center">
             <SegmentedControl
-              label="Colours shown"
+              label="Colors shown"
               labelHidden
               overlay
               className="pointer-events-auto"
               options={[
                 { value: "matched", label: "In our filaments" },
-                { value: "original", label: "Model's colours" },
+                { value: "original", label: "Model's colors" },
               ]}
               value={palette}
               onChange={setPalette}
@@ -516,13 +516,13 @@ export default function PrintViewer({
                 <SizeAxis letter="W" mm={shownSize[0]} />
                 <SizeAxis letter="D" mm={shownSize[1]} />
                 <SizeAxis letter="H" mm={shownSize[2]} last />
-                {" mm"}
+                {"\u00A0mm"}
                 {copies && copies > 1 ? " each" : ""}
               </span>
             </p>
           )}
           <SegmentedControl
-            label="Colour by"
+            label="Color by"
             labelHidden
             options={MODES}
             value={mode}

@@ -103,8 +103,8 @@ export const LABEL_FIELD_NAMES: Record<LabelField, string> = {
 /** "190–230 °C" for a range (or a single end), null when the label gave neither. */
 export function tempRange(min: number | null, max: number | null): string | null {
   if (min === null && max === null) return null;
-  if (min === null || max === null || min === max) return `${min ?? max} °C`;
-  return `${min}–${max} °C`;
+  if (min === null || max === null || min === max) return `${min ?? max}\u00A0°C`;
+  return `${min}–${max}\u00A0°C`;
 }
 
 /** A short line for a found spool in the confirmation: "Bambu PLA Basic, Jade white, 1 kg". */
@@ -112,8 +112,8 @@ export function labelSpoolLine(spool: LabelSpool): { title: string; detail: stri
   const kind = [spool.brand, spool.material, spool.finish ? finishLabel(spool.finish) : null].filter(Boolean).join(" ");
   const grams = spool.netGrams
     ? spool.netGrams % 1000 === 0
-      ? `${spool.netGrams / 1000} kg`
-      : `${spool.netGrams} g`
+      ? `${spool.netGrams / 1000}\u00A0kg`
+      : `${spool.netGrams}\u00A0g`
     : null;
   return {
     title: spool.colorName || kind || "A spool",

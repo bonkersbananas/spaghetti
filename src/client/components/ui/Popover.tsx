@@ -2,17 +2,29 @@ import * as RadixPopover from "@radix-ui/react-popover";
 import { type ReactNode, type RefObject, useEffect, useRef } from "react";
 import { cn } from "@/lib/cn";
 
+type PopoverSize = "menu" | "narrow" | "compact" | "panel" | "bar" | "fit";
+
+const sizes: Record<PopoverSize, string> = {
+  menu: "w-72 rounded-lg p-4",
+  narrow: "w-64 rounded-lg p-2",
+  compact: "w-56 rounded-lg p-1.5",
+  panel: "w-md rounded-xl p-4",
+  bar: "w-auto rounded-lg p-1.5",
+  fit: "w-auto rounded-lg p-3",
+};
+
 interface PopoverPanelProps {
   children: ReactNode;
   /** Where it opens relative to its trigger, or its anchor (`PopoverAnchor`). */
   side?: "top" | "right" | "bottom" | "left";
   align?: "start" | "center" | "end";
   /**
-   * A menu (18 rem), a compact one of a few short rows (14 rem: an `ActionMenu`), or a panel of settings (28 rem, with
-   * a sheet's bigger corners: a sheet's desktop twin).
+   * A menu (18 rem), a narrow one for longer words (16 rem: "Compare with attempt 12"), a compact one of a few
+   * short rows (14 rem: an `ActionMenu`), a panel of settings (28 rem, with a sheet's bigger corners: a sheet's desktop
+   * twin), or as wide as what is in it, `bar` around one row of buttons and `fit` around more (the reactions). The size
+   * brings its padding, less where the rows have their own.
    */
-  size?: "menu" | "compact" | "panel";
-  className?: string;
+  size?: PopoverSize;
   /** Accessible name for the popover. */
   label: string;
   /** What it hangs from (`PopoverAnchor`): using it (a card's Undo) leaves the popover open, as part of it. */
@@ -48,7 +60,6 @@ export function PopoverPanel({
   side = "top",
   align = "start",
   size = "menu",
-  className,
   label,
   keepOpenIn,
   onCloseAutoFocus,
@@ -82,11 +93,7 @@ export function PopoverPanel({
               : !!keepOpenIn.current?.contains(event.target as Node);
           if (inside) event.preventDefault();
         }}
-        className={cn(
-          "sg-popover sg-lifted-surface bg-lifted shadow-float z-50 p-4 focus:outline-none",
-          size === "panel" ? "w-md rounded-xl" : cn(size === "compact" ? "w-56" : "w-72", "rounded-lg"),
-          className,
-        )}
+        className={cn("sg-popover sg-lifted-surface bg-lifted shadow-float z-50 focus:outline-none", sizes[size])}
       >
         {children}
       </RadixPopover.Content>

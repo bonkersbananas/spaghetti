@@ -45,6 +45,16 @@ describe("kept sends", () => {
     expect(next.keptId("comment:a:Done", { words: "Done" })).not.toBe(id);
   });
 
+  it("gives the same words a new id when the kept one is something else by now, and keeps both", async () => {
+    const id = (await page()).keptId("shopping:glue", { words: "Glue" });
+    vi.resetModules();
+    const next = await page();
+    const again = next.keptId("shopping:glue", { words: "Glue" }, (kept) => kept !== id);
+    expect(again).not.toBe(id);
+    expect(next.unsettled("shopping:").map((send) => send.id)).toEqual([id]);
+    expect(next.keptSend(again)).toMatchObject({ words: "Glue" });
+  });
+
   it("lets one page claim a send once", async () => {
     const id = (await page()).keptId("shopping:glue", { words: "Glue" });
     vi.resetModules();
