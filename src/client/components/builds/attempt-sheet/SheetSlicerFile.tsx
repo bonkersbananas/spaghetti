@@ -345,8 +345,8 @@ function IdeaFileOffer({ files, onUse }: { files: AttemptFile[]; onUse: (file: A
                 className="size-12"
               />
               <span className="flex min-w-0 flex-1 flex-col">
-                {/* Two files of one model differ at the end ("…_Plate 2"): the name takes a second line for it. */}
-                <span className="text-small text-ink line-clamp-2 font-semibold wrap-anywhere">
+                {/* Two files of one model differ at the end ("…_Plate 2"): the name takes up to three lines for it. */}
+                <span className="text-small text-ink line-clamp-3 font-semibold wrap-anywhere">
                   {breakable(attachedName(file))}
                 </span>
                 <span className="text-caption text-ink-faint">{details}</span>

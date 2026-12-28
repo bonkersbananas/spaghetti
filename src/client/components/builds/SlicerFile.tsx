@@ -181,8 +181,8 @@ export function FileCard({
   const oneLine = !!compact && !named && !opener && !note && !status && meta.length > 0;
   const text = oneLine ? (
     <span className="text-small text-ink-faint tabular flex min-w-0 flex-1 flex-col gap-0.5">
-      {/* Two lines for the printer's long ones: which plate it was stands at the end ("…_Plate 1.gcode.3mf"). */}
-      <span className="text-ink-soft line-clamp-2 font-medium wrap-anywhere" title={name}>
+      {/* Up to three lines for the printer's long ones: which plate it was stands at the end ("…_Plate 1.gcode.3mf"). */}
+      <span className="text-ink-soft line-clamp-3 font-medium wrap-anywhere" title={name}>
         {breakable(name)}
       </span>
       <MetaList className="text-caption">
@@ -215,7 +215,7 @@ export function FileCard({
         <span
           className={cn(
             "text-small wrap-anywhere",
-            compact ? "text-ink-soft line-clamp-2 font-medium" : "text-ink line-clamp-4 font-semibold",
+            compact ? "text-ink-soft line-clamp-3 font-medium" : "text-ink line-clamp-4 font-semibold",
           )}
           title={name}
         >

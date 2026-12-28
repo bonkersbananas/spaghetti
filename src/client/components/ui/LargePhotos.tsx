@@ -147,11 +147,11 @@ export default function LargePhotos({
               close; the photo has the top of the screen, and a grabber there says it can be pulled down. */}
           <div
             ref={header}
-            className="relative flex shrink-0 items-start gap-3 px-4 pt-3 max-md:order-2 md:px-6 md:pt-5 md:pb-3"
+            className="relative shrink-0 gap-x-3 px-4 pt-3 max-md:order-2 max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto_auto] max-md:items-center md:flex md:items-start md:px-6 md:pt-5 md:pb-3"
           >
-            <div className="min-w-0 flex-1 md:flex-none">
-              {/* Desktop: the outcome before the title. Phones: the title has the width (it may take two lines), and the
-                  outcome goes under it, beside who and when. */}
+            {/* Desktop: the outcome before the title, who and when under it. Phones: the title (two lines at most), the
+                count and the close share the first row; the outcome, who and when have the whole width under it. */}
+            <div className="min-w-0 max-md:contents">
               <div className="flex min-w-0 items-center gap-2.5">
                 <span className="shrink-0 max-md:hidden">{badge}</span>
                 <Dialog.Title className="text-body md:text-title text-ink min-w-0 font-sans font-semibold">
@@ -186,7 +186,7 @@ export default function LargePhotos({
                   )}
                 </Dialog.Title>
               </div>
-              <div className="mt-1 flex min-w-0 items-center gap-2">
+              <div className="mt-1 flex min-w-0 items-center gap-2 max-md:order-1 max-md:col-span-full">
                 <span className="shrink-0 md:hidden">{badge}</span>
                 {/* Who and when: beside a wide badge the time takes a line of its own rather than being cut. */}
                 {typeof detail === "string" ? (
@@ -203,10 +203,7 @@ export default function LargePhotos({
               </div>
             </div>
             {many && (
-              <p
-                className="text-small text-ink-soft md:text-body shrink-0 pt-3 tabular-nums md:pt-1.5"
-                aria-live="polite"
-              >
+              <p className="text-small text-ink-soft md:text-body shrink-0 tabular-nums md:pt-1.5" aria-live="polite">
                 {index + 1} of {count}
               </p>
             )}
@@ -217,7 +214,7 @@ export default function LargePhotos({
                 shortcut={["Esc"]}
                 aria-label="Close"
                 title="Close (Esc)"
-                className="-mr-2 shrink-0 max-md:size-11 max-md:rounded-full max-md:px-0 md:ml-auto"
+                className="-mr-2 shrink-0 max-md:col-start-3 max-md:-my-2.5 max-md:size-11 max-md:rounded-full max-md:px-0 md:ml-auto"
               />
             </Dialog.Close>
           </div>
