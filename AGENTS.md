@@ -44,7 +44,6 @@ src/
       builds.ts           stage changes, logging and editing attempts, tags, hero and final photos
       warm-photos.ts      quietly fetches photos into the service worker's cache for offline use
       live.ts             follows the change feed (GET /api/changes) and refreshes just what changed; not in the first load: _app.tsx imports it once the app is idle
-      older-answers.ts    an answer read before a change made here never undoes it: reads of ideas and builds wait for the writes (docs/save-layer.md, 9)
       arrived.ts          useArrived: who just arrived, for the landing motion (apart from live.ts so the lists don't load the feed)
       print-ending.ts     whether a print on the bed is about to end, which makes live.ts poll every 2 s instead of 10
       persist.ts          query cache saved to IndexedDB for offline reading (PERSISTED_ROOTS), "last seen" times
