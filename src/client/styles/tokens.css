@@ -664,6 +664,40 @@
     animation-timeline: scroll(self inline);
   }
 }
+/*
+ * The same for a strip whose first things stay clear of it (the add tiles before an idea's or a build's photos): its
+ * start fades only once `--fade-from` has scrolled by, its end by as much as there is left to see, 2 rem at most.
+ */
+@keyframes sg-fade-start {
+  to {
+    --sg-fade-start: 2rem;
+  }
+}
+@keyframes sg-fade-end {
+  from {
+    --sg-fade-end: 2rem;
+  }
+}
+@utility fade-ends-x-from {
+  scroll-padding-inline: 2rem;
+  @supports (animation-timeline: scroll()) {
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      black var(--sg-fade-start),
+      black calc(100% - var(--sg-fade-end)),
+      transparent
+    );
+    animation:
+      sg-fade-start linear both,
+      sg-fade-end linear both;
+    animation-duration: auto !important;
+    animation-timeline: scroll(self inline);
+    animation-range:
+      var(--fade-from) calc(var(--fade-from) + 2rem),
+      calc(100% - 2rem) 100%;
+  }
+}
 
 /*
  * A column that stays in view beside a longer one (the build's story beside its attempts), from lg up: it sticks at

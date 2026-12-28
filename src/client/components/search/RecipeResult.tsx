@@ -6,6 +6,7 @@ import { summarizeSettings } from "@/components/builds/settings";
 import { recipeKind } from "@/components/recipes/RecipeCard";
 import { mentions } from "@/components/search/mentions";
 import { Chip } from "@/components/ui/Chip";
+import { CutName } from "@/components/ui/CutName";
 import { Highlight } from "@/components/ui/Highlight";
 import { RecipeIcon } from "@/components/ui/icons";
 import { Photo } from "@/components/ui/Photo";
@@ -60,9 +61,9 @@ export const RecipeResult = forwardRef<HTMLButtonElement, RecipeResultProps>(fun
             <span className="text-small text-ink-faint ml-auto shrink-0">{recipeKind(recipe)}</span>
           </span>
         )}
-        <span className="text-body text-ink min-w-0 truncate font-semibold">
-          <Highlight text={recipe.name} terms={terms} />
-        </span>
+        <CutName className="text-body text-ink font-semibold" draw={(part) => <Highlight text={part} terms={terms} />}>
+          {recipe.name}
+        </CutName>
         {recipe.note && (!compact || mentions(recipe.note, terms)) && (
           <Highlight text={recipe.note} terms={terms} className="text-body text-ink-soft line-clamp-1" />
         )}

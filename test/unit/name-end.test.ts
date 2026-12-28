@@ -36,6 +36,10 @@ test("cuts the middle at a space or an underscore, never inside a measurement", 
   expect(cutName(box, upTo(10))).toBe("Pocket…");
   // The words that say what it is made of stay, straight after what is left of the colour.
   expect(cutName("Sunflower yellow Mint Lime PLA +1", upTo(26), false, "PLA +1")).toBe("Sunflower yellow… PLA +1");
+  // No room beside them: cut at its end, still between words.
+  expect(cutName("Anycubic PLA Silk · dual color", upTo(26), false, "PLA Silk · dual color")).toBe(
+    "Anycubic PLA Silk · dual…",
+  );
   // Not even the first word: the line cuts it as any other.
   expect(cutName(box, upTo(5))).toBeNull();
   const drawer = keepUnits("Spool holder for drawer 40x70x15 mm v2 final.gcode.3mf");

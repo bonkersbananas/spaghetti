@@ -24,6 +24,8 @@ export function NeedsYou({ comments, upkeep }: { comments: boolean; upkeep: bool
       className={cn(
         "bg-ink/4 mb-8 flex-col rounded-lg px-3 py-0.5 lg:flex-row lg:gap-8 [&>*]:min-w-0 lg:[&>*]:flex-1",
         unread || upkeep ? "flex min-h-12" : "hidden has-[a]:flex",
+        // Two lines, one under the other: room for both on a first visit too.
+        unread && upkeep && "max-lg:min-h-23",
       )}
     >
       <Suspense fallback={null}>{comments && <CommentsLine bare counted />}</Suspense>
