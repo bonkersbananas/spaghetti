@@ -87,12 +87,15 @@ function FilamentGlance({ filaments }: { filaments: NonNullable<AttemptView["set
       {/* The colour's name gives way, never what it is made of or how many more there are. */}
       <CutName
         keep={(first.colorName ? (first.type ?? "") : "") + more}
-        draw={(words) => (
-          <>
-            {more && words.endsWith(more) ? words.slice(0, -more.length) : words}
-            {more && words.endsWith(more) && <span className="text-ink-faint font-normal">{more}</span>}
-          </>
-        )}
+        draw={(words) => {
+          const end = words.length - (words.endsWith(more) ? more.length : 0);
+          return (
+            <>
+              {words.slice(0, end)}
+              <span className="text-ink-faint font-normal">{words.slice(end)}</span>
+            </>
+          );
+        }}
       >
         {name(first) + more}
       </CutName>

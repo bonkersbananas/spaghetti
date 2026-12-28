@@ -10,7 +10,7 @@ import { duration, ease } from "@/lib/motion";
 import { scoutHeading, scoutPictureUrl, useScout, useScoutFetched, waitingPicks } from "@/lib/scout";
 import { dismissPick, keepPick, undoDismiss, undoKeep } from "@/lib/scout-actions";
 
-/** The row of cards: a swipeable row with the next card peeking on phones, three columns from md. */
+/** The row of cards: a swipeable row with the next card peeking up to lg, three columns from there. */
 function Cards({ picks: current, round }: { picks: ScoutPick[]; round: "today" | "week" }) {
   const queryClient = useQueryClient();
   // The ones still waiting come first when the row appears with the page's own answer; after that the order stays,

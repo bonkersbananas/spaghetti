@@ -1,6 +1,6 @@
 import type { Outcome } from "@shared/attempts";
 import type { PhotoRead } from "@shared/photo-read";
-import { offTheBedLabel, offTheBedTime } from "@shared/print-progress";
+import { offTheBedTime } from "@shared/print-progress";
 import { type ReactNode, useRef } from "react";
 import { Button, IconButton } from "@/components/ui/Button";
 import { CameraIcon, FinishIcon } from "@/components/ui/icons";
@@ -81,14 +81,10 @@ export function OffTheBed({
           <FinishIcon size={16} className={cn("text-ink-faint shrink-0", inLine && "mt-0.5")} aria-hidden />
           {/* The question never splits across lines; where it goes under the time, it goes without the dot. */}
           <MetaList className={cn(brief && "max-md:[&>span]:flex-nowrap")}>
-            {brief ? (
-              <span className="text-ink font-semibold">
-                <span className="whitespace-nowrap md:hidden">{offTheBedTime(endedAt)}</span>
-                <span className="max-md:hidden">{offTheBedLabel(endedAt)}</span>
-              </span>
-            ) : (
-              <span className="text-ink font-semibold">{offTheBedLabel(endedAt)}</span>
-            )}
+            <span className="text-ink font-semibold">
+              <span className={cn(brief && "max-md:hidden")}>Off the bed at </span>
+              <span className="whitespace-nowrap">{offTheBedTime(endedAt)}</span>
+            </span>
             <span className={cn("whitespace-nowrap", brief && "max-md:truncate")}>how did it go?</span>
           </MetaList>
           {shortcut && <Kbd keys={shortcut} />}

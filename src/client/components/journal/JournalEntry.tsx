@@ -282,7 +282,7 @@ const AttemptCard = forwardRef<HTMLAnchorElement, JournalEntryProps>(function At
           {offBed && attempt.endedAt !== null && (
             <MetaList className="text-small text-ink-soft">
               <span className="text-ink font-semibold">{offTheBedLabel(attempt.endedAt)}</span>
-              <span className="whitespace-nowrap">how did it go?</span>
+              how did it go?
             </MetaList>
           )}
           {attempt.note && <p className="text-body text-ink line-clamp-3 break-words">{attempt.note}</p>}
