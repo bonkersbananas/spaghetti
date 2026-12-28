@@ -15,6 +15,7 @@ import { YearEnds } from "@/components/insights/YearEnds";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { CutName } from "@/components/ui/CutName";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { BuildsIcon } from "@/components/ui/icons";
 import { Photo } from "@/components/ui/Photo";
 import { Section } from "@/components/ui/Section";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -112,12 +113,12 @@ const sentenceLink = "text-ink decoration-ink/30 hover:decoration-ink underline 
 
 /**
  * Where the blocks stand from lg. With the first and last print, those are a column of their own from xl, beside the
- * figures and the months, over the other pictures; between lg and xl, where that column would leave the figures no
- * room, they are a row between the two.
+ * figures (closer together there, so that three digits still fit beside the share) and the months, over the other
+ * pictures; between lg and xl, where that column would leave the figures no room, they are a row between the two.
  */
 const plain = { wide: "lg:col-span-2", months: "lg:row-start-2", columns: "lg:row-start-3" };
 const withEnds = {
-  wide: "lg:col-span-2 xl:col-span-1",
+  wide: "lg:col-span-2 xl:col-span-1 xl:gap-x-8",
   months: "lg:row-start-3 xl:row-start-2",
   columns: "lg:row-start-4 xl:row-start-3",
 };
@@ -142,7 +143,12 @@ function Story({ insights, finished, items }: { insights: Insights; finished: bo
         <Figure value={String(insights.prints)} words={insights.prints === 1 ? "print" : "prints"} />
         {outcomes.success > 0 ? (
           <Link to="/journal" search={{ outcome: "success", year }} className="group focus-ring rounded-md">
-            <Figure value={`${percent(insights)}%`} words="worked" tone={percent(insights) > 0 ? "basil" : undefined} />
+            <Figure
+              link
+              value={`${percent(insights)}%`}
+              words="worked"
+              tone={percent(insights) > 0 ? "basil" : undefined}
+            />
           </Link>
         ) : (
           <Figure value="0%" words="worked" />
@@ -171,7 +177,7 @@ function Story({ insights, finished, items }: { insights: Insights; finished: bo
           last={last}
           between={insights.prints - 2}
           finished={finished}
-          className="lg:col-span-2 lg:row-start-2 xl:col-span-1 xl:col-start-2 xl:row-span-2 xl:row-start-1"
+          className="max-w-2xl lg:col-span-2 lg:row-start-2 xl:col-span-1 xl:col-start-2 xl:row-span-2 xl:row-start-1"
         />
       )}
 
@@ -263,7 +269,12 @@ function Tries({ builds }: { builds: LongBuild[] }) {
                   className="size-14 shrink-0 rounded-md"
                 />
               ) : (
-                <span className="bg-well size-14 shrink-0 rounded-md" aria-hidden />
+                <span
+                  className="bg-ink/5 text-ink-faint flex size-14 shrink-0 items-center justify-center rounded-md"
+                  aria-hidden
+                >
+                  <BuildsIcon size={22} />
+                </span>
               )}
               <span className="flex min-w-0 flex-1 flex-col gap-1.5">
                 <CutName className="text-body text-ink font-semibold">
@@ -306,14 +317,19 @@ function Count({ outcome, count }: { outcome: Outcome; count: number }) {
   );
 }
 
-function Figure({ value, words, tone }: { value: string; words: string; tone?: "basil" }) {
+/** `link`: it stands in a link, and its word is underlined as the sentence's links are. */
+function Figure({ value, words, tone, link }: { value: string; words: string; tone?: "basil"; link?: boolean }) {
   return (
     <p className="flex items-baseline gap-3">
       <span className={`font-display tabular text-figure ${tone === "basil" ? "text-basil-ink" : "text-ink"}`}>
         {value}
       </span>
-      {/* The figure that is a link says so under the pointer only: it stays as quiet as the one beside it. */}
-      <span className="text-lead text-ink-soft decoration-ink/30 underline-offset-4 group-hover:underline">
+      <span
+        className={cn(
+          "text-lead text-ink-soft",
+          link && "decoration-ink/30 group-hover:decoration-ink underline underline-offset-4",
+        )}
+      >
         {words}
       </span>
     </p>

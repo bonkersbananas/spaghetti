@@ -10,7 +10,7 @@ import { Overline } from "@/components/ui/Overline";
 import { cn } from "@/lib/cn";
 import { itemName } from "@/lib/item-name";
 import type { ItemView } from "@/lib/items";
-import { coverOf, printCoverOf } from "@/lib/previews";
+import { printCoverOf } from "@/lib/previews";
 
 /** What a year's end shows of its build and attempt: as the app's lists hold them. */
 export interface YearEnd {
@@ -41,8 +41,8 @@ export function YearEnds({ first, last, between, finished, className }: YearEnds
     <div className={cn("flex flex-col gap-6", className)}>
       {/* The two share their rows, so how each went stands on one line whichever name is the longer. */}
       <div className="grid grid-cols-2 grid-rows-[auto_auto_auto_auto] gap-x-3 md:gap-x-5">
-        <End id="year-first" label="First" {...first} />
-        <End id="year-last" label={finished ? "Last" : "Latest"} {...last} />
+        <End id="year-first" label="First print" {...first} />
+        <End id="year-last" label={finished ? "Last print" : "Latest print"} {...last} />
       </div>
       <p className="font-display text-lead text-ink-soft m-0 text-center">
         {between} {between === 1 ? "print" : "prints"} in between.
@@ -52,16 +52,12 @@ export function YearEnds({ first, last, between, finished, className }: YearEnds
 }
 
 function End({ id, label, item, attempt }: YearEnd & { id: string; label: string }) {
-  // The print's own photo, else its plate, else what its build leads with.
-  const own = printCoverOf(item, attempt);
-  const cover = own.kind === "note" ? coverOf(item) : own;
   const outcome = isOutcome(attempt.outcome) ? attempt.outcome : "success";
   const Icon = outcomeIcons[outcome];
   return (
     <section aria-labelledby={id} className="row-span-4 grid min-w-0 grid-rows-subgrid">
       <Overline as="h2" id={id} className="mb-3">
         {label}
-        <span className="sr-only"> print</span>
       </Overline>
       <Link
         to="/builds/$buildId"
@@ -69,19 +65,18 @@ function End({ id, label, item, attempt }: YearEnd & { id: string; label: string
         search={{ attempt: attempt.id }}
         className="pressable focus-ring row-span-3 grid min-w-0 grid-rows-subgrid rounded-lg"
       >
+        {/* The print's own photo, else its plate, else how it went: never a picture of another print or of the idea. */}
         <CoverPicture
-          cover={cover}
+          cover={printCoverOf(item, attempt)}
+          glyph={<Icon size={48} aria-hidden />}
           large
           label
-          className="shadow-well aspect-3/4 w-full rounded-lg md:aspect-4/3 xl:aspect-3/4"
+          className="aspect-square w-full rounded-lg"
         />
-        {/* A note card that is the name standing in has said it already: its row stays empty. */}
         <span className="mt-2.5 min-w-0">
-          {!(cover.kind === "note" && cover.fromTitle) && (
-            <CutName two className="text-body text-ink font-semibold text-balance">
-              {itemName(item).text}
-            </CutName>
-          )}
+          <CutName two className="text-body text-ink font-semibold text-balance">
+            {itemName(item).text}
+          </CutName>
         </span>
         <MetaList className="text-small text-ink-faint mt-0.5">
           <span className={cn("flex items-center gap-1.5 font-semibold", inks[outcome])}>
