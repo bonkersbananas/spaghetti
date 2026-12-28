@@ -192,7 +192,8 @@ export function Story({
       const now: Scaled = {
         scale,
         left: (box.clientWidth - PAGE * scale) / 2,
-        height: box.clientHeight / scale,
+        // A whole number, or its canvases end a hair's breadth above the phone's edge.
+        height: Math.ceil(box.clientHeight / scale),
         top: Number.parseFloat(style.getPropertyValue("padding-top")) / scale + 62,
         bottom: Math.max(16, Number.parseFloat(style.getPropertyValue("padding-bottom")) / scale),
       };
