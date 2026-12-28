@@ -523,7 +523,7 @@ export const ItemResult = forwardRef<HTMLAnchorElement, ItemResultProps>(functio
       >
         <Highlight text={name.text} terms={terms} />
       </span>
-      <MetaList className="text-small -mt-1">
+      <MetaList className="text-small text-ink-faint -mt-1">
         {meta}
         {count}
       </MetaList>
