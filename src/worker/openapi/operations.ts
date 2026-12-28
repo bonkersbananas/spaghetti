@@ -949,7 +949,7 @@ export const operations: Record<string, Operation> = {
   },
   "GET /spools/:id": { summary: "One spool.", response: one("spool", Spool), errors: { 404: notFound("spool") } },
   "PATCH /spools/:id": {
-    summary: "Changes a spool: material, colour, level, note, drying.",
+    summary: "Changes a spool: material, color, level, note, drying.",
     body: updateSpool,
     response: one("spool", Spool),
   },

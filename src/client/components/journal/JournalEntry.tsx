@@ -413,9 +413,9 @@ const EventRow = forwardRef<HTMLAnchorElement, JournalEntryProps>(function Event
             <span
               key={name.titled ? "title" : "note"}
               className={cn(
-                "text-body truncate",
+                "truncate",
+                finished ? "font-display text-title" : "text-body",
                 name.titled ? "text-ink font-semibold" : "text-ink-soft font-medium",
-                finished && "font-display text-title",
                 name.titled && untitled && "sg-arrive",
               )}
             >
