@@ -40,6 +40,8 @@ import { useNow } from "@/lib/use-now";
 // The page with nothing on it, and its drawings: a day most people never see, so not part of the first load.
 const NothingYet = lazy(() => import("@/components/today/TodayEmpty").then((m) => ({ default: m.NothingYet })));
 const AllQuiet = lazy(() => import("@/components/today/TodayEmpty").then((m) => ({ default: m.AllQuiet })));
+// The first week of January only.
+const YearInBook = lazy(() => import("@/components/today/YearInBook"));
 const ScoutSection = lazy(() => import("@/components/scout/ScoutSection"));
 
 export const Route = createFileRoute("/_app/today")({
@@ -151,7 +153,17 @@ function Today() {
   // The left column holds the prints, the scout's picks and the back burner; with none of them it is not drawn.
   const leftHasContent = loading || cards.length > 0 || hasScoutPicks || !!burner;
 
-  const subtitle = new Date(now).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
+  const date = new Date(now);
+  const subtitle = (
+    <>
+      {date.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}
+      {date.getMonth() === 0 && date.getDate() < 8 && (
+        <Suspense fallback={<span className="mt-1 block h-lh" />}>
+          <YearInBook year={date.getFullYear() - 1} items={loading ? null : [...builds.items, ...ideas.items]} />
+        </Suspense>
+      )}
+    </>
+  );
 
   // What is on the plate is counted and named on its own: what is still printing, then the prints that came off it
   // and wait for "how did it go?" (the words Builds uses), then an answered print that only asks which build it is,

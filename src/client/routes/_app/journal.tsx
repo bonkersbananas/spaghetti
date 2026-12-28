@@ -16,12 +16,10 @@ import { mondayOfDay, weekRangeLabel } from "@shared/week";
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, startTransition, useEffect, useMemo, useRef, useState } from "react";
-import { EmptyPot } from "@/components/illustrations/EmptyPot";
 import { Filters } from "@/components/journal/Filters";
 import { entryLink, JournalEntry } from "@/components/journal/JournalEntry";
 import { loadNow, nowCode } from "@/components/journal/now-code";
 import { PageHeader } from "@/components/shell/PageHeader";
-import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ArrowRightIcon } from "@/components/ui/icons";
 import { Kbd } from "@/components/ui/Kbd";
@@ -31,7 +29,7 @@ import { useVia } from "@/lib/agents-query";
 import { askingAttempts, printingAttempts } from "@/lib/builds";
 import { cn } from "@/lib/cn";
 import { useOnline } from "@/lib/connection";
-import { readFilters } from "@/lib/filters";
+import { readFilters, readYear } from "@/lib/filters";
 import { useHotkeys } from "@/lib/hotkeys";
 import { useBuilds } from "@/lib/items";
 import { type Filters as FilterValues, filterParams, hasFilters, journalQuery, summaryQuery } from "@/lib/journal";
@@ -44,6 +42,9 @@ import { useWarmAttemptParts } from "@/lib/warm-attempt-parts";
 const OpenNotebook = lazy(() =>
   import("@/components/illustrations/OpenNotebook").then((m) => ({ default: m.OpenNotebook })),
 );
+
+// What the filters show when they match nothing: rare, so its words and its drawing come only then.
+const FilteredEmpty = lazy(() => import("@/components/journal/FilteredEmpty"));
 
 /**
  * Now's code (now-code.ts) once it is here, at once if it already is; `failed` when it can't come (offline, a deploy).
@@ -114,7 +115,7 @@ function useFramesAfter(ready: boolean) {
 export const Route = createFileRoute("/_app/journal")({
   validateSearch: (search: Record<string, unknown>): Omit<FilterValues, "tag"> => {
     const { tag: _, ...filters } = readFilters(search);
-    return filters;
+    return { ...filters, ...readYear(search) };
   },
   component: Journal,
 });
@@ -258,7 +259,9 @@ function Journal() {
         {loading ? (
           <JournalSkeleton />
         ) : entries.length === 0 ? (
-          <FilteredEmpty filters={filters} onClear={() => setFilters({})} />
+          <Suspense fallback={null}>
+            <FilteredEmpty filters={filters} onClear={() => setFilters({})} />
+          </Suspense>
         ) : (
           <div
             className={cn(
@@ -457,25 +460,6 @@ function Group({
         </Link>
       )}
     </section>
-  );
-}
-
-function FilteredEmpty({ filters, onClear }: { filters: FilterValues; onClear: () => void }) {
-  const failures = filters.outcome === "failures" || filters.outcome === "failed";
-  return (
-    <EmptyState
-      illustration={<EmptyPot />}
-      title={failures ? "Not a strand out of place" : "Nothing in this pot"}
-      action={
-        <Button variant="secondary" onClick={onClear}>
-          Clear filters
-        </Button>
-      }
-    >
-      {failures
-        ? "No failures logged with these filters. When a print goes wrong, log it: it's how the next one goes right."
-        : "Nothing in the journal matches these filters yet."}
-    </EmptyState>
   );
 }
 

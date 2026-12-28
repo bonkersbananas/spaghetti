@@ -34,3 +34,27 @@ export function neighbourYears(year: number, years: readonly number[]) {
     next: years.find((other) => other > year),
   };
 }
+
+interface TimedAttempt {
+  id: string;
+  outcome: string | null;
+  printedAt: number;
+  createdAt: number;
+}
+
+/** The attempts of `year` that have a verdict, each with its build, in the order they were printed. */
+export function printsOf<A extends TimedAttempt, I extends { attempts: readonly A[] }>(
+  items: readonly I[],
+  year: number,
+): { item: I; attempt: I["attempts"][number] }[] {
+  return items
+    .flatMap((item) => item.attempts.map((attempt) => ({ item, attempt })))
+    .filter(({ attempt }) => attempt.outcome && new Date(attempt.printedAt).getFullYear() === year)
+    .sort(
+      ({ attempt: a }, { attempt: b }) =>
+        a.printedAt - b.printedAt || a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1),
+    );
+}
+
+/** From how many prints on a year shows its first and its last: fewer, and the page would soon say a print twice. */
+export const ENDS_FROM = 10;

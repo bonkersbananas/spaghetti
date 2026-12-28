@@ -6,7 +6,7 @@ import type { Filters } from "./filters";
 export type { Filters } from "./filters";
 
 export const hasFilters = (filters: Filters) =>
-  !!(filters.outcome || filters.material || filters.person || filters.tag);
+  !!(filters.outcome || filters.material || filters.person || filters.tag || filters.year);
 
 /** Filters as the API takes them: a person by id, not username. */
 export function filterParams(filters: Filters, personId: string | undefined): URLSearchParams {
@@ -15,6 +15,11 @@ export function filterParams(filters: Filters, personId: string | undefined): UR
   if (filters.material) params.set("material", filters.material);
   if (filters.tag) params.set("tag", filters.tag);
   if (filters.person) params.set("person", personId ?? "nobody");
+  if (filters.year) {
+    // From one New Year's midnight to the next on this device's clock, as the Year page counts it.
+    params.set("from", String(+new Date(filters.year, 0)));
+    params.set("to", String(+new Date(filters.year + 1, 0) - 1));
+  }
   return params;
 }
 

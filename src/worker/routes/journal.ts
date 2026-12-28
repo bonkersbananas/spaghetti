@@ -22,6 +22,9 @@ const cursor = z
 const journalQuery = filters.extend({
   cursor: cursor.optional(),
   limit: z.coerce.number().int().min(1).max(60).optional(),
+  /** Only what happened from here to there (both included), as in the summary: a year, by the viewer's own midnights. */
+  from: z.coerce.number().int().min(0).optional(),
+  to: z.coerce.number().int().min(0).optional(),
 });
 
 const summaryQuery = z.object({
@@ -96,14 +99,13 @@ export const journalRoutes = new Hono<AppEnv>()
   .get("/", async (c) => {
     const parsed = journalQuery.safeParse(c.req.query());
     if (!parsed.success) return apiError(c, 400, "invalid", "Those filters couldn't be read.");
-    const { cursor: after, limit = 30, ...f } = parsed.data;
+    const { cursor: after, limit = 30, from, to, ...f } = parsed.data;
     const source = events(f);
-    const page = after
-      ? {
-          sql: " WHERE at < ? OR (at = ? AND (rank < ? OR (rank = ? AND id < ?)))",
-          params: [after.at, after.at, after.rank, after.rank, after.id],
-        }
-      : { sql: "", params: [] };
+    const page: Clause = { sql: " WHERE at BETWEEN ? AND ?", params: [from ?? 0, to ?? Number.MAX_SAFE_INTEGER] };
+    if (after) {
+      page.sql += " AND (at < ? OR (at = ? AND (rank < ? OR (rank = ? AND id < ?))))";
+      page.params.push(after.at, after.at, after.rank, after.rank, after.id);
+    }
     const { results } = await c.env.DB.prepare(
       `SELECT * FROM (${source.sql})${page.sql} ORDER BY at DESC, rank DESC, id DESC LIMIT ?`,
     )
