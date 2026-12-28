@@ -112,7 +112,7 @@ export const AttemptRow = forwardRef<HTMLLIElement, AttemptRowProps>(function At
                     ? `Open attempt ${attempt.number}'s pictures large`
                     : `Open attempt ${attempt.number}'s picture large`
                 }
-                className="pointer-events-auto relative z-10 size-12 shrink-0 rounded-md md:size-16"
+                className="pointer-events-auto relative z-10 size-12 shrink-0 rounded-md md:size-16 lg:max-xl:size-12"
                 data-photo-id={lead.id}
                 onClick={(event) => openLarge(event, attemptLarge(attempt, photos, person, 0))}
               >
@@ -125,27 +125,30 @@ export const AttemptRow = forwardRef<HTMLLIElement, AttemptRowProps>(function At
               </OpenLarge>
             ) : attempt.file?.hasThumb ? (
               // No photo, but the plate it printed: the slicer's picture of it.
-              <PlateThumb src={fileThumbSrc(attempt.file)} alt="" className="size-12 md:size-16" />
+              <PlateThumb src={fileThumbSrc(attempt.file)} alt="" className="size-12 md:size-16 lg:max-xl:size-12" />
             ) : (
               <span
                 aria-hidden
                 // Neutral: the chip and the thread's dot already say how it went, and a row stays quieter than the card.
-                className="bg-ink/4 text-ink-faint flex size-12 shrink-0 items-center justify-center rounded-md md:size-16"
+                className="bg-ink/4 text-ink-faint flex size-12 shrink-0 items-center justify-center rounded-md md:size-16 lg:max-xl:size-12"
               >
                 <Icon size={22} weight="bold" />
               </span>
             )}
             <div className="flex min-w-0 flex-1 flex-col gap-1 py-0.5">
-              <div className="flex items-center gap-2 md:gap-2.5">
+              <div className="flex items-center gap-1.5 md:gap-2.5 lg:max-xl:gap-1.5">
                 <OutcomeChip outcome={attempt.outcome} />
-                <h3 className="text-body text-ink flex items-center gap-1.5 font-sans font-semibold whitespace-nowrap">
+                {/* It opens: the caret the card's name has, pointing down. Where a small phone has no room for it, it
+                  wraps out of sight ("Spaghetti Attempt 12" at 360). Beside the photo on a small laptop the row is a phone's. */}
+                <h3 className="text-body text-ink flex h-6 min-w-0 flex-wrap items-center gap-x-1 overflow-hidden font-sans font-semibold whitespace-nowrap md:gap-x-1.5 md:max-lg:shrink-0 xl:shrink-0">
                   Attempt {attempt.number}
-                  {/* It opens: the caret the card's name has, pointing down. */}
-                  <ExpandIcon size={16} aria-hidden className="text-ink-faint shrink-0" />
+                  <span className="flex h-6 items-center">
+                    <ExpandIcon size={16} aria-hidden className="text-ink-faint" />
+                  </span>
                 </h3>
                 {/* Who printed it and when, where the card has them on desktop; a phone's row has room for neither (when goes under). */}
-                <span className="text-small text-ink-faint ml-auto flex min-w-0 items-center gap-2 whitespace-nowrap">
-                  <span className="hidden min-w-0 truncate md:inline">{when}</span>
+                <span className="text-small text-ink-faint ml-auto flex min-w-0 items-center gap-2 whitespace-nowrap max-md:hidden lg:max-xl:hidden">
+                  <span className="hidden min-w-0 truncate xl:inline">{when}</span>
                   <span className="hidden md:flex">
                     {attempt.fromPrinter ? (
                       <PrinterMark size="xs" decorative />
@@ -154,8 +157,8 @@ export const AttemptRow = forwardRef<HTMLLIElement, AttemptRowProps>(function At
                     )}
                   </span>
                 </span>
-                {/* Above the row's button, so it works. */}
-                <span className="pointer-events-auto relative z-10 -my-1.5 flex shrink-0">
+                {/* Above the row's button, so it works. On a phone its own padding hangs over the row's. */}
+                <span className="pointer-events-auto relative z-10 -my-1.5 flex shrink-0 max-md:-mr-4 max-md:ml-auto lg:max-xl:-mr-4 lg:max-xl:ml-auto">
                   <AttemptMenu
                     number={attempt.number}
                     onCompare={onCompare}
@@ -167,14 +170,15 @@ export const AttemptRow = forwardRef<HTMLLIElement, AttemptRowProps>(function At
               </div>
               {/* In the card's order: what it changed, then the words. */}
               <ChangeLine changes={changes} label={`Changed since attempt ${attempt.number - 1}: `} />
-              {/* Phones say when at the start of this line (the first has no room for it), and give the note three lines. */}
+              {/* Below xl when starts this line (the first has no room for it). A phone's row, and one beside the photo on a
+                small laptop, give the note three lines. */}
               <p
                 className={cn(
-                  "text-small line-clamp-3 min-w-0 text-pretty break-words md:line-clamp-1",
-                  !line && "md:hidden",
+                  "text-small line-clamp-3 min-w-0 text-pretty break-words md:line-clamp-1 lg:max-xl:line-clamp-3",
+                  !line && "xl:hidden",
                 )}
               >
-                <span className="text-ink-faint md:hidden">
+                <span className="text-ink-faint xl:hidden">
                   {when}
                   {line && " · "}
                 </span>

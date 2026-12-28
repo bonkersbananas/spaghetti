@@ -7,7 +7,7 @@ import type { CutNameProps } from "./CutName";
 const MARKS = 12;
 
 /** A `CutName` once a name on the screen didn't fit: measured, and measured again when its room changes. */
-export function FittedName({ children, className, draw, file }: CutNameProps) {
+export function FittedName({ children, className, draw, file, keep }: CutNameProps) {
   const marked = !!draw;
   const name = drawnName(children, file);
   const box = useRef<HTMLSpanElement>(null);
@@ -15,16 +15,15 @@ export function FittedName({ children, className, draw, file }: CutNameProps) {
   useLayoutEffect(() => {
     const element = box.current;
     if (!element) return;
-    const measure = () => setCut(fitName(element, name, file ? 2 : 1, marked ? MARKS : 0, file));
+    const measure = () =>
+      setCut(fitName(element, name, file ? 2 : 1, marked && keep === undefined ? MARKS : 0, file, keep));
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => observer.disconnect();
-  }, [name, file, marked]);
+  }, [name, file, marked, keep]);
   return (
     <span ref={box} title={cut === null ? undefined : children} className={cn("relative block min-w-0", className)}>
-      {/* The whole name keeps the width (a button is as wide as its words) and is what is read out. */}
-      {cut !== null && <span className="-mb-px block h-px overflow-hidden whitespace-nowrap opacity-0">{name}</span>}
       <span
         aria-hidden={cut === null ? undefined : true}
         // For what measures the cuts (scripts/lib/cut-texts.ts).
@@ -33,6 +32,9 @@ export function FittedName({ children, className, draw, file }: CutNameProps) {
       >
         {draw ? draw(cut ?? name) : (cut ?? name)}
       </span>
+      {/* The whole name keeps the width (a button is as wide as its words) and is what is read out. Last, so what stands
+        beside the name shares the line of the words that show. */}
+      {cut !== null && <span className="-mt-px block h-px overflow-hidden whitespace-nowrap opacity-0">{name}</span>}
     </span>
   );
 }

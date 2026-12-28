@@ -446,7 +446,10 @@ const openDeliveries = async (page: Page) => {
 
 /** Opens the 3D view from the tugboat's second attempt and waits for the whole print to be drawn (the build-up has run). */
 async function openViewer(page: Page) {
-  await page.getByRole("button", { name: "See tugboat.gcode.3mf in 3D" }).first().click();
+  await page
+    .getByRole("button", { name: /^See .*tugboat\.gcode\.3mf in 3D$/ })
+    .first()
+    .click();
   const dialog = page.getByRole("dialog", { name: "3D view" });
   await dialog.waitFor();
   await dialog.locator("[data-viewer=ready]").waitFor({ timeout: 30_000 });
@@ -492,7 +495,7 @@ async function openLiveViewer(page: Page) {
   await page.reload();
   await page
     .locator(`[data-attempt-id="${TUGBOAT_WAITING}"]`)
-    .getByRole("button", { name: "See tugboat.gcode.3mf in 3D" })
+    .getByRole("button", { name: /^See .*tugboat\.gcode\.3mf in 3D$/ })
     .click();
   const dialog = page.getByRole("dialog", { name: "3D view" });
   await dialog.getByText("Layer 140 of 317").waitFor({ timeout: 30_000 });
@@ -10653,15 +10656,9 @@ export const shots: Shot[] = [
     name: "journal-off-bed",
     path: "/journal",
     prepare: async (page) => {
-      await page
-        .getByText(/how did it go\?/)
-        .first()
-        .waitFor();
-      await page.evaluate(() =>
-        Array.from(document.querySelectorAll("p"))
-          .find((p) => /how did it go\?/.test(p.textContent ?? ""))
-          ?.scrollIntoView({ block: "center" }),
-      );
+      const asks = page.locator("main").getByText(/how did it go\?/);
+      await asks.first().waitFor();
+      await asks.first().evaluate((words) => words.scrollIntoView({ block: "center" }));
     },
   },
   {

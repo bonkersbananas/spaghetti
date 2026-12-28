@@ -57,7 +57,7 @@ test("a print that is off the bed asks how it went, on the build, the builds lis
   );
 
   await page.goto("/builds");
-  await expect(page.getByText(/off the bed at .* · how did it go\?/i)).toBeVisible();
+  await expect(page.getByText(/off the bed at .*\s*·\s*how did it go\?/i)).toBeVisible();
   await expect(page.getByText("Should be done by now")).toHaveCount(0);
 
   await page.goto("/journal");

@@ -247,7 +247,9 @@ const AttemptCard = forwardRef<HTMLAnchorElement, JournalEntryProps>(function At
           <div className="flex items-baseline gap-2">
             <h3 className="text-body text-ink min-w-0 flex-1 font-sans">
               <MetaList>
-                <span className={cn("break-words", name.titled ? "font-semibold" : "font-medium")}>{name.text}</span>
+                <span className={cn("min-w-0 break-words", name.titled ? "font-semibold" : "font-medium")}>
+                  {name.text}
+                </span>
                 <span className="text-small text-ink-faint font-medium whitespace-nowrap">attempt {index + 1}</span>
               </MetaList>
             </h3>
@@ -278,9 +280,10 @@ const AttemptCard = forwardRef<HTMLAnchorElement, JournalEntryProps>(function At
             />
           )}
           {offBed && attempt.endedAt !== null && (
-            <p className="text-small text-ink-soft">
-              <span className="text-ink font-semibold">{offTheBedLabel(attempt.endedAt)}</span> · how did it go?
-            </p>
+            <MetaList className="text-small text-ink-soft">
+              <span className="text-ink font-semibold">{offTheBedLabel(attempt.endedAt)}</span>
+              how did it go?
+            </MetaList>
           )}
           {attempt.note && <p className="text-body text-ink line-clamp-3 break-words">{attempt.note}</p>}
           {(attempt.failureTags.length > 0 || attempt.successNotes.length > 0) && (

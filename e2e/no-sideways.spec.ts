@@ -3,7 +3,7 @@ import { cutTexts, wrongCuts } from "../scripts/lib/cut-texts.ts";
 import { clearIdeas, clearTwists, signIn } from "./helpers";
 
 /**
- * No main screen scrolls sideways on a phone, with the long titles, names and notes real prints have ("Quick
+ * No main screen scrolls sideways on a phone, or on a tablet held upright (the sidebar leaves about 430 px), with the long titles, names and notes real prints have ("Quick
  * Release Poop Bucket (P2S, X2D, H2S, H2D…)"). A row whose text can't shrink (a flex or grid child without
  * min-w-0) widens the page, and the whole screen pans under the thumb. The guard reads the page's own width; it
  * isn't hidden by overflow-x on the page, which would only mask the row.
@@ -46,11 +46,9 @@ test.afterEach(async ({ page }) => {
   await clearAll(page);
 });
 
-test("no main screen scrolls sideways on a phone with long titles, names and notes", { tag: "@phone" }, async ({
-  page,
-  isMobile,
-}) => {
-  test.skip(!isMobile, "phone only");
+test("no main screen scrolls sideways on a phone or a tablet with long titles, names and notes", {
+  tag: "@phone",
+}, async ({ page, isMobile }) => {
   // Seventeen screens at three widths.
   test.setTimeout(150_000);
   const ideaId = crypto.randomUUID();
@@ -82,6 +80,14 @@ test("no main screen scrolls sideways on a phone with long titles, names and not
     await post(page, `/api/items/${id}`, { stage: "done" }, "patch");
   }
   await post(page, "/api/items", { id: buildingId, title: LONG[1], note: NOTE, stage: "building" });
+  // Two earlier tries, which are rows under the newest one's card.
+  for (const hours of [30, 20])
+    await post(page, `/api/items/${buildingId}/attempts`, {
+      id: crypto.randomUUID(),
+      outcome: "failed",
+      printedAt: Date.now() - hours * 3_600_000,
+      settings: { filaments, layerHeight: 0.2 },
+    });
   await post(page, `/api/items/${buildingId}/attempts`, {
     id: crypto.randomUUID(),
     outcome: "partial",
@@ -118,9 +124,9 @@ test("no main screen scrolls sideways on a phone with long titles, names and not
   ];
   const wide: string[] = [];
   const cut = new Set<string>();
-  // The project's 390 px, and the narrower phones (an iPhone SE or mini, a small Android).
-  for (const width of [390, 375, 360]) {
-    await page.setViewportSize({ width, height: 844 });
+  // The project's 390 px, and the narrower phones (an iPhone SE or mini, a small Android); an iPad held upright.
+  for (const width of isMobile ? [390, 375, 360] : [768]) {
+    await page.setViewportSize({ width, height: isMobile ? 844 : 1024 });
     for (const [name, path] of screens) await measure(name, path);
   }
   expect(wide, "screens that scroll sideways").toEqual([]);
@@ -136,7 +142,8 @@ test("no main screen scrolls sideways on a phone with long titles, names and not
       inner: window.innerWidth,
     }));
     if (scroll > inner) wide.push(`${name} (${path}): ${scroll} > ${inner}`);
-    // Once, at the smallest iPhone's width.
-    if (inner === 375) for (const words of wrongCuts(await page.evaluate(cutTexts))) cut.add(`${name}: ${words}`);
+    // Once each, at the smallest iPhone's width and the tablet's.
+    if (inner === 375 || inner === 768)
+      for (const words of wrongCuts(await page.evaluate(cutTexts))) cut.add(`${name}: ${words}`);
   }
 });

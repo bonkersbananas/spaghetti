@@ -64,7 +64,7 @@ import { useReplaySpoolPhotos } from "@/lib/replay-spool-photos";
 import { addedToastId } from "@/lib/spool-added";
 import { useStickyColumn } from "@/lib/sticky-column";
 import { useLiveFields } from "@/lib/use-autosave";
-import { useIsDesktop } from "@/lib/use-media-query";
+import { useIsDesktop, useIsWide } from "@/lib/use-media-query";
 
 export const Route = createFileRoute("/_app/pantry/$spoolId")({
   component: SpoolDetail,
@@ -83,9 +83,9 @@ function SpoolDetail() {
       <h1 className="sr-only">Spool</h1>
       <DetailBar back={back} />
       {isPending ? (
-        <div className="flex flex-col gap-6 md:flex-row md:gap-10" aria-hidden>
-          <Skeleton className="aspect-square w-full rounded-xl md:flex-2" />
-          <div className="flex flex-col gap-3 md:flex-3">
+        <div className="flex flex-col gap-6 lg:flex-row lg:gap-10" aria-hidden>
+          <Skeleton className="aspect-square w-full rounded-xl lg:flex-2" />
+          <div className="flex flex-col gap-3 lg:flex-3">
             <Skeleton className="h-8 w-2/3" />
             <Skeleton className="h-28 w-full rounded-lg" />
           </div>
@@ -140,10 +140,12 @@ function SpoolPage({ spool }: { spool: Spool }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const isDesktop = useIsDesktop();
+  // Its details stand under the picture where the page has two columns; in one they come last, folded.
+  const isWide = useIsWide();
   const [allMaterials, setAllMaterials] = useState(false);
   const [allFinishes, setAllFinishes] = useState(false);
   // Open beside the photo on desktop, where there is room; closed on a phone.
-  const [detailsOpen, setDetailsOpen] = useState(isDesktop);
+  const [detailsOpen, setDetailsOpen] = useState(isWide);
   // The fields follow the server's copy (the other person's edit) except the one being typed in, and a
   // save sends only the fields changed here.
   const server = useMemo<Editable>(
@@ -361,10 +363,10 @@ function SpoolPage({ spool }: { spool: Spool }) {
         {camera.input}
         {library.input}
 
-        <div className="flex flex-col gap-8 md:flex-row md:items-start md:gap-10 lg:gap-14">
+        <div className="flex flex-col gap-8 lg:flex-row lg:items-start lg:gap-14">
           {/* The spool: its label photo, or the spool itself in its color. */}
-          <div ref={stickyColumn} className="sticky-column flex min-w-0 flex-col gap-3 md:flex-2">
-            <div className="bg-ink/3 relative -mx-5 aspect-4/3 w-[calc(100%+2.5rem)] overflow-hidden md:mx-0 md:aspect-square md:w-auto md:rounded-xl">
+          <div ref={stickyColumn} className="sticky-column flex min-w-0 flex-col gap-3 lg:flex-2">
+            <div className="bg-ink/3 relative -mx-5 aspect-4/3 w-[calc(100%+2.5rem)] overflow-hidden md:mx-0 md:w-auto md:rounded-xl lg:aspect-square">
               {spool.photo ? (
                 <Photo
                   src={photoSrc(spool.photo.id, "large")}
@@ -420,10 +422,10 @@ function SpoolPage({ spool }: { spool: Spool }) {
               </Button>
             )}
             <LabelReadNote spool={spool} readOnly={readOnly} titled={waiting} className="px-0.5" />
-            {isDesktop && details}
+            {isWide && details}
           </div>
 
-          <div className="flex min-w-0 flex-col gap-7 md:flex-3">
+          <div className="flex min-w-0 flex-col gap-7 lg:flex-3">
             <div className="flex flex-col gap-1">
               <TextArea
                 appearance="title"
@@ -458,7 +460,7 @@ function SpoolPage({ spool }: { spool: Spool }) {
               onChange={change}
               onSetWeight={() => setSettingWeight(true)}
               readOnly={readOnly}
-              onEditRest={isDesktop ? undefined : () => setDetailsOpen(true)}
+              onEditRest={isWide ? undefined : () => setDetailsOpen(true)}
             />
 
             <fieldset disabled={readOnly} className="contents">
@@ -552,7 +554,7 @@ function SpoolPage({ spool }: { spool: Spool }) {
               placeholder="How it prints, what it likes: 215 °C, slow first layer, dry it first…"
             />
             {/* On phones, right under the note: editing stays close however long the history grows. */}
-            {!isDesktop && details}
+            {!isWide && details}
 
             {/* The spool's sections, a section's distance apart and from the note above. */}
             <div className="mt-5 flex flex-col gap-12 empty:hidden md:gap-16">

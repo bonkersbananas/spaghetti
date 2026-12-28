@@ -10,6 +10,7 @@ import { Avatar, ViaText } from "@/components/ui/Avatar";
 import { Button, IconButton } from "@/components/ui/Button";
 import { UnreadBadge } from "@/components/ui/Card";
 import { CoverPicture } from "@/components/ui/CoverPicture";
+import { CutName } from "@/components/ui/CutName";
 import { BuildsIcon, CameraIcon } from "@/components/ui/icons";
 import { MetaList } from "@/components/ui/MetaList";
 import { PrintProgress } from "@/components/ui/PrintProgress";
@@ -79,11 +80,25 @@ function FilamentGlance({ filaments }: { filaments: NonNullable<AttemptView["set
   const [first, ...rest] = filaments;
   if (!first) return null;
   const name = (filament: typeof first) => [filament.colorName, filament.type].filter(Boolean).join(" ") || "Filament";
+  const more = rest.length > 0 ? ` +${rest.length}` : "";
   return (
     <span className="tabular flex min-w-0 items-center gap-1.5 font-medium" title={filaments.map(name).join(", ")}>
       {first.colorHex && <Swatch color={first.colorHex} />}
-      <span className="min-w-0 truncate">{name(first)}</span>
-      {rest.length > 0 && <span className="text-ink-faint shrink-0 font-normal">+{rest.length}</span>}
+      {/* The colour's name gives way, never what it is made of or how many more there are. */}
+      <CutName
+        keep={(first.colorName ? (first.type ?? "") : "") + more}
+        draw={(words) => {
+          const end = words.length - (words.endsWith(more) ? more.length : 0);
+          return (
+            <>
+              {words.slice(0, end)}
+              <span className="text-ink-faint font-normal">{words.slice(end)}</span>
+            </>
+          );
+        }}
+      >
+        {name(first) + more}
+      </CutName>
     </span>
   );
 }
@@ -361,8 +376,12 @@ export function PrintingCard({
             <h3
               className={cn(
                 "font-display text-ink min-w-0 flex-1 break-words",
-                // A MakerWorld-length name gets a third or fourth line, so it is not cut with room beneath.
-                name.text.length > 96 ? "line-clamp-4" : name.text.length > 72 ? "line-clamp-3" : "line-clamp-2",
+                // A MakerWorld-length name gets a third or fourth line (on a tablet, whose column is narrow, any long one a third), so it is not cut with room beneath.
+                name.text.length > 96
+                  ? "line-clamp-4"
+                  : name.text.length > 72
+                    ? "line-clamp-3"
+                    : "line-clamp-2 md:max-lg:line-clamp-3",
                 compact ? "text-lead md:text-title" : "text-title",
               )}
             >

@@ -33,7 +33,7 @@ export function RecipeShelf({
       as={heading === "overline" ? "h3" : "h2"}
       className={className}
     >
-      <ul className="grid gap-3 md:grid-cols-2">
+      <ul className="grid gap-3 lg:grid-cols-2">
         {recipes.map((recipe) => (
           <li key={recipe.id} className="list-none">
             <RecipeCard recipe={recipe} onOpen={() => setOpen(recipe.id)} />

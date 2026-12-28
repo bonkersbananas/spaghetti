@@ -15,7 +15,8 @@ export function keepNameEnd(box: HTMLElement) {
     width = box.clientWidth;
     if (!width) return;
     const cut = fitName(box, name, 2, 0, true);
-    box.title = cut === null ? "" : whole;
+    // As the file is called: the spaces that only keep a number with its unit are plain ones there.
+    box.title = cut === null ? "" : whole.replaceAll("\u00a0", " ");
     box.classList.toggle("gp-name-cut", cut !== null);
     if (cut === null) return box.replaceChildren(name);
     // The whole name keeps the width (a row is as wide as its words, so it is whole again once there is room) and is

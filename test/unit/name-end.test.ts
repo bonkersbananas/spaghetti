@@ -32,8 +32,12 @@ test("cuts the middle at a space or an underscore, never inside a measurement", 
   expect(cutName(box, upTo(34))).toBe("Pocket Slide Box (T1) … R10 1R2C");
   expect(cutName(box, upTo(31))).toBe("Pocket Slide Box … R10 1R2C");
   expect(cutName(box, upTo(19))).toBe("Pocket … R10 1R2C");
+  // No room for a word and the end: cut at its end, between words all the same.
+  expect(cutName(box, upTo(10))).toBe("Pocket…");
+  // The words that say what it is made of stay, straight after what is left of the colour.
+  expect(cutName("Sunflower yellow Mint Lime PLA +1", upTo(26), false, "PLA +1")).toBe("Sunflower yellow… PLA +1");
   // Not even the first word: the line cuts it as any other.
-  expect(cutName(box, upTo(10))).toBeNull();
+  expect(cutName(box, upTo(5))).toBeNull();
   const drawer = keepUnits("Spool holder for drawer 40x70x15 mm v2 final.gcode.3mf");
   expect(cutName(drawer, upTo(45), true)).toBe("Spool holder for drawer … v2 final.gcode.3mf");
   // Plain words at the end: cut there, still at a space.

@@ -238,13 +238,13 @@ export const AttemptEntry = forwardRef<HTMLLIElement, AttemptEntryProps>(functio
                     </h3>
                   </>
                 )}
-                {/* Wide screens: the time sits on the line. Phones have no room for it beside the avatar and the menu: it goes under. */}
+                {/* From xl the time sits on the line. Below it there is no room for it beside the avatar and the menu: it goes under. */}
                 <span className="text-small text-ink-faint ml-auto flex min-w-0 items-center gap-2 whitespace-nowrap">
                   {!attempt.fromPrinter && <ViaText name={via} person={person?.name} className="hidden md:inline" />}
                   <time
                     dateTime={new Date(attempt.printedAt).toISOString()}
                     title={fullTime(attempt.printedAt)}
-                    className="hidden min-w-0 truncate md:inline"
+                    className="hidden min-w-0 truncate xl:inline"
                   >
                     {relativeTime(attempt.printedAt)}
                   </time>
@@ -274,7 +274,7 @@ export const AttemptEntry = forwardRef<HTMLLIElement, AttemptEntryProps>(functio
                   />
                 </span>
               </div>
-              <p className="text-small text-ink-faint -mt-0.5 md:hidden">
+              <p className="text-small text-ink-faint -mt-0.5 xl:hidden">
                 <time dateTime={new Date(attempt.printedAt).toISOString()} title={fullTime(attempt.printedAt)}>
                   {relativeTime(attempt.printedAt)}
                 </time>

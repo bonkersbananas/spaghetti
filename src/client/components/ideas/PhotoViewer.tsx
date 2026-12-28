@@ -10,7 +10,7 @@ import type { PhotoView } from "@/lib/items";
 import { scrollBehavior } from "@/lib/motion";
 import type { PhotoZoom } from "@/lib/photo-zoom";
 import { photoSrc } from "@/lib/previews";
-import { useIsDesktop } from "@/lib/use-media-query";
+import { useIsDesktop, useIsWide } from "@/lib/use-media-query";
 import { useWhenIdle } from "@/lib/when-idle";
 
 interface PhotoViewerProps {
@@ -38,10 +38,10 @@ interface PhotoViewerProps {
 /** Past this many photos the dots become "2 / 16". */
 const MAX_DOTS = 6;
 
-/** Keeps the frame between 4:5 and 4:3, shaped by the cover. */
+/** Keeps the frame between 3:4 (a phone's portrait) and 4:3, shaped by the cover. */
 function frameAspect(photo: PhotoView | undefined): number {
   if (!photo) return 4 / 3;
-  return Math.min(4 / 3, Math.max(4 / 5, photo.width / photo.height));
+  return Math.min(4 / 3, Math.max(3 / 4, photo.width / photo.height));
 }
 
 /**
@@ -116,6 +116,7 @@ export function PhotoViewer({
   withStrip,
 }: PhotoViewerProps) {
   const isDesktop = useIsDesktop();
+  const isWide = useIsWide();
   const scroller = useRef<HTMLDivElement>(null);
   const settle = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
@@ -185,7 +186,7 @@ export function PhotoViewer({
           {...(many ? { role: "group", "aria-label": "Photos: arrow keys step through them" } : {})}
           className={cn(
             "focus-ring bg-paper-deep flex max-h-[72dvh] w-full snap-x snap-mandatory overflow-x-auto overscroll-x-contain md:rounded-xl [&::-webkit-scrollbar]:hidden",
-            capOnPhone && "max-md:max-h-[40dvh]",
+            capOnPhone && "max-lg:max-h-[40dvh]",
           )}
           style={{ aspectRatio: frameAspect(photos[0]), scrollbarWidth: "none" }}
         >
@@ -216,7 +217,7 @@ export function PhotoViewer({
                     src={photoSrc(photo.id, "large")}
                     alt={many ? `${alt} (${i + 1} of ${photos.length})` : alt}
                     color={photo.color || undefined}
-                    fit={capOnPhone && !isDesktop ? "cover" : "contain"}
+                    fit={capOnPhone && !isWide ? "cover" : "contain"}
                     eager={Math.abs(i - index) <= 1}
                     frame="deep"
                     className="size-full"
@@ -227,7 +228,7 @@ export function PhotoViewer({
                   src={photoSrc(photo.id, "large")}
                   alt={many ? `${alt} (${i + 1} of ${photos.length})` : alt}
                   color={photo.color || undefined}
-                  fit={capOnPhone && !isDesktop ? "cover" : "contain"}
+                  fit={capOnPhone && !isWide ? "cover" : "contain"}
                   eager={Math.abs(i - index) <= 1}
                   frame="deep"
                   className="size-full"

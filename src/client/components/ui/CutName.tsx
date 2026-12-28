@@ -10,6 +10,8 @@ export interface CutNameProps {
   draw?: (part: string) => ReactNode;
   /** A file's name: two lines, may break after a "_", and keeps the file's own end ("… Plate 1.gcode.3mf"). */
   file?: boolean;
+  /** The words at its end that always stay: what a filament is made of ("Sunflower yellow… PLA"). */
+  keep?: string;
 }
 
 const fitted = preloaded(() => import("./FittedName"));

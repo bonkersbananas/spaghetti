@@ -20,11 +20,19 @@ export function nameEnd(name: string, file = false): [start: string, end: string
 /**
  * The name cut before its telling end, or at its end when it has none: as much of it as `fits`, only at a space or a
  * "_", never inside a word or a measurement ("40x70x15 mm", whose space doesn't break), with one space on each side of
- * a "…" in the middle. Null when not even its first word fits.
+ * a "…" in the middle. A line with no room for a word and the end is cut at its end; null when not even its first word
+ * fits.
  */
-export function cutName(name: string, fits: (text: string) => boolean, file = false): string | null {
+export function cutName(name: string, fits: (text: string) => boolean, file = false, keep = ""): string | null {
+  // Said by whoever draws it: these words stay, straight after what is left of the rest.
+  if (keep && name.endsWith(keep)) return cutBefore(name.slice(0, -keep.length), `… ${keep.trimStart()}`, fits);
   const [start, end] = nameEnd(name, file);
-  const tail = end ? ` … ${end.replace(/^[_\s\u200b]+/, "")}` : "…";
+  const middle = end && cutBefore(start, ` … ${end.replace(/^[_\s\u200b]+/, "")}`, fits);
+  return middle || cutBefore(name, "…", fits);
+}
+
+/** As much of the start as fits with the tail after it. */
+function cutBefore(start: string, tail: string, fits: (text: string) => boolean): string | null {
   const cuts = Array.from(start.matchAll(/[ _]/g), ({ index }) => index).filter(Boolean);
   // What trails the cut goes too: "Pocket Slide Box - … R10" reads as a slip.
   const cutAt = (at = 0) => start.slice(0, at).replace(/[\s,;:·–-]+$/, "") + tail;

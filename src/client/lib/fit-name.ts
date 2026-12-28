@@ -8,7 +8,14 @@ export const drawnName = (name: string, file = false) => keepUnits(file ? name.r
  * What of a drawn name fits in `box` (positioned) on so many lines, measured in its own type (`cutName`), with `spare`
  * px to go; null when all of it does. Plain DOM: the shared page's script uses it too (src/guest/names.ts).
  */
-export function fitName(box: HTMLElement, name: string, lines: number, spare: number, file?: boolean): string | null {
+export function fitName(
+  box: HTMLElement,
+  name: string,
+  lines: number,
+  spare: number,
+  file?: boolean,
+  keep?: string,
+): string | null {
   const ruler = document.createElement("span");
   ruler.style.cssText = "position:absolute;inset:0 0 auto;visibility:hidden;white-space:normal;overflow-wrap:anywhere";
   ruler.style.right = `${spare}px`;
@@ -19,7 +26,7 @@ export function fitName(box: HTMLElement, name: string, lines: number, spare: nu
     ruler.textContent = text;
     return ruler.offsetHeight <= most;
   };
-  const cut = fits(name) ? null : cutName(name, fits, file);
+  const cut = fits(name) ? null : cutName(name, fits, file, keep);
   ruler.remove();
   return cut;
 }

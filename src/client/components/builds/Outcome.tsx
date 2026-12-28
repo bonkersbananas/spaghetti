@@ -180,6 +180,8 @@ export function OutcomePicker({
                     className={cn(
                       "absolute",
                       size === "lg" ? "top-2 right-2" : "top-1.5 right-1.5",
+                      // Clear of the icon in a tablet's narrow tiles.
+                      flat && "md:max-lg:-m-0.5 md:max-lg:[&>svg]:size-3",
                       suggestedMarks[outcome],
                     )}
                   >

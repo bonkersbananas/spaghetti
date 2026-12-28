@@ -705,7 +705,7 @@ test("a hand-logged print is off the bed once the printer reports a later one", 
   expect(attempts[0].endedAt).not.toBeNull();
   await page.goto("/today");
   const card = page.getByRole("article").filter({ hasText: "Hand logged" });
-  await expect(card.getByText(/Off the bed at .* · how did it go\?/)).toBeVisible();
+  await expect(card.getByText(/Off the bed at .*\s*·\s*how did it go\?/)).toBeVisible();
   await expect(card.getByRole("progressbar")).toHaveCount(0);
 });
 

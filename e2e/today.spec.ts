@@ -106,7 +106,7 @@ test("a print that is off the bed asks how it went, with the three answers, inst
   const toAnswer = page.getByRole("region", { name: /^Prints to answer/ });
   const card = toAnswer.getByRole("article").filter({ hasText: "Drawer divider" });
   await expect(bed.getByRole("article").filter({ hasText: "Drawer divider" })).toHaveCount(0);
-  await expect(card.getByText(/Off the bed at .* · how did it go\?/)).toBeVisible();
+  await expect(card.getByText(/Off the bed at .*\s*·\s*how did it go\?/)).toBeVisible();
   await expect(card.getByRole("progressbar")).toHaveCount(0);
   await expect(card.getByRole("button", { name: "How did it go?" })).toHaveCount(0);
   // It has the camera button a printing card has.

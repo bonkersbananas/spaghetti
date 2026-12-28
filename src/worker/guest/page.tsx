@@ -5,6 +5,7 @@ import { findLinks, linkWords, shortUrl } from "../../shared/links.ts";
 import { sameModel } from "../../shared/model-mark.ts";
 import { noteSize } from "../../shared/notes.ts";
 import { colorTone } from "../../shared/spools.ts";
+import { keepUnits } from "../../shared/typography.ts";
 import { GUEST_ICONS, type GuestIconName } from "./icons.ts";
 import {
   type GuestAttempt,
@@ -399,9 +400,10 @@ function Cautions({ cautions }: { cautions: string[] }) {
 
 /**
  * A file's name with a place to break after each "_", "-" and ".", so a long name wraps between its words, not
- * mid-word (the app's `breakable`, SlicerFile.tsx). Not after a "." that only leads into the extensions.
+ * mid-word (the app's `breakable`, SlicerFile.tsx). Not after a "." that only leads into the extensions. A number stays with its unit.
  */
-function breakable(name: string) {
+function breakable(file: string) {
+  const name = keepUnits(file);
   const parts: string[] = [];
   let from = 0;
   for (let at = 0; at < name.length; at++) {

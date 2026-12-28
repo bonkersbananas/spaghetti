@@ -5,6 +5,7 @@ import type { AttemptPart } from "@shared/parts";
 import { printerHints } from "@shared/spools";
 import { Fragment, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { Caution, FromFileMark } from "@/components/ui/Caution";
+import { CutName } from "@/components/ui/CutName";
 import { Disclosure } from "@/components/ui/Disclosure";
 import { TextArea } from "@/components/ui/Field";
 import { SettingsIcon } from "@/components/ui/icons";
@@ -123,12 +124,12 @@ export function AttemptFields(props: FieldsProps) {
     ) : withChips ? (
       `Same as ${base.label}`
     ) : (
-      // One line, cut with an ellipsis rather than wrapped: "0.20 mm" never sits alone on a second line.
-      <span className="block truncate">{[`As ${base.label}`, ...pieces.slice(0, 3)].join(" · ")}</span>
+      // One line, cut between words rather than wrapped: "0.20 mm" never sits alone on a second line, nor reads "0.20 m".
+      <CutName>{[`As ${base.label}`, ...pieces.slice(0, 3)].join(" · ")}</CutName>
     )
   ) : pieces.length ? (
     // One line, cut with an ellipsis (design.md): the closed row never grows with what the file said.
-    <span className="block truncate">{pieces.join(" · ")}</span>
+    <CutName>{pieces.join(" · ")}</CutName>
   ) : (
     "Filament, plate, temperatures, times. All optional."
   );
