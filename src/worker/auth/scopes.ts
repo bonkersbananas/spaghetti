@@ -65,7 +65,8 @@ const rules: Array<[method: string, path: RegExp, needs: Needs]> = [
   ["POST", /^\/printer\/upkeep$/, ["printer"]],
   ["PATCH", new RegExp(`^/printer/upkeep/${id}$`), ["printer"]],
   ["POST", new RegExp(`^/printer/upkeep/${id}/done$`), ["printer"]],
-  ["PUT", new RegExp(`^/printer/upkeep/logs/${id}/photo/${id}$`), ["printer"]], // The film of the year's story (worker/wrapped): made off the phone, so an agent brings it. Seeing it is for people.
+  ["PUT", new RegExp(`^/printer/upkeep/logs/${id}/photo/${id}$`), ["printer"]],
+  // The film of the year's story (worker/wrapped): made off the phone, so an agent brings it. Seeing it is for people.
   ["PUT", new RegExp(`^/wrapped/${id}/video$`), ["capture"]],
 ];
 
