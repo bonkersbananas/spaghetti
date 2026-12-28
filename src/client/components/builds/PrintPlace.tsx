@@ -289,7 +289,7 @@ export function WhichBuildLine({
       {label}
     </Button>
   );
-  if (loading) return <AskLine icon={icon} loading wordsHidden={brief} />;
+  if (loading) return <AskLine icon={icon} loading />;
   const [first, second] = guesses;
   if (!first) {
     return (

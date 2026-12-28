@@ -29,8 +29,6 @@ export default function Lately() {
         .slice(0, MOST),
     [builds.items],
   );
-  // Its place stays until the builds are here: on a phone it leads, and the tags under it are there to be tapped.
-  if (builds.isPending) return <div className="h-62 md:hidden" />;
   if (!recent.length) return null;
   return (
     <Section id="search-lately" title="Lately" size="overline">

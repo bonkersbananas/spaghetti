@@ -1,4 +1,4 @@
-import { tagKey, tagUses } from "@shared/idea-tags";
+import { tagUses } from "@shared/idea-tags";
 import { displayName } from "@shared/people";
 import { suggestTags } from "@shared/tag-suggest";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -73,40 +73,7 @@ export function IdeaTitleChips({ item, forWhom, setForWhom, readOnly }: IdeaTitl
   const locked = readOnly || item.pending;
   const fieldLocked = keep.readOnly || item.pending;
   const offers = locked || item.archivedAt ? [] : suggestTags(offered, [...ideas, ...builds]);
-  // What comes while the page is being read (offers from the notebook's tags on a first visit, Claude's look at a photo)
-  // goes after what is there for this visit: "+ Tag" never slides from under a finger, and no line opens above the note.
-  // Taken there, an offer is the tag where it stood.
-  const [drawn] = useState(() => new Set([...tags.map(tagKey), ...offers.map(({ key }) => key)]));
-  const tagChip = (tag: string) => (
-    <li key={tag} className="flex">
-      <TagChip onRemove={locked ? undefined : () => removeTag(queryClient, item, tag)}>{tag}</TagChip>
-    </li>
-  );
-  const offer = (suggestion: (typeof offers)[number]) => (
-    <TagOffer
-      key={suggestion.key}
-      suggestion={suggestion}
-      onTake={() => addTag(queryClient, item, suggestion.label)}
-      onDismiss={() => dismissTag(queryClient, item, suggestion)}
-    />
-  );
-  const marks = (late: boolean) => {
-    const chips = tags.filter((tag) => drawn.has(tagKey(tag)) !== late);
-    const dashed = offers.filter(({ key }) => drawn.has(key) !== late);
-    if (!chips.length && !dashed.length) return null;
-    return (
-      <>
-        {chips.length > 0 && (
-          <ul aria-label="Tags" className="contents">
-            {chips.map(tagChip)}
-          </ul>
-        )}
-        {dashed.map(offer)}
-      </>
-    );
-  };
-  const early = marks(false);
-  const late = marks(true);
+  const tagsLine = tags.length > 0 || offers.length > 0;
 
   return (
     <>
@@ -124,11 +91,26 @@ export function IdeaTitleChips({ item, forWhom, setForWhom, readOnly }: IdeaTitl
       />
       {/* The idea's tags and the offers after them, a quiet line of their own like the "for" line, so they never push the
         row's actions out of view on a phone (where "+ Tag" ends it); taking an offer makes it the tag where it stood. */}
-      {early && (
+      {tagsLine && (
         <div className="flex flex-wrap items-center gap-2">
-          {early}
+          {tags.length > 0 && (
+            <ul aria-label="Tags" className="contents">
+              {tags.map((tag) => (
+                <li key={tag} className="flex">
+                  <TagChip onRemove={locked ? undefined : () => removeTag(queryClient, item, tag)}>{tag}</TagChip>
+                </li>
+              ))}
+            </ul>
+          )}
+          {offers.map((suggestion) => (
+            <TagOffer
+              key={suggestion.key}
+              suggestion={suggestion}
+              onTake={() => addTag(queryClient, item, suggestion.label)}
+              onDismiss={() => dismissTag(queryClient, item, suggestion)}
+            />
+          ))}
           {!isDesktop && addButton()}
-          {late}
         </div>
       )}
       {/* Pulled left so the quiet toggles' words line up with the title; the row runs to the screen's edge on phones.
@@ -172,17 +154,11 @@ export function IdeaTitleChips({ item, forWhom, setForWhom, readOnly }: IdeaTitl
           {/* No tags yet: "+ Tag" ends the row on a laptop; a phone has no room left for it there (its own line below). */}
           {/* On a laptop "+ Tag" always ends the row; a phone has no room left for it there. */}
           {isDesktop && addButton()}
-          {isDesktop && !early && late}
         </ChipRow>
       </div>
       {/* A phone with no tags' line: "+ Tag" on a quiet line of its own, clear of the row above (their 44 px taps never
         overlap). */}
-      {!early && !isDesktop && (!locked || late) && (
-        <div className="-ml-2.5 flex flex-wrap items-center gap-2 pt-2">
-          {addButton()}
-          {late}
-        </div>
-      )}
+      {!tagsLine && !isDesktop && !locked && <div className="-ml-2.5 pt-2">{addButton()}</div>}
       {tagging && <TagLine item={item} onClose={() => setTagging(false)} />}
     </>
   );

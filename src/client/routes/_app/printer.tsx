@@ -13,14 +13,12 @@ import { IconButton } from "@/components/ui/Button";
 import { ToggleChip } from "@/components/ui/Chip";
 import { Disclosure } from "@/components/ui/Disclosure";
 import { Fact, FactList } from "@/components/ui/FactList";
-import { HeldPlace } from "@/components/ui/HeldPlace";
 import { HardenedIcon, InfoIcon, MinusIcon, PantryIcon, PlusIcon } from "@/components/ui/icons";
 import { MetaList } from "@/components/ui/MetaList";
 import { SaveStatus } from "@/components/ui/SaveStatus";
 import { Section } from "@/components/ui/Section";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { heldHeight, useKeepHeight } from "@/lib/held-height";
 import { printerQuery } from "@/lib/pantry-queries";
 import { loadSlot, savePrinterSetup } from "@/lib/pantry-slots";
 import { useReadOnly } from "@/lib/read-only";
@@ -140,8 +138,6 @@ function Setup({ initial }: { initial: PrinterSetup }) {
     amsUnits: value.amsUnits,
     dryingDays: value.dryingDays,
   };
-  const keepBed = useKeepHeight("printer-bed");
-  const keepLow = useKeepHeight("printer-low");
   const [adding, setAdding] = useState<string | null>(null);
   const idle = useIdle();
   const [dryingOpen, setDryingOpen] = useState(false);
@@ -166,10 +162,14 @@ function Setup({ initial }: { initial: PrinterSetup }) {
       {/* From 1280 the page is two columns: the machine and what it holds on the left, its upkeep on the right. */}
       <div className="flex flex-col gap-12 md:gap-16">
         {/* The page leads with the print on the bed (or says the bed is empty), as Today and Builds draw it. */}
-        <Suspense fallback={<HeldPlace name="printer-bed" className="h-104 md:h-52" />}>
-          <div ref={keepBed}>
-            <OnTheBed />
-          </div>
+        <Suspense
+          fallback={
+            <div aria-hidden>
+              <Skeleton className="h-28 rounded-lg" />
+            </div>
+          }
+        >
+          <OnTheBed />
         </Suspense>
         <PrinterSection title={X2D.name}>
           <div className="bg-cream shadow-soft flex flex-col gap-5 rounded-xl p-5 md:p-6">
@@ -244,12 +244,9 @@ function Setup({ initial }: { initial: PrinterSetup }) {
           under the bays. Never reordered with CSS `order`: Tab follows the page's order, so Upkeep first on screen
           and last in the DOM sent the keyboard past it into the list below. */}
       <div className="flex flex-col gap-12 max-xl:contents md:gap-16">
-        {/* Held as tall as last time while its code comes, so the chores under it stay put; with none low there is no gap. */}
-        <div className="empty:hidden has-[>:empty]:hidden">
-          <Suspense fallback={heldHeight("printer-low") ? <HeldPlace name="printer-low" className="" /> : null}>
-            <div ref={keepLow}>
-              <LowUnderBays />
-            </div>
+        <div className="empty:hidden">
+          <Suspense fallback={null}>
+            <LowUnderBays />
           </Suspense>
         </div>
         <div>

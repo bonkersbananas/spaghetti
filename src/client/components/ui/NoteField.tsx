@@ -65,12 +65,8 @@ export function NoteField({
   const page = model?.kind === "page" ? model : null;
   // The model card's own title (the same query, so no second fetch).
   const { data: preview } = useQuery({ ...linkPreviewQuery(page?.url ?? ""), enabled: !!page });
-  // The title it had when the note was first drawn: one that comes later (a first visit) would wrap the note anew and
-  // push what is under it down. The card says it meanwhile, and the note does from the next visit.
-  const [first, setFirst] = useState({ url: page?.url, title: preview?.title });
-  if (first.url !== page?.url) setFirst({ url: page?.url, title: preview?.title });
   const isModel = (url: string) => !!page && sameModel(url, page.url);
-  const modelText = (url: string) => (isModel(url) ? first.title || siteOnly(url) : undefined);
+  const modelText = (url: string) => (isModel(url) ? preview?.title || siteOnly(url) : undefined);
   // A note that is only the model's link has nothing to say beyond its card; so does one that is only a single other
   // link, on a page that draws a card for each link in the note (it passes `model`, null when the idea has none).
   const rest = findLinks(value)

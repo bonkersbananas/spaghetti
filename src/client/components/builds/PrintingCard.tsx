@@ -411,11 +411,7 @@ export function PrintingCard({
           {/* "Is this Herb planter?" right above "How did it go?": both answered standing at the printer. Its room is
               kept while its code comes (the size of its line), so the card doesn't jump. */}
           {asking && (
-            <Suspense
-              // In Now's row the question is its buttons alone, so its place is a button tall: a taller one stretched
-              // every card in the row for a moment.
-              fallback={<div aria-hidden className={cn("bg-ink/4 rounded-md", inRow ? "h-8 md:h-12" : "h-12")} />}
-            >
+            <Suspense fallback={<div aria-hidden className="bg-ink/4 h-12 rounded-md" />}>
               <PrintPlace item={item} attempt={attempt} where="card" brief={inRow} className="pointer-events-auto" />
             </Suspense>
           )}

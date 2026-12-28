@@ -42,8 +42,6 @@ export const PERSISTED_ROOTS = [
   "comments",
   "agents",
   "link-preview",
-  // What the Worker can do: what it gates ("Match prices", the week's picks) is there with the list, not a beat after.
-  "features",
 ] as const;
 /** The roots that are "what you saw" (the offline strip dates them); tags and people are support data. */
 const SEEN_ROOTS = ["items", "journal", "search"];
