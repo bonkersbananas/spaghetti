@@ -294,7 +294,7 @@ test.describe("on a phone @phone", () => {
     await expect(share).toBeVisible();
     await film((it) => it.answers("NotAllowedError"));
     await share.tap();
-    const again = theStory(page).getByRole("button", { name: "Sharing didn’t work. Try again" });
+    const again = theStory(page).getByRole("button", { name: "It wasn’t shared. Try again" });
     await expect(again).toBeVisible();
     await film((it) => it.answers(""));
     await again.tap();
@@ -311,7 +311,7 @@ test.describe("on a phone @phone", () => {
     await film((it) => it.come(100));
     await expect(page.getByRole("button", { name: "Getting the video, 10%" })).toBeVisible();
     await film((it) => it.lose());
-    await page.getByRole("button", { name: "The video didn’t come. Try again" }).tap();
+    await page.getByRole("button", { name: "It didn’t come. Try again" }).tap();
     await expect(page.getByRole("button", { name: "Getting the video, 0%" })).toBeVisible();
     await film((it) => it.come(1000));
     await film((it) => it.end());

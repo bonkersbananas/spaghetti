@@ -43,17 +43,19 @@ export function SaveVideo({ bytes }: { bytes: number }) {
 /** The film on a laptop's Year page, beside the card's picture (`children`): a plain download. */
 export function DownloadVideo({ bytes, children }: { bytes: number; children: ReactNode }) {
   return (
-    <div className="bg-cream shadow-soft mb-10 flex w-fit items-center gap-5 rounded-xl p-2 pr-5">
-      <div className="wr-open wr-tile" aria-hidden>
-        {children}
+    <div className="mb-6 h-24">
+      <div className="bg-cream shadow-soft flex w-fit items-center gap-5 rounded-xl p-2 pr-5">
+        <div className="wr-open wr-tile" aria-hidden>
+          {children}
+        </div>
+        <div className="mr-6 flex flex-col gap-0.5">
+          <p className="text-body text-ink font-semibold">2026 Wrapped, the video</p>
+          <p className="text-small text-ink-soft">Two minutes, {Math.round(bytes / 1_000_000)} MB</p>
+        </div>
+        <ButtonLink icon={DownloadIcon} href={VIDEO_URL} download={VIDEO_NAME}>
+          Download
+        </ButtonLink>
       </div>
-      <div className="mr-6 flex flex-col gap-0.5">
-        <p className="text-body text-ink font-semibold">2026 Wrapped, the video</p>
-        <p className="text-small text-ink-soft">Two minutes, {Math.round(bytes / 1_000_000)} MB</p>
-      </div>
-      <ButtonLink icon={DownloadIcon} href={VIDEO_URL} download={VIDEO_NAME}>
-        Download
-      </ButtonLink>
     </div>
   );
 }

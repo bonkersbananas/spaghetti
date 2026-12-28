@@ -32,8 +32,11 @@ export const poster: SlideMaker = (doc) => ({
   ground: INK.blue,
   ink: INK.white,
   carries: true,
-  // Between the year and the two heads.
-  room: (page) => plan(page).portrait.top + 22,
+  // Between the year and the two heads; on a short page over the tops of them.
+  room: (page) => {
+    const { top, lips, size } = plan(page).portrait;
+    return top + Math.max(28, (lips - 275 * size - top) / 2);
+  },
   art: ({ back, height, top, bottom, before }) => {
     const { year, tall, portrait } = plan({ height, top, bottom });
     const grounds: [string, string] = [INK.purple, INK.orange];

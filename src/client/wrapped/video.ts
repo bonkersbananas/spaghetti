@@ -87,14 +87,14 @@ export function pressVideo(bytes: number) {
 /** What the button says. */
 export function videoWords(state: Video): string {
   if (state.is === "coming") return `Getting the video, ${Math.round(state.come * 100)}%`;
-  if (state.is === "lost") return "The video didn’t come. Try again";
-  if (state.is === "here") return state.refused ? "Sharing didn’t work. Try again" : "Share the video";
+  if (state.is === "lost") return "It didn’t come. Try again";
+  if (state.is === "here") return state.refused ? "It wasn’t shared. Try again" : "Share the video";
   return "Save or share the video";
 }
 
 /** What a screen reader is told by itself: that it has come, or hasn't. */
 export function videoNews(state: Video): string {
   if (state.is === "lost") return "The video didn’t come.";
-  if (state.is === "here") return state.refused ? "Sharing didn’t work." : "The video is here.";
+  if (state.is === "here") return state.refused ? "The video wasn’t shared." : "The video is here.";
   return "";
 }

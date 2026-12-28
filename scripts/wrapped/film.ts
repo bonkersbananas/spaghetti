@@ -37,7 +37,7 @@ import { type FilmClock, stopTheClock } from "./film/clock.ts";
 import { wrappedSchema } from "./schema.ts";
 
 /** How long the last slide, the year on one page, stays: about six seconds from when it is all there. */
-const LAST = 9;
+const LAST = 8.5;
 /**
  * The first frame is what a phone shows of a film it isn't playing: the cover as it is once drawn, for that one frame,
  * and then its drawing, from where there is something of it to see (seconds).
