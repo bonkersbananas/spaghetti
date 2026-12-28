@@ -62,7 +62,7 @@ export function OfflineBanner({
           type="button"
           aria-expanded={open}
           onClick={() => setOpen(!open)}
-          className="pressable focus-ring touch-target relative flex w-full items-center gap-2.5 rounded-lg px-3.5 py-2 text-left"
+          className="pressable focus-ring flex min-h-11 w-full items-center gap-2.5 rounded-lg px-3.5 py-2 text-left"
         >
           <OfflineIcon size={18} weight="bold" className="shrink-0" aria-hidden />
           <span className="min-w-0 flex-1 font-medium">{short}</span>
