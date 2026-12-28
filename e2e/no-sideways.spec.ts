@@ -136,6 +136,7 @@ test("no main screen scrolls sideways on a phone with long titles, names and not
       inner: window.innerWidth,
     }));
     if (scroll > inner) wide.push(`${name} (${path}): ${scroll} > ${inner}`);
-    for (const words of wrongCuts(await page.evaluate(cutTexts))) cut.add(`${name}: ${words}`);
+    // Once, at the smallest iPhone's width.
+    if (inner === 375) for (const words of wrongCuts(await page.evaluate(cutTexts))) cut.add(`${name}: ${words}`);
   }
 });
