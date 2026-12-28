@@ -446,7 +446,7 @@ const openDeliveries = async (page: Page) => {
 
 /** Opens the 3D view from the tugboat's second attempt and waits for the whole print to be drawn (the build-up has run). */
 async function openViewer(page: Page) {
-  await page.getByRole("button", { name: "See tugboat.gcode.3mf in 3D" }).first().click();
+  await page.getByRole("button", { name: /^See .*tugboat\.gcode\.3mf in 3D$/ }).first().click();
   const dialog = page.getByRole("dialog", { name: "3D view" });
   await dialog.waitFor();
   await dialog.locator("[data-viewer=ready]").waitFor({ timeout: 30_000 });
@@ -492,7 +492,7 @@ async function openLiveViewer(page: Page) {
   await page.reload();
   await page
     .locator(`[data-attempt-id="${TUGBOAT_WAITING}"]`)
-    .getByRole("button", { name: "See tugboat.gcode.3mf in 3D" })
+    .getByRole("button", { name: /^See .*tugboat\.gcode\.3mf in 3D$/ })
     .click();
   const dialog = page.getByRole("dialog", { name: "3D view" });
   await dialog.getByText("Layer 140 of 317").waitFor({ timeout: 30_000 });
@@ -3444,7 +3444,7 @@ export const shots: Shot[] = [
     signedOut: true,
     prepare: async (page) => {
       await openShared("items", SEED_BUILD_IDS.tugboat)(page);
-      await openSharedViewer(page, /^tugboat\.gcode\.3mf\s*, See how it prints/);
+      await openSharedViewer(page, /tugboat\.gcode\.3mf\s*, See how it prints/);
     },
     cleanup: unshareAll,
   },
@@ -3476,7 +3476,7 @@ export const shots: Shot[] = [
       // The viewer's code never comes (the built page's chunk, or the dev server's module).
       await page.route(/\/(assets\/guest\/viewer-[\w-]+\.js|src\/guest\/viewer\.tsx)(\?.*)?$/, () => undefined);
       await page
-        .getByRole("button", { name: /^tugboat\.gcode\.3mf\s*, See how it prints/ })
+        .getByRole("button", { name: /tugboat\.gcode\.3mf\s*, See how it prints/ })
         .first()
         .click();
       await page.locator(".gp-viewer-wait").waitFor();
@@ -3495,7 +3495,7 @@ export const shots: Shot[] = [
         route.abort(),
       );
       await page
-        .getByRole("button", { name: /^tugboat\.gcode\.3mf\s*, See how it prints/ })
+        .getByRole("button", { name: /tugboat\.gcode\.3mf\s*, See how it prints/ })
         .first()
         .click();
       await page.getByRole("button", { name: "Try again" }).waitFor();
