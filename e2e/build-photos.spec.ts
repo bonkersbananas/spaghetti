@@ -76,3 +76,49 @@ test("a long strip still shows its add tiles without scrolling", { tag: "@phone"
   await expect(page.getByRole("button", { name: "Add photos" })).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole("button", { name: "Photo 6" })).not.toBeInViewport();
 });
+
+test("a strip with more to the right fades there, never over the photo showing, and one that fits doesn't", {
+  tag: "@phone",
+}, async ({ page }) => {
+  const itemId = crypto.randomUUID();
+  await page.request.post("/api/items", {
+    headers: { Origin: new URL(page.url()).origin },
+    data: { id: itemId, title: "Tomato mascot", stage: "building" },
+  });
+  await putPhoto(page, itemId);
+  await page.goto(`/builds/${itemId}`);
+  const photos = page.getByRole("list", { name: "Photo order" }).getByRole("button", { name: /^Photo/ });
+  const strip = page.locator("div.fade-ends-x", { has: page.getByRole("list", { name: "Photo order" }) });
+  const fade = () =>
+    strip.evaluate((el) =>
+      ["--sg-fade-start", "--sg-fade-end"].map((name) =>
+        Number.parseFloat(getComputedStyle(el).getPropertyValue(name)),
+      ),
+    );
+  await expect(photos).toHaveCount(1);
+  expect(await fade()).toEqual([0, 0]);
+
+  for (let more = 0; more < 13; more++) await putPhoto(page, itemId);
+  await page.reload();
+  await expect(photos).toHaveCount(14);
+  // The add tiles lead, clear of any fade.
+  await expect.poll(fade).toEqual([0, 32]);
+
+  // The last photo that is partly past the edge scrolls clear of the fade as it is picked.
+  const cut = await photos.evaluateAll((all) => {
+    const edge = all[0]?.closest(".fade-ends-x")?.getBoundingClientRect().right ?? 0;
+    return all.findIndex((photo) => photo.getBoundingClientRect().right > edge - 32);
+  });
+  await photos.nth(cut).evaluate((photo: HTMLElement) => photo.click());
+  await expect
+    .poll(() =>
+      photos.nth(cut).evaluate((photo) => {
+        const edge = photo.closest(".fade-ends-x")?.getBoundingClientRect().right ?? 0;
+        return edge - photo.getBoundingClientRect().right;
+      }),
+    )
+    .toBeGreaterThanOrEqual(35);
+
+  await strip.evaluate((el) => el.scrollTo({ left: el.scrollWidth, behavior: "instant" }));
+  await expect.poll(async () => (await fade())[1]).toBe(0);
+});

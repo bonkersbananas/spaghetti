@@ -10,6 +10,7 @@ import { useHandleDrag } from "@/lib/handle-drag";
 import { useHasCamera } from "@/lib/has-camera";
 import { addPhotosToItem, type PhotoView, removePhoto, reorderPhotos } from "@/lib/items";
 import { useLongPress } from "@/lib/long-press";
+import { scrollBehavior } from "@/lib/motion";
 import { photoSrc } from "@/lib/previews";
 import { useReadOnly } from "@/lib/read-only";
 import { useAfterPaint, useIsDesktop } from "@/lib/use-media-query";
@@ -17,6 +18,9 @@ import { useAfterPaint, useIsDesktop } from "@/lib/use-media-query";
 /** A photo held or dragged by the finger stands up from the strip; let go, it settles back. */
 const LIFTED = { scale: 1.06, zIndex: 10 };
 const RESTING = { scale: 1, zIndex: 0 };
+
+/** Clear of the strip's fade (`fade-ends-x`, 2 rem), its ring too. */
+const CLEAR = 36;
 
 interface PhotoStripProps {
   itemId: string;
@@ -156,6 +160,26 @@ export function PhotoStrip({
     return () => element.removeEventListener("touchmove", keep);
   }, []);
 
+  // The photo showing never sits under a fade: picked, it scrolls clear of it. As the page opens the strip stays at its
+  // start, where the add tiles are, and has no fade while it would lie on that photo.
+  const shown = useRef(selectedId);
+  useEffect(() => {
+    const row = strip.current;
+    const photo = selectedId && thumbs.current.get(selectedId);
+    const opening = shown.current === selectedId;
+    shown.current = selectedId;
+    if (!row || !photo) return;
+    row.style.maskImage = "";
+    const [box, edge] = [photo.getBoundingClientRect(), row.getBoundingClientRect()];
+    const over = Math.max(0, box.right + CLEAR - edge.right) || Math.min(0, box.left - CLEAR - edge.left);
+    if (!over) return;
+    if (!opening) row.scrollBy({ left: over, behavior: scrollBehavior() });
+    else if (box.left < edge.right) {
+      row.style.maskImage = "none";
+      row.addEventListener("scroll", () => (row.style.maskImage = ""), { once: true });
+    }
+  }, [selectedId]);
+
   function commit(next: string[]) {
     if (next.join() === key) return;
     // Photos still uploading keep their place at the end until they're saved.
@@ -251,7 +275,7 @@ export function PhotoStrip({
   return (
     <div
       ref={strip}
-      className="-mx-5 flex items-center gap-2.5 overflow-x-auto px-5 pt-2 pb-1 md:mx-0 md:-mt-2 md:px-1"
+      className="fade-ends-x -mx-5 flex items-center gap-2.5 overflow-x-auto px-5 pt-2 pb-1 md:mx-0 md:-mt-2 md:px-1"
     >
       {camera.input}
       {library.input}

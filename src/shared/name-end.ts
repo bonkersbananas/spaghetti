@@ -25,7 +25,10 @@ export function nameEnd(name: string, file = false): [start: string, end: string
  */
 export function cutName(name: string, fits: (text: string) => boolean, file = false, keep = ""): string | null {
   // Said by whoever draws it: these words stay, straight after what is left of the rest.
-  if (keep && name.endsWith(keep)) return cutBefore(name.slice(0, -keep.length), `… ${keep.trimStart()}`, fits);
+  if (keep && name.endsWith(keep)) {
+    const kept = cutBefore(name.slice(0, -keep.length), `… ${keep.trimStart()}`, fits);
+    return kept || cutBefore(name, "…", fits);
+  }
   const [start, end] = nameEnd(name, file);
   const middle = end && cutBefore(start, ` … ${end.replace(/^[_\s\u200b]+/, "")}`, fits);
   return middle || cutBefore(name, "…", fits);

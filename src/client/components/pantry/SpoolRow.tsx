@@ -8,7 +8,19 @@ import { RemainingMeter } from "@/components/ui/RemainingMeter";
 import { SpoolDisc } from "@/components/ui/SpoolDisc";
 import { cn } from "@/lib/cn";
 import { justAddedProps } from "@/lib/just-added";
+import { preloaded } from "@/lib/preloaded";
 import { spoolDragProps } from "./Ams";
+import type { SpoolNameProps } from "./SpoolName";
+
+const cut = preloaded(() => import("./SpoolName"));
+
+/** A `SpoolName`, which comes after the rows: the cards most visits show, and a phone's, don't load it. */
+function Name(props: SpoolNameProps) {
+  const SpoolName = cut.use()?.SpoolName;
+  if (SpoolName) return <SpoolName {...props} />;
+  void cut.start();
+  return <span className={cn("block truncate", props.className)}>{props.children}</span>;
+}
 
 /**
  * A spool as one row of the desktop list: the disc, its name, how much is
@@ -33,7 +45,7 @@ export function SpoolRow({
     <li
       data-spool={spool.id}
       {...justAddedProps(marked)}
-      className="after:bg-hairline relative list-none after:absolute after:inset-x-4 after:bottom-0 after:h-px last:after:hidden"
+      className="after:bg-hairline relative h-16 list-none [contain:size_layout] after:absolute after:inset-x-4 after:bottom-0 after:h-px last:after:hidden"
     >
       <Link
         to="/pantry/$spoolId"
@@ -44,17 +56,22 @@ export function SpoolRow({
         {/* An empty spool steps back: its disc dims (text stays at full contrast; "Empty" says it in words). */}
         <SpoolDisc color={spool.colorHex} colors={spool.colors} size="md" className={cn(empty && "opacity-60")} />
         <span className="min-w-0 flex-1">
-          <span className={cn("text-body block truncate font-semibold", empty ? "text-ink-soft" : "text-ink")}>
+          <Name className={cn("text-body font-semibold", empty ? "text-ink-soft" : "text-ink")} spool={spool}>
             {name.title}
-          </span>
-          <span className={cn("text-small text-ink-faint block truncate", !name.detail && "sr-only")}>
-            {name.detail || spool.material}
-          </span>
+          </Name>
+          {name.detail ? (
+            <Name className="text-small text-ink-faint" spool={spool}>
+              {name.detail}
+            </Name>
+          ) : (
+            <span className="sr-only">{spool.material}</span>
+          )}
         </span>
-        <span className="w-24 shrink-0">
+        <span className="w-24 shrink-0 max-lg:order-last">
           <RemainingMeter remaining={spool.remaining} gramsLeft={spool.gramsLeft} showLabel />
         </span>
-        <span className="w-10 shrink-0 lg:w-20">
+        {/* On a tablet before what is left, so a spool that isn't loaded gives this room to its name and the meters still line up. */}
+        <span className="w-10 shrink-0 max-lg:empty:hidden lg:w-20">
           {spool.slot && (
             <Chip tone="semolina" className="on-just-added tabular">
               {spool.slot === "Ext" ? "Ext" : spool.slot}
