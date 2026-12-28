@@ -208,18 +208,15 @@ export function FileCard({
               ))}
             </MetaList>
           )}
-          <span className="text-small text-ink-faint line-clamp-4 wrap-anywhere" title={name}>
-            {breakable(name)}
-          </span>
+          <span className="text-small text-ink-faint wrap-anywhere">{breakable(name)}</span>
         </>
       ) : (
         <span className={cn("text-small", compact ? "text-ink-soft font-medium" : "text-ink font-semibold")}>
           {compact ? (
             <CutName file>{name}</CutName>
           ) : (
-            <span className="line-clamp-4 wrap-anywhere" title={name}>
-              {breakable(name)}
-            </span>
+            // Whole, as on the shared page: its end says which plate it is.
+            <span className="wrap-anywhere">{breakable(name)}</span>
           )}
         </span>
       )}

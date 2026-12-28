@@ -54,14 +54,15 @@ export function SpoolRow({
         <span className="w-24 shrink-0">
           <RemainingMeter remaining={spool.remaining} gramsLeft={spool.gramsLeft} showLabel />
         </span>
-        <span className="w-20 shrink-0">
+        <span className="w-10 shrink-0 lg:w-20">
           {spool.slot && (
             <Chip tone="semolina" className="on-just-added tabular">
               {spool.slot === "Ext" ? "Ext" : spool.slot}
             </Chip>
           )}
         </span>
-        <span className="text-small text-ink-faint tabular w-28 shrink-0">
+        {/* On a tablet the name needs the room; when it was dried is on the spool's page. */}
+        <span className="text-small text-ink-faint tabular hidden w-28 shrink-0 lg:block">
           {spool.driedAt && (
             <span className="inline-flex items-center gap-1.5">
               <DriedIcon size={14} aria-hidden />

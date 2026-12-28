@@ -217,7 +217,7 @@ function Shell() {
       </a>
       <Sidebar />
       <main id={CONTENT_ID} className="pt-safe md:pl-sidebar focus-visible:shadow-none">
-        <div className="max-w-wide pb-page mx-auto w-full px-5 md:px-12 md:pb-16">
+        <div className="max-w-wide pb-page mx-auto w-full px-5 md:px-10 md:pb-16 lg:px-12">
           <OfflineNotice />
           <Outlet />
         </div>

@@ -144,8 +144,8 @@ export const AttemptRow = forwardRef<HTMLLIElement, AttemptRowProps>(function At
                   <ExpandIcon size={16} aria-hidden className="text-ink-faint shrink-0" />
                 </h3>
                 {/* Who printed it and when, where the card has them on desktop; a phone's row has room for neither (when goes under). */}
-                <span className="text-small text-ink-faint ml-auto flex min-w-0 items-center gap-2 whitespace-nowrap">
-                  <span className="hidden min-w-0 truncate md:inline">{when}</span>
+                <span className="text-small text-ink-faint ml-auto flex min-w-0 items-center gap-2 whitespace-nowrap max-md:hidden">
+                  <span className="hidden min-w-0 truncate lg:inline">{when}</span>
                   <span className="hidden md:flex">
                     {attempt.fromPrinter ? (
                       <PrinterMark size="xs" decorative />
@@ -154,8 +154,9 @@ export const AttemptRow = forwardRef<HTMLLIElement, AttemptRowProps>(function At
                     )}
                   </span>
                 </span>
-                {/* Above the row's button, so it works. */}
-                <span className="pointer-events-auto relative z-10 -my-1.5 flex shrink-0">
+                {/* Above the row's button, so it works. On a phone its own padding hangs over the row's: "Spaghetti
+                  Attempt 12" leaves no more at 375. */}
+                <span className="pointer-events-auto relative z-10 -my-1.5 flex shrink-0 max-md:-mr-2.5 max-md:ml-auto">
                   <AttemptMenu
                     number={attempt.number}
                     onCompare={onCompare}
@@ -171,10 +172,10 @@ export const AttemptRow = forwardRef<HTMLLIElement, AttemptRowProps>(function At
               <p
                 className={cn(
                   "text-small line-clamp-3 min-w-0 text-pretty break-words md:line-clamp-1",
-                  !line && "md:hidden",
+                  !line && "lg:hidden",
                 )}
               >
-                <span className="text-ink-faint md:hidden">
+                <span className="text-ink-faint lg:hidden">
                   {when}
                   {line && " · "}
                 </span>

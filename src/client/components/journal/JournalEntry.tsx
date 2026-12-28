@@ -246,7 +246,9 @@ const AttemptCard = forwardRef<HTMLAnchorElement, JournalEntryProps>(function At
           <div className="flex items-baseline gap-2">
             <h3 className="text-body text-ink min-w-0 flex-1 font-sans">
               <MetaList>
-                <span className={cn("break-words", name.titled ? "font-semibold" : "font-medium")}>{name.text}</span>
+                <span className={cn("min-w-0 break-words", name.titled ? "font-semibold" : "font-medium")}>
+                  {name.text}
+                </span>
                 <span className="text-small text-ink-faint font-medium whitespace-nowrap">attempt {index + 1}</span>
               </MetaList>
             </h3>

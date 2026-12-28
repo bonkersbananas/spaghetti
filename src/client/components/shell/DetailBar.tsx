@@ -17,7 +17,7 @@ interface DetailBarProps {
 }
 
 const backClass =
-  "pressable focus-ring text-body text-ink-soft hover:text-ink flex h-11 min-w-0 max-w-[60%] items-center gap-1 rounded-md pr-3 pl-1.5 font-semibold md:h-9 md:max-w-sm md:pl-1";
+  "pressable focus-ring text-body text-ink-soft hover:text-ink flex h-11 min-w-0 max-w-[60%] items-center gap-1 rounded-md pr-3 pl-1.5 font-semibold md:h-9 md:max-w-sm md:pl-1 md:max-lg:pr-0";
 
 /**
  * The top of a detail screen: a clear way back (Escape on desktop), named for where it goes (the page an idea or build
