@@ -14,6 +14,8 @@ export interface Filters {
   person?: string;
   /** A failure tag or success note slug (search only). */
   tag?: string;
+  /** A calendar year, where the viewer is (journal only: the Year page links with it). */
+  year?: number;
 }
 
 /** Reads filters from a URL's search params, dropping anything unknown. */
@@ -28,4 +30,10 @@ export function readFilters(search: Record<string, unknown>): Filters {
     ...(text(search.person) ? { person: text(search.person) } : {}),
     ...(tag && /^[a-z0-9-]+$/.test(tag) ? { tag } : {}),
   };
+}
+
+/** The year a URL names (the Year page's own, and the Journal's filter), dropping one that makes no sense. */
+export function readYear(search: Record<string, unknown>): Pick<Filters, "year"> {
+  const year = Number(search.year);
+  return Number.isInteger(year) && year >= 2000 && year <= 2200 ? { year } : {};
 }

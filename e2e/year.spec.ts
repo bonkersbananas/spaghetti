@@ -214,3 +214,134 @@ test("on January 1 the year opens on the one just ended, and steps to the new on
   await page.keyboard.press("ArrowRight");
   await expect(title("2026 so far")).toBeVisible();
 });
+
+test("the year's spaghetti opens the Journal with just those prints, and Back returns to the same place", {
+  tag: "@phone",
+}, async ({ page }) => {
+  await signInAnywhere(page);
+  await clearIdeas(page);
+  const headers = { Origin: new URL(page.url()).origin };
+  const id = crypto.randomUUID();
+  await page.request.post("/api/items", { headers, data: { id, title: "Hook for the hose", stage: "building" } });
+  // One either side of New Year by half an hour, in Stockholm.
+  for (const [at, outcome, note] of [
+    ["2024-12-31T23:30:00+01:00", "failed", "The old year's last"],
+    ["2025-01-01T00:30:00+01:00", "failed", "The new year's first"],
+    ["2025-06-10T12:00:00+02:00", "failed", "A summer one"],
+    ["2025-06-11T12:00:00+02:00", "success", "Held at last"],
+  ] as const) {
+    const response = await page.request.post(`/api/items/${id}/attempts`, {
+      headers,
+      data: { id: crypto.randomUUID(), outcome, note, settings: {}, printedAt: Date.parse(at) },
+    });
+    expect(response.ok()).toBe(true);
+  }
+  // A low window, so there is a page to scroll at both widths.
+  const width = page.viewportSize()?.width ?? 1440;
+  await page.setViewportSize({ width, height: 420 });
+  await page.goto("/year?year=2025");
+  const spaghetti = page.getByRole("link", { name: "2 turned to spaghetti" });
+  await expect(spaghetti).toBeVisible();
+  // As far down as the link is still well in view, so the tap itself scrolls nothing.
+  await spaghetti.evaluate((link) => window.scrollBy(0, link.getBoundingClientRect().top - 120));
+  const left = await page.evaluate(() => window.scrollY);
+  expect(left).toBeGreaterThan(50);
+  await spaghetti.click();
+
+  await expect(page).toHaveURL(/\/journal\?outcome=failed&year=2025$/);
+  await expect(page.getByText("The new year's first")).toBeVisible();
+  await expect(page.getByText("A summer one")).toBeAttached();
+  await expect(page.getByText("The old year's last")).toHaveCount(0);
+  await expect(page.getByText("Held at last")).toHaveCount(0);
+
+  // The year is a filter like the others, but one that goes when it is taken away.
+  const year = page.getByRole("button", { name: "2025", exact: true }).filter({ visible: true });
+  await expect(year).toHaveAttribute("aria-pressed", "true");
+  await year.click();
+  await expect(page.getByText("The old year's last")).toBeAttached();
+  await expect(year).toHaveCount(0);
+  await expect(page).toHaveURL(/\/journal\?outcome=failed$/);
+
+  await page.goBack();
+  await expect(page.getByRole("heading", { level: 1, name: "2025", exact: true })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(left);
+
+  // "worked" leads there as well.
+  await page.getByRole("link", { name: "33% worked" }).click();
+  await expect(page).toHaveURL(/\/journal\?outcome=success&year=2025$/);
+  await expect(page.getByText("Held at last")).toBeVisible();
+  await expect(page.getByText("A summer one")).toHaveCount(0);
+});
+
+/** A build's prints with a verdict, one a day at noon from `from` on (Stockholm, winter). */
+async function seedPrints(page: Page, title: string, from: string, outcomes: string[]) {
+  const headers = { Origin: new URL(page.url()).origin };
+  const id = crypto.randomUUID();
+  await page.request.post("/api/items", { headers, data: { id, title, stage: "building" } });
+  const attempts = [];
+  for (const [day, outcome] of outcomes.entries()) {
+    const attempt = crypto.randomUUID();
+    const response = await page.request.post(`/api/items/${id}/attempts`, {
+      headers,
+      data: { id: attempt, outcome, settings: {}, printedAt: Date.parse(`${from}T12:00:00+01:00`) + day * 86_400_000 },
+    });
+    expect(response.ok()).toBe(true);
+    attempts.push(attempt);
+  }
+  return { id, attempts };
+}
+
+test("the year's first and last print stand side by side from ten prints on, and open their attempt", {
+  tag: "@phone",
+}, async ({ page }) => {
+  await signInAnywhere(page);
+  await clearIdeas(page);
+  const nine = await seedPrints(page, "Test cube", "2025-01-10", ["failed", ...Array(8).fill("success")]);
+  const first = page.getByRole("region", { name: "First" });
+  const last = page.getByRole("region", { name: "Last" });
+  await page.goto("/year?year=2025");
+  await expect(page.getByRole("heading", { name: "Prints by month" })).toBeVisible();
+  await expect(first).toHaveCount(0);
+
+  await seedPrints(page, "Reindeer", "2025-12-20", ["success"]);
+  // Late enough that the saved copy of the builds is asked for again.
+  await page.clock.setFixedTime(Date.now() + 20 * 60_000);
+  await page.reload();
+  await expect(first).toContainText("Test cube");
+  await expect(first).toContainText("Spaghetti");
+  await expect(first).toContainText("Jan 10");
+  await expect(last).toContainText("Reindeer");
+  await expect(last).toContainText("Worked");
+  await expect(page.getByText("8 prints in between.")).toBeVisible();
+  const [left, right] = [await first.boundingBox(), await last.boundingBox()];
+  expect(left?.y).toBe(right?.y);
+  expect((left?.x ?? 0) + (left?.width ?? 0)).toBeLessThan(right?.x ?? 0);
+  await first.getByRole("link").click();
+  await expect(page).toHaveURL(new RegExp(`/builds/${nine.id}\\?attempt=${nine.attempts[0]}`));
+});
+
+test("Today says the year just ended is in the book from January 1 to 7, and opens it", async ({ page }) => {
+  await signInAnywhere(page);
+  await clearIdeas(page);
+  await seedPrints(page, "Test cube", "2025-11-10", ["failed", "success", "success"]);
+  const line = page.getByRole("link", { name: "2025, in the book · 3 prints, 2 worked" });
+  const today = async (time: string) => {
+    await page.clock.setFixedTime(new Date(`${time}+01:00`));
+    await page.goto("/today");
+    // Drawn from the same builds as the line, so the page has them.
+    await expect(page.getByRole("heading", { name: "Pick up again" })).toBeVisible();
+  };
+  await today("2025-12-31T23:59:00");
+  await expect(page.getByRole("link", { name: /in the book/ })).toHaveCount(0);
+  await today("2026-01-01T00:01:00");
+  await expect(line).toBeVisible();
+  await today("2026-01-08T00:01:00");
+  await expect(page.getByRole("link", { name: /in the book/ })).toHaveCount(0);
+  await today("2026-01-07T23:59:00");
+  await line.click();
+  await expect(page).toHaveURL(/\/year\?year=2025$/);
+  await expect(page.getByRole("heading", { level: 1, name: "2025", exact: true })).toBeVisible();
+  // Nor a word of a year without a print that got a verdict.
+  await today("2025-01-05T12:00:00");
+  await expect(page.getByRole("link", { name: /in the book/ })).toHaveCount(0);
+});

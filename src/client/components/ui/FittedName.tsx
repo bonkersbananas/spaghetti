@@ -7,7 +7,7 @@ import type { CutNameProps } from "./CutName";
 const MARKS = 12;
 
 /** A `CutName` once a name on the screen didn't fit: measured, and measured again when its room changes. */
-export function FittedName({ children, className, draw, file, keep }: CutNameProps) {
+export function FittedName({ children, className, draw, file, two, keep }: CutNameProps) {
   const marked = !!draw;
   const name = drawnName(children, file);
   const box = useRef<HTMLSpanElement>(null);
@@ -20,20 +20,20 @@ export function FittedName({ children, className, draw, file, keep }: CutNamePro
       // An observer speaks at once too, of the width just measured: in a list of 40 spools that is half the work.
       if (width === element.clientWidth) return;
       width = element.clientWidth;
-      setCut(fitName(element, name, file ? 2 : 1, marked && !keep ? MARKS : 0, file, keep));
+      setCut(fitName(element, name, file || two ? 2 : 1, marked && !keep ? MARKS : 0, file, keep));
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => observer.disconnect();
-  }, [name, file, marked, keep]);
+  }, [name, file, two, marked, keep]);
   return (
     <span ref={box} title={cut === null ? undefined : children} className={cn("relative block min-w-0", className)}>
       <span
         aria-hidden={cut === null ? undefined : true}
         // For what measures the cuts (scripts/lib/cut-texts.ts).
         data-whole={cut === null ? undefined : children}
-        className={file ? "line-clamp-2 wrap-anywhere" : "block truncate"}
+        className={file ? "line-clamp-2 wrap-anywhere" : two ? "line-clamp-2 break-words" : "block truncate"}
       >
         {draw ? draw(cut ?? name) : (cut ?? name)}
       </span>

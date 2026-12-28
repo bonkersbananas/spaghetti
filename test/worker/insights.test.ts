@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import type { AttemptResponse, InsightsResponse, ItemResponse } from "../../src/shared/api.ts";
+import type { AttemptResponse, InsightsResponse, ItemResponse, JournalResponse } from "../../src/shared/api.ts";
 import type { AttemptSettings, Outcome } from "../../src/shared/attempts.ts";
 import { addUser, request, resetDb, signIn } from "./helpers.ts";
 
@@ -112,6 +112,49 @@ describe("GET /api/insights", () => {
     expect(await monthOf("tz=-60")).toBe(5);
     expect(await monthOf("tz=-120&zone=Mars%2FOlympus_Mons")).toBe(6);
     expect(await monthOf("zone=Mars%2FOlympus_Mons")).toBe(5);
+  });
+
+  it("counts as many of each outcome as the Journal then lists for that year, to the minute at both New Years", async () => {
+    const item = await build("Tugboat");
+    // Stockholm's clock (UTC+1 in winter): two prints outside 2026 by a minute, two inside it by one, some between.
+    const prints: Array<[string, Outcome]> = [
+      ["2025-12-31T23:59:00+01:00", "failed"],
+      ["2026-01-01T00:01:00+01:00", "failed"],
+      ["2026-07-01T00:30:00+02:00", "partial"],
+      ["2026-08-01T12:00:00+02:00", "success"],
+    ];
+    for (const [at, outcome] of prints) {
+      const response = await request(`/api/items/${item}/attempts`, {
+        method: "POST",
+        cookie,
+        json: { id: crypto.randomUUID(), outcome, settings: {}, printedAt: Date.parse(at) },
+      });
+      expect(response.status).toBe(201);
+    }
+    // Every print is in the past for the server; the end of the year is walked with the year before.
+    const midnight = (year: number) => Date.parse(`${year}-01-01T00:00:00+01:00`);
+    const counts: Record<number, Record<Outcome, number>> = {
+      2025: { success: 0, partial: 0, failed: 1 },
+      2026: { success: 1, partial: 1, failed: 1 },
+    };
+    for (const year of [2025, 2026]) {
+      const answer = await request(`/api/insights?year=${year}&zone=Europe%2FStockholm`, { cookie });
+      const { insights } = await answer.json<InsightsResponse>();
+      expect(insights.outcomes).toEqual(counts[year]);
+      for (const outcome of ["success", "partial", "failed"] as const) {
+        let listed = 0;
+        let cursor: string | null = "";
+        // A page at a time: the year holds on every page.
+        while (cursor !== null) {
+          const span = `from=${midnight(year)}&to=${midnight(year + 1) - 1}`;
+          const path = `/api/journal?outcome=${outcome}&${span}&limit=1${cursor && `&cursor=${cursor}`}`;
+          const page: JournalResponse = await (await request(path, { cookie })).json<JournalResponse>();
+          listed += page.entries.length;
+          cursor = page.next;
+        }
+        expect(listed, `${outcome} in ${year}`).toBe(insights.outcomes[outcome]);
+      }
+    }
   });
 
   it("refuses a year that makes no sense", async () => {

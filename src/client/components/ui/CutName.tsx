@@ -10,6 +10,8 @@ export interface CutNameProps {
   draw?: (part: string) => ReactNode;
   /** A file's name: two lines, may break after a "_", and keeps the file's own end ("… Plate 1.gcode.3mf"). */
   file?: boolean;
+  /** On up to two lines, under a picture with room for them. */
+  two?: boolean;
   /** The words at its end that always stay: what a filament is made of ("Sunflower yellow… PLA"). */
   keep?: string;
 }
@@ -37,9 +39,15 @@ export function CutName(props: CutNameProps) {
   const FittedName = fitted.use()?.FittedName;
   const ref = useCallback(watch, []);
   if (FittedName) return <FittedName {...props} />;
-  const { children, className, draw, file } = props;
+  const { children, className, draw, file, two } = props;
   return (
-    <span ref={ref} className={cn(file ? "line-clamp-2 wrap-anywhere" : "block min-w-0 truncate", className)}>
+    <span
+      ref={ref}
+      className={cn(
+        file ? "line-clamp-2 wrap-anywhere" : two ? "line-clamp-2 break-words" : "block min-w-0 truncate",
+        className,
+      )}
+    >
       {draw ? draw(children) : children}
     </span>
   );
