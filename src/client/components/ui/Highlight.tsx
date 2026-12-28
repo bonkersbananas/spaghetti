@@ -1,5 +1,6 @@
 import { highlight, joinMarks, type SearchTerm, type Segment } from "@shared/search";
 import { shortenLinks } from "@shared/search-links";
+import { keepUnits } from "@shared/typography";
 import { cn } from "@/lib/cn";
 
 interface HighlightProps {
@@ -34,11 +35,11 @@ export function Highlight({ text = "", terms = [], segments, className }: Highli
         return piece.match ? (
           // biome-ignore lint/suspicious/noArrayIndexKey: the pieces are a fixed split of this text.
           <mark key={index} className={markClass}>
-            {piece.text}
+            {keepUnits(piece.text)}
           </mark>
         ) : (
           // biome-ignore lint/suspicious/noArrayIndexKey: the pieces are a fixed split of this text.
-          <span key={index}>{piece.text}</span>
+          <span key={index}>{keepUnits(piece.text)}</span>
         );
       })}
     </span>

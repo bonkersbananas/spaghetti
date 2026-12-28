@@ -1,3 +1,4 @@
+import { keepUnits } from "@shared/typography";
 import { type ReactNode, useId } from "react";
 import { cn } from "@/lib/cn";
 import type { Icon } from "./icons";
@@ -88,7 +89,9 @@ export function AskLine({
   );
 }
 
-/** The one name in an `AskLine`'s question: the build it guesses, in `ink` semibold. */
+/** The one name in an `AskLine`'s question: the build it guesses, in `ink` semibold, its measurements whole. */
 export function AskName({ children }: { children: ReactNode }) {
-  return <span className="text-ink font-semibold">{children}</span>;
+  return (
+    <span className="text-ink font-semibold">{typeof children === "string" ? keepUnits(children) : children}</span>
+  );
 }

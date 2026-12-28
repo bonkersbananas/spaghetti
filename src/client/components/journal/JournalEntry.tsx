@@ -4,6 +4,7 @@ import { dateFormat } from "@shared/date-format";
 import { attemptPartsLabel } from "@shared/parts";
 import { isOffTheBed, offTheBedLabel } from "@shared/print-progress";
 import { fullTime } from "@shared/time";
+import { keepUnits } from "@shared/typography";
 import { Link } from "@tanstack/react-router";
 import { forwardRef, lazy, type ReactNode, Suspense, useState } from "react";
 import { OutcomeChip, outcomeIcons } from "@/components/builds/Outcome";
@@ -12,6 +13,7 @@ import { summarizeSettings } from "@/components/builds/settings";
 import { Avatar, ViaText } from "@/components/ui/Avatar";
 import { coverPhoto, PhotoCountBadge, SlicerPreviewBadge } from "@/components/ui/Card";
 import { Chip } from "@/components/ui/Chip";
+import { CutName } from "@/components/ui/CutName";
 import {
   BuildsIcon,
   CheckIcon,
@@ -413,13 +415,13 @@ const EventRow = forwardRef<HTMLAnchorElement, JournalEntryProps>(function Event
             <span
               key={name.titled ? "title" : "note"}
               className={cn(
-                "truncate",
-                finished ? "font-display text-title" : "text-body",
+                finished ? "font-display text-title break-words" : "text-body",
                 name.titled ? "text-ink font-semibold" : "text-ink-soft font-medium",
                 name.titled && untitled && "sg-arrive",
               )}
             >
-              {name.text}
+              {/* A finished print is the day's event: its name is whole, on as many lines as it takes. */}
+              {finished ? keepUnits(name.text) : <CutName>{name.text}</CutName>}
             </span>
           )
         }
@@ -517,9 +519,9 @@ const AttemptRow = forwardRef<HTMLAnchorElement, JournalEntryProps>(function Att
           </time>
         </MetaList>
         <span className="text-body flex min-w-0 items-baseline gap-2">
-          <span className={cn("truncate", name.titled ? "text-ink font-semibold" : "text-ink-soft font-medium")}>
+          <CutName className={name.titled ? "text-ink font-semibold" : "text-ink-soft font-medium"}>
             {name.text}
-          </span>
+          </CutName>
           <span className="text-small text-ink-faint font-medium whitespace-nowrap">attempt {index + 1}</span>
         </span>
       </span>

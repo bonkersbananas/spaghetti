@@ -7,6 +7,7 @@ import { m } from "motion/react";
 import type { Ref } from "react";
 import { Card, coverPhoto } from "@/components/ui/Card";
 import { Chip } from "@/components/ui/Chip";
+import { CutName } from "@/components/ui/CutName";
 import { BuildsIcon } from "@/components/ui/icons";
 import { MetaList } from "@/components/ui/MetaList";
 import { PhotoRow } from "@/components/ui/PhotoRow";
@@ -150,14 +151,9 @@ export function BuildRow({ item }: { item: ItemView }) {
         faded={item.stage === "shelved"}
       >
         <span className="min-w-0 flex-1">
-          <span
-            className={cn(
-              "text-body block truncate font-semibold",
-              item.stage === "shelved" ? "text-ink-soft" : "text-ink",
-            )}
-          >
+          <CutName className={cn("text-body font-semibold", item.stage === "shelved" ? "text-ink-soft" : "text-ink")}>
             {title}
-          </span>
+          </CutName>
           <span className="text-small text-ink-faint block truncate">
             {item.stage === "done" ? "Done" : "Shelved"} {inlineTime(ended)}
             {attempts > 0 && ` · ${attempts} ${attempts === 1 ? "attempt" : "attempts"}`}

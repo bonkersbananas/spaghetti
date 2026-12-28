@@ -8,6 +8,7 @@ import { ActionCard } from "@/components/ui/ActionCard";
 import { ChangeLine } from "@/components/ui/ChangeLine";
 import { Highlight } from "@/components/ui/Highlight";
 import { BuildsIcon } from "@/components/ui/icons";
+import { NameFacts } from "@/components/ui/NameFacts";
 import { useTagOptions } from "@/lib/tag-options";
 import { afterWords, attemptLink, NOTE_MAX, ResultRow, usePlateFallback } from "./Results";
 import { StartAgain } from "./StartAgain";
@@ -65,22 +66,14 @@ export const FixResult = forwardRef<HTMLAnchorElement, FixResultProps>(function 
             {relativeTime(attempt.printedAt)}
           </span>
         </span>
-        <span className="text-body text-ink line-clamp-2 min-w-0 font-semibold">
-          <Highlight text={title} terms={terms} />
-          <span className="text-small text-ink-faint hidden font-medium md:inline">
-            {" "}
-            <span className="whitespace-nowrap">· attempt {fix.number}</span>
-          </span>
-          {fix.partsLabel && (
-            <span className="text-small text-ink-faint font-medium">
-              {" "}
-              <span className="whitespace-nowrap">
-                <span className="hidden md:inline">· </span>
-                {fix.partsLabel}
-              </span>
-            </span>
-          )}
-        </span>
+        <NameFacts
+          name={<Highlight text={title} terms={terms} />}
+          className="text-body text-ink font-semibold"
+          // On a phone the number stands beside the time, above.
+          fromMd={`attempt ${fix.number}`}
+        >
+          {fix.partsLabel}
+        </NameFacts>
         <span className="text-small text-ink-faint">{afterWords(after, tags)}</span>
         {fix.changes.length > 0 ? (
           <ChangeLine

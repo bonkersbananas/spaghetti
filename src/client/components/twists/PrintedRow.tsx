@@ -2,6 +2,7 @@ import { isOffTheBed } from "@shared/print-progress";
 import { relativeTime } from "@shared/time";
 import { Link } from "@tanstack/react-router";
 import { OutcomeChip } from "@/components/builds/Outcome";
+import { CutName } from "@/components/ui/CutName";
 import { NoteFace } from "@/components/ui/NoteFace";
 import { Photo } from "@/components/ui/Photo";
 import type { ItemView } from "@/lib/items";
@@ -46,7 +47,7 @@ export function PrintedRow({ build, fallback }: { build: ItemView; fallback?: Ph
           </span>
         )}
         <span className="flex min-w-0 flex-1 flex-col gap-1">
-          <span className="text-body text-ink truncate font-semibold">{build.title?.trim() || "Untitled build"}</span>
+          <CutName className="text-body text-ink font-semibold">{build.title?.trim() || "Untitled build"}</CutName>
           <span className="flex items-center gap-2">
             {last ? <OutcomeChip outcome={last.outcome} offTheBed={isOffTheBed(last)} /> : null}
             <span className="text-small text-ink-faint">{last ? when : `Started ${when}`}</span>

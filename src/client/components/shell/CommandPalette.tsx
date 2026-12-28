@@ -14,6 +14,7 @@ import { OutcomeChip } from "@/components/builds/Outcome";
 import { summarizeSettings } from "@/components/builds/settings";
 import { afterWords, attemptLink, itemLink } from "@/components/search/Results";
 import { coverPhoto } from "@/components/ui/Card";
+import { CutName } from "@/components/ui/CutName";
 import { Highlight } from "@/components/ui/Highlight";
 import {
   BuildsIcon,
@@ -492,7 +493,7 @@ function recentEntry(item: RecentItem, navigate: Navigate, cached?: ItemView): E
     row: {
       id,
       label: item.title,
-      title: item.title,
+      title: <CutName>{item.title}</CutName>,
       subtitle: item.kind === "idea" ? "Idea" : "Build",
       photo: rowPicture(cached, item.photo),
       icon: item.kind === "idea" ? IdeasIcon : BuildsIcon,
@@ -501,6 +502,11 @@ function recentEntry(item: RecentItem, navigate: Navigate, cached?: ItemView): E
 }
 
 const stageWords = { idea: "Idea", building: "In progress", done: "Done", shelved: "Shelved" } as const;
+
+/** A build's or idea's name with what matched marked: one line, its telling end kept. */
+const markedName = (name: string, terms: ReturnType<typeof searchTerms>) => (
+  <CutName draw={(part) => <Highlight text={part} terms={terms} />}>{name}</CutName>
+);
 
 function itemEntry(
   hit: ItemHit,
@@ -525,7 +531,7 @@ function itemEntry(
     row: {
       id,
       label: name,
-      title: <Highlight text={name} terms={terms} />,
+      title: markedName(name, terms),
       subtitle,
       photo: rowPicture(cached, hit.photo),
       icon: isIdea ? IdeasIcon : BuildsIcon,
@@ -586,7 +592,7 @@ function attemptEntry(
     row: {
       id,
       label: `${name}, attempt ${hit.number}`,
-      title: <Highlight text={name} terms={terms} />,
+      title: markedName(name, terms),
       subtitle: (
         <Highlight
           text={[`Attempt ${hit.number} · ${relativeTime(hit.attempt.printedAt)}`, ...matched].join(" · ")}
@@ -617,7 +623,7 @@ function fixEntry(fix: FixHit, terms: ReturnType<typeof searchTerms>, navigate: 
     row: {
       id,
       label: `${name}, attempt ${fix.number}`,
-      title: <Highlight text={name} terms={terms} />,
+      title: markedName(name, terms),
       // What changed comes before when it came after: the row is one line, and the end is what gets cut.
       subtitle: (
         <Highlight

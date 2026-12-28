@@ -6,6 +6,7 @@
  *
  *   pnpm dev:seed                # http://127.0.0.1:5173, sign in as alex or sam
  *   pnpm dev:seed --port 5200
+ *   pnpm dev:seed --long         # with names as long as the real ones (scripts/seed/long-names.ts)
  *
  * Dates count back from today, so the app looks lived in. `pnpm screenshots`
  * uses the same seed on a fixed date.
@@ -22,7 +23,12 @@ if (!Number.isInteger(port) || port <= 0) {
 }
 
 console.log("Starting the dev server on a seeded throwaway database…");
-const app = await startSeededApp({ port, now: Date.now(), log: (message) => console.log(`  ${message}`) });
+const app = await startSeededApp({
+  port,
+  now: Date.now(),
+  long: args.includes("--long"),
+  log: (message) => console.log(`  ${message}`),
+});
 
 console.log(`\n✓ ${app.url}`);
 console.log(`  Sign in as ${SEED_USERS.map((user) => user.username).join(" or ")}, password ${SEED_PASSWORD}.`);

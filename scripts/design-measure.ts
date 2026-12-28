@@ -8,8 +8,12 @@
  *   pnpm design:measure ideas capture   # only these
  *   pnpm design:measure --width 390     # one width
  *   pnpm design:measure --part 1/4      # a quarter of the screens
- *   pnpm design:measure --lanes 3       # how many run side by side (default 3; each has its own server, data and browser, about 1.2 GB)
+ *   pnpm design:measure --gently        # one page at a time instead of two
+ *   pnpm design:measure --lanes 2       # how many run side by side (default 1; each has its own server, data and browser, about 1.2 GB, and
+ *                                       # keeps two processors busy: three of them, or one beside a build, stopped the sandbox twice)
  *   pnpm design:measure --keep DIR      # keep the seeded data in DIR, and use it when it is there
+ *   pnpm design:measure --cut           # what can't be read instead: cut, clipped, overlapping or alike texts and rows that scroll
+ *                                       # sideways (scripts/lib/cut-texts.ts), on names as long as the real ones, at 375, 390, 768 and 1440
  *   pnpm design:measure --built         # measure the build as it is (made with --minify false), without a new one
  *   pnpm design:measure --out FILE      # where the findings go as JSON (default screenshots/design-measure.json)
  *
@@ -23,6 +27,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { type Browser, type BrowserContext, chromium, type Page } from "@playwright/test";
 import { launchOptions } from "./lib/browser.ts";
+import { cutTexts } from "./lib/cut-texts.ts";
 import { lostRules, type Stray, strays } from "./lib/drawn-styles.ts";
 import { startFakeClaude } from "./lib/fake-claude.ts";
 import { SEED_USERS, startBuiltServer } from "./lib/local-app.ts";
@@ -39,6 +44,10 @@ interface Finding extends Stray {
 interface Batch {
   width: number;
   names: string[];
+  /** Look for what is cut (cut-texts.ts) rather than for what isn't in the design system. */
+  cut: boolean;
+  /** One page at a time. */
+  gently: boolean;
 }
 interface Answer {
   findings: Finding[];
@@ -53,9 +62,12 @@ async function main() {
   const option = (name: string) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : undefined);
   const values = new Set(["--width", "--part", "--lanes", "--out", "--keep"].map(option));
   const only = argv.filter((arg) => !arg.startsWith("--") && !values.has(arg));
-  const widths = option("--width") ? [Number(option("--width"))] : [390, 1440];
+  const cut = argv.includes("--cut");
+  const widths = option("--width") ? [Number(option("--width"))] : cut ? [375, 390, 768, 1440] : [390, 1440];
   const [part = 1, parts = 1] = (option("--part") ?? "1/1").split("/").map(Number);
-  const out = resolve(option("--out") ?? join(root, "screenshots/design-measure.json"));
+  const out = resolve(
+    option("--out") ?? join(root, cut ? "screenshots/cut-texts.json" : "screenshots/design-measure.json"),
+  );
   const all = shots.map((shot) => shot.name);
   const unknown = only.filter((name) => !all.includes(name));
   if (unknown.length) throw new Error(`No screen called ${unknown.join(", ")}. Screens: ${all.join(", ")}`);
@@ -73,9 +85,10 @@ async function main() {
     });
     if (built.status !== 0) process.exit(built.status ?? 1);
   }
-  if (!existsSync(join(base, "seed"))) {
-    const app = await startSeededApp({ port: 5300, built: true, now: SEED_NOW });
-    cpSync(app.stateDir, join(base, "seed"), { recursive: true });
+  const seed = join(base, cut ? "seed-long" : "seed");
+  if (!existsSync(seed)) {
+    const app = await startSeededApp({ port: 5300, built: true, now: SEED_NOW, long: cut });
+    cpSync(app.stateDir, seed, { recursive: true });
     app.stop();
   }
 
@@ -88,13 +101,15 @@ async function main() {
     return Array.from({ length: Math.ceil(here.length / 8) }, (_, i) => ({
       width,
       names: here.slice(i * 8, i * 8 + 8),
+      cut,
+      gently: argv.includes("--gently"),
     }));
   });
   mkdirSync(dirname(out), { recursive: true });
   const total = batches.length;
   const findings = new Map<string, Finding>();
   const failures: string[] = [];
-  const lanes = Math.min(Number(option("--lanes") ?? 3), total);
+  const lanes = Math.min(Number(option("--lanes") ?? 1), total);
   let answered = 0;
   // After every batch, so a run that is stopped keeps what it found.
   const write = (whole: boolean) => {
@@ -107,7 +122,7 @@ async function main() {
       Array.from({ length: lanes }, async (_, index) => {
         const state = join(base, `lane-${index}`);
         rmSync(state, { recursive: true, force: true });
-        cpSync(join(base, "seed"), state, { recursive: true });
+        cpSync(seed, state, { recursive: true });
         while (batches.length) {
           const child = fork(import.meta.filename, [String(index), state], { stdio: "inherit" });
           let batch: Batch | undefined;
@@ -154,12 +169,13 @@ function ended(child: ChildProcess) {
 
 function merge(into: Map<string, Finding>, found: Finding[]) {
   for (const finding of found) {
-    const key = [finding.kind, finding.value, finding.component].join("|");
+    // A cut is told apart by what is cut, not by how wide it was.
+    const key = [finding.kind, "hides" in finding ? finding.text : finding.value, finding.component].join("|");
     const known = into.get(key);
     if (!known) into.set(key, finding);
     else {
       known.count += finding.count;
-      known.where = [...new Set([...known.where, ...finding.where])].slice(0, 6);
+      known.where = [...new Set([...known.where, ...finding.where])].slice(0, 12);
     }
   }
 }
@@ -213,7 +229,7 @@ async function lane(index: number, stateDir: string) {
       const page = await context.newPage();
       page.setDefaultTimeout(last ? 10_000 : 5000);
       try {
-        merge(findings, await measure(page, shot, batch.width, last));
+        merge(findings, await measure(page, shot, batch, last));
         return true;
       } catch (error) {
         const why = (error instanceof Error ? error.message : String(error)).split("\n").slice(0, 2).join(" ");
@@ -239,7 +255,7 @@ async function lane(index: number, stateDir: string) {
       for (let name = queue.shift(); name; name = queue.shift())
         if (!(await visit(name, side, false))) again.push(name);
     };
-    await Promise.all([work(0), work(1)]);
+    await Promise.all(batch.gently ? [work(0)] : [work(0), work(1)]);
     for (const name of again) await visit(name, 0, true);
     process.send?.({ findings: [...findings.values()], failures } satisfies Answer);
   });
@@ -290,7 +306,7 @@ async function quietly(page: Page, path: string) {
   while ((open > 0 || performance.now() - last < 150) && performance.now() < until) await page.waitForTimeout(25);
 }
 
-async function measure(page: Page, shot: Shot, width: number, patient: boolean): Promise<Finding[]> {
+async function measure(page: Page, shot: Shot, { width, cut }: Batch, patient: boolean): Promise<Finding[]> {
   if (patient) await page.goto(shot.path, { waitUntil: "networkidle" });
   else await quietly(page, shot.path);
   if (shot.name.startsWith("offline")) await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
@@ -301,6 +317,8 @@ async function measure(page: Page, shot: Shot, width: number, patient: boolean):
   await page.waitForTimeout(250);
   // A colour on its way from one theme to the other is in neither.
   await page.addStyleTag({ content: "*, *::before, *::after { transition: none !important; }" });
+  if (cut)
+    return (await page.evaluate(cutTexts)).map((one) => ({ ...one, count: 1, where: [`${shot.name}-${width}`] }));
   const found: Finding[] = [];
   for (const theme of ["light", "dark"]) {
     await page.evaluate(async (value) => {
