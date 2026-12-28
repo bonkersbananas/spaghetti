@@ -23,7 +23,9 @@ export function nameEnd(name: string, file = false): [start: string, end: string
  * a "…" in the middle. A line with no room for a word and the end is cut at its end; null when not even its first word
  * fits.
  */
-export function cutName(name: string, fits: (text: string) => boolean, file = false): string | null {
+export function cutName(name: string, fits: (text: string) => boolean, file = false, keep = ""): string | null {
+  // Said by whoever draws it: these words stay, straight after what is left of the rest.
+  if (keep && name.endsWith(keep)) return cutBefore(name.slice(0, -keep.length), `… ${keep}`, fits);
   const [start, end] = nameEnd(name, file);
   const middle = end && cutBefore(start, ` … ${end.replace(/^[_\s\u200b]+/, "")}`, fits);
   return middle || cutBefore(name, "…", fits);

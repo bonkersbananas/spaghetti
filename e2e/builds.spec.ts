@@ -603,3 +603,31 @@ test("a build opened from a list that is a moment old still shows the attempt ad
   await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("Late hinge");
   await expect(page.getByText("Attempt 1").first()).toBeVisible();
 });
+
+test("on a tablet held upright a build's main action, or its print's question, is on the first screen", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "A tablet's width");
+  await signIn(page);
+  await page.setViewportSize({ width: 768, height: 1024 });
+  const headers = { Origin: new URL(page.url()).origin };
+  const id = crypto.randomUUID();
+  await page.request.post("/api/items", { headers, data: { id, title: "Tablet hook", stage: "building" } });
+  await page.request.post(`/api/items/${id}/attempts`, {
+    headers,
+    data: { id: crypto.randomUUID(), outcome: "partial", note: "Close." },
+  });
+  await page.goto(`/builds/${id}`);
+  await expect(page.getByRole("button", { name: "Log attempt" }).first()).toBeInViewport({ ratio: 1 });
+
+  await page.request.post(`/api/items/${id}/attempts`, {
+    headers,
+    data: { id: crypto.randomUUID(), outcome: null, settings: { estimatedMinutes: 90 } },
+  });
+  await page.reload();
+  const ask = page.getByRole("button", { name: "How did it go?" }).and(page.locator("main button"));
+  await expect(ask.first()).toBeInViewport({ ratio: 1 });
+  await ask.first().click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+});

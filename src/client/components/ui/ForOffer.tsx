@@ -9,7 +9,7 @@ interface ForOfferProps {
   onName: (name: string) => void;
   /** Someone else: the page opens its empty `ForField` with the focus in it. */
   onAsk: () => void;
-  /** On phones say only the first name ("For Sam"), so a row of chips stays on one line; taking it still names them in full. */
+  /** Below lg say only the first name ("For Sam"), so a row of chips stays on one line; taking it still names them in full. */
   firstNameOnPhones?: boolean;
   /** Onto the offer's ring, such as `max-md:h-7` to match quiet chips beside it. */
   className?: string;
@@ -39,7 +39,7 @@ export function ForOffer({ name, onName, onAsk, firstNameOnPhones = false, class
       {/* One inline run, so the button's gap never opens between the first name and the rest; a long name gives way. */}
       <span className="min-w-0 truncate">
         For {rest ? name.slice(0, space) : name}
-        {rest && <span className="max-md:hidden">{rest}</span>}
+        {rest && <span className="max-lg:hidden">{rest}</span>}
       </span>
     </OfferChip>
   );

@@ -10,6 +10,7 @@ import { Avatar, ViaText } from "@/components/ui/Avatar";
 import { Button, IconButton } from "@/components/ui/Button";
 import { UnreadBadge } from "@/components/ui/Card";
 import { CoverPicture } from "@/components/ui/CoverPicture";
+import { CutName } from "@/components/ui/CutName";
 import { BuildsIcon, CameraIcon } from "@/components/ui/icons";
 import { MetaList } from "@/components/ui/MetaList";
 import { PrintProgress } from "@/components/ui/PrintProgress";
@@ -79,13 +80,22 @@ function FilamentGlance({ filaments }: { filaments: NonNullable<AttemptView["set
   const [first, ...rest] = filaments;
   if (!first) return null;
   const name = (filament: typeof first) => [filament.colorName, filament.type].filter(Boolean).join(" ") || "Filament";
+  const more = rest.length > 0 ? ` +${rest.length}` : "";
   return (
     <span className="tabular flex min-w-0 items-center gap-1.5 font-medium" title={filaments.map(name).join(", ")}>
       {first.colorHex && <Swatch color={first.colorHex} />}
-      {/* The colour's name gives way, never what it is made of. */}
-      {first.colorName && <span className="min-w-0 truncate">{first.colorName}</span>}
-      {(first.type || !first.colorName) && <span className="shrink-0">{first.type || "Filament"}</span>}
-      {rest.length > 0 && <span className="text-ink-faint shrink-0 font-normal">+{rest.length}</span>}
+      {/* The colour's name gives way, never what it is made of or how many more there are. */}
+      <CutName
+        keep={first.colorName ? (first.type ?? "") + more : undefined}
+        draw={(words) => (
+          <>
+            {more && words.endsWith(more) ? words.slice(0, -more.length) : words}
+            {more && words.endsWith(more) && <span className="text-ink-faint font-normal">{more}</span>}
+          </>
+        )}
+      >
+        {name(first) + more}
+      </CutName>
     </span>
   );
 }

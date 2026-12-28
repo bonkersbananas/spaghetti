@@ -103,7 +103,7 @@ import { useStickyColumn } from "@/lib/sticky-column";
 import { useTagOptions } from "@/lib/tag-options";
 import { twistFromBuild, useTwists } from "@/lib/twists";
 import { useItemFilePicker } from "@/lib/use-item-file-picker";
-import { useAfterPaint, useIsDesktop } from "@/lib/use-media-query";
+import { useAfterPaint, useIsDesktop, useIsWide } from "@/lib/use-media-query";
 import { useWarmSoon } from "@/lib/warm-soon";
 import { useWho } from "@/lib/who";
 
@@ -199,6 +199,10 @@ function Build({ item }: { item: ItemView }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const isDesktop = useIsDesktop();
+  // Two columns, from lg. Below it the page has one, in the phone's order; a tablet has no bar under it, so the main
+  // action stands in the top bar and the question of a print on the bed under the title.
+  const isWide = useIsWide();
+  const isTablet = isDesktop && !isWide;
   const readOnly = useReadOnly(item.pending);
   const { new: isNew, attempt: linkedAttempt, finish: finishParam } = Route.useSearch();
   // The page was opened to answer one print ("How did it go?" or an outcome on its card), as it arrived.
@@ -336,8 +340,9 @@ function Build({ item }: { item: ItemView }) {
     bodyShown && !isDesktop && !!offTheBedWaiting,
     true,
   );
-  // The phone's "How did it go?" opens the answer sheet that walks the prints waiting (decision 0086); the rest of the page keeps its own.
+  // The one-column page's "How did it go?" opens the answer sheet that walks the prints waiting (decision 0086); the rest of the page keeps its own.
   const answerHere = useAnswerHere();
+  const answerPrint = printing && (() => answerHere((offTheBedWaiting ?? printing).id, null, item.id));
   const [selected, setSelected] = useState<string | null>(linkedAttempt ?? null);
   // The earlier attempts are compact rows; these were opened in place into cards (kept for this tab, so a reload or a
   // trip to another page and back finds them as they were left).
@@ -691,9 +696,9 @@ function Build({ item }: { item: ItemView }) {
             Shelve
           </Button>
           {/* On a phone the bar under the page already leads with it. */}
-          {(isDesktop || !finishNext) && (
+          {(isWide || !finishNext) && (
             <Button
-              variant={isDesktop ? (finishNext ? "primary" : "secondary") : "quiet"}
+              variant={isWide ? (finishNext ? "primary" : "secondary") : "quiet"}
               icon={FinishIcon}
               disabled={readOnly}
               onClick={() => finishBuild(queryClient, item)}
@@ -740,7 +745,7 @@ function Build({ item }: { item: ItemView }) {
         <h1 className="sr-only">{title.trim() || "Untitled build"}</h1>
         <DetailBar back={back} title={title.trim() || "Untitled build"} hideBackOnPhone={deleting}>
           {!deleting && <SaveStatus state={saveState} className="mr-2" />}
-          {deleting || endsBuild ? null : isDesktop ? (
+          {deleting || endsBuild ? null : isWide || (isTablet && !active) ? (
             <span className="mr-2 flex items-center gap-2">{stageActions}</span>
           ) : (
             active && (
@@ -751,6 +756,17 @@ function Build({ item }: { item: ItemView }) {
                 onClick={() => shelveBuild(queryClient, item)}
               />
             )
+          )}
+          {isTablet && !deleting && active && !printing && (
+            <Button
+              variant="primary"
+              icon={finishNext ? FinishIcon : PlusIcon}
+              disabled={finishNext && readOnly}
+              onClick={finishNext ? () => finishBuild(queryClient, item) : primary}
+              className="mx-1"
+            >
+              {finishNext ? "Finish build" : "Log attempt"}
+            </Button>
           )}
           {!deleting && closeMenu}
           {!deleting && <ShareLinkButton kind="item" id={item.id} title={title.trim()} what="build" />}
@@ -869,7 +885,17 @@ function Build({ item }: { item: ItemView }) {
                 {/* No photo and no plate picture: on a phone one slim line here, not two tiles above the title. */}
                 {gallery.length === 0 && !plate && <AddFirstPhotos itemId={item.id} row />}
                 {/* What worked leads on a phone; when nothing has, the build's own note stays first (below). */}
-                {!isDesktop && worked && answer}
+                {!isWide && worked && answer}
+                {isTablet && printing && (
+                  <div className="flex flex-wrap items-center gap-3">
+                    <Button variant="primary" onClick={answerPrint}>
+                      How did it go?
+                    </Button>
+                    {underReprint && offTheBedWaiting && (
+                      <span className="text-small text-ink-soft">Attempt {offTheBedWaiting.number} · off the bed</span>
+                    )}
+                  </div>
+                )}
                 <NoteField
                   value={note}
                   onChange={setNote}
@@ -915,7 +941,7 @@ function Build({ item }: { item: ItemView }) {
                     )}
                   </div>
                 )}
-                {!isDesktop && !worked && answer}
+                {!isWide && !worked && answer}
               </div>
 
               {restShown && (
@@ -934,7 +960,7 @@ function Build({ item }: { item: ItemView }) {
                   itemId={item.id}
                   files={item.files}
                   readOnly={readOnly || item.pending}
-                  folded={!isDesktop}
+                  folded={!isWide}
                   onAdd={filePicker.open}
                 />
               )}
@@ -950,7 +976,7 @@ function Build({ item }: { item: ItemView }) {
                 />
               )}
 
-              {isDesktop && answer}
+              {isWide && answer}
             </div>
 
             {/* The story: every attempt, newest first. */}
@@ -968,7 +994,7 @@ function Build({ item }: { item: ItemView }) {
                     !printing && (
                       <Button
                         // One red button at a time: while the page asks "Back to Ideas?", that answer has it.
-                        variant={finishNext || deleting ? "secondary" : "primary"}
+                        variant={finishNext || deleting || isTablet ? "secondary" : "primary"}
                         icon={PlusIcon}
                         shortcut={shortcutCaps("buildLog")}
                         onClick={primary}
@@ -1059,7 +1085,7 @@ function Build({ item }: { item: ItemView }) {
                                     openSheet(attempt.id);
                                   }}
                                   onFinish={(outcome) => openSheet(attempt.id, outcome)}
-                                  askOnCard={isDesktop}
+                                  askOnCard={isWide}
                                   askQuietly={deleting}
                                   askShortcut={shortcutCaps("buildLog")}
                                   onCompare={onCompare}
@@ -1150,8 +1176,8 @@ function Build({ item }: { item: ItemView }) {
                 {!item.pending && afterPaint && (
                   <CommentThread itemId={item.id} writeAsk={writeAsk} readOnly={readOnly} />
                 )}
-                {/* On a phone the closing actions stay the last thing on the page, quiet beside the primary action bar. */}
-                {!isDesktop && active && !printing && (
+                {/* In one column the closing actions stay the last thing on the page, quiet beside the primary action. */}
+                {!isWide && active && !printing && (
                   <div className="-mt-6 flex items-center justify-center gap-3 md:-mt-8">{stageActions}</div>
                 )}
               </div>
@@ -1196,7 +1222,7 @@ function Build({ item }: { item: ItemView }) {
                   icon={printing ? undefined : PlusIcon}
                   fullWidth={!underReprint}
                   className={underReprint ? "min-w-0 flex-1 px-4" : undefined}
-                  onClick={printing ? () => answerHere((offTheBedWaiting ?? printing).id, null, item.id) : primary}
+                  onClick={answerPrint || primary}
                 >
                   {printing ? "How did it go?" : "Log attempt"}
                 </Button>

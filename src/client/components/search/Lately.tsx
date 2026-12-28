@@ -35,7 +35,7 @@ export default function Lately() {
   if (!recent.length) return null;
   return (
     <Section id="search-lately" title="Lately" size="overline">
-      <ul className="no-scrollbar relative -mx-5 -my-2 flex snap-x snap-proximity scroll-px-5 gap-3 overflow-x-auto overscroll-x-contain px-5 py-2 md:mx-0 md:gap-5 md:overflow-visible md:px-0 md:max-lg:[&>:nth-child(n+3)]:hidden lg:[&>:nth-child(n+4)]:hidden">
+      <ul className="no-scrollbar relative -mx-5 -my-2 flex snap-x snap-proximity scroll-px-5 gap-3 overflow-x-auto overscroll-x-contain px-5 py-2 md:-mx-10 md:scroll-px-10 md:gap-5 md:px-10 lg:mx-0 lg:overflow-visible lg:px-0 lg:[&>:nth-child(n+4)]:hidden">
         <Reflow>
           {recent.map((build) => (
             <LatelyTile key={build.id} build={build} />

@@ -17,7 +17,7 @@ import { type ItemView, useBuilds, useIdeas } from "@/lib/items";
 import { sessionQuery } from "@/lib/queries";
 import { useKeepEditing } from "@/lib/read-only";
 import { setUpNext } from "@/lib/up-next";
-import { useIsDesktop } from "@/lib/use-media-query";
+import { useIsWide } from "@/lib/use-media-query";
 import { useWarmSoon } from "@/lib/warm-soon";
 import { toggleWishlist, useWishlistIds } from "@/lib/wishlist";
 
@@ -48,16 +48,20 @@ export function IdeaTitleChips({ item, forWhom, setForWhom, readOnly }: IdeaTitl
   // "+ Tag" opens its field at once: its code comes before the tap, not with it (a pointer-enter is no warning on a phone).
   useWarmSoon(loadTagField);
   const tags = item.tags ?? [];
-  const isDesktop = useIsDesktop();
+  // A tablet, beside the sidebar, has a phone's room: its lines are the phone's.
+  const isWide = useIsWide();
   // Suggested tags (decision 0101): dashed offers after the tags, on the tags' line only, so taking one turns it into
   // the tag where it stood and nothing else on the page moves.
   const offered = useWithPutAway(item);
   const { items: ideas } = useIdeas();
   const { items: builds } = useBuilds();
-  const addButton = () =>
+  // A quiet one's words line up with the title where it starts a line; a dashed or filled chip's edge does.
+  const quiet = (selected: boolean) => (selected ? undefined : "md:-ml-2.5");
+  const addButton = (className = "md:-ml-2.5") =>
     !locked &&
     !tagging && (
       <TagButton
+        className={className}
         onPointerEnter={loadTagField}
         onFocus={loadTagField}
         onClick={() => {
@@ -127,18 +131,23 @@ export function IdeaTitleChips({ item, forWhom, setForWhom, readOnly }: IdeaTitl
       {early && (
         <div className="flex flex-wrap items-center gap-2">
           {early}
-          {!isDesktop && addButton()}
+          {!isWide && addButton("")}
           {late}
         </div>
       )}
-      {/* Pulled left so the quiet toggles' words line up with the title; the row runs to the screen's edge on phones.
+      {/* On a phone pulled left as a whole, so the quiet toggles' words line up with the title (from md each quiet one is,
+        as the row wraps there); the row runs to the screen's edge on phones.
         There the row (a scroller, which clips) is as tall as the chips' 44 px tap areas, its padding cancelled by margins. */}
-      <div className="-ml-2.5">
-        <ChipRow label="About this idea" className="items-center max-md:-my-2 max-md:py-2 md:gap-1 md:py-0">
+      <div className="max-md:-ml-2.5">
+        <ChipRow
+          label="About this idea"
+          className="items-center max-md:-my-2 max-md:py-2 md:gap-1 md:gap-x-3.5 md:py-0"
+        >
           {!item.archivedAt && (
             <ToggleChip
               selected={item.upNext !== null}
               appearance="quiet"
+              className={quiet(item.upNext !== null)}
               tone="semolina"
               icon={UpNextIcon}
               disabled={locked}
@@ -151,6 +160,7 @@ export function IdeaTitleChips({ item, forWhom, setForWhom, readOnly }: IdeaTitl
             <ToggleChip
               selected={wished}
               appearance="quiet"
+              className={quiet(wished)}
               tone="semolina"
               icon={WishIcon}
               disabled={locked || !user}
@@ -171,15 +181,15 @@ export function IdeaTitleChips({ item, forWhom, setForWhom, readOnly }: IdeaTitl
           )}
           {/* No tags yet: "+ Tag" ends the row on a laptop; a phone has no room left for it there (its own line below). */}
           {/* On a laptop "+ Tag" always ends the row; a phone has no room left for it there. */}
-          {isDesktop && addButton()}
-          {isDesktop && !early && late}
+          {isWide && addButton()}
+          {isWide && !early && late}
         </ChipRow>
       </div>
       {/* A phone with no tags' line: "+ Tag" on a quiet line of its own, clear of the row above (their 44 px taps never
         overlap). */}
-      {!early && !isDesktop && (!locked || late) && (
-        <div className="-ml-2.5 flex flex-wrap items-center gap-2 pt-2">
-          {addButton()}
+      {!early && !isWide && (!locked || late) && (
+        <div className="flex flex-wrap items-center gap-2 pt-2">
+          {addButton("-ml-2.5")}
           {late}
         </div>
       )}

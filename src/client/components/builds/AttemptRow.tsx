@@ -140,7 +140,7 @@ export const AttemptRow = forwardRef<HTMLLIElement, AttemptRowProps>(function At
                 <OutcomeChip outcome={attempt.outcome} />
                 {/* It opens: the caret the card's name has, pointing down. Where a small phone has no room for it, it
                   wraps out of sight ("Spaghetti Attempt 12" at 360). */}
-                <h3 className="text-body text-ink flex h-6 min-w-0 flex-wrap items-center gap-x-1 overflow-hidden font-sans font-semibold whitespace-nowrap md:gap-x-1.5">
+                <h3 className="text-body text-ink flex h-6 min-w-0 flex-wrap items-center gap-x-1 overflow-hidden font-sans font-semibold whitespace-nowrap md:shrink-0 md:gap-x-1.5">
                   Attempt {attempt.number}
                   <span className="flex h-6 items-center">
                     <ExpandIcon size={16} aria-hidden className="text-ink-faint" />
