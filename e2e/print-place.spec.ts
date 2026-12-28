@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 import { SEED_USERS } from "../scripts/lib/local-app.ts";
 import { middayZone } from "./clock.ts";
@@ -750,4 +751,81 @@ test("an identical reprint joins the build that still asks, which stays one ques
       .poll(() => homeOf(page, attemptId, [idea, first.ownId]))
       .toEqual({ itemId: first.ownId, asking: attemptId === first.attemptId });
   }
+});
+
+test("the same file printed again and again is one card in the Journal, each print a tap away, and one answer in Search", {
+  tag: "@phone",
+}, async ({ page }) => {
+  const prints = [];
+  for (let n = 0; n < 4; n++) prints.push(await bridgeFiles(page, "Paper_lantern_2027x"));
+  const [first] = prints;
+  if (!first) throw new Error("Four prints");
+  for (const { attemptId } of prints)
+    await page.request.patch(`/api/attempts/${attemptId}`, {
+      headers: { Origin: origin(page) },
+      data: { outcome: "success" },
+    });
+  // One more with something to say keeps a card of its own.
+  const noted = await bridgeFiles(page, "Paper_lantern_2027x");
+  await page.request.patch(`/api/attempts/${noted.attemptId}`, {
+    headers: { Origin: origin(page) },
+    data: { outcome: "success", note: "Turned it off early" },
+  });
+  // And one somebody photographed.
+  const photographed = await bridgeFiles(page, "Paper_lantern_2027x");
+  await page.request.patch(`/api/attempts/${photographed.attemptId}`, {
+    headers: { Origin: origin(page) },
+    data: { outcome: "success" },
+  });
+  const picture = { name: "lantern.jpg", mimeType: "image/jpeg", buffer: readFileSync("e2e/fixtures/tugboat.jpg") };
+  const sent = await page.request.put(`/api/items/${photographed.itemId}/photos/${crypto.randomUUID()}`, {
+    headers: { Origin: origin(page) },
+    multipart: {
+      width: "1600",
+      height: "1200",
+      color: "#aabbcc",
+      attemptId: photographed.attemptId,
+      large: picture,
+      thumb: picture,
+    },
+  });
+  expect(sent.ok()).toBe(true);
+
+  await page.goto("/journal");
+  await expect(page.getByText(/^And 3 more (today|that day), the same print$/)).toBeVisible();
+  await expect(page.getByText("Turned it off early")).toBeVisible();
+  await page.getByRole("link", { name: /^Attempt 1, / }).click();
+  await expect(page).toHaveURL(new RegExp(`/builds/${first.ownId}\\?attempt=${first.attemptId}`));
+
+  await page.goto("/search?q=lantern");
+  const worked = page.getByRole("region", { name: "What worked" });
+  await expect(worked.getByRole("listitem")).toHaveCount(3);
+  await expect(worked.getByText(/4 prints alike · last /)).toBeVisible();
+  await worked.getByRole("button", { name: "Show all 6" }).click();
+  await expect(worked.getByRole("listitem")).toHaveCount(6);
+});
+
+test("prints alike in Search are said by the newest one, though an older one's name matches better", async ({
+  page,
+}) => {
+  const first = await bridgeFiles(page, "Paper_lantern_2028x");
+  const copy = await bridgeFiles(page, "Paper_lantern_2028x(2)");
+  expect(copy.itemId).toBe(first.itemId);
+  for (const { attemptId } of [first, copy])
+    await page.request.patch(`/api/attempts/${attemptId}`, {
+      headers: { Origin: origin(page) },
+      data: { outcome: "success" },
+    });
+  const { attempts } = await (await page.request.get("/api/search?q=lantern")).json();
+  expect(attempts.map((hit: { attempt: { id: string } }) => hit.attempt.id)).toEqual([first.attemptId, copy.attemptId]);
+
+  await page.goto("/search?q=lantern");
+  const worked = page.getByRole("region", { name: "What worked" });
+  await expect(worked.getByText(/2 prints alike · last /)).toBeVisible();
+  await expect(worked.getByRole("listitem")).toHaveCount(1);
+  await expect(worked.locator(`a[href*="${copy.attemptId}"]`).first()).toBeVisible();
+  // Opened, the first row it brings in takes the focus: here the older print, above the one that was in view.
+  await worked.getByRole("button", { name: "Show all 2" }).click();
+  await expect(worked.getByRole("listitem")).toHaveCount(2);
+  await expect(worked.locator(`a[href*="${first.attemptId}"]`).first()).toBeFocused();
 });
