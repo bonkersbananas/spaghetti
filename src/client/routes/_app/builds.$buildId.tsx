@@ -1433,7 +1433,8 @@ function RecipeLinesComing() {
     <div className="flex h-full flex-col-reverse gap-1 overflow-hidden" aria-hidden>
       {["w-32", "w-3/5", "w-1/2", "w-28"].map((width) => (
         <span key={width} className="flex h-8 shrink-0 items-center">
-          <Skeleton className={cn("h-4", width)} />
+          {/* A deeper green than the card: the well a Skeleton is drawn in reads pink here. */}
+          <span className={cn("bg-basil/12 h-4 rounded-sm", width)} />
         </span>
       ))}
     </div>
