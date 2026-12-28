@@ -3,6 +3,7 @@ import { outcomeLabel, type TagKind, tagLabel } from "@shared/attempts";
 import { itemName, noteAfterName } from "@shared/item-name";
 import { displayName } from "@shared/people";
 import { isOffTheBed } from "@shared/print-progress";
+import { runWords } from "@shared/same-print";
 import { excerpt, highlight, printNameMatch, type SearchTerm, snippetSegments, tagMatch } from "@shared/search";
 import { inlineTime, relativeTime } from "@shared/time";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -180,6 +181,8 @@ interface AttemptResultProps {
   onOpen: () => void;
   /** A button of its own ("Start again"), inside the result's card on its last line. */
   action?: ReactNode;
+  /** The numbers of the identical prints this one stands for, its own among them (shared/same-print.ts). */
+  alike?: readonly number[];
 }
 
 /**
@@ -224,7 +227,7 @@ function TagLine({ tags, terms }: { tags: readonly string[]; terms: readonly Sea
 
 /** An attempt found: how it went, the note, the tags and filaments that matched. */
 export const AttemptResult = forwardRef<HTMLAnchorElement, AttemptResultProps>(function AttemptResult(
-  { hit, terms, selected, onHover, onOpen, action },
+  { hit, terms, selected, onHover, onOpen, action, alike },
   ref,
 ) {
   const failureOptions = useTagOptions("failure");
@@ -284,8 +287,8 @@ export const AttemptResult = forwardRef<HTMLAnchorElement, AttemptResultProps>(f
           {" "}
           <span className="whitespace-nowrap">
             <span className={cn(!!action && "max-md:hidden")}>· </span>
-            attempt {hit.number}
-            {action && ` · ${relativeTime(attempt.printedAt)}`}
+            {runWords(alike ?? [hit.number])}
+            {action && ` · ${alike ? `last ${inlineTime(attempt.printedAt)}` : relativeTime(attempt.printedAt)}`}
           </span>
         </span>
         {hit.partsLabel && (

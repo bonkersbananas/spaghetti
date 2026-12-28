@@ -1,6 +1,7 @@
 import type { AttemptHit, FixHit, ItemHit, Recipe, Spool, Twist } from "@shared/api";
 import { tagLabel } from "@shared/attempts";
 import { isFailure } from "@shared/fixes";
+import { foldSame, samePrintKey } from "@shared/same-print";
 import { searchTerms } from "@shared/search";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, type LinkProps, useNavigate } from "@tanstack/react-router";
@@ -60,17 +61,21 @@ const DEBOUNCE_MS = 140;
 type Result =
   | { kind: "fix"; hit: FixHit; link: LinkProps }
   | { kind: "item"; hit: ItemHit; link: LinkProps }
-  | { kind: "attempt"; hit: AttemptHit; link: LinkProps }
+  | { kind: "attempt"; hit: AttemptHit; link: LinkProps; alike?: number[] }
   | { kind: "recipe"; hit: Recipe }
   | { kind: "twist"; hit: Twist; link: LinkProps }
   | { kind: "spool"; hit: Spool; link: LinkProps };
 
-/** A group of results under its caption. `total` is how many there are when only some are shown. */
+/**
+ * A group of results under its caption. `total` is how many there are when only some are shown; `opened` is the rows
+ * "Show all" gives, where the ones shown aren't simply the first of them.
+ */
 interface Group {
   label: string;
   tone?: "basil";
   rows: Result[];
   total?: number;
+  opened?: Result[];
 }
 
 /** Failures shown under what fixed them before "Show all". */
@@ -179,6 +184,17 @@ function Search() {
     };
     // Words of a material, setting, tag, outcome or a question: the prints answer first (what worked, or what went
     // wrong), and recipes, twists and the rest follow as quiet rows. Any other word is a name: that build or idea leads.
+    // Identical prints of one build are one answer until "Show all".
+    const once = (rows: typeof attempts) =>
+      foldSame(rows, ({ hit }) =>
+        samePrintKey(hit.attempt, { name: hit.printName ?? null, plate: hit.printPlate }, !!hit.photographed),
+      ).map(({ head, same }) => {
+        if (!same.length) return head;
+        // Rows come best match first: the newest print of the run stands for it, in the best match's place.
+        const run = [head, ...same];
+        const newest = run.reduce((a, b) => (b.hit.attempt.printedAt > a.hit.attempt.printedAt ? b : a));
+        return { ...newest, alike: run.map((one) => one.hit.number) };
+      });
     const named = !(
       filters.outcome ||
       filters.tag ||
@@ -205,8 +221,9 @@ function Search() {
       {
         label: "What worked",
         tone: "basil",
-        rows: allWorked ? workedRows : workedRows.slice(0, ATTEMPTS_FOLDED),
+        rows: allWorked ? workedRows : once(workedRows).slice(0, ATTEMPTS_FOLDED),
         total: workedRows.length,
+        opened: workedRows,
       },
       { label: "Recipes", rows: shown.recipes.map((hit) => ({ kind: "recipe" as const, hit })) },
       {
@@ -350,6 +367,7 @@ function Search() {
         ) : result.kind === "attempt" ? (
           <AttemptResult
             hit={result.hit}
+            alike={result.alike}
             {...common}
             action={
               didWork(result) && (
@@ -513,7 +531,7 @@ function Search() {
                   )}
                 >
                   {groups.map(
-                    ({ label, tone, rows, total: all = rows.length }) =>
+                    ({ label, tone, rows, total: all = rows.length, opened: after }) =>
                       rows.length > 0 && (
                         <section key={label} aria-label={label}>
                           <Overline as="h2" count={all} tone={tone ?? "faint"} className="mb-2 block">
@@ -525,7 +543,8 @@ function Search() {
                               label={`Show all ${all}`}
                               onOpen={() => {
                                 // The button goes: the first row it brings in takes the focus, so the keyboard keeps its place.
-                                const next = list.indexOf(rows[rows.length - 1] as Result) + 1;
+                                const added = after?.findIndex((one) => !rows.some((shown) => shown.hit === one.hit));
+                                const next = list.indexOf(rows[0] as Result) + (added ?? rows.length);
                                 if (label !== "Times it happened") {
                                   setAllItemsFor((now) => ({
                                     key: searchKey,
