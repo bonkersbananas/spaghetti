@@ -89,6 +89,14 @@ export function ButtonSection() {
             Disabled
           </Button>
         </div>
+        <div className="flex flex-col items-start gap-2">
+          <Label>`wrap`: long words take a second line in a narrow column, 44 px or more on a phone</Label>
+          <div className="w-40">
+            <Button variant="quiet" size="sm" icon={Icons.UndoIcon} wrap>
+              Back to the usual settings
+            </Button>
+          </div>
+        </div>
         <div className="flex flex-wrap items-center gap-3">
           <IconButton icon={Icons.CloseIcon} label="Close" />
           <IconButton icon={Icons.CameraIcon} label="Take photo" variant="secondary" />

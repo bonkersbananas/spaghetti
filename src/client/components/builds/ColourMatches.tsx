@@ -5,6 +5,7 @@ import type { SliceColour } from "@shared/slicing/types.ts";
 import { nearestColorName, type SpoolLike, slotPlace } from "@shared/spools";
 import { AnimatePresence, m } from "motion/react";
 import { Fragment, useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/Button";
 import { type ChoiceTile, ChoiceTiles } from "@/components/ui/ChoiceTiles";
 import { Disclosure } from "@/components/ui/Disclosure";
 import { ArrowRightIcon, ExpandIcon, PaletteIcon, UndoIcon } from "@/components/ui/icons";
@@ -368,18 +369,14 @@ function Picker({
                 ? "a stand-in to try, not in the Pantry"
                 : "a stand-in in the model's colour, not in the Pantry yet"
               : `${spool?.slot ? `loaded ${slotPlace(spool.slot)}` : "on the shelf"}${colour.chosen ? "" : " · the nearest in the Pantry"}`}
-            {colour.chosen && (
-              <button
-                type="button"
-                className="text-ink-soft focus-ring mt-1 flex items-center gap-1 rounded-md font-medium underline"
-                onClick={onBack}
-              >
-                <UndoIcon size={14} aria-hidden /> Back to the nearest spool
-              </button>
-            )}
           </>
         }
       />
+      {colour.chosen && (
+        <Button variant="quiet" size="sm" icon={UndoIcon} wrap onClick={onBack} className="-my-1 -ml-3 self-start">
+          Back to the nearest spool
+        </Button>
+      )}
       {palette && (
         <StandInPalette
           value={custom ? filament.colorHex : undefined}

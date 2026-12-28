@@ -47,6 +47,8 @@ export interface ButtonProps extends ComponentPropsWithRef<"button"> {
   shortcut?: string[];
   loading?: boolean;
   fullWidth?: boolean;
+  /** Long words may take a second line where the column is narrow: the button grows with them, 44 px or more on a phone. */
+  wrap?: boolean;
   children?: ReactNode;
 }
 
@@ -58,6 +60,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
     shortcut,
     loading = false,
     fullWidth = false,
+    wrap = false,
     className,
     children,
     disabled,
@@ -74,9 +77,11 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       aria-busy={loading || undefined}
       aria-disabled={loading || undefined}
       className={cn(
-        "pressable focus-ring inline-flex shrink-0 items-center justify-center whitespace-nowrap select-none disabled:cursor-not-allowed aria-busy:pointer-events-none",
+        "pressable focus-ring inline-flex items-center justify-center select-none disabled:cursor-not-allowed aria-busy:pointer-events-none",
+        wrap ? "max-w-full text-left" : "shrink-0 whitespace-nowrap",
         variants[variant],
-        sizeClass(variant, size),
+        wrap ? sizeClass(variant, size).replace(/\S*\bh-\d+/g, "") : sizeClass(variant, size),
+        wrap && (size === "sm" ? "min-h-11 py-1.5 md:min-h-8" : "min-h-11 py-1.5"),
         hitArea(size, className),
         fullWidth && "w-full",
         className,

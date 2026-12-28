@@ -379,7 +379,7 @@ test("a finger placing the profile picture moves the picture, not the sheet unde
     const frame = crop.getByTestId("crop-frame");
     await expect(frame.locator("img")).toBeVisible();
     // Zoom in so there is room to move the picture both ways.
-    await crop.getByRole("slider", { name: "Zoom" }).fill("2.5");
+    await crop.getByRole("slider", { name: "Zoom" }).fill("150");
     await page.waitForTimeout(1000);
     const at = () => frame.locator("img").evaluate((img) => (img as HTMLElement).style.transform);
     const before = await at();

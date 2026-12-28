@@ -298,13 +298,7 @@ export function SlicingChoices({
     );
   const resetGroup = model && onReset && (
     <div className="-mt-3">
-      <Button
-        variant="quiet"
-        size="sm"
-        icon={UndoIcon}
-        onClick={onReset}
-        className="-ml-3 h-auto max-w-full py-2 text-left whitespace-normal"
-      >
+      <Button variant="quiet" size="sm" icon={UndoIcon} onClick={onReset} wrap className="-ml-3">
         Back to the usual settings
       </Button>
     </div>
@@ -1213,7 +1207,7 @@ export function WorkspaceSlicing({
       />
       {own && (
         <div className="-mt-3">
-          <Button variant="quiet" size="sm" icon={UndoIcon} onClick={reset} className="-ml-3">
+          <Button variant="quiet" size="sm" icon={UndoIcon} onClick={reset} wrap className="-ml-3">
             Back to the usual settings
           </Button>
         </div>

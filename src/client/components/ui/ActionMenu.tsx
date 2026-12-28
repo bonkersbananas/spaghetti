@@ -77,7 +77,6 @@ export function ActionMenu({
         side="bottom"
         align={align}
         size="compact"
-        className="p-1.5"
         onCloseAutoFocus={(event) => {
           if (!returnFocus?.current) return;
           event.preventDefault();
@@ -130,7 +129,7 @@ export function MoreMenu({ label, title, description, inSheet, className, childr
     return (
       <PopoverRoot open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>{button}</PopoverTrigger>
-        <PopoverPanel label={title} side="bottom" align="end" size="compact" className="p-1.5">
+        <PopoverPanel label={title} side="bottom" align="end" size="compact">
           <CloseContext value={() => setOpen(false)}>
             <div className="flex flex-col">{children}</div>
           </CloseContext>

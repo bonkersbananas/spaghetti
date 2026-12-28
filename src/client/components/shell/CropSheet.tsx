@@ -1,6 +1,7 @@
 import { type CropView, clampView, MAX_ZOOM, panView, startView, zoomView } from "@shared/crop";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { LayerSlider } from "@/components/ui/LayerSlider";
 import { Sheet } from "@/components/ui/Sheet";
 import { UnreadablePhotoError } from "@/lib/images";
 import { decodePicture, renderProfilePicture } from "@/lib/profile-photo";
@@ -187,6 +188,8 @@ function Cropper({ file, bitmap, view, problem, update }: { file: File } & Crop)
     else if (event.key === "-") update(zoomView(bitmap.width, bitmap.height, view, 1 / 1.15, SIZE));
   }
 
+  // How far in, in steps of a hundredth: 0 is the whole picture.
+  const zoomed = Math.round(((view?.zoom ?? 1) - 1) * 100);
   // The image sits where the window says: `scale` screen px per source px.
   const scale = bitmap && view ? SIZE / (Math.min(bitmap.width, bitmap.height) / view.zoom) : 1;
   return (
@@ -232,24 +235,24 @@ function Cropper({ file, bitmap, view, problem, update }: { file: File } & Crop)
           className="ring-on-accent/60 pointer-events-none absolute inset-0 rounded-full ring-1 ring-inset"
         />
       </div>
-      <label className="text-small text-ink-soft flex w-full items-center gap-3" style={{ maxWidth: SIZE }}>
-        Zoom
-        <input
-          type="range"
-          min={1}
-          max={MAX_ZOOM}
-          step={0.01}
-          value={view?.zoom ?? 1}
-          disabled={!view}
-          onChange={(event) =>
-            bitmap &&
-            view &&
-            update(zoomView(bitmap.width, bitmap.height, view, Number(event.target.value) / view.zoom, SIZE))
+      {/* The slider's 44 px to press fit in the room the row already has. */}
+      <fieldset
+        disabled={!view}
+        className="text-small text-ink-soft -my-3 flex w-full min-w-0 items-center gap-3"
+        style={{ maxWidth: SIZE }}
+      >
+        <span aria-hidden>Zoom</span>
+        <LayerSlider
+          label="Zoom"
+          value={zoomed}
+          max={(MAX_ZOOM - 1) * 100}
+          valueText={`${(1 + zoomed / 100).toFixed(1)} times`}
+          onChange={(value) =>
+            bitmap && view && update(zoomView(bitmap.width, bitmap.height, view, (1 + value / 100) / view.zoom, SIZE))
           }
-          // 44 px to press on a phone, in the room the row already has.
-          className="accent-ink -my-3 h-11 min-w-0 flex-1 md:my-0 md:h-auto"
+          className="min-w-0 flex-1"
         />
-      </label>
+      </fieldset>
     </div>
   );
 }

@@ -66,7 +66,7 @@ test("sets a picture from the account menu, the other person sees it, and it can
   await expect(crop).toBeVisible();
   await expect(crop.getByTestId("crop-frame").locator("img")).toBeVisible();
   // Zooming and keyboard placing work, and don't throw the picture out of the circle.
-  await crop.getByRole("slider", { name: "Zoom" }).fill("2");
+  await crop.getByRole("slider", { name: "Zoom" }).fill("100");
   await crop.getByTestId("crop-frame").press("ArrowLeft");
   await crop.getByRole("button", { name: "Save" }).click();
   await expect(crop).toBeHidden();

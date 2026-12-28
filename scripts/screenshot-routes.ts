@@ -11360,7 +11360,7 @@ export const shots: Shot[] = [
       await openAccount(page, wide(page));
       await page.getByTestId("profile-photo-input").setInputFiles("e2e/fixtures/portrait.jpg");
       await page.getByTestId("crop-frame").locator("img").waitFor();
-      await page.getByRole("slider", { name: "Zoom" }).fill("1.6");
+      await page.getByRole("slider", { name: "Zoom" }).fill("60");
       await page.waitForTimeout(400);
     },
   },

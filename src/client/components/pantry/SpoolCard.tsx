@@ -61,7 +61,7 @@ export function SpoolCard({
             {name.detail || spool.material}
           </span>
           {spool.labelRead?.status === "reading" ? (
-            <ReadingLine className="text-caption mt-1" />
+            <ReadingLine small className="mt-1" />
           ) : (
             <RemainingMeter remaining={spool.remaining} gramsLeft={spool.gramsLeft} showLabel className="mt-1" />
           )}
@@ -103,7 +103,7 @@ export function SpoolChip({ spool, marked }: { spool: Spool; marked?: boolean })
           {softSlashes(name.title)}
         </span>
         {spool.labelRead?.status === "reading" ? (
-          <ReadingLine className="text-caption" />
+          <ReadingLine small />
         ) : (
           <RemainingMeter
             remaining={spool.remaining}
