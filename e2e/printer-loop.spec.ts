@@ -47,10 +47,11 @@ async function attempt(page: Page, itemId: string, data: Record<string, unknown>
   return id;
 }
 
-async function photo(page: Page, itemId: string, file: string, attemptId?: string) {
+async function photo(page: Page, itemId: string, file: string, attemptId?: string, token?: string) {
   const buffer = readFileSync(`e2e/fixtures/${file}`);
   const put = await page.request.put(`/api/items/${itemId}/photos/${crypto.randomUUID()}`, {
-    headers: { Origin: origin(page) },
+    // With the bridge's token it is the printer's own camera frame.
+    headers: { Origin: origin(page), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     multipart: {
       width: "1200",
       height: "900",
@@ -131,6 +132,33 @@ test("a done build whose cover is a picture of its own doesn't call it the final
   await expect(page.getByText("Done", { exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Photos" }).first()).toBeVisible();
   await expect(page.getByText("Final print", { exact: true })).toHaveCount(0);
+});
+
+test("a build done with only the printer's frame leads with a photo taken of the print later", async ({ page }) => {
+  const { ownId, attemptId } = await bridgeFiles(page, "Hinge cover");
+  await photo(page, ownId, "tugboat.jpg", attemptId, tokens[0]);
+  const worked = await page.request.patch(`/api/attempts/${attemptId}`, {
+    headers: { Origin: origin(page) },
+    data: { outcome: "success" },
+  });
+  expect(worked.ok()).toBe(true);
+  await page.goto(`/builds/${ownId}`);
+  await page.getByRole("button", { name: "Finish build" }).click();
+  await expect(page.getByText("Final print", { exact: true })).toBeVisible();
+  const read = async () => (await (await page.request.get(`/api/items/${ownId}`)).json()).item;
+  await expect.poll(async () => (await read()).stage).toBe("done");
+  expect((await read()).photos).toMatchObject([{ fromPrinter: true }]);
+
+  await photo(page, ownId, "portrait.jpg", attemptId);
+  const taken = (await read()).photos.find((one: { fromPrinter: boolean }) => !one.fromPrinter);
+  await page.reload();
+  await expect(page.getByText("Final print", { exact: true })).toBeVisible();
+  await expect(page.locator(`main img[src*="${taken.id}/large"]`).first()).toBeVisible();
+  await page.goto("/builds");
+  await expect(page.locator(`a[href*="${ownId}"] img, li:has(a[href*="${ownId}"]) img`).first()).toHaveAttribute(
+    "src",
+    new RegExp(taken.id),
+  );
 });
 
 test("the move sheet says every build with a print on the bed is on the bed, not only the newest", async ({ page }) => {
