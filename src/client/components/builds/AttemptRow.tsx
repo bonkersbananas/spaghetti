@@ -138,10 +138,13 @@ export const AttemptRow = forwardRef<HTMLLIElement, AttemptRowProps>(function At
             <div className="flex min-w-0 flex-1 flex-col gap-1 py-0.5">
               <div className="flex items-center gap-1.5 md:gap-2.5">
                 <OutcomeChip outcome={attempt.outcome} />
-                <h3 className="text-body text-ink flex items-center gap-1 font-sans md:gap-1.5 font-semibold whitespace-nowrap">
+                {/* It opens: the caret the card's name has, pointing down. Where a small phone has no room for it, it
+                  wraps out of sight ("Spaghetti Attempt 12" at 360). */}
+                <h3 className="text-body text-ink flex h-6 min-w-0 flex-wrap items-center gap-x-1 overflow-hidden font-sans font-semibold whitespace-nowrap md:gap-x-1.5">
                   Attempt {attempt.number}
-                  {/* It opens: the caret the card's name has, pointing down. */}
-                  <ExpandIcon size={16} aria-hidden className="text-ink-faint shrink-0" />
+                  <span className="flex h-6 items-center">
+                    <ExpandIcon size={16} aria-hidden className="text-ink-faint" />
+                  </span>
                 </h3>
                 {/* Who printed it and when, where the card has them on desktop; a phone's row has room for neither (when goes under). */}
                 <span className="text-small text-ink-faint ml-auto flex min-w-0 items-center gap-2 whitespace-nowrap max-md:hidden">
@@ -154,8 +157,7 @@ export const AttemptRow = forwardRef<HTMLLIElement, AttemptRowProps>(function At
                     )}
                   </span>
                 </span>
-                {/* Above the row's button, so it works. On a phone its own padding hangs over the row's: "Spaghetti
-                  Attempt 12" leaves no more at 375. */}
+                {/* Above the row's button, so it works. On a phone its own padding hangs over the row's. */}
                 <span className="pointer-events-auto relative z-10 -my-1.5 flex shrink-0 max-md:-mr-4 max-md:ml-auto">
                   <AttemptMenu
                     number={attempt.number}

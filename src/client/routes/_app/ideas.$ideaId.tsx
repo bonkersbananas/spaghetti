@@ -94,6 +94,8 @@ const startedHere = new Set<string>();
 function IdeaDetail() {
   const { ideaId } = Route.useParams();
   const { item, isPending, error } = useItem(ideaId);
+  // Who is who comes with the idea, not after it: "For Sam" among the chips would push the note down.
+  useQuery(peopleQuery);
   const navigate = useNavigate();
   const isBuild = !!item && item.stage !== "idea";
   // Gone, maybe moved into a build by the other person: files this device kept for it are sent on and the server forwards them.
