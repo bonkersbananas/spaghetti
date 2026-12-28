@@ -62,7 +62,7 @@ From the server outwards.
 
 - `client/lib/connection.ts`: whether the server can be reached. `navigator.onLine` is not enough, so `api()` reports every answer (`reportReachable`) and every request that got none (`reportUnreachable`), except when the page is leaving (cancelled requests on `pagehide` say nothing about the connection) or the caller cancelled. While offline a probe asks `/api/health` at 1, 3, then every 8 s; a spell offline after a short spell online (`isFlapping`) does not restart the probing from 1 s.
 - `client/lib/read-only.ts`: offline, saved data is read-only (`useReadOnly`, `canEdit`), because a change would be made on a copy that may be out of date. Things still in the outbox (`pending`) stay editable. After any lost answer the app is read-only until `/api/health` answers (a few seconds, `e2e/probe-after-lost-answer.spec.ts`).
-- An answer about an idea or build that was read before a tap made here can undo that tap on the screen until the next read. That is accepted ([0109](decisions/0109-a-tap-an-older-answer-undoes-is-put-right-by-the-next-read.md)): don't hold, repeat, call off or merge those reads.
+- An answer about an idea or build that was read before a tap made here can undo that tap on the screen until the next read. That is accepted ([0109](decisions/0109-a-tap-an-older-answer-undoes-is-put-right-by-the-next-read.md)): add nothing that holds, repeats, calls off or merges those reads. The guards already in `client/lib/items.ts` (words, deleted and archived ideas, files on their way) and in `changeSlicing` stay.
 
 ### 8. Moves and merges (a late write must find where its target went)
 

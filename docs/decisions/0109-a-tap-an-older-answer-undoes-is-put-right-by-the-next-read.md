@@ -4,7 +4,9 @@ Status: Accepted (Dec 28, 2026: built in #942, built again in #945, and taken ou
 
 **The flaw:** a page asks for its idea or build as it opens. A tap made before that answer comes (Up next, a reaction, a tag, a shelved build) is on screen at once and saved, but the answer was read by the server before the tap and puts the old state back. The next read, within about 10 seconds, puts it right. Nothing is lost: the server has the tap. Nobody has reported it.
 
-**Decision:** it stays that way. The reads of ideas and builds are not held, repeated, called off or merged to hide it. Words are the exception, and have their own small guards (`withSavedWords` and `withAttemptEdits` in `client/lib/items.ts`): there the old copy would be typed on and saved.
+**Decision:** it stays that way. Nothing new holds, repeats, calls off or merges the reads of ideas and builds to hide it.
+
+**The guards that are there stay,** each for one thing where the old copy did real harm or stayed too long. In `client/lib/items.ts`: words (`withSavedWords`, `withAttemptEdits`), which would be typed on and saved; deleted and archived ideas (`withoutDeletedHere`, `withArchivedHere`); files on their way (`keepFilesAddedHere`). In `client/lib/slicing/jobs.ts`: `changeSlicing` calls off the item's read for new slicing settings.
 
 **What was tried,** each on slow lines:
 
