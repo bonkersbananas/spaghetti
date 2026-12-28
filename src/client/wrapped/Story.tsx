@@ -636,7 +636,7 @@ export function Sheet({
         transform: `scale(${scale})`,
         color: slide.ink,
         // On show it stands on the curtain, and then on the story's own ground.
-        background: layer.state === "leaving" && !layer.over ? slide.ground : "none",
+        background: layer.state === "leaving" ? slide.ground : "none",
         ...({ "--wait": `${layer.wait ?? 0}ms` } as React.CSSProperties),
       }}
     >

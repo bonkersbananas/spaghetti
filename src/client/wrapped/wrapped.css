@@ -413,13 +413,17 @@
   animation: wr-away 200ms ease-out both;
 }
 
-/* What it drew goes on in the next slide: only its words are left, over that, and fade. */
+/*
+ * What it drew goes on in the next slide: only its words are left, over that, and fade. Its drawing stands until the next
+ * one is sure to be there: that has the same picture to begin with.
+ */
 .wr-page[data-over] {
   z-index: 2;
+  animation: wr-bare 1ms linear 60ms forwards;
 }
 
 .wr-page[data-over] canvas {
-  visibility: hidden;
+  animation: wr-gone 1ms linear 60ms forwards;
 }
 
 .wr-page[data-over] .wr-words {
@@ -489,6 +493,18 @@
 
 @keyframes wr-in {
   from {
+    visibility: hidden;
+  }
+}
+
+@keyframes wr-bare {
+  to {
+    background-color: transparent;
+  }
+}
+
+@keyframes wr-gone {
+  to {
     visibility: hidden;
   }
 }
