@@ -18,22 +18,22 @@ export function nameEnd(name: string, file = false): [start: string, end: string
 }
 
 /**
- * The name with its middle cut, as much of the start as `fits`: only at a space or a "_", never inside a word or a
- * measurement ("40x70x15 mm", whose space doesn't break), with one space on each side of the "…". Null when it has no
- * end to keep, or not even its first word fits.
+ * The name cut before its telling end, or at its end when it has none: as much of it as `fits`, only at a space or a
+ * "_", never inside a word or a measurement ("40x70x15 mm", whose space doesn't break), with one space on each side of
+ * a "…" in the middle. Null when not even its first word fits.
  */
 export function cutName(name: string, fits: (text: string) => boolean, file = false): string | null {
   const [start, end] = nameEnd(name, file);
-  if (!end) return null;
-  const tail = ` … ${end.replace(/^[_\s\u200b]+/, "")}`;
+  const tail = end ? ` … ${end.replace(/^[_\s\u200b]+/, "")}` : "…";
   const cuts = Array.from(start.matchAll(/[ _]/g), ({ index }) => index).filter(Boolean);
+  // What trails the cut goes too: "Pocket Slide Box - … R10" reads as a slip.
+  const cutAt = (at = 0) => start.slice(0, at).replace(/[\s,;:·–-]+$/, "") + tail;
   // The most that fits, by halves: each try is a measure.
   let [low, high] = [0, cuts.length];
   while (low < high) {
     const middle = (low + high) >> 1;
-    if (fits(start.slice(0, cuts[middle]) + tail)) low = middle + 1;
+    if (fits(cutAt(cuts[middle]))) low = middle + 1;
     else high = middle;
   }
-  // "Pocket Slide Box - … R10" reads as a slip: what trails the cut goes too.
-  return low ? start.slice(0, cuts[low - 1]).replace(/[\s,;:·–-]+$/, "") + tail : null;
+  return low ? cutAt(cuts[low - 1]) : null;
 }

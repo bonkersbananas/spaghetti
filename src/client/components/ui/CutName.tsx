@@ -1,8 +1,8 @@
-import { keepUnits } from "@shared/typography";
-import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback } from "react";
 import { cn } from "@/lib/cn";
+import { preloaded } from "@/lib/preloaded";
 
-interface CutNameProps {
+export interface CutNameProps {
   children: string;
   /** The face, size and ink. */
   className?: string;
@@ -12,46 +12,33 @@ interface CutNameProps {
   file?: boolean;
 }
 
+const fitted = preloaded(() => import("./FittedName"));
+
+/** Sends for `FittedName` as soon as the text in `element` doesn't fit. */
+function watch(element: HTMLElement | null) {
+  if (!element) return;
+  const observer = new ResizeObserver(() => {
+    if (element.scrollWidth > element.clientWidth || element.scrollHeight > element.clientHeight + 2)
+      void fitted.start();
+  });
+  observer.observe(element);
+  return () => observer.disconnect();
+}
+
 /**
  * A name on one line that keeps the end that tells it from its siblings: "Pocket Slide Box … R10 1R2C", so three prints
  * of one family never look the same. Cut only between words, never inside a measurement (`cutName` in
- * shared/name-end.ts). A name that fits, or ends in plain words, reads as with `truncate`. For a row or a card whose
- * whole name is a tap away. What cuts it loads with the first name that doesn't fit.
+ * shared/name-end.ts). For a row or a card whose whole name is a tap away. Names mostly fit: what cuts them well comes
+ * with the first that doesn't, and until then it is cut as with `truncate`.
  */
-export function CutName({ children, className, draw = (part) => part, file }: CutNameProps) {
-  const name = keepUnits(file ? children.replace(/_(?=.)/g, "_\u200b") : children);
-  const box = useRef<HTMLSpanElement>(null);
-  const [cut, setCut] = useState<{ name: string; text: string } | null>(null);
-  const text = cut?.name === name ? cut.text : null;
-  const isCut = text !== null;
-  useLayoutEffect(() => {
-    const element = box.current;
-    if (!element) return;
-    let live = true;
-    const observer = new ResizeObserver(() => {
-      const line = element.lastElementChild;
-      if (!line || (!isCut && line.scrollWidth <= line.clientWidth && line.scrollHeight <= line.clientHeight + 1))
-        return;
-      void import("@/lib/fit-name").then(({ fitName }) => {
-        if (!live) return;
-        const next = fitName(element, name, file ? 2 : 1, file);
-        setCut(next === null ? null : { name, text: next });
-      });
-    });
-    observer.observe(element);
-    return () => {
-      live = false;
-      observer.disconnect();
-    };
-  }, [name, file, isCut]);
-  const line = cn("block", file ? "line-clamp-2 wrap-anywhere" : "truncate");
+export function CutName(props: CutNameProps) {
+  const FittedName = fitted.use()?.FittedName;
+  const ref = useCallback(watch, []);
+  if (FittedName) return <FittedName {...props} />;
+  const { children, className, draw, file } = props;
   return (
-    <span ref={box} title={isCut ? children : undefined} className={cn("relative block min-w-0", className)}>
-      {/* The whole name keeps the width (a button is as wide as its words) and is what is read out. */}
-      {isCut && <span className="-mb-px block h-px overflow-hidden whitespace-nowrap opacity-0">{name}</span>}
-      <span aria-hidden={isCut || undefined} className={line}>
-        {draw(text ?? name)}
-      </span>
+    <span ref={ref} className={cn(file ? "line-clamp-2 wrap-anywhere" : "block min-w-0 truncate", className)}>
+      {draw ? draw(children) : children}
     </span>
   );
 }
