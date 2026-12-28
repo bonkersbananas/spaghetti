@@ -119,8 +119,12 @@ export async function smallTargets(page: Page, within = "body") {
         const rect = element.getBoundingClientRect();
         const hit = getComputedStyle(element, "::after");
         const extended = hit.content !== "none" && hit.position === "absolute";
-        // The ::after sits on the control's middle, and is cut off by whatever hides its overflow, the control too.
-        const middle = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+        // The ::after is placed in the nearest positioned box: the control, or the row a link is stretched over. It is
+        // cut off by whatever hides its overflow from there up, the control itself too.
+        let holder: Element = element;
+        while (holder.parentElement && getComputedStyle(holder).position === "static") holder = holder.parentElement;
+        const within = holder.getBoundingClientRect();
+        const middle = { x: within.left + within.width / 2, y: within.top + within.height / 2 };
         const reach = { x: Number.parseFloat(hit.width) / 2 || 0, y: Number.parseFloat(hit.height) / 2 || 0 };
         const area = {
           left: middle.x - reach.x,
@@ -128,7 +132,7 @@ export async function smallTargets(page: Page, within = "body") {
           top: middle.y - reach.y,
           bottom: middle.y + reach.y,
         };
-        for (let at: Element | null = extended ? element : null; at && at !== document.body; at = at.parentElement) {
+        for (let at: Element | null = extended ? holder : null; at && at !== document.body; at = at.parentElement) {
           const { overflowX, overflowY } = getComputedStyle(at);
           const cut = at.getBoundingClientRect();
           if (overflowX === "hidden" || overflowX === "clip") {
