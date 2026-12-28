@@ -42,23 +42,6 @@ const LISTS: ItemList[] = ["ideas", "builds"];
 export { type ItemList, itemKeys };
 
 /**
- * Items deleted here: until when a list's answer that still has one is not believed. An answer asked for before the
- * delete reached the server (an idle prefetch, a poll) arrives after it and would draw the idea again beside its Undo
- * toast, until the next poll. Infinity while the delete is in flight; a while after it is answered, for the answers
- * still on their way. An Undo (or a delete that failed) lets the item back in.
- */
-const deletedHere = new Map<string, number>();
-const HOLD_AFTER_DELETE_MS = 5000;
-const withoutDeletedHere = (items: Item[]) => {
-  const now = Date.now();
-  for (const [id, until] of deletedHere) if (until <= now) deletedHere.delete(id);
-  return deletedHere.size ? items.filter((item) => !deletedHere.has(item.id)) : items;
-};
-
-/** The item is back (restored from Recently deleted): lists may show it again. */
-export const releaseDeletedHere = (id: string) => void deletedHere.delete(id);
-
-/**
  * The ideas inbox, newest first. It holds the archived ideas too (decision 0094: the list is asked for with
  * `archived=include`), so putting one away or bringing it back is a change in this one cache; `useIdeas` leaves them
  * out and `useArchivedIdeas` is what is left.
@@ -66,8 +49,11 @@ export const releaseDeletedHere = (id: string) => void deletedHere.delete(id);
 export const ideasQuery = queryOptions({
   queryKey: itemKeys.list("ideas"),
   queryFn: ({ client, queryKey }) =>
-    askAfterChanges(client, queryKey, undefined, async () =>
-      withoutDeletedHere((await api<ItemsResponse>("/items?stage=idea&archived=include")).items),
+    askAfterChanges(
+      client,
+      queryKey,
+      undefined,
+      async () => (await api<ItemsResponse>("/items?stage=idea&archived=include")).items,
     ),
 });
 
@@ -75,8 +61,11 @@ export const ideasQuery = queryOptions({
 export const buildsQuery = queryOptions({
   queryKey: itemKeys.list("builds"),
   queryFn: ({ client, queryKey }) =>
-    askAfterChanges(client, queryKey, undefined, async () =>
-      withoutDeletedHere((await api<ItemsResponse>("/items?stage=building,done,shelved")).items),
+    askAfterChanges(
+      client,
+      queryKey,
+      undefined,
+      async () => (await api<ItemsResponse>("/items?stage=building,done,shelved")).items,
     ),
   // Today's print card shows Claude's suggestion too: ask again while it is looking, as the build page does.
   refetchInterval: (current) => whileReading(current.state.data ?? []),
@@ -822,16 +811,13 @@ export function deleteItem(queryClient: QueryClient, item: ItemView, { silent = 
   patchCachedItem(queryClient, item.id, () => null);
   // Gone from the palette's Recent too (it comes back when the item is next opened).
   forgetItem(item.id);
-  if (onServer) deletedHere.set(item.id, Number.POSITIVE_INFINITY);
+  // Also when no copy of it was here (a blank build swept away): a list on its way may still have it.
+  if (onServer) changedHere(item.id);
   const deleted = onServer
     ? api(`/items/${item.id}`, { method: "DELETE" })
-        .then(() => void deletedHere.set(item.id, Date.now() + HOLD_AFTER_DELETE_MS))
+        .then(() => undefined)
         .catch((error) => {
-          if (error instanceof ApiError && error.status === 404) {
-            deletedHere.set(item.id, Date.now() + HOLD_AFTER_DELETE_MS);
-            return;
-          }
-          deletedHere.delete(item.id);
+          if (error instanceof ApiError && error.status === 404) return;
           if (silent) return;
           couldnt(error, `Couldn't delete that ${noun}`, "It's back where it was.");
           if (cached) insertCachedItem(queryClient, cached);
@@ -852,7 +838,6 @@ export function deleteItem(queryClient: QueryClient, item: ItemView, { silent = 
         // Refused: it was never deleted. With no answer it may have been: bring it back on the server all the same.
         if (wasAnswered(error)) return;
       }
-      deletedHere.delete(item.id);
       if (cached) insertCachedItem(queryClient, cached);
       try {
         const { item: restored } = await api<ItemResponse>(`/items/${item.id}/restore`, { method: "POST" });
