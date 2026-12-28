@@ -15,12 +15,12 @@ export function FittedName({ children, className, draw, file, keep }: CutNamePro
   useLayoutEffect(() => {
     const element = box.current;
     if (!element) return;
-    let width: number | undefined;
+    let width = -1;
     const measure = () => {
       // An observer speaks at once too, of the width just measured: in a list of 40 spools that is half the work.
       if (width === element.clientWidth) return;
       width = element.clientWidth;
-      setCut(fitName(element, name, file ? 2 : 1, marked && keep === undefined ? MARKS : 0, file, keep));
+      setCut(fitName(element, name, file ? 2 : 1, marked && !keep ? MARKS : 0, file, keep));
     };
     measure();
     const observer = new ResizeObserver(measure);

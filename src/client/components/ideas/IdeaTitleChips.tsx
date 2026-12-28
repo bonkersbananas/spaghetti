@@ -62,7 +62,7 @@ export function IdeaTitleChips({ item, forWhom, setForWhom, readOnly }: IdeaTitl
     !locked &&
     !tagging && (
       <TagButton
-        className="-ml-2.5"
+        className="-mx-2.5"
         onPointerEnter={loadTagField}
         onFocus={loadTagField}
         onClick={() => {

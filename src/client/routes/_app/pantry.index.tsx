@@ -4,7 +4,6 @@ import { spoolName } from "@shared/spools";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useState } from "react";
-import { PantryJar } from "@/components/illustrations/PantryJar";
 import { AmsLoadout } from "@/components/pantry/Ams";
 import { RunningLow } from "@/components/pantry/RunningLow";
 import { SpoolCard, SpoolChip } from "@/components/pantry/SpoolCard";
@@ -49,6 +48,8 @@ export const Route = createFileRoute("/_app/pantry/")({
 const compactGrid = "grid grid-cols-3 gap-2";
 const grid = "grid grid-cols-2 gap-3 md:gap-4 md:max-lg:grid-cols-1 xl:grid-cols-3";
 
+// Only a bare pantry draws it.
+const PantryJar = lazy(() => import("@/components/illustrations/PantryJar").then((m) => ({ default: m.PantryJar })));
 const GroupRecipes = lazy(() => import("@/components/recipes/GroupRecipes").then((m) => ({ default: m.GroupRecipes })));
 
 /** The recipes of a group, fetched as code only when the group has one (a pantry with none never loads them). */
@@ -261,7 +262,11 @@ function Pantry() {
         </div>
       ) : !spools?.length ? (
         <EmptyState
-          illustration={<PantryJar />}
+          illustration={
+            <Suspense fallback={<div className="aspect-4/3 w-40" />}>
+              <PantryJar />
+            </Suspense>
+          }
           title="The pantry's bare"
           action={
             <Button
