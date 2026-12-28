@@ -8,6 +8,7 @@ import { applyFileSettings, printablePlates } from "@shared/threemf/prefill.ts";
 import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { CutName } from "@/components/ui/CutName";
 import { useFilePicker } from "@/components/ui/PhotoTiles";
 import { toast } from "@/components/ui/Toast";
 import { modelAccept } from "@/lib/model-pick";
@@ -27,15 +28,7 @@ import {
 import type { SliceOutcome } from "@/lib/slicing/slice-model";
 import { takeModels } from "@/lib/take-models";
 import { useIsDesktop } from "@/lib/use-media-query";
-import {
-  AddSlicerFile,
-  breakable,
-  FileCard,
-  PlateChooser,
-  PlateThumb,
-  UnknownFilaments,
-  usePlateThumbUrl,
-} from "../SlicerFile";
+import { AddSlicerFile, FileCard, PlateChooser, PlateThumb, UnknownFilaments, usePlateThumbUrl } from "../SlicerFile";
 import { formatMinutes } from "../settings";
 
 /** A slicer file being read into the sheet: which plate, what it said, which filaments aren't in the pantry. */
@@ -337,7 +330,7 @@ function IdeaFileOffer({ files, onUse }: { files: AttemptFile[]; onUse: (file: A
               onClick={() => onUse(file)}
               // The name holds the words the row shows, name first, so a voice command that says them finds it.
               aria-label={`Use ${attachedName(file)} ${details}`.trim()}
-              className="pressable focus-ring bg-ink/3 hover:bg-ink/5 flex w-full items-center gap-3 rounded-lg p-2.5 text-left"
+              className="pressable focus-ring bg-ink/3 hover:bg-ink/5 flex w-full items-start gap-3 rounded-lg p-2.5 text-left"
             >
               <PlateThumb
                 src={file.hasThumb ? fileThumbSrc(file) : undefined}
@@ -345,10 +338,10 @@ function IdeaFileOffer({ files, onUse }: { files: AttemptFile[]; onUse: (file: A
                 className="size-12"
               />
               <span className="flex min-w-0 flex-1 flex-col">
-                {/* Two files of one model differ at the end ("…_Plate 2"): the name takes up to three lines for it. */}
-                <span className="text-small text-ink line-clamp-3 font-semibold wrap-anywhere">
-                  {breakable(attachedName(file))}
-                </span>
+                {/* Two files of one model differ at the end ("…_Plate 2"), which stays. */}
+                <CutName file className="text-small text-ink font-semibold">
+                  {attachedName(file)}
+                </CutName>
                 <span className="text-caption text-ink-faint">{details}</span>
               </span>
             </button>

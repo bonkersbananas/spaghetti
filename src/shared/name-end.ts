@@ -2,6 +2,8 @@
 const SHORT = 24;
 /** The kept end: from a word with a figure in it, twelve letters at most (what it takes, the start gives). */
 const END = /\s(?=\S*\d).{1,12}$/s;
+/** A file's: from its last "_", or a space when there is none ("…_Plate 1.gcode.3mf"). */
+const FILE_END = /[_\s][^_]{1,28}$/;
 
 /**
  * The end of a long name that tells it from its siblings, for a line that has to cut the name: the printer calls prints
@@ -10,7 +12,28 @@ const END = /\s(?=\S*\d).{1,12}$/s;
  * from the first one with a figure in it; a name that ends in plain words has none (["Self-watering planter with a
  * water window", ""]) and is cut at its end as any text is. The two parts joined are the name.
  */
-export function nameEnd(name: string): [start: string, end: string] {
-  const at = name.length > SHORT ? name.search(END) : -1;
+export function nameEnd(name: string, file = false): [start: string, end: string] {
+  const at = name.length > SHORT ? name.search(file ? FILE_END : END) : -1;
   return at < 0 ? [name, ""] : [name.slice(0, at), name.slice(at)];
+}
+
+/**
+ * The name with its middle cut, as much of the start as `fits`: only at a space or a "_", never inside a word or a
+ * measurement ("40x70x15 mm", whose space doesn't break), with one space on each side of the "…". Null when it has no
+ * end to keep, or not even its first word fits.
+ */
+export function cutName(name: string, fits: (text: string) => boolean, file = false): string | null {
+  const [start, end] = nameEnd(name, file);
+  if (!end) return null;
+  const tail = ` … ${end.replace(/^[_\s\u200b]+/, "")}`;
+  const cuts = Array.from(start.matchAll(/[ _]/g), ({ index }) => index).filter(Boolean);
+  // The most that fits, by halves: each try is a measure.
+  let [low, high] = [0, cuts.length];
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (fits(start.slice(0, cuts[middle]) + tail)) low = middle + 1;
+    else high = middle;
+  }
+  // "Pocket Slide Box - … R10" reads as a slip: what trails the cut goes too.
+  return low ? start.slice(0, cuts[low - 1]).replace(/[\s,;:·–-]+$/, "") + tail : null;
 }

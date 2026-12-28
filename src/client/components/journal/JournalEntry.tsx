@@ -4,6 +4,7 @@ import { dateFormat } from "@shared/date-format";
 import { attemptPartsLabel } from "@shared/parts";
 import { isOffTheBed, offTheBedLabel } from "@shared/print-progress";
 import { fullTime } from "@shared/time";
+import { keepUnits } from "@shared/typography";
 import { Link } from "@tanstack/react-router";
 import { forwardRef, lazy, type ReactNode, Suspense, useState } from "react";
 import { OutcomeChip, outcomeIcons } from "@/components/builds/Outcome";
@@ -411,16 +412,17 @@ const EventRow = forwardRef<HTMLAnchorElement, JournalEntryProps>(function Event
           item.titleJob?.status === "naming" && !name.titled ? (
             <Naming since={item.titleJob.since}>{name.text}</Naming>
           ) : (
-            <CutName
+            <span
               key={name.titled ? "title" : "note"}
               className={cn(
-                finished ? "font-display text-title" : "text-body",
+                finished ? "font-display text-title break-words" : "text-body",
                 name.titled ? "text-ink font-semibold" : "text-ink-soft font-medium",
                 name.titled && untitled && "sg-arrive",
               )}
             >
-              {name.text}
-            </CutName>
+              {/* A finished print is the day's event: its name is whole, on as many lines as it takes. */}
+              {finished ? keepUnits(name.text) : <CutName>{name.text}</CutName>}
+            </span>
           )
         }
       </span>
