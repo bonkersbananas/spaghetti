@@ -204,7 +204,12 @@ async function lane(index: number, stateDir: string) {
     const visit = async (name: string, side: number, last: boolean) => {
       const began = performance.now();
       const shot = shots.find((one) => one.name === name) as Shot;
-      const context = await contextFor(batch.width, !!shot.signedOut, side);
+      // Offline, the built app needs its service worker for what it loads late, and may queue a write: such a screen
+      // has a context of its own, thrown away while still offline, so nothing is sent for the screens after it.
+      const offline = name.startsWith("offline");
+      const context = await (offline
+        ? newContext(browser, server.url, batch.width, false, true)
+        : contextFor(batch.width, !!shot.signedOut, side));
       const page = await context.newPage();
       page.setDefaultTimeout(last ? 10_000 : 5000);
       try {
@@ -216,8 +221,11 @@ async function lane(index: number, stateDir: string) {
         return false;
       } finally {
         await shot.cleanup?.(page).catch(() => undefined);
-        await context.setOffline(false);
-        await page.close();
+        if (offline) await context.close();
+        else {
+          await context.setOffline(false);
+          await page.close();
+        }
         const took = Math.round(performance.now() - began);
         if (took > 6000)
           console.log(`  slow: ${name} at ${batch.width}, ${(took / 1000).toFixed(1)} s${last ? ", second go" : ""}`);
@@ -238,7 +246,7 @@ async function lane(index: number, stateDir: string) {
   process.send?.("ready");
 }
 
-async function newContext(browser: Browser, url: string, width: number, signedOut: boolean) {
+async function newContext(browser: Browser, url: string, width: number, signedOut: boolean, worker = false) {
   const phone = width < 768;
   const context = await browser.newContext({
     viewport: { width, height: phone ? 844 : 900 },
@@ -248,7 +256,7 @@ async function newContext(browser: Browser, url: string, width: number, signedOu
     baseURL: url,
     reducedMotion: "reduce",
     colorScheme: "light",
-    serviceWorkers: "block",
+    serviceWorkers: worker ? "allow" : "block",
   });
   await context.clock.setFixedTime(SEED_NOW);
   if (signedOut) return context;
@@ -285,6 +293,7 @@ async function quietly(page: Page, path: string) {
 async function measure(page: Page, shot: Shot, width: number, patient: boolean): Promise<Finding[]> {
   if (patient) await page.goto(shot.path, { waitUntil: "networkidle" });
   else await quietly(page, shot.path);
+  if (shot.name.startsWith("offline")) await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
   await page.locator("h1").first().waitFor();
   await page.evaluate(() => new Promise((next) => requestAnimationFrame(() => requestAnimationFrame(next))));
   await shot.prepare?.(page);
