@@ -57,6 +57,8 @@ async function main() {
   const [part = 1, parts = 1] = (option("--part") ?? "1/1").split("/").map(Number);
   const out = resolve(option("--out") ?? join(root, "screenshots/design-measure.json"));
   const all = shots.map((shot) => shot.name);
+  const unknown = only.filter((name) => !all.includes(name));
+  if (unknown.length) throw new Error(`No screen called ${unknown.join(", ")}. Screens: ${all.join(", ")}`);
   const chosen = only.length
     ? all.filter((name) => only.includes(name))
     : all.slice(Math.floor(((part - 1) * all.length) / parts), Math.floor((part * all.length) / parts));
@@ -97,7 +99,7 @@ async function main() {
   // After every batch, so a run that is stopped keeps what it found.
   const write = (whole: boolean) => {
     const list = [...findings.values()].sort((a, b) => a.kind.localeCompare(b.kind) || b.count - a.count);
-    writeFileSync(out, JSON.stringify({ whole, findings: list, failures }, null, 1));
+    writeFileSync(out, JSON.stringify({ whole: whole && !failures.length, findings: list, failures }, null, 1));
     return list;
   };
   try {
@@ -133,11 +135,17 @@ async function main() {
     if (!keep) rmSync(base, { recursive: true, force: true });
   }
 
+  // Lanes that never started leave their batches in the queue: say so, rather than report a clean app.
+  for (const { width, names } of batches)
+    failures.push(`${names.join(", ")} at ${width}: no lane was left to measure it`);
   const list = write(true);
   const kinds = new Map<string, number>();
   for (const { kind } of list) kinds.set(kind, (kinds.get(kind) ?? 0) + 1);
   console.log(`\n${[...kinds].map(([kind, n]) => `${String(n).padStart(5)}  ${kind}`).join("\n")}\n\nin ${out}`);
-  if (failures.length) console.log(`\n${failures.length} not measured:\n${failures.map((f) => `  - ${f}`).join("\n")}`);
+  if (failures.length) {
+    console.error(`\n${failures.length} not measured:\n${failures.map((f) => `  - ${f}`).join("\n")}`);
+    process.exitCode = 1;
+  }
 }
 
 function ended(child: ChildProcess) {
