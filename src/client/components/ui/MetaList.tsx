@@ -17,7 +17,8 @@ interface MetaListProps {
  *
  * Each piece carries its dot on its left, in a gutter the row hangs into;
  * the frame clips that gutter, so the dot of a piece that starts a line is
- * cut away, and nothing trails at the end of the line before.
+ * cut away, and nothing trails at the end of the line before. It clips
+ * sideways only: a control in the line keeps its 44 px hit area.
  */
 export function MetaList({ children, className, separatorClassName, keepEndTogether }: MetaListProps) {
   const items = Children.toArray(children).filter((child) => child !== "" && child !== null);
@@ -37,7 +38,7 @@ export function MetaList({ children, className, separatorClassName, keepEndToget
   const together = keepEndTogether && items.length > 2;
   const single = together ? items.slice(0, -2) : items;
   return (
-    <span className={cn("block min-w-0 overflow-hidden", className)}>
+    <span className={cn("block min-w-0 overflow-x-clip", className)}>
       <span className="-ml-4 flex flex-wrap items-center gap-y-1">
         {single.map((item, index) => piece(item, index))}
         {together && (

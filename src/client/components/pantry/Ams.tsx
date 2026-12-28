@@ -150,12 +150,12 @@ function Slot({ slot, spool, onOpen, onDropSpool, shape = "bay", readOnly, unkno
         </span>
         <span
           className={cn(
-            "block w-full min-w-0 font-semibold",
+            "w-full min-w-0 font-semibold",
             // A bay is narrow on a phone: the name steps down a size and may take two lines, breaking between
             // words, rather than lose its end ("Sunflow…").
             shape === "bay"
               ? cn("text-caption md:text-small break-words", unknown && !spool ? "" : "line-clamp-2 @3xl:line-clamp-1")
-              : "text-small truncate",
+              : "text-small block truncate",
             spool ? "text-ink" : "text-ink-faint",
           )}
         >
