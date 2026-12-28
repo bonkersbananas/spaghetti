@@ -5,6 +5,7 @@ import { type ReactNode, useRef } from "react";
 import { Button, IconButton } from "@/components/ui/Button";
 import { CameraIcon, FinishIcon } from "@/components/ui/icons";
 import { Kbd } from "@/components/ui/Kbd";
+import { MetaList } from "@/components/ui/MetaList";
 import { cn } from "@/lib/cn";
 import { takePicked } from "@/lib/picked";
 import { OutcomePicker } from "./Outcome";
@@ -78,18 +79,18 @@ export function OffTheBed({
           className={cn("text-small text-ink-soft flex gap-2", inLine ? "min-w-0 flex-1 items-start" : "items-center")}
         >
           <FinishIcon size={16} className={cn("text-ink-faint shrink-0", inLine && "mt-0.5")} aria-hidden />
-          <span className={cn(brief && "max-md:truncate")}>
+          {/* The question never splits across lines; where it goes under the time, it goes without the dot. */}
+          <MetaList className={cn(brief && "max-md:[&>span]:flex-nowrap")}>
             {brief ? (
-              <>
-                <span className="text-ink font-semibold md:hidden">{offTheBedTime(endedAt)}</span>
-                <span className="text-ink font-semibold max-md:hidden">{offTheBedLabel(endedAt)}</span>
-              </>
+              <span className="text-ink font-semibold">
+                <span className="whitespace-nowrap md:hidden">{offTheBedTime(endedAt)}</span>
+                <span className="max-md:hidden">{offTheBedLabel(endedAt)}</span>
+              </span>
             ) : (
               <span className="text-ink font-semibold">{offTheBedLabel(endedAt)}</span>
-            )}{" "}
-            {/* The question never splits across lines. */}
-            <span className="whitespace-nowrap">· how did it go?</span>
-          </span>
+            )}
+            <span className={cn("whitespace-nowrap", brief && "max-md:truncate")}>how did it go?</span>
+          </MetaList>
           {shortcut && <Kbd keys={shortcut} />}
         </p>
         {snap && <div className="-m-1.5 shrink-0">{snap}</div>}

@@ -1124,7 +1124,10 @@ function Build({ item }: { item: ItemView }) {
                         story.length ? "mt-1" : "mt-5",
                       )}
                     >
-                      <span className="bg-ink/10 flex size-3 items-center justify-center rounded-full" aria-hidden />
+                      <span
+                        className="bg-ink/10 flex size-3 shrink-0 items-center justify-center rounded-full"
+                        aria-hidden
+                      />
                       {item.fromPrinter ? (
                         <PrinterMark size="xs" decorative />
                       ) : (

@@ -129,9 +129,9 @@ export function IdeaTitleChips({ item, forWhom, setForWhom, readOnly }: IdeaTitl
       {/* The idea's tags and the offers after them, a quiet line of their own like the "for" line, so they never push the
         row's actions out of view on a phone (where "+ Tag" ends it); taking an offer makes it the tag where it stood. */}
       {early && (
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 md:max-lg:gap-x-3.5">
           {early}
-          {!isWide && addButton("")}
+          {!isWide && addButton()}
           {late}
         </div>
       )}
@@ -141,7 +141,7 @@ export function IdeaTitleChips({ item, forWhom, setForWhom, readOnly }: IdeaTitl
       <div className="max-md:-ml-2.5">
         <ChipRow
           label="About this idea"
-          className="items-center max-md:-my-2 max-md:py-2 md:gap-1 md:gap-x-3.5 md:py-0"
+          className="items-center max-md:-my-2 max-md:py-2 md:gap-x-3.5 md:gap-y-2 md:py-0"
         >
           {!item.archivedAt && (
             <ToggleChip

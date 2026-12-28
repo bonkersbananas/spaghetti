@@ -280,9 +280,10 @@ const AttemptCard = forwardRef<HTMLAnchorElement, JournalEntryProps>(function At
             />
           )}
           {offBed && attempt.endedAt !== null && (
-            <p className="text-small text-ink-soft">
-              <span className="text-ink font-semibold">{offTheBedLabel(attempt.endedAt)}</span> · how did it go?
-            </p>
+            <MetaList className="text-small text-ink-soft">
+              <span className="text-ink font-semibold">{offTheBedLabel(attempt.endedAt)}</span>
+              <span className="whitespace-nowrap">how did it go?</span>
+            </MetaList>
           )}
           {attempt.note && <p className="text-body text-ink line-clamp-3 break-words">{attempt.note}</p>}
           {(attempt.failureTags.length > 0 || attempt.successNotes.length > 0) && (

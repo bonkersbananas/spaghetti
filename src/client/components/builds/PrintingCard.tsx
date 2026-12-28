@@ -373,8 +373,12 @@ export function PrintingCard({
             <h3
               className={cn(
                 "font-display text-ink min-w-0 flex-1 break-words",
-                // A MakerWorld-length name gets a third or fourth line, so it is not cut with room beneath.
-                name.text.length > 96 ? "line-clamp-4" : name.text.length > 72 ? "line-clamp-3" : "line-clamp-2",
+                // A MakerWorld-length name gets a third or fourth line (on a tablet, whose column is narrow, any long one a third), so it is not cut with room beneath.
+                name.text.length > 96
+                  ? "line-clamp-4"
+                  : name.text.length > 72
+                    ? "line-clamp-3"
+                    : "line-clamp-2 md:max-lg:line-clamp-3",
                 compact ? "text-lead md:text-title" : "text-title",
               )}
             >

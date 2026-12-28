@@ -30,14 +30,14 @@ function Cards({ picks: current, round }: { picks: ScoutPick[]; round: "today" |
   });
   const picks = [...current].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
   return (
-    <ul className="no-scrollbar relative -mx-5 flex snap-x snap-mandatory scroll-px-5 gap-3 overflow-x-auto px-5 pb-1 md:mx-0 md:grid md:grid-cols-3 md:gap-4 md:overflow-visible md:px-0 md:pb-0">
+    <ul className="no-scrollbar relative -mx-5 flex snap-x snap-mandatory scroll-px-5 gap-3 overflow-x-auto px-5 pb-1 md:-mx-10 md:scroll-px-10 md:gap-4 md:px-10 lg:mx-0 lg:grid lg:grid-cols-3 lg:overflow-visible lg:px-0 lg:pb-0">
       <AnimatePresence initial={false}>
         {picks.map((pick) => (
           <m.li
             key={pick.id}
             layout="position"
             exit={{ opacity: 0, scale: 0.97, transition: { duration: duration.base, ease: ease.inOut } }}
-            className="w-4/5 shrink-0 snap-start md:w-auto"
+            className="w-4/5 shrink-0 snap-start md:w-3/5 lg:w-auto"
           >
             <ScoutCard
               title={pick.title}
