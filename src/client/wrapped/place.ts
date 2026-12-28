@@ -1,7 +1,5 @@
 /** What a phone keeps of the story: where it had come to, and whether the way in was put away. */
 
-import { CARD } from "./opened.ts";
-
 const PLACE = "sg-wrapped-at";
 
 /** Where the story had come to in this tab, for a phone that locked and threw the page away. Forgotten as it is left. */
@@ -22,10 +20,10 @@ export function keptPlace(): number {
   }
 }
 
-/** Read by `cardIs` (opened.ts), which every page with the way in loads at once. */
+/** Read by `cardIs` (WayIn.tsx), which every page with the way in loads at once. */
 export function keepCard(as: "seen" | "away") {
   try {
-    localStorage.setItem(CARD, as);
+    localStorage.setItem("sg-wrapped", as);
   } catch {
     // Storage blocked: it is back the next time.
   }

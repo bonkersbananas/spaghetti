@@ -1,7 +1,8 @@
 import type { WrappedStory } from "@shared/wrapped/document";
-import { VIDEO_NAME } from "@shared/wrapped/video";
 import {
+  lazy,
   type RefObject,
+  Suspense,
   use,
   useCallback,
   useEffect,
@@ -18,7 +19,14 @@ import { Controls } from "./Controls.tsx";
 import { keepPlace } from "./place.ts";
 import { type Page, PhotoUrl, SHORT, type Slide } from "./slide.tsx";
 import { SLIDES } from "./slides/index.ts";
-import { pressVideo, sharesVideos, useVideo, VIDEO_URL, videoNews, videoWords } from "./video.ts";
+
+/** The film's button, a file of its own. Where that doesn't come, neither would the film: there is no button. */
+const StoryVideo = lazy(() =>
+  import("./Save.tsx").then(
+    ({ StoryVideo }) => ({ default: StoryVideo }),
+    () => ({ default: () => <></> }),
+  ),
+);
 
 /** How far a finger may move and still have tapped, and how long it may stay (ms) before it was holding. */
 const STILL = 9;
@@ -157,7 +165,8 @@ export function Story({
   const [posed, setPosed] = useState(false);
   const index = layers.find(({ state }) => state === "showing")?.index ?? 0;
   const slide = slides[index] as Slide;
-  const video = useVideo();
+  /** While the film comes, and until it has been shared, the controls stay for its button; a tap puts them away. */
+  const [waits, setWaits] = useState(false);
 
   const tint = useRef((_ground: string) => {});
   /** The slide on show, for the clock. */
@@ -334,19 +343,11 @@ export function Story({
       setPosed(false);
     };
   }, [index, last, still]);
-  // While the film comes, and until it has been shared, they stay for its button; a tap on the slide puts them away.
-  const waits = video.is === "coming" || (video.is === "here" && !video.sent);
   useEffect(() => {
     if (index !== last || hidden || paused || waits) return;
     const timer = setTimeout(() => setHidden(true), LINGER);
     return () => clearTimeout(timer);
   }, [index, last, hidden, paused, waits]);
-  const was = useRef(video.is);
-  useEffect(() => {
-    if (was.current === "coming" && video.is !== "coming") setHidden(false);
-    was.current = video.is;
-  }, [video.is]);
-
   const pause = (on: boolean) => {
     run.current.paused = on;
     setPaused(on);
@@ -518,41 +519,17 @@ export function Story({
         onAgain={posed ? () => go(0) : undefined}
       >
         {posed && page && slide.room && !!story.video && (
-          <Save bytes={story.video} left={page.left + (PAGE / 2) * page.scale} top={slide.room(page) * page.scale} />
+          <Suspense>
+            <StoryVideo
+              bytes={story.video}
+              style={{ left: page.left + (PAGE / 2) * page.scale, top: slide.room(page) * page.scale }}
+              onWaits={setWaits}
+              onCame={() => setHidden(false)}
+            />
+          </Suspense>
         )}
       </Controls>
     </dialog>
-  );
-}
-
-/** The film's button on the last slide: it comes and goes with the controls, in their own black. */
-function Save({ bytes, left, top }: { bytes: number; left: number; top: number }) {
-  const video = useVideo();
-  const [shares] = useState(sharesVideos);
-  if (!shares)
-    return (
-      <a className="wr-save" style={{ left, top }} href={VIDEO_URL} download={VIDEO_NAME}>
-        Download the video
-      </a>
-    );
-  const coming = video.is === "coming";
-  return (
-    <>
-      <button
-        type="button"
-        className="wr-save"
-        style={{ left, top }}
-        data-is={video.is}
-        aria-busy={coming || undefined}
-        onClick={() => pressVideo(bytes)}
-      >
-        {coming && <i style={{ transform: `scaleX(${video.come})` }} />}
-        <span>{videoWords(video)}</span>
-      </button>
-      <p role="status" className="wr-aloud">
-        {videoNews(video)}
-      </p>
-    </>
   );
 }
 

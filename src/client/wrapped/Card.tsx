@@ -7,9 +7,9 @@ import { useIsDesktop } from "@/lib/use-media-query";
 import "./wrapped.css";
 import { RIBBON, ribbonFigure, write } from "./art/figures.ts";
 import { reel } from "./art/stage.ts";
-import { cardIs, type Told, useTold } from "./opened.ts";
 import { keepCard, keepPlace, keptPlace } from "./place.ts";
 import { wrappedQuery } from "./query.ts";
+import type { Kept, Told } from "./WayIn.tsx";
 
 const story = preloaded(() => import("./Story.tsx"));
 // Of the Year page alone, and a file of its own: what the card itself loads is named in the Journal's first load.
@@ -24,17 +24,16 @@ const WHOLE = { wide: 0.235, tall: 0.18, strand: 0.0088 };
 
 /**
  * The year in ribbon, printed once: a tap and it grows into the story. On the Year page (`stays`) the story's film is
- * under it, to save or share; a laptop, where no story is shown, has the film alone.
+ * under it, to save or share; a laptop, where no story is shown, has the film alone. Whether it is `asked` to be open and
+ * was `seen` before comes with it (WayIn.tsx): what the two would share is a file more for the Journal's first load to name.
  */
-export default function Card({ stays }: { stays: boolean }) {
+export default function Card({ stays, asked, seen }: { stays: boolean; asked: boolean; seen: Kept }) {
   const isDesktop = useIsDesktop();
   const { data, isError } = useQuery(wrappedQuery);
   const navigate = useNavigate();
   const router = useRouter();
-  const asked = useTold();
   const [tapped, setTapped] = useState(false);
   const [away, setAway] = useState(false);
-  const [seen] = useState(cardIs);
   const card = useRef<HTMLButtonElement>(null);
   const Story = story.use()?.Story;
   const open = (asked || tapped) && !!data;
@@ -46,11 +45,11 @@ export default function Card({ stays }: { stays: boolean }) {
 
   useEffect(() => {
     if (!data || (isDesktop && !data.video)) return;
-    if (cardIs() !== "away") keepCard("seen");
+    if (seen !== "away" && !away) keepCard("seen");
     if (isDesktop) return;
     const timer = setTimeout(story.start, 600);
     return () => clearTimeout(timer);
-  }, [data, isDesktop]);
+  }, [data, isDesktop, seen, away]);
 
   // Nothing to open: no story, none that can be reached (offline), or none known of yet.
   if (data === null || away || (!data && (isError || !seen))) return null;
