@@ -66,12 +66,16 @@ type Result =
   | { kind: "twist"; hit: Twist; link: LinkProps }
   | { kind: "spool"; hit: Spool; link: LinkProps };
 
-/** A group of results under its caption. `total` is how many there are when only some are shown. */
+/**
+ * A group of results under its caption. `total` is how many there are when only some are shown; `opened` is the rows
+ * "Show all" gives, where the ones shown aren't simply the first of them.
+ */
 interface Group {
   label: string;
   tone?: "basil";
   rows: Result[];
   total?: number;
+  opened?: Result[];
 }
 
 /** Failures shown under what fixed them before "Show all". */
@@ -219,6 +223,7 @@ function Search() {
         tone: "basil",
         rows: allWorked ? workedRows : once(workedRows).slice(0, ATTEMPTS_FOLDED),
         total: workedRows.length,
+        opened: workedRows,
       },
       { label: "Recipes", rows: shown.recipes.map((hit) => ({ kind: "recipe" as const, hit })) },
       {
@@ -526,7 +531,7 @@ function Search() {
                   )}
                 >
                   {groups.map(
-                    ({ label, tone, rows, total: all = rows.length }) =>
+                    ({ label, tone, rows, total: all = rows.length, opened: after }) =>
                       rows.length > 0 && (
                         <section key={label} aria-label={label}>
                           <Overline as="h2" count={all} tone={tone ?? "faint"} className="mb-2 block">
@@ -538,7 +543,8 @@ function Search() {
                               label={`Show all ${all}`}
                               onOpen={() => {
                                 // The button goes: the first row it brings in takes the focus, so the keyboard keeps its place.
-                                const next = list.indexOf(rows[rows.length - 1] as Result) + 1;
+                                const added = after?.findIndex((one) => !rows.some((shown) => shown.hit === one.hit));
+                                const next = list.indexOf(rows[0] as Result) + (added ?? rows.length);
                                 if (label !== "Times it happened") {
                                   setAllItemsFor((now) => ({
                                     key: searchKey,

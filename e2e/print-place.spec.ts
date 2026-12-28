@@ -910,4 +910,8 @@ test("prints alike in Search are said by the newest one, though an older one's n
   await expect(worked.getByText(/2 prints alike · last /)).toBeVisible();
   await expect(worked.getByRole("listitem")).toHaveCount(1);
   await expect(worked.locator(`a[href*="${copy.attemptId}"]`).first()).toBeVisible();
+  // Opened, the first row it brings in takes the focus: here the older print, above the one that was in view.
+  await worked.getByRole("button", { name: "Show all 2" }).click();
+  await expect(worked.getByRole("listitem")).toHaveCount(2);
+  await expect(worked.locator(`a[href*="${first.attemptId}"]`).first()).toBeFocused();
 });
