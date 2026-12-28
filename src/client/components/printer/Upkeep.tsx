@@ -47,7 +47,7 @@ export function Upkeep() {
 
   if (waitsFor(query)) return <UpkeepPlace />;
   return (
-    <div ref={keep}>
+    <div ref={data && keep}>
       <Section
         id="printer-upkeep"
         title="Upkeep"

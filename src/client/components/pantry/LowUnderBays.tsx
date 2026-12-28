@@ -11,14 +11,14 @@ import { RunningLow } from "./RunningLow";
  */
 export function LowUnderBays() {
   const { low } = useRunningLow();
-  const waiting = waitsFor(useQuery(spoolsQuery));
+  const spools = useQuery(spoolsQuery);
   const slots = useQuery(printerQuery).data?.slots ?? {};
   const keep = useKeepHeight("printer-low");
   // Until the spools are here nothing is known to be low: its place stays, so the chores under it do too.
-  if (waiting) return <LowPlace />;
+  if (waitsFor(spools)) return <LowPlace />;
   const loaded = new Set(Object.values(slots));
   return (
-    <div ref={keep}>
+    <div ref={spools.data && keep}>
       <RunningLow low={low.filter(({ spool }) => loaded.has(spool.id))} copy={false} />
     </div>
   );

@@ -351,7 +351,11 @@ export function AmsLoadout({ readOnly, onSlot, onAddSpool, slots: given, classNa
   // What is loaded isn't known yet: a place in its shape, not "0 of 4 loaded" that grows as the spools come.
   if (!given && (waitsFor(spools) || waitsFor(printer))) return <AmsPlace name={place} className={className} />;
   return (
-    <div ref={keep} className={cn("flex flex-col gap-3 md:gap-4", className)} data-ams>
+    <div
+      ref={spools.data && printer.data && !given ? keep : undefined}
+      className={cn("flex flex-col gap-3 md:gap-4", className)}
+      data-ams
+    >
       {units.map((letter) => {
         const loaded = unitSlots(letter).filter((slot) => spoolIn(slot)).length;
         return (
