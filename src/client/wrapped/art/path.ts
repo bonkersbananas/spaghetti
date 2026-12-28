@@ -86,6 +86,39 @@ export function through(points: readonly Point[], tension = 1): Point[] {
   return out;
 }
 
+export type Box = [left: number, top: number, right: number, bottom: number];
+
+/**
+ * A strand with no plan: from where it starts it wanders in loops of `steps` steps and turns back at the edges of its
+ * box, going a little past them, but never above `roof`.
+ */
+export function wander(roll: () => number, start: readonly Point[], box: Box, roof: number, steps: number): Point[] {
+  const [left, top, right, bottom] = box;
+  const out: Point[] = [...start];
+  let [x, y] = start.at(-1) as Point;
+  // It goes on the way it came.
+  const [px, py] = start.at(-2) ?? [x, y - 1];
+  let turn = Math.atan2(y - py, x - px);
+  let bend = 0.5;
+  for (let i = 0; i < steps; i++) {
+    if (roll() < 0.24) bend = (roll() - 0.5) * 2.2;
+    turn += bend * 0.72;
+    // Off the roof as light off a mirror, curve and all.
+    if (Math.sin(turn) < 0 && y + Math.sin(turn) * 34 < roof) {
+      turn = -turn;
+      bend = -bend;
+    }
+    x += Math.cos(turn) * 34;
+    y += Math.sin(turn) * 34;
+    if (x < left || x > right || y < top || y > bottom) {
+      const home = Math.atan2((top + bottom) / 2 - y, (left + right) / 2 - x);
+      turn += Math.atan2(Math.sin(home - turn), Math.cos(home - turn)) * 0.55;
+    }
+    out.push([x, y]);
+  }
+  return through(out);
+}
+
 export function arc(cx: number, cy: number, r: number, from: number, to: number, ry = r): Point[] {
   const n = Math.max(6, Math.ceil((Math.abs(to - from) * Math.max(r, ry)) / 4));
   return Array.from({ length: n + 1 }, (_, i) => {

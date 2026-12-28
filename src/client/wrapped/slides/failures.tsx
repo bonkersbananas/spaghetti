@@ -1,39 +1,13 @@
 import { blend } from "../art/color.ts";
 import { INK } from "../art/palette.ts";
-import { figure, type Point, through } from "../art/path.ts";
+import { type Box, figure, type Point, through, wander } from "../art/path.ts";
 import { dice, reel } from "../art/stage.ts";
 import { Strand } from "../art/strand.ts";
 import { at, from, type Page, Picture, type SlideMaker } from "../slide.tsx";
 
-type Box = [left: number, top: number, right: number, bottom: number];
-
 const SHADOW = "#4a0600";
 const THIN = 17;
 const THICK = 42;
-
-/** A strand with no plan: it wanders in loops and turns back at the edges of its box, and never comes above `roof`. */
-function wander(roll: () => number, start: readonly Point[], box: Box, roof: number, steps: number): Point[] {
-  const out: Point[] = [...start];
-  let [x, y] = start.at(-1) as Point;
-  // It goes on the way it came.
-  const [px, py] = start.at(-2) ?? [x, y - 1];
-  let turn = Math.atan2(y - py, x - px);
-  let bend = 0.5;
-  for (let i = 0; i < steps; i++) {
-    if (roll() < 0.24) bend = (roll() - 0.5) * 2.2;
-    turn += bend * 0.72;
-    if (y + Math.sin(turn) * 34 < roof) turn = -turn * 0.6;
-    x += Math.cos(turn) * 34;
-    y += Math.sin(turn) * 34;
-    const [left, top, right, bottom] = box;
-    if (x < left || x > right || y < top || y > bottom) {
-      const home = Math.atan2((top + bottom) / 2 - y, (left + right) / 2 - x);
-      turn += Math.atan2(Math.sin(home - turn), Math.cos(home - turn)) * 0.55;
-    }
-    out.push([x, y]);
-  }
-  return through(out);
-}
 
 const plan = ({ height, top, bottom }: Pick<Page, "height" | "top" | "bottom">) => {
   const tall = Math.max(126, Math.min(204, 136 + (height - top - bottom - 595) * 0.62));
