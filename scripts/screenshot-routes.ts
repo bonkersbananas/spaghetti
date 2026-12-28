@@ -3326,6 +3326,17 @@ async function forgetCalmIdea(page: Page) {
   calmIdeaId = null;
 }
 
+const yearDrawn = (page: Page) => page.getByRole("heading", { name: "Prints by month" }).waitFor();
+
+/** Until every photo has shown: the first page of a run is slow enough to be shot while they are still flat colours. */
+async function photosFadedIn(page: Page) {
+  for (let tries = 0; tries < 50; tries++) {
+    const waiting = await page.evaluate(() => [...document.images].some((img) => img.classList.contains("opacity-0")));
+    if (!waiting) return;
+    await page.waitForTimeout(100);
+  }
+}
+
 /** The page as it is on the first Friday of 2027, at noon. */
 async function inJanuary(page: Page, path: string) {
   await page.clock.setFixedTime(Date.UTC(2027, 0, 1, 12));
@@ -8229,7 +8240,7 @@ export const shots: Shot[] = [
     cleanup: forgetCatchUp,
   },
   // The year so far: figures, months, success by material and plate, what fixed each failure.
-  { name: "year", path: "/year?year=2026", fullPage: true },
+  { name: "year", path: "/year?year=2026", fullPage: true, prepare: yearDrawn, beforeShot: photosFadedIn },
   // The same year once it is over, seen on January 2: "First" and "Last", no month dimmed.
   {
     name: "year-finished",
