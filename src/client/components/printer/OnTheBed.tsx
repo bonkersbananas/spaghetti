@@ -4,9 +4,9 @@ import { isOffTheBed } from "@shared/print-progress";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { PrintingCard } from "@/components/builds/PrintingCard";
+import { HeldPlace } from "@/components/ui/HeldPlace";
 import { ArrowRightIcon } from "@/components/ui/icons";
 import { Section } from "@/components/ui/Section";
-import { Skeleton } from "@/components/ui/Skeleton";
 import { useVia } from "@/lib/agents-query";
 import { useAnswerHere, waitingRun } from "@/lib/answer-here";
 import { printingAttempts } from "@/lib/builds";
@@ -37,14 +37,16 @@ export function OnTheBed() {
   const firstWaiting = waitingPrints.find(({ attempt }) => attempt.id === firstId);
   const answerHere = useAnswerHere();
 
+  // The page's own place for it, until the builds say what is on the bed: as tall as it was last time.
+  if (isPending) return <HeldPlace name="printer-bed" className="h-104 md:h-52" />;
   return (
     <Section
       id="printer-printing"
       // An empty bed says so in its heading, once, instead of "Printing now" over "Nothing printing."
-      title={!isPending && !printing ? "The bed is clear" : "Printing now"}
+      title={printing ? "Printing now" : "The bed is clear"}
       aside={
         // Said on the heading's line, not as a row of its own under the card: the page stays one column of things.
-        !isPending && waiting > 0 ? (
+        waiting > 0 ? (
           <button
             type="button"
             onClick={() => firstWaiting && answerHere(firstWaiting.attempt.id, null, firstWaiting.item.id)}
@@ -56,9 +58,7 @@ export function OnTheBed() {
         ) : undefined
       }
     >
-      {isPending ? (
-        <Skeleton className="h-28 rounded-lg" aria-hidden />
-      ) : printing ? (
+      {printing ? (
         <PrintingCard
           compact
           // The picture leads, as in the Journal's Now (one layout for the print on the bed everywhere).

@@ -13,12 +13,14 @@ import { IconButton } from "@/components/ui/Button";
 import { ToggleChip } from "@/components/ui/Chip";
 import { Disclosure } from "@/components/ui/Disclosure";
 import { Fact, FactList } from "@/components/ui/FactList";
+import { HeldPlace } from "@/components/ui/HeldPlace";
 import { HardenedIcon, InfoIcon, MinusIcon, PantryIcon, PlusIcon } from "@/components/ui/icons";
 import { MetaList } from "@/components/ui/MetaList";
 import { SaveStatus } from "@/components/ui/SaveStatus";
 import { Section } from "@/components/ui/Section";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { useKeepHeight } from "@/lib/held-height";
 import { printerQuery } from "@/lib/pantry-queries";
 import { loadSlot, savePrinterSetup } from "@/lib/pantry-slots";
 import { useReadOnly } from "@/lib/read-only";
@@ -138,6 +140,7 @@ function Setup({ initial }: { initial: PrinterSetup }) {
     amsUnits: value.amsUnits,
     dryingDays: value.dryingDays,
   };
+  const keepBed = useKeepHeight("printer-bed");
   const [adding, setAdding] = useState<string | null>(null);
   const idle = useIdle();
   const [dryingOpen, setDryingOpen] = useState(false);
@@ -162,14 +165,10 @@ function Setup({ initial }: { initial: PrinterSetup }) {
       {/* From 1280 the page is two columns: the machine and what it holds on the left, its upkeep on the right. */}
       <div className="flex flex-col gap-12 md:gap-16">
         {/* The page leads with the print on the bed (or says the bed is empty), as Today and Builds draw it. */}
-        <Suspense
-          fallback={
-            <div aria-hidden>
-              <Skeleton className="h-28 rounded-lg" />
-            </div>
-          }
-        >
-          <OnTheBed />
+        <Suspense fallback={<HeldPlace name="printer-bed" className="h-104 md:h-52" />}>
+          <div ref={keepBed}>
+            <OnTheBed />
+          </div>
         </Suspense>
         <PrinterSection title={X2D.name}>
           <div className="bg-cream shadow-soft flex flex-col gap-5 rounded-xl p-5 md:p-6">

@@ -9,7 +9,7 @@
  *   pnpm design:shift --built                  # measure the build as it is, without a new one
  *
  * The visits: `first` (nothing on the device), `return` (drawn from the saved copy, then the answers), `pictures`
- * (they come 2.5 s late), `fonts` (they come 2.5 s late), `news` (a return visit after the other person added
+ * (they come once the page is at rest), `fonts` (the same), `news` (a return visit after the other person added
  * something) and `offer` (the offer to turn on notifications hasn't been answered). A shift is "after ready" when the
  * page had no skeleton in view any more: that one happens under a finger. A card growing below the fold isn't listed:
  * the browser counts only what is on screen.
@@ -58,7 +58,6 @@ const SCREENS: Record<string, string> = {
 };
 const VISITS = ["first", "return", "pictures", "fonts", "news", "offer"] as const;
 type Visit = (typeof VISITS)[number];
-const LATE = 2500;
 
 const argv = process.argv.slice(2);
 const option = (name: string) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : undefined);
@@ -74,7 +73,7 @@ const out = resolve(option("--out") ?? join(root, "screenshots/layout-shift.json
 const keep = option("--keep");
 const base = keep ? resolve(keep) : mkdtempSync(join(tmpdir(), "spaghetti-shift-"));
 if (!argv.includes("--built")) {
-  const built = spawnSync(join(root, "node_modules/.bin/vite"), ["build", "--minify", "false", "--logLevel", "error"], {
+  const built = spawnSync(join(root, "node_modules/.bin/vite"), ["build", "--logLevel", "error"], {
     cwd: root,
     stdio: "inherit",
   });
@@ -138,15 +137,32 @@ try {
 const order = Object.keys(SCREENS);
 rows.sort((a, b) => order.indexOf(a.screen) - order.indexOf(b.screen) || a.width - b.width);
 for (const { screen, width, visit, shifts } of rows)
-  for (const { at, value, ready, moved, resized } of shifts.filter((shift) => shift.value >= 0.0005)) {
-    console.log(`${screen}-${width} ${visit}: ${value.toFixed(3)} at ${at} ms${ready ? ", AFTER READY" : ""}`);
+  for (const { at, until, value, ready, by, moved, resized } of moves(shifts)) {
+    const when = until > at ? `${at} to ${until}` : at;
+    console.log(
+      `${screen}-${width} ${visit}: ${by} at ${when} ms, score ${value.toFixed(3)}${ready ? ", AFTER READY" : ""}`,
+    );
     for (const { what, by } of moved.slice(0, 3)) console.log(`    ${by}  ${what}`);
-    if (resized.length) console.log(`    changed size: ${resized.slice(0, 4).join("; ")}`);
+    for (const what of resized.slice(0, 3)) console.log(`    * ${what}`);
   }
 console.log(`\n${rows.length} visits, ${rows.filter((row) => row.shifts.length).length} with a shift, in ${out}`);
 if (failures.length) {
   console.error(`\n${failures.length} not measured:\n${failures.map((f) => `  - ${f}`).join("\n")}`);
   process.exitCode = 1;
+}
+
+/** Shifts one after another (something easing open, a frame at a time) as one move, without those nobody sees. */
+function moves(shifts: Shift[]) {
+  const found: Array<Shift & { until: number; x: number; y: number; by: string }> = [];
+  for (const shift of shifts.filter(({ value }) => value >= 0.0003)) {
+    const [x = 0, y = 0] = (shift.moved[0]?.by.match(/^(-?\d+),(-?\d+)/)?.slice(1) ?? []).map(Number);
+    const last = found.at(-1);
+    if (last && shift.at - last.until < 120) {
+      Object.assign(last, { until: shift.at, x: last.x + x, y: last.y + y, value: last.value + shift.value });
+      last.by = `${last.x},${last.y} px`;
+    } else found.push({ ...shift, until: shift.at, x, y, by: `${x},${y} px` });
+  }
+  return found;
 }
 
 function write() {
@@ -178,15 +194,21 @@ async function measure(browser: Browser, screen: string, width: number, visit: V
       uploadThroughput: (1024 * 1024) / 8,
     });
     const late = visit === "pictures" ? /\/api\/.*(photo|thumb|picture|preview)/ : visit === "fonts" ? /\.woff2/ : null;
+    let release = () => {};
+    const released = new Promise<void>((done) => (release = done));
     if (late)
       await page.route(late, async (route) => {
-        await new Promise((next) => setTimeout(next, LATE));
+        await released;
         await route.continue().catch(() => undefined);
       });
     await page.addInitScript(watchShifts);
-    await page.goto(path);
+    // Not until "load": fonts held back would hold it back.
+    await page.goto(path, { waitUntil: "commit" });
     await page.locator("h1").first().waitFor({ timeout: 20_000 });
-    await settled(page, late ? LATE + 1500 : 1500);
+    // What comes late comes to a page that has been read for a moment.
+    if (late) await settled(page, 1000);
+    release();
+    await settled(page, 1500);
     return await page.evaluate(() => window.__shifts);
   } finally {
     await context.close();
@@ -214,6 +236,8 @@ async function signedIn(browser: Browser, width: number, offer: boolean, user = 
     serviceWorkers: "block",
   });
   await context.clock.setFixedTime(SEED_NOW);
+  // The story's card opens above the page once, and is gone after January 6, 2027: put away, so it hides nothing else.
+  await context.addInitScript(() => localStorage.setItem("sg-wrapped", "away"));
   const headers = { Origin: server.url };
   const response = await context.request.post("/api/session", {
     data: { username: user.username, password: SEED_USERS[0].password },

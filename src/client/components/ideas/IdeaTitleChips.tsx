@@ -73,7 +73,20 @@ export function IdeaTitleChips({ item, forWhom, setForWhom, readOnly }: IdeaTitl
   const locked = readOnly || item.pending;
   const fieldLocked = keep.readOnly || item.pending;
   const offers = locked || item.archivedAt ? [] : suggestTags(offered, [...ideas, ...builds]);
-  const tagsLine = tags.length > 0 || offers.length > 0;
+  // An offer that comes while the page is being read (the notebook's tags on a first visit, Claude's look at a photo)
+  // goes after what is there: "+ Tag" never slides from under a finger, and no line opens above the note.
+  const [drawn] = useState(() => offers.map(({ key }) => key));
+  const early = offers.filter(({ key }) => drawn.includes(key));
+  const tagsLine = tags.length > 0 || early.length > 0;
+  const offer = (suggestion: (typeof offers)[number]) => (
+    <TagOffer
+      key={suggestion.key}
+      suggestion={suggestion}
+      onTake={() => addTag(queryClient, item, suggestion.label)}
+      onDismiss={() => dismissTag(queryClient, item, suggestion)}
+    />
+  );
+  const late = offers.filter(({ key }) => !drawn.includes(key)).map(offer);
 
   return (
     <>
@@ -102,15 +115,9 @@ export function IdeaTitleChips({ item, forWhom, setForWhom, readOnly }: IdeaTitl
               ))}
             </ul>
           )}
-          {offers.map((suggestion) => (
-            <TagOffer
-              key={suggestion.key}
-              suggestion={suggestion}
-              onTake={() => addTag(queryClient, item, suggestion.label)}
-              onDismiss={() => dismissTag(queryClient, item, suggestion)}
-            />
-          ))}
+          {early.map(offer)}
           {!isDesktop && addButton()}
+          {late}
         </div>
       )}
       {/* Pulled left so the quiet toggles' words line up with the title; the row runs to the screen's edge on phones.
@@ -154,11 +161,17 @@ export function IdeaTitleChips({ item, forWhom, setForWhom, readOnly }: IdeaTitl
           {/* No tags yet: "+ Tag" ends the row on a laptop; a phone has no room left for it there (its own line below). */}
           {/* On a laptop "+ Tag" always ends the row; a phone has no room left for it there. */}
           {isDesktop && addButton()}
+          {isDesktop && !tagsLine && late}
         </ChipRow>
       </div>
       {/* A phone with no tags' line: "+ Tag" on a quiet line of its own, clear of the row above (their 44 px taps never
         overlap). */}
-      {!tagsLine && !isDesktop && !locked && <div className="-ml-2.5 pt-2">{addButton()}</div>}
+      {!tagsLine && !isDesktop && !locked && (
+        <div className="-ml-2.5 flex flex-wrap items-center gap-2 pt-2">
+          {addButton()}
+          {late}
+        </div>
+      )}
       {tagging && <TagLine item={item} onClose={() => setTagging(false)} />}
     </>
   );

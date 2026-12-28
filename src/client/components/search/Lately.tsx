@@ -3,10 +3,12 @@ import { isOffTheBed } from "@shared/print-progress";
 import { relativeTime } from "@shared/time";
 import { useMemo } from "react";
 import { coverPhoto } from "@/components/ui/Card";
+import { HeldPlace } from "@/components/ui/HeldPlace";
 import { MiniCard } from "@/components/ui/MiniCard";
 import { Reflow } from "@/components/ui/Reflow";
 import { Section } from "@/components/ui/Section";
 import { lastActivity } from "@/lib/builds";
+import { useKeepHeight } from "@/lib/held-height";
 import { type ItemView, useBuilds } from "@/lib/items";
 import { coverOf } from "@/lib/previews";
 import { usePrintProgress } from "@/lib/print-progress";
@@ -29,17 +31,22 @@ export default function Lately() {
         .slice(0, MOST),
     [builds.items],
   );
+  const keep = useKeepHeight("search-lately");
+  // Its place stays until the builds are here: on a phone it leads, and the tags under it are there to be tapped.
+  if (builds.isPending) return <HeldPlace name="search-lately" className="h-62" />;
   if (!recent.length) return null;
   return (
-    <Section id="search-lately" title="Lately" size="overline">
-      <ul className="no-scrollbar relative -mx-5 -my-2 flex snap-x snap-proximity scroll-px-5 gap-3 overflow-x-auto overscroll-x-contain px-5 py-2 md:mx-0 md:gap-5 md:overflow-visible md:px-0 md:[&>:nth-child(n+4)]:hidden">
-        <Reflow>
-          {recent.map((build) => (
-            <LatelyTile key={build.id} build={build} />
-          ))}
-        </Reflow>
-      </ul>
-    </Section>
+    <div ref={keep}>
+      <Section id="search-lately" title="Lately" size="overline">
+        <ul className="no-scrollbar relative -mx-5 -my-2 flex snap-x snap-proximity scroll-px-5 gap-3 overflow-x-auto overscroll-x-contain px-5 py-2 md:mx-0 md:gap-5 md:overflow-visible md:px-0 md:[&>:nth-child(n+4)]:hidden">
+          <Reflow>
+            {recent.map((build) => (
+              <LatelyTile key={build.id} build={build} />
+            ))}
+          </Reflow>
+        </ul>
+      </Section>
+    </div>
   );
 }
 

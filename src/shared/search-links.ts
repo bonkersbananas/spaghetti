@@ -75,7 +75,8 @@ export function shortenLinks(segments: readonly Segment[]): Segment[] {
     );
     const short = shortLink(url, matchedWords);
     for (const piece of highlightWords(short, matchedWords)) push(piece.text, piece.match);
-    if (cutAtEnd) push("…", false);
+    // One "…" says it, whether the snippet cut the address or its short form was too long.
+    if (cutAtEnd && !short.endsWith("…")) push("…", false);
     at = link.end;
   }
   flush(plain.length);

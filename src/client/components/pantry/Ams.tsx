@@ -3,13 +3,14 @@ import type { UnknownTray } from "@shared/bridge";
 import { amsUnitLetters, EXTERNAL_SLOT, softSlashes, spoolName, unitSlots } from "@shared/spools";
 import { daysAgo } from "@shared/time";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { type DragEvent, useState } from "react";
+import { type DragEvent, type ReactNode, useEffect, useState } from "react";
 import { DryIt } from "@/components/pantry/DryIt";
 import { DriedIcon, PlusIcon } from "@/components/ui/icons";
 import { MetaList } from "@/components/ui/MetaList";
 import { RemainingMeter } from "@/components/ui/RemainingMeter";
 import { SpoolDisc } from "@/components/ui/SpoolDisc";
 import { cn } from "@/lib/cn";
+import { heldHeight, useKeepHeight } from "@/lib/held-height";
 import { printerQuery, spoolsQuery } from "@/lib/pantry-queries";
 import { loadSlot } from "@/lib/pantry-slots";
 import { preloaded } from "@/lib/preloaded";
@@ -250,6 +251,25 @@ function QuietExternal({ onOpen, onDropSpool, readOnly }: Pick<SlotProps, "onOpe
   );
 }
 
+/**
+ * A unit's four bays. "Dry first" comes into a bay a moment after the page (its rules load once it is idle), so until
+ * then the bays are at least as tall as this device drew them last: the meters sit at their foot, and nothing moves.
+ */
+function Bays({ name, children }: { name: string; children: ReactNode }) {
+  const keep = useKeepHeight(name);
+  const [held, setHeld] = useState(() => heldHeight(name));
+  useEffect(() => {
+    // Let go once it has come: the bays then follow what is loaded.
+    const timer = setTimeout(() => setHeld(undefined), 5000);
+    return () => clearTimeout(timer);
+  }, []);
+  return (
+    <div ref={keep} style={{ minHeight: held }} className="grid grid-cols-4 gap-2 md:gap-3">
+      {children}
+    </div>
+  );
+}
+
 interface AmsLoadoutProps {
   /** Show only, no changing (a spool's page links to the pantry instead). */
   readOnly?: boolean;
@@ -326,7 +346,7 @@ export function AmsLoadout({ readOnly, onSlot, onAddSpool, slots: given, classNa
               <span className="text-caption text-ink-faint">AMS 2 Pro · {loaded} of 4 loaded</span>
             </div>
             {/* Four fixed columns in slot order, as on the machine: people load by position. */}
-            <div className="grid grid-cols-4 gap-2 md:gap-3">
+            <Bays name={`ams-${letter}-${loaded}${quiet ? "" : "-pick"}`}>
               {unitSlots(letter).map((slot) =>
                 quiet && !spoolIn(slot) && !unknownTray(slot) ? (
                   <QuietSlot key={slot} slot={slot} onOpen={open} onDropSpool={drop} readOnly={readOnly} />
@@ -342,7 +362,7 @@ export function AmsLoadout({ readOnly, onSlot, onAddSpool, slots: given, classNa
                   />
                 ),
               )}
-            </div>
+            </Bays>
             {quiet && !readOnly && loaded === 0 && !unitSlots(letter).some(unknownTray) && (
               <p className="text-small text-ink-faint mt-3 px-1">An empty pot. Pick a slot to load a spool.</p>
             )}
