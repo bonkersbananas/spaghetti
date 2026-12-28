@@ -670,6 +670,8 @@ export interface Shot {
   cleanup?: (page: Page) => Promise<void>;
   /** Shows a picture still on its way, or one that failed, on purpose: skip the check that every image has loaded. */
   brokenImages?: boolean;
+  /** Only on the built app (`--built`): offline, the dev server has no service worker to bring a sheet's code. */
+  builtOnly?: boolean;
 }
 
 /** The long file name a printer might give a print, and the title a person gave its build. */
@@ -929,6 +931,16 @@ async function settleLargePhotos(page: Page, name: RegExp) {
 async function closeLargePhotos(page: Page) {
   await page.keyboard.press("Escape");
   await page.getByRole("dialog").waitFor({ state: "detached" });
+}
+
+/** A new attempt left unlogged is kept as a draft on the device: dropped, or the next shot of the build opens on it. */
+async function dropAttemptDraft(page: Page) {
+  await page.keyboard.press("Escape");
+  await page.goto("about:blank");
+  await page.goto("/builds");
+  await page.evaluate(() => {
+    for (const key of Object.keys(localStorage)) if (key.startsWith("spaghetti:attempt-")) localStorage.removeItem(key);
+  });
 }
 
 /** The attempt sheet, new, on a build whose last attempt worked: the button says "another try" there. */
@@ -7923,9 +7935,7 @@ export const shots: Shot[] = [
       });
       await page.waitForTimeout(400);
     },
-    cleanup: async (page) => {
-      await page.keyboard.press("Escape");
-    },
+    cleanup: dropAttemptDraft,
   },
   // The print on the bed: its entry in the story, with the progress bar and how long is left.
   {
@@ -8549,10 +8559,7 @@ export const shots: Shot[] = [
         .evaluate((element) => element.scrollIntoView({ block: "center", behavior: "instant" }));
       await page.waitForTimeout(400);
     },
-    cleanup: async (page) => {
-      await page.keyboard.press("Escape");
-      await page.reload();
-    },
+    cleanup: dropAttemptDraft,
   },
   {
     // The time fields' placeholders read as hints, in the app's format.
@@ -9226,6 +9233,11 @@ export const shots: Shot[] = [
         .waitFor();
       await page.waitForTimeout(400);
     },
+    // Clear of the phone's tab bar, which lies over the foot of the page.
+    beforeShot: (page) =>
+      page
+        .locator("li:has(a:has-text('Tugboat for the big tub'))")
+        .evaluate((card) => card.scrollIntoView({ block: "center" })),
     cleanup: (page) => reactMany(page, "DELETE"),
   },
   {
@@ -11200,10 +11212,7 @@ export const shots: Shot[] = [
         .evaluate((element) => element.scrollIntoView({ block: "center" }));
       await page.waitForTimeout(400);
     },
-    cleanup: async (page) => {
-      await page.keyboard.press("Escape");
-      await page.reload();
-    },
+    cleanup: dropAttemptDraft,
   },
   {
     name: "attempt-file",
@@ -11226,10 +11235,7 @@ export const shots: Shot[] = [
         .evaluate((element) => element.scrollIntoView({ block: "start", behavior: "instant" }));
       await page.waitForTimeout(500);
     },
-    cleanup: async (page) => {
-      await page.keyboard.press("Escape");
-      await page.reload();
-    },
+    cleanup: dropAttemptDraft,
   },
   {
     // An attempt printed from a slicer file, in the build's story: the plate, the file, estimate vs actual.
@@ -11602,6 +11608,9 @@ async function goOffline(page: Page) {
     for (const image of images) image.loading = "eager";
     await Promise.all(images.map((image) => image.decode().catch(() => undefined)));
   });
+  // The strip's own code comes a second after the page (lib/warm-soon.ts), and the sheets' with it.
+  await page.waitForTimeout(1500);
+  await page.waitForLoadState("networkidle");
   await page.context().setOffline(true);
   if (await page.evaluate(() => !!navigator.serviceWorker?.controller)) {
     await page.reload({ waitUntil: "load" });
@@ -11620,9 +11629,9 @@ async function goOffline(page: Page) {
 
 /** On the tugboat build (attempt 3 is printing): open the finish sheet offline and fill it in. */
 async function fillFinish(page: Page) {
+  const sheet = page.getByRole("dialog");
   await goOffline(page);
   await askHowItWent(page);
-  const sheet = page.getByRole("dialog");
   await sheet.getByRole("radio", { name: "Worked" }).click();
   const note = sheet.getByRole("textbox", { name: "Note" });
   await note.press("End");
@@ -12590,6 +12599,7 @@ shots.push(
     {
       // The finish sheet, filled in with no signal.
       name: "offline-finish",
+      builtOnly: true,
       path: `/builds/${SEED_BUILD_IDS.tugboat}`,
       beforeShot: async (page) => {
         await fillFinish(page);
@@ -12598,11 +12608,18 @@ shots.push(
         // Leave the page before the connection returns: a half-filled sheet would autosave its draft then.
         await page.goto("about:blank");
         await page.context().setOffline(false);
+        // What it kept on the device goes too (on a page with no app to send it), or the next shot opens on it.
+        await page.goto("/api/session");
+        await page.evaluate(() => {
+          for (const key of Object.keys(localStorage))
+            if (key.startsWith("spaghetti:unsent:")) localStorage.removeItem(key);
+        });
       },
     },
     {
       // After "Finish attempt": finished on this device, waiting to be sent. Last, and it stays offline, so it never reaches the server.
       name: "offline-finish-queued",
+      builtOnly: true,
       path: `/builds/${SEED_BUILD_IDS.tugboat}`,
       fullPage: true,
       beforeShot: async (page) => {
