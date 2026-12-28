@@ -41,6 +41,7 @@ src/
       search/             Results (attempt and item results)
     lib/                  api client, queries, hotkeys, motion tokens, hooks
       items.ts            item queries, cache helpers, delete/restore, useIdeas/useBuilds (server + outbox)
+      item-photos.ts      removes and reorders an item's saved photos (the photo strip's, not in the first load)
       builds.ts           stage changes, logging and editing attempts, tags, hero and final photos
       warm-photos.ts      quietly fetches photos into the service worker's cache for offline use
       live.ts             follows the change feed (GET /api/changes) and refreshes just what changed; not in the first load: _app.tsx imports it once the app is idle

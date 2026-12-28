@@ -15,14 +15,15 @@ import { itemKeys } from "./item-keys";
 
 /** For a write whose path names no item. */
 const ANY = "*";
-/** The path of a change that is the item itself: it came (the item) or went (null). */
-const ITSELF = "";
 /** Without a change for this long, the changes have stopped. More than the pause between two saves while typing. */
 const QUIET_MS = 5000;
 
-/** What a field was changed to here. The path is "note", or for a row of a list "photos/<id>" or "attempts/<id>/note". */
+/** A change made here: the item before it and after it (one that came has no `before`, one that went a null `after`). */
 interface Change {
-  value: unknown;
+  id: string;
+  before: Item | undefined;
+  /** Undefined once the item came or went again since, which says it all. */
+  after: Item | null | undefined;
   /** The writes on their way that bring it to the server: however long they take, it is not there yet. */
   writes: Set<symbol>;
   /** Made in this turn: a write that starts now is its own. */
@@ -30,80 +31,82 @@ interface Change {
   /** Its own write has started: once that is over, the server has it. */
   sent: boolean;
 }
-type Values = Map<string, unknown>;
 
-/** The changes made here that the server may not have yet, by item and path. */
-const changes = new Map<string, Map<string, Change>>();
+/** The changes made here that the server may not have yet, in order. */
+let changes: Change[] = [];
 /** For each read on its way, the changes its answer may be too old for. */
-const reads = new Set<Map<string, Values>>();
+const reads = new Set<Change[]>();
 /** When each item was last changed here, or that was saved. */
 const changedAt = new Map<string, number>();
 
 /** Changes with no write on its way are on the server (or were put back): the reads asked from now on know of them. */
 function settle() {
-  for (const [id, paths] of changes) {
-    for (const [path, change] of paths) {
-      change.fresh = false;
-      if (!change.writes.size) paths.delete(path);
-    }
-    if (!paths.size) changes.delete(id);
-  }
+  changes = changes.filter((change) => {
+    change.fresh = false;
+    return change.writes.size;
+  });
 }
 // Once this turn is over: a change's write starts right after it, and what waits for a write (an Undo) right after that.
 const settleSoon = () => void setTimeout(settle);
 
-function keep(read: Map<string, Values>, id: string, path: string, value: unknown) {
-  const values = read.get(id) ?? new Map();
-  // The latest last: a photo's place after the photo itself.
-  values.delete(path);
-  read.set(id, values.set(path, value));
-}
+type Row = Record<string, unknown> & { id: string };
+const isRow = (value: unknown): value is Row => !!(value as Row | null)?.id;
+const isRows = (value: unknown): value is Row[] => Array.isArray(value) && value.every(isRow);
+/** Whether two copies say the same. When they were last saved doesn't count. */
+const text = (value: unknown) => JSON.stringify(value, (key, one) => (key === "updatedAt" ? 0 : one));
+const same = (before: unknown, after: unknown) => before === after || text(before) === text(after);
 
-type Fields = Record<string, unknown>;
-type Row = Fields & { id: string };
-const isRows = (value: unknown): value is Row[] => Array.isArray(value) && value.every((row) => row?.id);
-
-/** The paths that differ between two copies. When it was last saved is the server's to say. */
-function differences(before: object, after: object): string[] {
-  const [was, is] = [before as Fields, after as Fields];
-  return [...new Set([...Object.keys(was), ...Object.keys(is)])].flatMap((field) => {
-    const [from, to] = [was[field], is[field]];
-    if (from === to || field === "updatedAt") return [];
-    if (!isRows(from) || !isRows(to)) return [field];
-    return [...new Set([...from, ...to].map((row) => row.id))].flatMap((id) => {
-      const [old, row] = [from, to].map((rows) => rows.find((one) => one.id === id));
-      if (old === row) return [];
-      return old && row ? differences(old, row).map((path) => `${field}/${id}/${path}`) : [`${field}/${id}`];
-    });
-  });
-}
-
-function valueAt(item: Item | null, path: string): unknown {
-  if (path === ITSELF) return item;
-  const [field = "", id, part] = path.split("/");
-  const value = (item as unknown as Fields | null)?.[field];
-  if (id === undefined) return value;
-  const row = isRows(value) ? value.find((one) => one.id === id) : undefined;
-  return part === undefined ? row : row?.[part];
+/** What differs between `before` and `after` put over `theirs`: by field, and in a list of rows by row and its field. */
+function put(before: unknown, after: unknown, theirs: unknown): unknown {
+  if (same(before, after)) return theirs;
+  if (isRows(before) && isRows(after)) {
+    const rows = new Map((isRows(theirs) ? theirs : []).map((row) => [row.id, row]));
+    for (const { id } of before) if (!after.some((row) => row.id === id)) rows.delete(id);
+    for (const row of after) {
+      const old = before.find((one) => one.id === row.id);
+      // One the server has no more stays gone.
+      if (!old || rows.has(row.id)) rows.set(row.id, put(old, row, rows.get(row.id)) as Row);
+    }
+    return [...rows.values()].sort((a, b) => ((a.position as number) ?? 0) - ((b.position as number) ?? 0));
+  }
+  if (!isRow(before) || !isRow(after) || !isRow(theirs)) return after;
+  const mixed: Row = { ...theirs };
+  for (const field in { ...before, ...after }) mixed[field] = put(before[field], after[field], theirs[field]);
+  return mixed;
 }
 
 /** An item was changed in the caches here, or came (no `before`) or went (no `after`). */
 export function changedHere(id: string, after: Item | null, before?: Item) {
-  const changed = after && before ? differences(before, after) : [];
-  // One that goes to the other list comes there: that list's answer may not have it.
-  if (!after || !before || (after.stage === "idea") !== (before.stage === "idea")) changed.push(ITSELF);
-  if (!changed.length) return;
-  changedAt.set(id, Date.now());
-  const paths = changes.get(id) ?? new Map<string, Change>();
-  changes.set(id, paths);
-  for (const path of changed) {
-    const value = valueAt(after, path);
-    paths.set(path, { value, writes: new Set(paths.get(path)?.writes), fresh: true, sent: false });
-    for (const read of reads) keep(read, id, path, value);
+  if (before && same(before, after)) return;
+  // Until its own write starts it may wait for one that is on its way.
+  const writes = new Set<symbol>();
+  for (const change of changes) {
+    if (change.id !== id) continue;
+    for (const write of change.writes) writes.add(write);
+    // The older one no longer says what this one does, whichever is saved first.
+    if (!before || !after) change.after = undefined;
+    else {
+      if (change.before) change.before = put(before, after, change.before) as Item;
+      if (change.after) change.after = put(before, after, change.after) as Item;
+    }
   }
-  // A part still being added that got another name meanwhile is kept with that name.
-  for (const [path, change] of paths) change.value = valueAt(after, path);
+  const change = { id, before, after, writes, fresh: true, sent: false };
+  for (const list of [changes, ...reads]) list.push(change);
+  changedAt.set(id, Date.now());
   settleSoon();
+}
+
+/** The server's answer about an item (nothing: it has none) with the changes made here put over it. */
+function withChanges(id: string, answer: Item | null | undefined, made: Change[]): Item | null | undefined {
+  let item = answer;
+  for (const { id: of, before, after } of made) {
+    if (of !== id || after === undefined) continue;
+    if (!after) item = null;
+    else if (item) item = before ? (put(before, after, item) as Item) : item;
+    // Made or brought back, or gone to the other list, whose answer may not have it yet.
+    else if (!before || (before.stage === "idea") !== (after.stage === "idea")) item = after;
+  }
+  return item;
 }
 
 /** The item a write is about, ANY when its path doesn't say, undefined when it changes no item. */
@@ -129,51 +132,17 @@ export function writeStarts(path: string, body: unknown): (() => void) | undefin
   const item = body === undefined || body === null || typeof body === "string" ? itemOf(path) : undefined;
   if (item === undefined) return undefined;
   const write = Symbol(path);
-  for (const [id, paths] of changes) {
-    if (item !== ANY && item !== id) continue;
-    for (const [at, change] of paths) {
-      if (change.sent) continue;
-      change.writes.add(write);
-      change.sent = change.fresh;
-      // Also for a read asked between the write it waited for and this one.
-      for (const read of reads) keep(read, id, at, change.value);
-    }
+  for (const change of changes) {
+    if (change.sent || (item !== ANY && item !== change.id)) continue;
+    // Its own: it waits for no other.
+    if (change.fresh) change.writes.clear();
+    change.writes.add(write);
+    change.sent = change.fresh;
   }
   return () => {
-    for (const [id, paths] of changes)
-      for (const { writes } of paths.values()) if (writes.delete(write)) changedAt.set(id, Date.now());
+    for (const { id, writes } of changes) if (writes.delete(write)) changedAt.set(id, Date.now());
     settleSoon();
   };
-}
-
-/** A list with a row put in, or taken out (no row), in its order. */
-function withRow(rows: Row[], id: string, row: Row | undefined): Row[] {
-  const next = rows.some((one) => one.id === id)
-    ? rows.flatMap((one) => (one.id === id ? (row ?? []) : one))
-    : [...rows, ...(row ? [row] : [])];
-  const place = (one: Row, field: string) => (one[field] as number | undefined) ?? 0;
-  return next.sort(
-    (a, b) => place(a, "position") - place(b, "position") || place(a, "createdAt") - place(b, "createdAt"),
-  );
-}
-
-/** The server's answer about an item (or that it has none) with what was changed here put over it. */
-function merged(answer: Item | null | undefined, values: Values): Item | null {
-  const itself = values.get(ITSELF) as Item | null | undefined;
-  const from = itself === null ? null : (answer ?? itself);
-  if (!from) return null;
-  const item = { ...from } as unknown as Fields;
-  for (const [path, value] of values) {
-    const [field = "", id, part] = path.split("/");
-    if (!field) continue;
-    const rows = (item[field] ?? []) as Row[];
-    const row = part === undefined ? undefined : rows.find((one) => one.id === id);
-    if (id === undefined) item[field] = value;
-    else if (part === undefined) item[field] = withRow(rows, id, value as Row | undefined);
-    // A row the server has no more stays gone.
-    else if (row) item[field] = withRow(rows, id, { ...row, [part]: value });
-  }
-  return item as unknown as Item;
 }
 
 /** The reads still to be asked again once the changes stop, by key, and which read wanted that (by count). */
@@ -185,7 +154,7 @@ function askOnceQuiet(client: QueryClient, queryKey: QueryKey, ids: string[], re
   const key = JSON.stringify(queryKey);
   clearTimeout(again.get(key)?.timer);
   const last = Math.max(...ids.map((id) => changedAt.get(id) ?? 0));
-  const left = ids.some((id) => changes.has(id)) ? QUIET_MS : Math.max(0, last + QUIET_MS - Date.now());
+  const left = changes.some(({ id }) => ids.includes(id)) ? QUIET_MS : Math.max(0, last + QUIET_MS - Date.now());
   const look = () => {
     if (left > 0) return askOnceQuiet(client, queryKey, ids, read);
     again.delete(key);
@@ -208,9 +177,7 @@ export async function askAfterChanges<T>(
   asked += 1;
   const read = asked;
   // Not those whose own write is over: the server has them, and may have newer ones since.
-  const changed = new Map<string, Values>();
-  for (const [id, paths] of changes)
-    for (const [path, { value, writes, sent }] of paths) if (writes.size || !sent) keep(changed, id, path, value);
+  const changed = changes.filter(({ writes, sent }) => writes.size || !sent);
   reads.add(changed);
   let answer: T;
   try {
@@ -218,18 +185,14 @@ export async function askAfterChanges<T>(
   } finally {
     reads.delete(changed);
   }
-  if (item !== undefined) {
-    const values = changed.get(item);
-    if (values) {
-      askOnceQuiet(client, queryKey, [item], read);
-      return merged(answer as Item | null, values) as T;
-    }
-  } else if (changed.size) {
-    askOnceQuiet(client, queryKey, [...changed.keys()], read);
+  const ids = [...new Set(changed.map(({ id }) => id))].filter((id) => item === undefined || id === item);
+  if (ids.length) {
+    askOnceQuiet(client, queryKey, ids, read);
+    if (item !== undefined) return (withChanges(item, answer as Item | null, changed) ?? null) as T;
     const ideas = key === JSON.stringify(itemKeys.list("ideas"));
     const items = new Map((answer as Item[]).map((one) => [one.id, one]));
-    for (const [id, values] of changed) {
-      const one = merged(items.get(id), values);
+    for (const id of ids) {
+      const one = withChanges(id, items.get(id), changed);
       if (one && (one.stage === "idea") === ideas) items.set(id, one);
       else items.delete(id);
     }

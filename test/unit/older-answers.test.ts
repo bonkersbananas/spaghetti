@@ -348,6 +348,17 @@ describe("the rows of a list", () => {
     expect(shown("a")?.parts).toMatchObject([{ note: "New name" }]);
   });
 
+  it("keeps the words of an attempt that the page's older copy doesn't have yet", async () => {
+    const [one] = rows("one");
+    db.set("a", build({ attempts: [one] }));
+    await show("a");
+    client.setQueryData<Item>(detail("a"), (item) => ({ ...(item as Item), attempts: [] }));
+    void change("a", (item) => ({ ...write(item, "attempts", "one"), upNext: 1 }), 5000, "/attempts/one");
+    refetch();
+    await vi.advanceTimersByTimeAsync(400);
+    expect(shown("a")?.attempts).toMatchObject([{ note: "Mine" }]);
+  });
+
   it("leaves out a row the other phone removed, though it was changed here", async () => {
     const [one, two] = rows("one", "two");
     const here = await both({ parts: [one, two] }, { parts: [two] }, (item) => write(item, "parts", "one"));

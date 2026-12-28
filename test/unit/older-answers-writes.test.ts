@@ -144,7 +144,8 @@ it("puts a photo order that was refused right at once", async () => {
   db.set("a", idea("a", { photos }));
   show(items.itemQuery("a"));
   serve = () => ({ status: 500 });
-  void items.reorderPhotos(client, "a", ["q", "p"]);
+  const { reorderPhotos }: Any = await lib("item-photos");
+  void reorderPhotos(client, "a", ["q", "p"]);
   await wait(100);
   expect(shown("a")?.photos.map(({ id }) => id)).toEqual(["q", "p"]);
   await wait(720);
@@ -192,4 +193,36 @@ it("shows an idea restored from Deleted though its delete has no answer yet", as
   expect(listed(IDEAS)?.sort()).toEqual(["a", "b"]);
   await wait(5000);
   expect(listed(IDEAS)?.sort()).toEqual(["a", "b"]);
+});
+
+it("keeps words that are sent again after a save that failed, on the page and in the list", async () => {
+  const attempt = { id: "t", itemId: "a", printedAt: 1, createdAt: 1, note: "", settings: {} } as unknown as Attempt;
+  db.set("a", idea("a", { stage: "building", note: "Old", attempts: [attempt] }));
+  show(items.itemQuery("a"));
+  show(items.buildsQuery);
+  const { saveAttemptChanges }: Any = await lib("attempt-saves");
+  const save = () => [
+    items.saveItemChanges(client, "a", { note: "New" }).catch(() => undefined),
+    saveAttemptChanges(client, "a", "t", { note: "New" }).catch(() => undefined),
+  ];
+  serve = () => ({ status: 503 });
+  save();
+  await wait(5000);
+  // Sent again, on a line so slow that an answer asked meanwhile is in before the words are.
+  vi.stubGlobal("fetch", async (_url: string, init: RequestInit = {}) => {
+    await new Promise((resolve) => setTimeout(resolve, init.method === "PATCH" ? 3000 : 200));
+    const item = db.get("a");
+    return Response.json(
+      init.method === "PATCH" ? { item, attempt } : _url.includes("?") ? { items: [item] } : { item },
+    );
+  });
+  save();
+  await wait(100);
+  void client.invalidateQueries();
+  await wait(1000);
+  const list = client.getQueryData<Item[]>(BUILDS);
+  for (const copy of [shown("a"), list?.[0]]) {
+    expect(copy?.note).toBe("New");
+    expect(copy?.attempts[0]?.note).toBe("New");
+  }
 });

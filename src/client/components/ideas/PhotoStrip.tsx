@@ -8,7 +8,8 @@ import { AddPhotoTile, PhotoThumb, useFilePicker } from "@/components/ui/PhotoTi
 import { cn } from "@/lib/cn";
 import { useHandleDrag } from "@/lib/handle-drag";
 import { useHasCamera } from "@/lib/has-camera";
-import { addPhotosToItem, type PhotoView, removePhoto, reorderPhotos } from "@/lib/items";
+import { removePhoto, reorderPhotos } from "@/lib/item-photos";
+import { addPhotosToItem, type PhotoView } from "@/lib/items";
 import { useLongPress } from "@/lib/long-press";
 import { photoSrc } from "@/lib/previews";
 import { useReadOnly } from "@/lib/read-only";

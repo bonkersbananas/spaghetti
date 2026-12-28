@@ -1,10 +1,10 @@
-import type { AttemptResponse } from "@shared/api";
+import type { Attempt, AttemptResponse, Item } from "@shared/api";
 import type { SettingsMerge } from "@shared/attempt-fields";
 import type { Outcome } from "@shared/attempts";
 import type { QueryClient } from "@tanstack/react-query";
 import { api } from "./api";
 import { itemKeys } from "./item-keys";
-import { type AttemptView, noteAttemptEdit, patchCachedItem } from "./items";
+import { type AttemptView, blank, noteAttemptEdit, patchCachedItem } from "./items";
 import { outbox, type PendingAttemptChanges } from "./outbox";
 
 /**
@@ -63,23 +63,22 @@ export async function saveAttemptChanges(
 ) {
   const now = Date.now();
   noteAttemptEdit(attemptId, changes);
-  patchCachedItem(queryClient, itemId, (item) => ({
+  const edited = (edit: (attempt: Attempt) => object) => (item: Item) => ({
     ...item,
-    attempts: item.attempts.map((attempt) =>
-      attempt.id === attemptId
-        ? {
-            ...attempt,
-            ...changes,
-            // Saying how it went answers "Which build is this?" too: it stays where it is (decision 0104).
-            ...(changes.outcome && !attempt.outcome && attempt.print?.asking
-              ? settledHere(attemptId, attempt.print)
-              : {}),
-            finishedAt:
-              changes.outcome === undefined ? attempt.finishedAt : changes.outcome ? (attempt.finishedAt ?? now) : null,
-          }
-        : attempt,
-    ),
-  }));
+    attempts: item.attempts.map((attempt) => (attempt.id === attemptId ? { ...attempt, ...edit(attempt) } : attempt)),
+  });
+  patchCachedItem(
+    queryClient,
+    itemId,
+    edited((attempt) => ({
+      ...changes,
+      // Saying how it went answers "Which build is this?" too: it stays where it is (decision 0104).
+      ...(changes.outcome && !attempt.outcome && attempt.print?.asking ? settledHere(attemptId, attempt.print) : {}),
+      finishedAt:
+        changes.outcome === undefined ? attempt.finishedAt : changes.outcome ? (attempt.finishedAt ?? now) : null,
+    })),
+    edited(() => blank(changes)),
+  );
   if (outbox.updatePendingAttempt(attemptId, changes)) return { replayed: false };
   const { settings: _whole, ...rest } = changes;
   let replayed = false;
@@ -98,20 +97,16 @@ export async function saveAttemptChanges(
   // The outcome, filaments or spools may have changed what a spool has left.
   void queryClient.invalidateQueries({ queryKey: ["spools"] });
   // Only what the server works out itself: later local edits stay.
-  patchCachedItem(queryClient, itemId, (item) => ({
-    ...item,
-    attempts: item.attempts.map((attempt) =>
-      attempt.id === attemptId
-        ? {
-            ...attempt,
-            finishedAt: saved.finishedAt,
-            updatedAt: saved.updatedAt,
-            coach: saved.coach,
-            // Whether it still asks which build is the server's to say (an answer settles it, a cleared one undoes that).
-            ...(saved.print ? { print: saved.print } : {}),
-          }
-        : attempt,
-    ),
-  }));
+  patchCachedItem(
+    queryClient,
+    itemId,
+    edited(() => ({
+      finishedAt: saved.finishedAt,
+      updatedAt: saved.updatedAt,
+      coach: saved.coach,
+      // Whether it still asks which build is the server's to say (an answer settles it, a cleared one undoes that).
+      ...(saved.print ? { print: saved.print } : {}),
+    })),
+  );
   return { replayed };
 }

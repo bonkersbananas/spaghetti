@@ -8,7 +8,6 @@ import type {
   JournalResponse,
   Person,
   Photo,
-  PhotoResponse,
   UnscrapRequest,
 } from "@shared/api";
 import { byPrintTime, mergeNote, unionTags } from "@shared/attempt-order";
@@ -199,7 +198,7 @@ export interface ItemView extends Omit<Item, "photos" | "attempts"> {
   pending: boolean;
 }
 
-const sortPhotos = <T extends Photo>(photos: T[]) =>
+export const sortPhotos = <T extends Photo>(photos: T[]) =>
   [...photos].sort((a, b) => a.position - b.position || a.createdAt - b.createdAt);
 
 /** Numbers attempts and works out what changed between them, as the server does. */
@@ -249,8 +248,14 @@ const sortByNewest = (items: Item[]) => items.sort((a, b) => b.createdAt - a.cre
 /**
  * Applies a change to an item wherever it is cached: its list and its
  * detail. A change of stage moves it from the ideas to the builds or back.
+ * `sent`: the item without what a save sends, for one that may send again what the caches have (lib/older-answers.ts).
  */
-export function patchCachedItem(queryClient: QueryClient, id: string, make: (item: Item) => Item | null) {
+export function patchCachedItem(
+  queryClient: QueryClient,
+  id: string,
+  make: (item: Item) => Item | null,
+  sent = (item: Item) => item,
+) {
   // The journal's pages carry the items their entries draw: a print logged here reads as logged there at once (the
   // phone's Journal shows its attempt again only then). Changes only: an item deleted or moved stays until the journal
   // asks again, so an Undo has nothing to put back. First, so the fresher copies below are the last `change` sees.
@@ -268,7 +273,7 @@ export function patchCachedItem(queryClient: QueryClient, id: string, make: (ite
   // An answer read before this change doesn't undo it (lib/older-answers.ts).
   const change = (item: Item) => {
     const next = make(item);
-    changedHere(id, next, item);
+    changedHere(id, next, sent(item));
     return next;
   };
   let moved: Item | undefined;
@@ -626,6 +631,9 @@ export function useItem(id: string | null) {
   return { item, isPending: !item && query.isPending, error: query.error };
 }
 
+/** The same fields with nothing in them. */
+export const blank = (changes: object) => Object.fromEntries(Object.keys(changes).map((field) => [field, undefined]));
+
 /** Saves a title or note change; used by the detail screen's autosave. */
 export async function saveItemChanges(
   queryClient: QueryClient,
@@ -634,7 +642,12 @@ export async function saveItemChanges(
   /** The change's own key, the same on its retries (lib/pending-key.ts); a new one for each call otherwise. */
   idempotencyKey?: string,
 ) {
-  patchCachedItem(queryClient, id, (item) => ({ ...item, ...changes }));
+  patchCachedItem(
+    queryClient,
+    id,
+    (item) => ({ ...item, ...changes }),
+    (item) => ({ ...item, ...blank(changes) }),
+  );
   const { forWhom: _forWhom, ...words } = changes;
   // An idea still in the outbox takes its words there; who it is for waits until the server has it.
   if (outbox.updatePending(id, words)) return { replayed: false };
@@ -902,63 +915,6 @@ export function scrapBuild(queryClient: QueryClient, item: ItemView) {
       void queryClient.invalidateQueries({ queryKey: itemKeys.all });
     },
   });
-}
-
-/** Removes one photo at once, with Undo. */
-export function removePhoto(queryClient: QueryClient, photo: PhotoView) {
-  if (!canEdit(!!photo.upload)) return;
-  const pending = outbox.removePhoto(photo.id);
-  let removed: Photo | undefined;
-  patchCachedItem(queryClient, photo.itemId, (item) => {
-    removed = item.photos.find((p) => p.id === photo.id);
-    return { ...item, photos: item.photos.filter((p) => p.id !== photo.id) };
-  });
-  const deleted = removed
-    ? api(`/photos/${photo.id}`, { method: "DELETE" }).catch(() => undefined)
-    : Promise.resolve(undefined);
-
-  toast.undo("Photo removed", {
-    onUndo: async () => {
-      if (pending) outbox.restorePhoto(pending.itemId, pending.photo);
-      if (!removed) return;
-      const restore = removed;
-      patchCachedItem(queryClient, photo.itemId, (item) => ({
-        ...item,
-        photos: sortPhotos([...item.photos.filter((p) => p.id !== restore.id), restore]),
-      }));
-      await deleted;
-      await api<PhotoResponse>(`/photos/${photo.id}/restore`, { method: "POST" }).catch((error) =>
-        couldnt(error, "Couldn't bring the photo back"),
-      );
-    },
-  });
-}
-
-/** Sets a new photo order (the first is the cover), optimistically. */
-export async function reorderPhotos(queryClient: QueryClient, itemId: string, photoIds: string[]) {
-  patchCachedItem(queryClient, itemId, (item) => {
-    const byId = new Map(item.photos.map((photo) => [photo.id, photo]));
-    const ordered = photoIds.flatMap((id) => byId.get(id) ?? []);
-    const rest = item.photos.filter((photo) => !photoIds.includes(photo.id));
-    return { ...item, photos: [...ordered, ...rest].map((photo, position) => ({ ...photo, position })) };
-  });
-  try {
-    const { item } = await api<ItemResponse>(`/items/${itemId}/photos/order`, {
-      method: "PUT",
-      json: { photoIds },
-    });
-    // Only the order and the cover come from the answer: a photo added or removed, and words typed, meanwhile stay.
-    const place = new Map(item.photos.map((photo) => [photo.id, photo.position]));
-    patchCachedItem(queryClient, itemId, (cached) => ({
-      ...cached,
-      coverPhotoId: item.coverPhotoId,
-      updatedAt: item.updatedAt,
-      photos: sortPhotos(cached.photos.map((photo) => ({ ...photo, position: place.get(photo.id) ?? photo.position }))),
-    }));
-  } catch (error) {
-    couldnt(error, "Couldn't save the new order");
-    void queryClient.invalidateQueries({ queryKey: itemKeys.all });
-  }
 }
 
 /**
