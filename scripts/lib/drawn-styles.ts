@@ -489,6 +489,21 @@ export function lostRules(known: string[]): { found: Stray[]; seen: string[] } {
     }
   }
   const seen = new Set(known);
+  /**
+   * What a rule declares. A shorthand with a var() in it (`padding: calc(var(--spacing) * 2)`, as Tailwind writes them)
+   * leaves every longhand of it empty, so it is read by the name it was written with.
+   */
+  const declared = new Map<Rule, string[]>();
+  const propertiesOf = (rule: Rule) => {
+    const known = declared.get(rule);
+    if (known) return known;
+    const written = Array.from(rule.style.cssText.matchAll(/(?:^|;\s*)([a-z-]+):/g), ([, name]) => name as string);
+    const names = [...new Set([...Array.from(rule.style), ...written])].filter((name) =>
+      rule.style.getPropertyValue(name),
+    );
+    declared.set(rule, names);
+    return names;
+  };
   const matching = (el: Element, rule: Rule) => {
     try {
       return el.matches(rule.selector);
@@ -510,24 +525,36 @@ export function lostRules(known: string[]): { found: Stray[]; seen: string[] } {
     const inline = new Set(Array.from(el.style));
     el.style.setProperty("transition", "none", "important");
     const drawn = getComputedStyle(el);
+    const draws = (rule: Rule, property: string) => {
+      el.style.setProperty(property, rule.style.getPropertyValue(property), "important");
+      const value = drawn.getPropertyValue(property);
+      el.setAttribute("style", before ?? "");
+      el.style.setProperty("transition", "none", "important");
+      return value;
+    };
     for (const rule of matched) {
       if (!rule.ours || rule.conditional) continue;
-      for (const property of Array.from(rule.style)) {
+      for (const property of propertiesOf(rule)) {
         if (property.startsWith("--") || property.startsWith("transition") || property.startsWith("animation"))
           continue;
         const wanted = rule.style.getPropertyValue(property);
-        if (!wanted) continue;
         const now = drawn.getPropertyValue(property);
         const had = el.style.getPropertyValue(property);
         const priority = el.style.getPropertyPriority(property);
+        // `inline` lists longhands: a shorthand is asked for by its own name.
+        const isInline = inline.has(property) || had !== "";
         el.style.setProperty(property, wanted, "important");
         const then = drawn.getPropertyValue(property);
-        el.style.removeProperty(property);
         if (had) el.style.setProperty(property, had, priority);
+        else {
+          // Taking a shorthand off again takes the element's own longhands with it: back to what it had.
+          el.setAttribute("style", before ?? "");
+          el.style.setProperty("transition", "none", "important");
+        }
         if (then === now) continue;
         const beatenBy = matched.find((other) => !other.ours && other.style.getPropertyValue(property));
         const single = /^\.(?:[\w-]|\\.)+$/;
-        const winner = matched.find(
+        const rivals = matched.filter(
           (other) =>
             other !== rule &&
             other.ours &&
@@ -539,16 +566,19 @@ export function lostRules(known: string[]): { found: Stray[]; seen: string[] } {
             single.test(rule.selector) &&
             other.style.getPropertyValue(property),
         );
+        // A shorthand can differ for one side set on purpose (`px-3 pl-1`): its winner is the class that is drawn whole.
+        const whole = Array.from(rule.style).includes(property);
+        const winner = whole ? rivals[0] : rivals.find((other) => draws(other, property) === now);
         // A responsive class (md:, @3xl:) beats the plain one on purpose.
         if (
-          !inline.has(property) &&
+          !isInline &&
           !beatenBy &&
           matched.some((r) => r.ours && r.conditional && r.style.getPropertyValue(property))
         )
           continue;
         const classes = Array.from(el.classList);
         const at = ({ selector }: Rule) => classes.indexOf(selector.slice(1).replaceAll("\\", ""));
-        const kind = inline.has(property)
+        const kind = isInline
           ? "loses to inline"
           : beatenBy
             ? "loses to a library"
