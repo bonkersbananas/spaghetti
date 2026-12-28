@@ -5,6 +5,7 @@ import { daysAgo } from "@shared/time";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type DragEvent, type ReactNode, useState } from "react";
 import { DryIt } from "@/components/pantry/DryIt";
+import { useSettlingHeight } from "@/components/ui/HeldPlace";
 import { DriedIcon, PlusIcon } from "@/components/ui/icons";
 import { MetaList } from "@/components/ui/MetaList";
 import { RemainingMeter } from "@/components/ui/RemainingMeter";
@@ -13,7 +14,6 @@ import { cn } from "@/lib/cn";
 import { printerQuery, spoolsQuery } from "@/lib/pantry-queries";
 import { loadSlot } from "@/lib/pantry-slots";
 import { preloaded } from "@/lib/preloaded";
-import { useSettlingHeight } from "@/lib/settling-height";
 import { useWarmSoon } from "@/lib/warm-soon";
 
 // The slot sheet (and the sheet library behind it) is fetched just after the first screen, or at the first touch.

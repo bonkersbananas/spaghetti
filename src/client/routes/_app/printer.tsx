@@ -7,7 +7,7 @@ import { lazy, type ReactNode, Suspense, useMemo, useState } from "react";
 import { AmsLoadout } from "@/components/pantry/Ams";
 import { BridgeCard } from "@/components/printer/BridgeCard";
 import { SlicingDefaultsSkeleton } from "@/components/printer/SlicingDefaultsSkeleton";
-import { UpkeepSkeleton } from "@/components/printer/UpkeepSkeleton";
+import { UpkeepPlace } from "@/components/printer/UpkeepSkeleton";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { IconButton } from "@/components/ui/Button";
 import { ToggleChip } from "@/components/ui/Chip";
@@ -141,12 +141,6 @@ function Setup({ initial }: { initial: PrinterSetup }) {
   };
   const keepBed = useKeepHeight("printer-bed");
   const keepLow = useKeepHeight("printer-low");
-  const keepUpkeep = useKeepHeight("printer-upkeep");
-  const upkeepPlace = heldHeight("printer-upkeep") ? (
-    <HeldPlace name="printer-upkeep" className="" />
-  ) : (
-    <UpkeepSkeleton />
-  );
   const [adding, setAdding] = useState<string | null>(null);
   const idle = useIdle();
   const [dryingOpen, setDryingOpen] = useState(false);
@@ -259,13 +253,11 @@ function Setup({ initial }: { initial: PrinterSetup }) {
         </div>
         <div>
           {idle ? (
-            <Suspense fallback={upkeepPlace}>
-              <div ref={keepUpkeep}>
-                <Upkeep />
-              </div>
+            <Suspense fallback={<UpkeepPlace />}>
+              <Upkeep />
             </Suspense>
           ) : (
-            upkeepPlace
+            <UpkeepPlace />
           )}
         </div>
       </div>

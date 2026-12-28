@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Skeleton } from "./Skeleton";
 
 const at = (key: string) => `sg-height-${key}`;
@@ -39,6 +39,23 @@ export function useKeepHeight(key: string) {
     },
     [key],
   );
+}
+
+/**
+ * For something that grows a line once the page is idle ("Dry first", its rules load late): it is at least as tall as
+ * this device drew it last until that line has had the time to come, then follows what is in it. Spread the answer on
+ * the element.
+ */
+export function useSettlingHeight(name: string) {
+  const keep = useKeepHeight(name);
+  const [held] = useState(() => heldHeight(name));
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    // useIdle waits 1.5 s at most; three more for the code and the answer.
+    const timer = setTimeout(() => setSettled(true), 4500);
+    return () => clearTimeout(timer);
+  }, []);
+  return settled ? { ref: keep } : { style: { minHeight: held } };
 }
 
 interface HeldPlaceProps {

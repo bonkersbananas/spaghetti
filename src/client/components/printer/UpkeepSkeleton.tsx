@@ -1,3 +1,4 @@
+import { HeldPlace, heldHeight } from "@/components/ui/HeldPlace";
 import { Skeleton } from "@/components/ui/Skeleton";
 
 /** The Upkeep list before it arrives: about as tall as the six tasks it becomes, so the page doesn't jump under a finger. */
@@ -10,4 +11,9 @@ export function UpkeepSkeleton() {
       ))}
     </div>
   );
+}
+
+/** Where Upkeep comes: as tall as it was last time on this device, or the list's outline before it ever was here. */
+export function UpkeepPlace() {
+  return heldHeight("printer-upkeep") ? <HeldPlace name="printer-upkeep" className="" /> : <UpkeepSkeleton />;
 }

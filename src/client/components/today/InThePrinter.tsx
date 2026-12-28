@@ -3,10 +3,10 @@ import { amsUnitLetters, EXTERNAL_SLOT, type PrinterSetup, slotPlace, spoolName,
 import { Link } from "@tanstack/react-router";
 import { lazy, Suspense } from "react";
 import { Button } from "@/components/ui/Button";
+import { useSettlingHeight } from "@/components/ui/HeldPlace";
 import { RemainingMeter } from "@/components/ui/RemainingMeter";
 import { Section } from "@/components/ui/Section";
 import { SpoolDisc } from "@/components/ui/SpoolDisc";
-import { useSettlingHeight } from "@/lib/settling-height";
 import { useIdle } from "@/lib/use-idle";
 
 const DryMentionView = lazy(() => import("./DryMention"));
