@@ -1275,6 +1275,7 @@ export const operations: Record<string, Operation> = {
       404: "not_found: no story that year, or it is over.",
       413: "too_large: over 60 MB.",
       415: "invalid: not an MP4.",
+      502: "storage: the bucket didn't take it.",
     },
   },
   "GET /links/preview": {

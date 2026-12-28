@@ -127,8 +127,10 @@ const encode = [
 
 /** Slices are kept for as long as what they were made of is the same. */
 const parts = `${out}.parts`;
-const made = createHash("sha256").update(story).update(encode.join(" ")).update([LAST, BLANK, atMost].join());
+const made = createHash("sha256").update(story).update(String(atMost));
 for (const name of readdirSync(site).sort()) made.update(readFileSync(join(site, name)));
+for (const name of ["film.ts", "film/clock.ts", "film/check.ts"])
+  made.update(readFileSync(join(import.meta.dirname, name)));
 for (const id of new Set([...story.toString().matchAll(/"id":\s*"([^"]+)"/g)].map(([, id]) => id as string)))
   for (const size of ["large", "thumb"]) {
     const found = photoFile(size, id);

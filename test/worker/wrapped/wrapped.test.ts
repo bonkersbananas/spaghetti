@@ -151,6 +151,30 @@ describe("the film at /api/wrapped/2026/video", () => {
     expect(await bytesOf(await seen())).toEqual(shorter);
   });
 
+  it("tells a film that was cut off from a bucket that didn't take it, and keeps the one it had", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    await bring(film);
+    const part = new ReadableStream({
+      start(controller) {
+        controller.enqueue(film.slice(0, 90_000));
+        controller.close();
+      },
+    });
+    const short = await bring(part, { "Content-Length": String(film.length) });
+    expect([short.status, await short.json()]).toEqual([
+      400,
+      { error: { code: "invalid", message: "The video didn't come whole." } },
+    ]);
+    vi.spyOn(env.PHOTOS, "put").mockRejectedValueOnce(new Error("put: Internal error"));
+    const refused = await bring(film);
+    expect([refused.status, ((await refused.json()) as { error: { code: string } }).error.code]).toEqual([
+      502,
+      "storage",
+    ]);
+    expect(log).toHaveBeenCalledTimes(2);
+    expect(await bytesOf(await seen())).toEqual(film);
+  });
+
   it("goes with the story: nothing comes in or out after January 6, and there is one year", async () => {
     await bring(film);
     expect((await request("/api/wrapped/2025/video", { cookie })).status).toBe(404);

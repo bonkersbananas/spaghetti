@@ -81,24 +81,39 @@ export const wrappedRoutes = new Hono<AppEnv>()
       return apiError(c, 415, "invalid", "Only an MP4 is kept here.");
     }
     const film = new FixedLengthStream(length);
-    const send = async () => {
-      const writer = film.writable.getWriter();
-      try {
-        await writer.write(head);
-        for (let next = await reader.read(); !next.done; next = await reader.read()) await writer.write(next.value);
-        await writer.close();
-      } catch (error) {
-        await writer.abort(error).catch(() => {});
-        throw error;
+    const writer = film.writable.getWriter();
+    let refused: unknown;
+    const keeping = c.env.PHOTOS.put(key, film.readable, { httpMetadata: { contentType: VIDEO_TYPE } }).catch(
+      (error) => {
+        refused = error;
+        // Nobody reads what is sent any more: the sending has to be told, or it waits for ever.
+        writer.abort(error).catch(() => {});
+        return null;
+      },
+    );
+    let cutOff = false;
+    try {
+      await writer.write(head);
+      for (let sent = head.length; ; ) {
+        const next = await reader.read().catch(() => null);
+        cutOff = !next || (next.done && sent < length);
+        if (!next || next.done) break;
+        sent += next.value.length;
+        await writer.write(next.value);
       }
-    };
-    const [sent, kept] = await Promise.allSettled([
-      send(),
-      c.env.PHOTOS.put(key, film.readable, { httpMetadata: { contentType: VIDEO_TYPE } }),
-    ]);
-    // Cut off on the way: the bucket keeps what it had.
-    if (sent.status === "rejected" || kept.status === "rejected")
-      return apiError(c, 400, "invalid", "The video didn't come whole.");
-    const { size, checksums } = kept.value;
+      await (cutOff ? writer.abort(new Error("Cut off")) : writer.close());
+    } catch {
+      // The bucket stopped taking it, and `refused` says why.
+      reader.cancel().catch(() => {});
+    }
+    const kept = await keeping;
+    // What was there stays. A film cut off on its way is the sender's to send again; anything else is the bucket's.
+    if (!kept) {
+      console.error("The film of 2026 Wrapped wasn't kept", refused);
+      return cutOff
+        ? apiError(c, 400, "invalid", "The video didn't come whole.")
+        : apiError(c, 502, "storage", "The video couldn't be stored. Try again.");
+    }
+    const { size, checksums } = kept;
     return c.json<KeptVideo>({ bytes: size, md5: checksums.toJSON().md5 ?? "" });
   });

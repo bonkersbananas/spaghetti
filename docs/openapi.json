@@ -19868,6 +19868,16 @@
                 }
               }
             }
+          },
+          "502": {
+            "description": "storage: the bucket didn't take it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "security": [
