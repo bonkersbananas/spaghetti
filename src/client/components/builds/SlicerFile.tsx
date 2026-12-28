@@ -1,6 +1,7 @@
 import { fileUrl, MAX_SLICER_FILE_BYTES } from "@shared/api";
 import type { AttemptFilament } from "@shared/attempts";
 import type { Plate } from "@shared/threemf/types.ts";
+import { keepUnits } from "@shared/typography";
 import { Fragment, lazy, type ReactNode, Suspense, useMemo } from "react";
 import { ActionMenuItem, MoreMenu } from "@/components/ui/ActionMenu";
 import { Button, IconButton } from "@/components/ui/Button";
@@ -91,8 +92,10 @@ interface FileCardProps {
 /**
  * A file's name with a place to break after each "_" and ".", so snake_case names wrap between words, not mid-word.
  * Not after a "." that only leads into the extensions ("4x.3mf.stl", ".gcode.3mf"), which stay with the word before.
+ * A number stays with its unit ("40x70x15 mm").
  */
-export function breakable(name: string): ReactNode {
+export function breakable(file: string): ReactNode {
+  const name = keepUnits(file);
   const parts: string[] = [];
   let from = 0;
   for (let at = 0; at < name.length; at++) {
