@@ -33,7 +33,7 @@ export function ValueChip({ open, changed, children, className, ...props }: Valu
       {...props}
     >
       <span className="truncate">{children}</span>
-      <EditIcon size={13} weight="bold" className="shrink-0 opacity-70" aria-hidden />
+      <EditIcon size={13} weight="bold" className="shrink-0 opacity-80" aria-hidden />
     </button>
   );
 }
