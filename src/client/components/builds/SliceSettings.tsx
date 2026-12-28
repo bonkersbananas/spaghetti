@@ -551,7 +551,7 @@ function FilamentChoice({
   wrapped: boolean;
 }) {
   const [index, setIndex] = useState(0);
-  // "Any colour…" open: the palette for a stand-in that isn't in the Pantry.
+  // "Any color…" open: the palette for a stand-in that isn't in the Pantry.
   const [anyColour, setAnyColour] = useState(false);
   // The colour last picked from the palette: its tile reads as that colour, and a tap on it opens the palette again.
   const [paletteHex, setPaletteHex] = useState<string | null>(null);

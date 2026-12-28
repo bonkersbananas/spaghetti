@@ -655,7 +655,7 @@ const scenarios: Scenario[] = [
       const settings = env.page.getByRole("dialog", { name: "How to slice it" });
       await settings.getByRole("group", { name: "Quality" }).waitFor();
       await env.page.waitForTimeout(800);
-      const summary = settings.getByRole("button", { name: /^Colours/ });
+      const summary = settings.getByRole("button", { name: /^Colors/ });
       await summary.evaluate((button) => button.scrollIntoView({ block: "center", behavior: "instant" }));
       await env.settle();
       const colours = await tapLatency(

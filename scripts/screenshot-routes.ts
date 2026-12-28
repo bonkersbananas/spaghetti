@@ -6723,7 +6723,7 @@ export const shots: Shot[] = [
     cleanup: closeSliceSettings,
   },
   {
-    // Any colour…: the palette under a row's spools, a neon yellow picked as the stand-in to try.
+    // Any color…: the palette under a row's spools, a neon yellow picked as the stand-in to try.
     name: "slice-settings-colours-any",
     path: "/ideas",
     prepare: async (page) => {
