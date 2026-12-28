@@ -446,7 +446,10 @@ const openDeliveries = async (page: Page) => {
 
 /** Opens the 3D view from the tugboat's second attempt and waits for the whole print to be drawn (the build-up has run). */
 async function openViewer(page: Page) {
-  await page.getByRole("button", { name: /^See .*tugboat\.gcode\.3mf in 3D$/ }).first().click();
+  await page
+    .getByRole("button", { name: /^See .*tugboat\.gcode\.3mf in 3D$/ })
+    .first()
+    .click();
   const dialog = page.getByRole("dialog", { name: "3D view" });
   await dialog.waitFor();
   await dialog.locator("[data-viewer=ready]").waitFor({ timeout: 30_000 });
