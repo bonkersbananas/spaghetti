@@ -27,12 +27,13 @@ export function Kbd({ keys, tone = "default", className, always }: KbdProps) {
       {keys.map((key, index) => (
         <span key={key} className="inline-flex items-center gap-0.5">
           {chord && index > 0 && (
-            <span className={cn("text-caption", tone === "onAccent" ? "text-on-accent/70" : "text-ink-faint")}>+</span>
+            <span className={cn("text-caption", tone === "onAccent" ? "text-on-accent" : "text-ink-soft")}>+</span>
           )}
           <kbd
             className={cn(
               "text-caption inline-flex h-5 min-w-5 items-center justify-center rounded-xs px-1 font-sans font-semibold",
-              tone === "onAccent" ? "bg-on-accent/20 text-on-accent" : "bg-ink/6 text-ink-faint",
+              // The cap on tomato is a shade deeper, not lighter: cream on a lighter tomato falls under 4.5:1.
+              tone === "onAccent" ? "bg-tomato-pressed/50 text-on-accent" : "bg-ink/6 text-ink-soft",
             )}
           >
             {key}

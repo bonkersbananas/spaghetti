@@ -6,7 +6,8 @@ import { CheckIcon, ModelIcon } from "./icons";
  * "There is a model for this idea, ready to print": a round sticker stuck on a card photo's bottom right corner
  * (Card's `mark` slot), tilted a little like a label on a recipe card. Dark glass with a cream edge (veil / on-veil:
  * a photo is the same photo at night), the model icon over the site's letter ("M", "STL"), and a basil tick as the
- * accent that says it's ready. Chosen over a "Ready to print" pill (wraps and truncates on a half-width phone card,
+ * accent that says it's ready (the basil that is the same at night, as the sticker is: `basil` itself gets lighter
+ * then, and the tick on it falls under 3:1). Chosen over a "Ready to print" pill (wraps and truncates on a half-width phone card,
  * covers more of the photo) and a corner tab (truncated too); see docs/design.md.
  */
 export function ModelMark({ mark, className }: { mark: Model; className?: string }) {
@@ -23,7 +24,7 @@ export function ModelMark({ mark, className }: { mark: Model; className?: string
       </span>
       <span
         aria-hidden
-        className="bg-basil text-on-veil ring-on-veil/70 absolute -top-0.5 -right-0.5 flex size-3.5 items-center justify-center rounded-full ring-1 md:-top-1 md:-right-1 md:size-5 md:ring-2"
+        className="bg-person-basil text-on-veil ring-on-veil/70 absolute -top-0.5 -right-0.5 flex size-3.5 items-center justify-center rounded-full ring-1 md:-top-1 md:-right-1 md:size-5 md:ring-2"
       >
         <CheckIcon weight="bold" className="size-2 md:size-3" />
       </span>
