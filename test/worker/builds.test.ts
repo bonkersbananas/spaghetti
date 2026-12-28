@@ -335,7 +335,7 @@ describe("attempts", () => {
       json: { settings: { bedTemperature: 60, nozzleTemperature: 220 } },
     });
     expect((await patched.json<AttemptResponse>()).attempt.changes.map((change) => change.text)).toEqual([
-      "nozzle 220 °C",
+      "nozzle 220\u00A0°C",
     ]);
   });
 

@@ -9868,7 +9868,8 @@ export const shots: Shot[] = [
         .click();
       const sheet = page.getByRole("dialog", { name: "New spool" });
       await sheet.waitFor();
-      await sheet.getByRole("radio", { name: "Three" }).click({ force: true });
+      // The radio itself is a hidden dot below the fold, which a phone's pointer can't reach.
+      await sheet.getByRole("radio", { name: "Three" }).dispatchEvent("click");
       await sheet.getByRole("radiogroup", { name: "Color to change" }).scrollIntoViewIfNeeded();
       await page.waitForTimeout(400);
     },
