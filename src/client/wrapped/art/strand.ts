@@ -22,6 +22,11 @@ export interface StrandLook {
   matte?: boolean;
   /** Its ends: round (the default), or cut flat, for a strand that runs off the picture or grows out of something. */
   cut?: boolean | "start";
+  /**
+   * For a piece of a strand laid down a second time, at once and whole, to come over another as wide as itself: the other
+   * one's line. Its shadow falls on nothing else, and its ends don't show on the strand it is a piece of.
+   */
+  onto?: readonly Point[];
   /** How thick it is along its length, as a share of `width` (0 to 1 along the line gives the share). */
   swell?: (along: number) => number;
 }
@@ -167,38 +172,53 @@ export class Strand implements Print {
   private fill(ctx: CanvasRenderingContext2D, slices: Slice[], from: number, flat: boolean) {
     const behind = from > 0;
     const end = slices.at(-1) as Slice;
-    for (const [i, { facing, color }] of this.bands.entries()) {
+    for (const [i, band] of this.bands.entries()) {
       if (behind) slices[0] = this.between(from - (0.6 + i * 0.55) / this.line.step);
       // The same at an end cut flat, forwards: no dark line shows across it where something goes on from there.
       if (flat) slices[slices.length - 1] = { ...end, x: end.x + end.ny * i * 0.12, y: end.y - end.nx * i * 0.12 };
-      ctx.fillStyle = color;
-      ctx.beginPath();
-      const back: number[] = [];
-      let open = false;
-      const close = () => {
-        for (let i = back.length - 2; i >= 0; i -= 2) ctx.lineTo(back[i] as number, back[i + 1] as number);
-        back.length = 0;
-        ctx.closePath();
-        open = false;
-      };
-      for (const s of slices) {
-        const needs = s.keep > 0.001 ? (facing - s.add) / s.keep : facing > s.add ? 2 : -2;
-        if (needs >= 1) {
-          if (open) close();
-          continue;
-        }
-        const reach = needs <= -1 ? Math.PI : Math.acos(needs);
-        // In a bend tighter than it is thick, its inner side is a crease rather than folded over itself.
-        const low = Math.max(-s.left, s.r * Math.sin(Math.max(-HALF, s.turn - reach)));
-        const high = Math.min(s.right, s.r * Math.sin(Math.min(HALF, s.turn + reach)));
-        if (open) ctx.lineTo(s.x + s.nx * high, s.y + s.ny * high);
-        else ctx.moveTo(s.x + s.nx * high, s.y + s.ny * high);
-        open = true;
-        back.push(s.x + s.nx * low, s.y + s.ny * low);
-      }
-      if (open) close();
-      ctx.fill();
+      this.band(ctx, band, slices);
     }
+  }
+
+  /** A piece that lies on more of the same: each band reaches further than the one under it at both ends, so neither shows. */
+  private patch(ctx: CanvasRenderingContext2D) {
+    const last = this.slices.length - 1;
+    this.shade(ctx, last);
+    for (const [i, band] of this.bands.entries()) {
+      const inset = ((this.bands.length - 1 - i) * 0.4) / this.line.step;
+      const whole = this.slices.slice(Math.ceil(inset), Math.floor(last - inset) + 1);
+      this.band(ctx, band, [this.between(inset), ...whole, this.between(last - inset)]);
+    }
+  }
+
+  private band(ctx: CanvasRenderingContext2D, { facing, color }: Band, slices: Slice[]) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    const back: number[] = [];
+    let open = false;
+    const close = () => {
+      for (let i = back.length - 2; i >= 0; i -= 2) ctx.lineTo(back[i] as number, back[i + 1] as number);
+      back.length = 0;
+      ctx.closePath();
+      open = false;
+    };
+    for (const s of slices) {
+      const needs = s.keep > 0.001 ? (facing - s.add) / s.keep : facing > s.add ? 2 : -2;
+      if (needs >= 1) {
+        if (open) close();
+        continue;
+      }
+      const reach = needs <= -1 ? Math.PI : Math.acos(needs);
+      // In a bend tighter than it is thick, its inner side is a crease rather than folded over itself.
+      const low = Math.max(-s.left, s.r * Math.sin(Math.max(-HALF, s.turn - reach)));
+      const high = Math.min(s.right, s.r * Math.sin(Math.min(HALF, s.turn + reach)));
+      if (open) ctx.lineTo(s.x + s.nx * high, s.y + s.ny * high);
+      else ctx.moveTo(s.x + s.nx * high, s.y + s.ny * high);
+      open = true;
+      back.push(s.x + s.nx * low, s.y + s.ny * low);
+    }
+    if (open) close();
+    ctx.fill();
   }
 
   /** The strand's slice at a place between two of its points: across it as well, or in a tight bend it folds over the next. */
@@ -252,6 +272,14 @@ export class Strand implements Print {
     }
     ctx.save();
     if (drawn) this.spare(ctx, drawn);
+    if (this.look.onto) {
+      const under = resample(this.look.onto);
+      const r = this.look.width / 2;
+      ctx.beginPath();
+      for (const [x, y] of beside(under, r)) ctx.lineTo(x, y);
+      for (const [x, y] of beside(under, -r).reverse()) ctx.lineTo(x, y);
+      ctx.clip();
+    }
     if (this.comesRound && to * this.line.step > this.length - this.look.width * 1.5) {
       this.spare(ctx, Math.ceil((this.look.width * 2.4) / this.line.step));
       if (to === this.slices.length - 1) slices[slices.length - 1] = this.between(this.comesRound / this.line.step);
@@ -301,6 +329,10 @@ export class Strand implements Print {
     const last = this.slices.length - 1;
     const upTo = Math.min(last, Math.round(length / this.line.step));
     if (upTo <= this.drawn) return;
+    if (this.look.onto) {
+      this.drawn = last;
+      return this.patch(ctx);
+    }
     // In pieces of about a strand's width, each with its shadow thrown a little ahead of it, as far as its round end and
     // the shadow's own lean reach: where the strand crosses itself the later pass lies on the earlier one, and never
     // darkens the piece it grows from.

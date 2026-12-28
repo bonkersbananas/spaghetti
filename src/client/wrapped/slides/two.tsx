@@ -1,4 +1,4 @@
-import { knot, ONE, OTHER } from "../art/figures.ts";
+import { knot, ONE, OTHER, tie } from "../art/figures.ts";
 import { INK } from "../art/palette.ts";
 import { type Point, through } from "../art/path.ts";
 import { type Cue, reel } from "../art/stage.ts";
@@ -110,14 +110,7 @@ export const two: SlideMaker = (doc) => ({
       });
     }
     cues.push({ ctx: back, print: flange(spool.x + 66), from: 1700, to: 2000 });
-    cues.push({ ctx: back, print: () => new Strand(tied.other, { ...look, color: OTHER }), from: 1900, to: 3300 });
-    cues.push({ ctx: back, print: () => new Strand(tied.one, { ...look, color: ONE }), from: 1950, to: 3500 });
-    cues.push({
-      ctx: back,
-      print: () => new Strand(tied.over, { ...look, color: OTHER, cut: true }),
-      from: 3500,
-      to: 3500,
-    });
+    cues.push(...tie(back, tied, look, { one: [1950, 3500], other: [1900, 3300] }));
     return { paint: reel(cues) };
   },
   words: (page) => {

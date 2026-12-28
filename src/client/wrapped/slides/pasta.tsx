@@ -1,8 +1,8 @@
-import { heads, knot, mouths, ONE, OTHER, type Portrait } from "../art/figures.ts";
+import { heads, knot, mouths, type Portrait, tie } from "../art/figures.ts";
 import { INK } from "../art/palette.ts";
-import { rounded } from "../art/path.ts";
+import { type Point, rounded } from "../art/path.ts";
 import { reel } from "../art/stage.ts";
-import { Bundle, Strand } from "../art/strand.ts";
+import { Bundle } from "../art/strand.ts";
 import { at, Fit, from, type Page, type SlideMaker } from "../slide.tsx";
 
 /** Where the portrait hangs; the poster takes it down from there. */
@@ -23,25 +23,17 @@ export const portraitOf = ({ height, top, bottom }: Pick<Page, "height" | "top" 
 export const shared = (ctx: CanvasRenderingContext2D, place: Portrait, start: number) => {
   const [a, b] = mouths(place);
   const { size } = place;
-  const width = 19 * size;
+  const width = 15 * size;
   // It hangs from one mouth to the other, and is tied where it hangs lowest: under the chins, where there is room.
-  const tied = knot(
-    (a[0] + b[0]) / 2,
-    place.lips + 118 * size,
-    size * 0.78,
-    [a, [a[0] + 9 * size, a[1] + 34 * size], [a[0] - 12 * size, a[1] + 84 * size]],
-    [b, [b[0] - 9 * size, b[1] + 34 * size], [b[0] + 12 * size, b[1] + 84 * size]],
-  );
-  return [
-    { ctx, print: () => new Strand(tied.other, { width, color: OTHER, shadow: 0.5 }), from: start, to: start + 700 },
-    { ctx, print: () => new Strand(tied.one, { width, color: ONE, shadow: 0.5 }), from: start + 300, to: start + 1000 },
-    {
-      ctx,
-      print: () => new Strand(tied.over, { width, color: OTHER, cut: true as const }),
-      from: start + 1000,
-      to: start + 1000,
-    },
+  const [x, y, large] = [(a[0] + b[0]) / 2, place.lips + 120 * size, size * 0.94];
+  const hangs = ([from, down]: Point, way: number): Point[] => [
+    [from, down],
+    [from - 6 * size * way, down + 32 * size],
+    [x + 84 * large * way, y - 52 * large],
+    [x + 103 * large * way, y - 26 * large],
   ];
+  const tied = knot(x, y, large, hangs(a, -1), hangs(b, 1));
+  return tie(ctx, tied, { width, shadow: 0.5 }, { one: [start + 300, start + 1000], other: [start, start + 700] });
 };
 
 /** The portrait: two of a kind, sharing one strand. */

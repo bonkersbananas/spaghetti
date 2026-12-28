@@ -42,6 +42,8 @@ export const ease = {
   /** A nozzle: off at once, slowing as it arrives. */
   out: (t: number) => 1 - (1 - t) ** 3,
   inOut: (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2),
+  /** The other way round: when `inOut` has come so far. */
+  when: (share: number) => (share < 0.5 ? Math.sqrt(share / 2) : 1 - Math.sqrt((1 - share) / 2)),
 };
 
 export interface Cue {

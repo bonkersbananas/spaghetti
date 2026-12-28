@@ -11,15 +11,18 @@ const SHADOW = "#4a0600";
 const THIN = 17;
 const THICK = 42;
 
-/** A strand with no plan: it wanders in loops and turns back at the edges of its box. */
-function wander(roll: () => number, start: readonly Point[], box: Box, steps: number): Point[] {
+/** A strand with no plan: it wanders in loops and turns back at the edges of its box, and never comes above `roof`. */
+function wander(roll: () => number, start: readonly Point[], box: Box, roof: number, steps: number): Point[] {
   const out: Point[] = [...start];
   let [x, y] = start.at(-1) as Point;
-  let turn = Math.PI / 2;
+  // It goes on the way it came.
+  const [px, py] = start.at(-2) ?? [x, y - 1];
+  let turn = Math.atan2(y - py, x - px);
   let bend = 0.5;
   for (let i = 0; i < steps; i++) {
     if (roll() < 0.24) bend = (roll() - 0.5) * 2.2;
     turn += bend * 0.72;
+    if (y + Math.sin(turn) * 34 < roof) turn = -turn * 0.6;
     x += Math.cos(turn) * 34;
     y += Math.sin(turn) * 34;
     const [left, top, right, bottom] = box;
@@ -54,6 +57,8 @@ export const failures: SlideMaker = (doc) => ({
     const [pale, deep] = [blend(INK.yellow, INK.white, 0.35), blend(INK.yellow, INK.orange, 0.45)];
     const look = (color: string) => ({ width: THIN, color, shadow: 0.6, shadowColor: SHADOW });
     const box: Box = [16, pile + Math.min(66, (height - pile) * 0.3), 374, height + 24];
+    // The words end above the heap, however low a phone puts them.
+    const roof = pile + 12;
     const digits = [...String(doc.failures.count)];
     const room = 366 / digits.length;
     const drawn = digits.flatMap((digit, i) =>
@@ -69,8 +74,7 @@ export const failures: SlideMaker = (doc) => ({
       [384, end[1] + 168],
       [352, pile - 8],
     ];
-    const falls = through([...slip.slice(0, 1), ...slip.slice(1)]);
-    const lost = [...last, ...wander(roll, [end, ...falls], box, 96)];
+    const lost = [...last, ...wander(roll, [end, ...slip], box, roof, 96)];
     const clean = last.length;
     const share = (along: number) => {
       const at = along * lost.length;
@@ -89,13 +93,13 @@ export const failures: SlideMaker = (doc) => ({
       ...strokes,
       {
         ctx: back,
-        print: () => new Strand(wander(roll, [[90, pile + 80]], box, 118), look(deep)),
+        print: () => new Strand(wander(roll, [[90, pile + 80]], box, roof, 118), look(deep)),
         from: goes + 1300,
         to: goes + 3300,
       },
       {
         ctx: back,
-        print: () => new Strand(wander(roll, [[290, pile + 90]], box, 112), look(pale)),
+        print: () => new Strand(wander(roll, [[290, pile + 90]], box, roof, 112), look(pale)),
         from: goes + 1700,
         to: goes + 3700,
       },
