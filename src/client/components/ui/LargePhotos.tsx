@@ -214,7 +214,7 @@ export default function LargePhotos({
                 shortcut={["Esc"]}
                 aria-label="Close"
                 title="Close (Esc)"
-                className="-mr-2 shrink-0 max-md:col-start-3 max-md:-my-2.5 max-md:size-11 max-md:rounded-full max-md:px-0 md:ml-auto"
+                className="-mr-2 shrink-0 max-md:relative max-md:z-10 max-md:col-start-3 max-md:-my-2.5 max-md:size-11 max-md:rounded-full max-md:px-0 md:ml-auto"
               />
             </Dialog.Close>
           </div>
