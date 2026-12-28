@@ -411,7 +411,7 @@ test("a print on the bed shows its progress only when there is an estimate", asy
   await page.goto(`/builds/${timed}`);
   const bar = page.getByRole("progressbar", { name: "Print progress" });
   await expect(bar).toBeVisible();
-  await expect(bar).toHaveAttribute("aria-valuetext", /^About \d+ (h \d+ )?min left$|^Done around /);
+  await expect(bar).toHaveAttribute("aria-valuetext", /^About \d+\s(h \d+\s)?min left$|^Done around /);
   await expect(page.getByText(/^About .* left$|^Done around /)).toBeVisible();
 
   // The builds list has it on the bed, saying how long is left instead of when it started.
