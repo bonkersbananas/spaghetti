@@ -7,6 +7,7 @@ import { useState } from "react";
 import { AskLine, AskName } from "@/components/ui/AskLine";
 import { Button } from "@/components/ui/Button";
 import { CoverPicture } from "@/components/ui/CoverPicture";
+import { CutName } from "@/components/ui/CutName";
 import { BuildsIcon, MoveIntoIcon, PrinterIcon, SearchIcon, SparkleIcon } from "@/components/ui/icons";
 import { KeepNames, KeptName } from "@/components/ui/KeepNames";
 import { MetaList } from "@/components/ui/MetaList";
@@ -338,7 +339,7 @@ export function WhichBuildLine({
       actions={
         <>
           {second ? (
-            // Each named, one tap each; a long name is cut, the question above says it whole. With one title for both,
+            // Each named, one tap each; a long name is cut before its telling end, the question above says it whole. With one title for both,
             // a phone puts the pair on a row of their own (two equal columns) and "Another build" under it.
             <div
               className={
@@ -379,7 +380,7 @@ export function WhichBuildLine({
                       <span className="sr-only">{guess.title}</span>
                     </>
                   ) : (
-                    <span className="min-w-0 truncate">{guess.title}</span>
+                    <CutName>{guess.title}</CutName>
                   )}
                 </Button>
               ))}

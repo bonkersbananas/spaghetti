@@ -12,6 +12,7 @@ import { summarizeSettings } from "@/components/builds/settings";
 import { Avatar, ViaText } from "@/components/ui/Avatar";
 import { coverPhoto, PhotoCountBadge, SlicerPreviewBadge } from "@/components/ui/Card";
 import { Chip } from "@/components/ui/Chip";
+import { CutName } from "@/components/ui/CutName";
 import {
   BuildsIcon,
   CheckIcon,
@@ -410,17 +411,16 @@ const EventRow = forwardRef<HTMLAnchorElement, JournalEntryProps>(function Event
           item.titleJob?.status === "naming" && !name.titled ? (
             <Naming since={item.titleJob.since}>{name.text}</Naming>
           ) : (
-            <span
+            <CutName
               key={name.titled ? "title" : "note"}
               className={cn(
-                "truncate",
                 finished ? "font-display text-title" : "text-body",
                 name.titled ? "text-ink font-semibold" : "text-ink-soft font-medium",
                 name.titled && untitled && "sg-arrive",
               )}
             >
               {name.text}
-            </span>
+            </CutName>
           )
         }
       </span>
@@ -517,9 +517,9 @@ const AttemptRow = forwardRef<HTMLAnchorElement, JournalEntryProps>(function Att
           </time>
         </MetaList>
         <span className="text-body flex min-w-0 items-baseline gap-2">
-          <span className={cn("truncate", name.titled ? "text-ink font-semibold" : "text-ink-soft font-medium")}>
+          <CutName className={name.titled ? "text-ink font-semibold" : "text-ink-soft font-medium"}>
             {name.text}
-          </span>
+          </CutName>
           <span className="text-small text-ink-faint font-medium whitespace-nowrap">attempt {index + 1}</span>
         </span>
       </span>
