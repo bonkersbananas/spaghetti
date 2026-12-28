@@ -149,7 +149,7 @@ function Builds() {
           {bed.length > 0 && (
             <Section title="On the bed" count={bedCount > 1 ? bedCount : undefined}>
               {!BedCards || !PrintingCard || !ToAnswerRow ? (
-                <BedPlace name={bedKey} className="h-108 md:h-44" cards={bedCount} row={asRow} />
+                <BedPlace name={bedKey} className="h-108 md:h-44 xl:h-76" cards={bedCount} row={asRow} />
               ) : asRow ? (
                 // A phone with two or more prints off the bed: what is still printing keeps its compact card, and the
                 // waiting ones are one row that opens the answer sheet, not a card each (six after a long evening

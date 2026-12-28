@@ -65,7 +65,10 @@ export function useSettlingHeight(name: string) {
     (element: HTMLElement | null) => {
       if (!element) return;
       const left = until - performance.now();
-      element.style.minHeight = left > 0 ? px(heightAt(name, element.offsetWidth)) : "";
+      const held = left > 0 && heightAt(name, element.offsetWidth);
+      // Nothing to hold: kept as it grows from the start, also on a visit that is over before then.
+      if (!held) return keep(element);
+      element.style.minHeight = px(held);
       let stop: (() => void) | undefined;
       const timer = setTimeout(() => {
         element.style.minHeight = "";
@@ -73,6 +76,7 @@ export function useSettlingHeight(name: string) {
       }, left);
       return () => {
         clearTimeout(timer);
+        element.style.minHeight = "";
         stop?.();
       };
     },
