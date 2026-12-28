@@ -682,7 +682,7 @@ export interface JournalResponse {
   next: string | null;
 }
 
-/** GET /api/insights?year=&tz= (the year so far; tz is minutes behind UTC). */
+/** GET /api/insights?year=&zone=&tz= (the year so far; zone is a name such as Europe/Stockholm, tz minutes behind UTC). */
 export interface InsightsResponse {
   insights: Insights;
 }
