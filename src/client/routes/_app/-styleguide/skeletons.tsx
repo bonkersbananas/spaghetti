@@ -1,5 +1,6 @@
+import { HeldPlace } from "@/components/ui/HeldPlace";
 import { CardSkeleton, RowSkeleton } from "@/components/ui/Skeleton";
-import { Panel, Section } from "./shared";
+import { Label, Panel, Section } from "./shared";
 
 export function SkeletonSection() {
   return (
@@ -16,6 +17,11 @@ export function SkeletonSection() {
           <RowSkeleton />
           <RowSkeleton />
         </Panel>
+        <div className="col-span-2 flex flex-col gap-3 md:col-span-4">
+          <Label>HeldPlace: as tall as what is coming was last time, so what is under it stays put</Label>
+          <HeldPlace name="styleguide" className="h-24" />
+          <p className="text-small text-ink-soft">This line never moves.</p>
+        </div>
       </div>
     </Section>
   );
