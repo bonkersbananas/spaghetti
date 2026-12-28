@@ -184,9 +184,13 @@ function Search() {
     const once = (rows: typeof attempts) =>
       foldSame(rows, ({ hit }) =>
         samePrintKey(hit.attempt, { name: hit.printName ?? null, plate: hit.printPlate }, !!hit.photographed),
-      ).map(({ head, same }) =>
-        same.length ? { ...head, alike: [head, ...same].map((one) => one.hit.number) } : head,
-      );
+      ).map(({ head, same }) => {
+        if (!same.length) return head;
+        // Rows come best match first: the newest print of the run stands for it, in the best match's place.
+        const run = [head, ...same];
+        const newest = run.reduce((a, b) => (b.hit.attempt.printedAt > a.hit.attempt.printedAt ? b : a));
+        return { ...newest, alike: run.map((one) => one.hit.number) };
+      });
     const named = !(
       filters.outcome ||
       filters.tag ||

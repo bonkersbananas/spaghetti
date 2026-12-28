@@ -804,3 +804,24 @@ test("the same file printed again and again is one card in the Journal, each pri
   await worked.getByRole("button", { name: "Show all 6" }).click();
   await expect(worked.getByRole("listitem")).toHaveCount(6);
 });
+
+test("prints alike in Search are said by the newest one, though an older one's name matches better", async ({
+  page,
+}) => {
+  const first = await bridgeFiles(page, "Paper_lantern_2028x");
+  const copy = await bridgeFiles(page, "Paper_lantern_2028x(2)");
+  expect(copy.itemId).toBe(first.itemId);
+  for (const { attemptId } of [first, copy])
+    await page.request.patch(`/api/attempts/${attemptId}`, {
+      headers: { Origin: origin(page) },
+      data: { outcome: "success" },
+    });
+  const { attempts } = await (await page.request.get("/api/search?q=lantern")).json();
+  expect(attempts.map((hit: { attempt: { id: string } }) => hit.attempt.id)).toEqual([first.attemptId, copy.attemptId]);
+
+  await page.goto("/search?q=lantern");
+  const worked = page.getByRole("region", { name: "What worked" });
+  await expect(worked.getByText(/2 prints alike · last /)).toBeVisible();
+  await expect(worked.getByRole("listitem")).toHaveCount(1);
+  await expect(worked.locator(`a[href*="${copy.attemptId}"]`).first()).toBeVisible();
+});
