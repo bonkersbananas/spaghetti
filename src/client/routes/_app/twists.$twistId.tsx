@@ -70,9 +70,9 @@ function TwistPage() {
       <h1 className="sr-only">Twist</h1>
       <DetailBar back={back} />
       {isPending ? (
-        <div className="flex flex-col gap-6 md:flex-row md:gap-10 lg:gap-14" aria-hidden>
-          <Skeleton className="-mx-5 aspect-4/3 w-[calc(100%+2.5rem)] rounded-none md:mx-0 md:w-auto md:flex-2 md:rounded-xl" />
-          <div className="flex flex-col gap-3 md:flex-3">
+        <div className="flex flex-col gap-6 lg:flex-row lg:gap-14" aria-hidden>
+          <Skeleton className="-mx-5 aspect-4/3 w-[calc(100%+2.5rem)] rounded-none md:mx-0 md:w-auto md:rounded-xl lg:flex-2" />
+          <div className="flex flex-col gap-3 lg:flex-3">
             <Skeleton className="h-8 w-3/4" />
             <Skeleton className="h-4 w-full" />
             <Skeleton className="h-4 w-2/3" />
@@ -198,9 +198,9 @@ function TwistBody({ twist }: { twist: Twist }) {
             </div>
           )}
         </DetailBar>
-        <div className="flex flex-col gap-6 md:flex-row md:gap-10 lg:gap-14">
+        <div className="flex flex-col gap-6 lg:flex-row lg:gap-14">
           {photo && (
-            <div ref={stickyColumn} className="sticky-column md:min-w-0 md:flex-2">
+            <div ref={stickyColumn} className="sticky-column md:min-w-0 lg:flex-2">
               <Photo
                 src={photoSrc(photo.id, "large")}
                 alt={`The model, from ${twist.name}`}
@@ -210,11 +210,11 @@ function TwistBody({ twist }: { twist: Twist }) {
             </div>
           )}
           {plate && (
-            <div ref={stickyColumn} className="sticky-column md:min-w-0 md:flex-2">
+            <div ref={stickyColumn} className="sticky-column md:min-w-0 lg:flex-2">
               <PlateCover file={plate} alt={`Slicer preview: ${twist.name}`} className="-mx-5 md:mx-0" />
             </div>
           )}
-          <div className="max-w-content flex min-w-0 flex-col gap-6 md:flex-3 md:pt-2">
+          <div className="max-w-content flex min-w-0 flex-col gap-6 md:pt-2 lg:flex-3">
             <div className="flex flex-col gap-1">
               <TextArea
                 appearance="title"

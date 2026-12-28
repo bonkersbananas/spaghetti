@@ -176,9 +176,9 @@ function BuildDetail() {
 /** The page's shape while it loads, or for the moment it follows a sheet that opened first. */
 function BuildSkeleton() {
   return (
-    <div className="flex flex-col gap-6 md:flex-row md:gap-10" aria-hidden>
-      <Skeleton className="-mx-5 aspect-4/3 w-[calc(100%+2.5rem)] rounded-none md:mx-0 md:w-auto md:flex-2 md:rounded-xl lg:flex-4" />
-      <div className="flex flex-col gap-3 md:flex-3 lg:flex-5">
+    <div className="flex flex-col gap-6 lg:flex-row lg:gap-10" aria-hidden>
+      <Skeleton className="-mx-5 aspect-4/3 w-[calc(100%+2.5rem)] rounded-none md:mx-0 md:w-auto md:rounded-xl lg:flex-4" />
+      <div className="flex flex-col gap-3 lg:flex-5">
         <Skeleton className="h-8 w-3/4" />
         <Skeleton className="h-28 w-full rounded-lg" />
         <Skeleton className="h-28 w-full rounded-lg" />
@@ -767,9 +767,9 @@ function Build({ item }: { item: ItemView }) {
         {!bodyShown ? (
           <BuildSkeleton />
         ) : (
-          <div className="flex flex-col gap-8 md:flex-row md:items-start md:gap-10 lg:gap-14">
+          <div className="flex flex-col gap-8 lg:flex-row lg:items-start lg:gap-14">
             {/* The build: its best photo large, its title and notes. */}
-            <div ref={stickyColumn} className="sticky-column flex min-w-0 flex-col gap-4 md:flex-2 lg:flex-4">
+            <div ref={stickyColumn} className="sticky-column flex min-w-0 flex-col gap-4 lg:flex-4">
               {gallery.length > 0 ? (
                 <div className="relative">
                   <PhotoViewer
@@ -947,7 +947,7 @@ function Build({ item }: { item: ItemView }) {
             {/* The story: every attempt, newest first. */}
             {/* The story column: what happened, then the conversation about it, a section apart at every width. */}
             {restShown && (
-              <div className="flex min-w-0 flex-col gap-12 md:flex-3 md:gap-16 lg:flex-5">
+              <div className="flex min-w-0 flex-col gap-12 md:gap-16 lg:flex-5">
                 <Section
                   id="story"
                   size="title"

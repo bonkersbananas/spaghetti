@@ -36,8 +36,8 @@ export function ForOffer({ name, onName, onAsk, firstNameOnPhones = false, class
       aria-label={`For ${name}`}
       more={<OfferMore label="For someone else" onClick={onAsk} />}
     >
-      {/* One inline run, so the button's gap never opens between the first name and the rest. */}
-      <span>
+      {/* One inline run, so the button's gap never opens between the first name and the rest; a long name gives way. */}
+      <span className="min-w-0 truncate">
         For {rest ? name.slice(0, space) : name}
         {rest && <span className="max-md:hidden">{rest}</span>}
       </span>
@@ -65,13 +65,13 @@ export function OfferChip({ children, more, size = "md", className, ...props }: 
   return (
     <span
       className={cn(
-        "rounded-pill text-small text-ink-soft border-ink/55 inline-flex shrink-0 items-stretch border border-dashed font-semibold",
+        "rounded-pill text-small text-ink-soft border-ink/55 inline-flex max-w-full shrink-0 items-stretch border border-dashed font-semibold",
         size === "sm" ? "h-7 md:h-6" : "h-9 md:h-8",
         className,
       )}
     >
-      <button type="button" className={cn(segment, "gap-1.5 pl-2.5", more ? "pr-2.5" : "pr-3.5")} {...props}>
-        <PlusIcon size={14} weight="bold" aria-hidden />
+      <button type="button" className={cn(segment, "min-w-0 gap-1.5 pl-2.5", more ? "pr-2.5" : "pr-3.5")} {...props}>
+        <PlusIcon size={14} weight="bold" aria-hidden className="shrink-0" />
         {children}
       </button>
       {more}

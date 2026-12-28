@@ -62,7 +62,7 @@ export const RecipeCard = forwardRef<HTMLButtonElement, RecipeCardProps>(functio
         </span>
       )}
       <span className="flex min-w-0 flex-1 flex-col gap-1">
-        <span className="text-body text-ink font-semibold">{recipe.name}</span>
+        <span className="text-body text-ink font-semibold wrap-anywhere">{recipe.name}</span>
         <span className="text-caption text-ink-faint font-semibold tracking-wide uppercase">{recipeKind(recipe)}</span>
         <SettingsLine
           filaments={recipe.settings.filaments ?? []}

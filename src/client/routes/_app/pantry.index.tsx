@@ -47,7 +47,7 @@ export const Route = createFileRoute("/_app/pantry/")({
 });
 
 const compactGrid = "grid grid-cols-3 gap-2";
-const grid = "grid grid-cols-2 gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-3";
+const grid = "grid grid-cols-2 gap-3 md:gap-4 md:max-lg:grid-cols-1 xl:grid-cols-3";
 
 const GroupRecipes = lazy(() => import("@/components/recipes/GroupRecipes").then((m) => ({ default: m.GroupRecipes })));
 

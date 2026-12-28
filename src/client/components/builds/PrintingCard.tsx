@@ -82,7 +82,9 @@ function FilamentGlance({ filaments }: { filaments: NonNullable<AttemptView["set
   return (
     <span className="tabular flex min-w-0 items-center gap-1.5 font-medium" title={filaments.map(name).join(", ")}>
       {first.colorHex && <Swatch color={first.colorHex} />}
-      <span className="min-w-0 truncate">{name(first)}</span>
+      {/* The colour's name gives way, never what it is made of. */}
+      {first.colorName && <span className="min-w-0 truncate">{first.colorName}</span>}
+      {(first.type || !first.colorName) && <span className="shrink-0">{first.type || "Filament"}</span>}
       {rest.length > 0 && <span className="text-ink-faint shrink-0 font-normal">+{rest.length}</span>}
     </span>
   );

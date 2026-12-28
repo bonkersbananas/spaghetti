@@ -3,6 +3,7 @@ import { Link, type LinkComponentProps } from "@tanstack/react-router";
 import { m } from "motion/react";
 import type { HTMLAttributes, ReactNode, Ref } from "react";
 import { cn } from "@/lib/cn";
+import { CutName } from "./CutName";
 import { ImageIcon } from "./icons";
 import { NoteCardThumb } from "./NoteCardThumb";
 import { NoteFace } from "./NoteFace";
@@ -231,7 +232,7 @@ export function MiniCard({
                   className={cn(
                     tile ? "tile-name" : "text-small",
                     "leading-snug break-words",
-                    roomy ? "truncate" : "line-clamp-2 min-h-[2lh]",
+                    !roomy && "line-clamp-2 min-h-[2lh]",
                     gridScale && "md:text-body md:min-h-0",
                     // A note standing in for a title is set as on Card: plain Figtree, not a title.
                     title && !standIn ? "text-ink font-semibold" : "font-sans font-medium",
@@ -239,7 +240,7 @@ export function MiniCard({
                   )}
                 >
                   {/* A word too long for the card's line breaks with a hyphen, not mid-word with none. */}
-                  {hyphenateLongWords(heading, 10)}
+                  {roomy ? <CutName>{heading}</CutName> : hyphenateLongWords(heading, 10)}
                 </Heading>
               ) : (
                 <p className="text-small text-ink-faint min-h-[2lh] leading-snug">{meta}</p>

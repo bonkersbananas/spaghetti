@@ -72,7 +72,7 @@ import { useStickyColumn } from "@/lib/sticky-column";
 import { makeTwist, suggestedTwistName, useTwists } from "@/lib/twists";
 import { setUpNext, splitQueue } from "@/lib/up-next";
 import { useItemFilePicker } from "@/lib/use-item-file-picker";
-import { useAfterPaint, useIsDesktop } from "@/lib/use-media-query";
+import { useAfterPaint, useIsDesktop, useIsWide } from "@/lib/use-media-query";
 import { useSettled } from "@/lib/use-settled";
 import { useWho } from "@/lib/who";
 
@@ -115,9 +115,9 @@ function IdeaDetail() {
       <h1 className="sr-only">Idea</h1>
       <DetailBar back={back} />
       {isPending || isBuild ? (
-        <div className="flex flex-col gap-6 md:flex-row md:gap-10 lg:gap-14" aria-hidden>
-          <Skeleton className="-mx-5 aspect-4/3 w-[calc(100%+2.5rem)] rounded-none md:mx-0 md:w-auto md:flex-2 md:rounded-xl lg:flex-4" />
-          <div className="flex flex-col gap-3 md:flex-3 lg:flex-5">
+        <div className="flex flex-col gap-6 lg:flex-row lg:gap-14" aria-hidden>
+          <Skeleton className="-mx-5 aspect-4/3 w-[calc(100%+2.5rem)] rounded-none md:mx-0 md:w-auto md:rounded-xl lg:flex-4" />
+          <div className="flex flex-col gap-3 lg:flex-5">
             <Skeleton className="h-8 w-3/4" />
             <Skeleton className="h-4 w-full" />
             <Skeleton className="h-4 w-2/3" />
@@ -152,6 +152,7 @@ const Idea = memo(function Idea({ item }: { item: ItemView }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const isDesktop = useIsDesktop();
+  const isWide = useIsWide();
   const readOnly = useReadOnly(item.pending);
   const { data: people } = useQuery(peopleQuery);
   const { data: user } = useQuery(sessionQuery);
@@ -395,7 +396,16 @@ const Idea = memo(function Idea({ item }: { item: ItemView }) {
             title={`Delete idea (${shortcutCaps("ideaDelete").join("")})`}
             ariaKeyshortcuts={ariaShortcuts("ideaDelete")}
           />
-          {isDesktop && (
+          {isDesktop && !isWide && (
+            <IconButton
+              icon={MoveIntoIcon}
+              label="Add to a build"
+              onClick={move}
+              disabled={readOnly || !!notMovable}
+              aria-describedby={moveReason ? "move-reason" : undefined}
+            />
+          )}
+          {isWide && (
             <Button
               icon={MoveIntoIcon}
               shortcut={shortcutCaps("ideaMove")}
@@ -423,9 +433,9 @@ const Idea = memo(function Idea({ item }: { item: ItemView }) {
 
         {/* The build page's proportions (photo two parts, text three), so an idea that becomes a build keeps its photo
           where it was at the size it was, and the attempts take the side the text had. */}
-        <div className={hero ? "flex flex-col gap-6 md:flex-row md:items-start md:gap-10 lg:gap-14" : "max-w-content"}>
+        <div className={hero ? "flex flex-col gap-6 lg:flex-row lg:items-start lg:gap-14" : "max-w-content"}>
           {hasPhotos && (
-            <div ref={stickyColumn} className="sticky-column flex flex-col gap-4 md:min-w-0 md:flex-2 lg:flex-4">
+            <div ref={stickyColumn} className="sticky-column flex flex-col gap-4 md:min-w-0 lg:flex-4">
               <PhotoViewer
                 photos={photos}
                 index={selectedIndex}
@@ -444,7 +454,7 @@ const Idea = memo(function Idea({ item }: { item: ItemView }) {
             </div>
           )}
           {plate && (
-            <div ref={stickyColumn} className="sticky-column flex flex-col gap-4 md:min-w-0 md:flex-2 lg:flex-4">
+            <div ref={stickyColumn} className="sticky-column flex flex-col gap-4 md:min-w-0 lg:flex-4">
               <PlateCover
                 file={plate}
                 alt={plateAlt({ title, note, linkTitle: item.linkTitle })}
@@ -454,7 +464,7 @@ const Idea = memo(function Idea({ item }: { item: ItemView }) {
             </div>
           )}
 
-          <div className="max-w-content flex min-w-0 flex-col gap-3 md:flex-3 md:pt-2 lg:flex-5">
+          <div className="max-w-content flex min-w-0 flex-col gap-3 md:pt-2 lg:flex-5">
             {/* While Claude reads the page, the empty photo area and title hold their place with the quiet shimmer. */}
             {!hero &&
               (reading ? (

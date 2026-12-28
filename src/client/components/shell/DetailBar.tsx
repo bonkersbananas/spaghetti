@@ -21,7 +21,8 @@ const backClass =
 
 /**
  * The top of a detail screen: a clear way back (Escape on desktop), named for where it goes (the page an idea or build
- * was opened from, else its list), and the screen's actions. Sticky and translucent on phones.
+ * was opened from, else its list), and the screen's actions. Sticky and translucent on phones. Beside the sidebar on a
+ * tablet there is no room for the keys: they show from lg.
  */
 export function DetailBar({ back, title, children, hideBackOnPhone }: DetailBarProps) {
   const to = useBackTo(back, title);
@@ -42,7 +43,7 @@ export function DetailBar({ back, title, children, hideBackOnPhone }: DetailBarP
   return (
     <div
       data-sticky-bar
-      className="bg-paper/90 sticky top-[var(--sg-safe-top)] z-20 -mx-5 mb-0 flex h-14 items-center justify-between gap-2 px-2 backdrop-blur-xl md:static md:mx-0 md:mb-6 md:h-auto md:bg-transparent md:px-0 md:pt-8 md:backdrop-blur-none"
+      className="bg-paper/90 sticky top-[var(--sg-safe-top)] z-20 -mx-5 mb-0 flex h-14 items-center justify-between gap-2 px-2 backdrop-blur-xl md:static md:mx-0 md:mb-6 md:h-auto md:bg-transparent md:px-0 md:pt-8 md:backdrop-blur-none md:max-lg:[&_span:has(>span>kbd)]:hidden"
     >
       {to.fromOrigin ? (
         // An item's name may be cut short: hovering shows all of it.

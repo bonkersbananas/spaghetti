@@ -83,9 +83,9 @@ function SpoolDetail() {
       <h1 className="sr-only">Spool</h1>
       <DetailBar back={back} />
       {isPending ? (
-        <div className="flex flex-col gap-6 md:flex-row md:gap-10" aria-hidden>
-          <Skeleton className="aspect-square w-full rounded-xl md:flex-2" />
-          <div className="flex flex-col gap-3 md:flex-3">
+        <div className="flex flex-col gap-6 lg:flex-row lg:gap-10" aria-hidden>
+          <Skeleton className="aspect-square w-full rounded-xl lg:flex-2" />
+          <div className="flex flex-col gap-3 lg:flex-3">
             <Skeleton className="h-8 w-2/3" />
             <Skeleton className="h-28 w-full rounded-lg" />
           </div>
@@ -361,9 +361,9 @@ function SpoolPage({ spool }: { spool: Spool }) {
         {camera.input}
         {library.input}
 
-        <div className="flex flex-col gap-8 md:flex-row md:items-start md:gap-10 lg:gap-14">
+        <div className="flex flex-col gap-8 lg:flex-row lg:items-start lg:gap-14">
           {/* The spool: its label photo, or the spool itself in its color. */}
-          <div ref={stickyColumn} className="sticky-column flex min-w-0 flex-col gap-3 md:flex-2">
+          <div ref={stickyColumn} className="sticky-column flex min-w-0 flex-col gap-3 lg:flex-2">
             <div className="bg-ink/3 relative -mx-5 aspect-4/3 w-[calc(100%+2.5rem)] overflow-hidden md:mx-0 md:aspect-square md:w-auto md:rounded-xl">
               {spool.photo ? (
                 <Photo
@@ -423,7 +423,7 @@ function SpoolPage({ spool }: { spool: Spool }) {
             {isDesktop && details}
           </div>
 
-          <div className="flex min-w-0 flex-col gap-7 md:flex-3">
+          <div className="flex min-w-0 flex-col gap-7 lg:flex-3">
             <div className="flex flex-col gap-1">
               <TextArea
                 appearance="title"
