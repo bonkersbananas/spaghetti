@@ -19,7 +19,7 @@ import { useAfterPaint, useIsDesktop } from "@/lib/use-media-query";
 const LIFTED = { scale: 1.06, zIndex: 10 };
 const RESTING = { scale: 1, zIndex: 0 };
 
-/** Clear of the strip's fade (`fade-ends-x`, 2 rem), its ring too. */
+/** Clear of the strip's fade (`fade-ends-x-from`, 2 rem), its ring too. */
 const CLEAR = 36;
 
 interface PhotoStripProps {
@@ -273,9 +273,14 @@ export function PhotoStrip({
   );
 
   return (
+    // Its end keeps less room than its start: three photos and the add tiles just fit a 390 px phone, with no fade.
     <div
       ref={strip}
-      className="fade-ends-x -mx-5 flex items-center gap-2.5 overflow-x-auto px-5 pt-2 pb-1 md:mx-0 md:-mt-2 md:px-1"
+      className={cn(
+        "fade-ends-x-from -mx-5 flex items-center gap-2.5 overflow-x-auto pt-2 pr-2.5 pb-1 pl-5 md:mx-0 md:-mt-2 md:px-1",
+        // Past the add tiles.
+        hasCamera ? "[--fade-from:9.875rem]" : "[--fade-from:5.25rem]",
+      )}
     >
       {camera.input}
       {library.input}

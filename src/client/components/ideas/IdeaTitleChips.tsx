@@ -142,7 +142,7 @@ export function IdeaTitleChips({ item, forWhom, setForWhom, readOnly }: IdeaTitl
       <div className={cn(!item.archivedAt && item.upNext === null && "max-md:-ml-2.5")}>
         <ChipRow
           label="About this idea"
-          className="items-center max-md:-my-2 max-md:py-2 md:gap-x-3.5 md:gap-y-2 md:py-0"
+          className="items-center max-md:-my-2 max-md:py-2 max-md:pr-2.5 md:gap-x-3.5 md:gap-y-2 md:py-0"
         >
           {!item.archivedAt && (
             <ToggleChip

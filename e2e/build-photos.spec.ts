@@ -88,7 +88,7 @@ test("a strip with more to the right fades there, never over the photo showing, 
   await putPhoto(page, itemId);
   await page.goto(`/builds/${itemId}`);
   const photos = page.getByRole("list", { name: "Photo order" }).getByRole("button", { name: /^Photo/ });
-  const strip = page.locator("div.fade-ends-x", { has: page.getByRole("list", { name: "Photo order" }) });
+  const strip = page.locator("div.fade-ends-x-from", { has: page.getByRole("list", { name: "Photo order" }) });
   const fade = () =>
     strip.evaluate((el) =>
       ["--sg-fade-start", "--sg-fade-end"].map((name) =>
@@ -104,21 +104,24 @@ test("a strip with more to the right fades there, never over the photo showing, 
   // The add tiles lead, clear of any fade.
   await expect.poll(fade).toEqual([0, 32]);
 
-  // The last photo that is partly past the edge scrolls clear of the fade as it is picked.
+  // The first photo that is partly past the edge scrolls clear of the fade as it is picked.
   const cut = await photos.evaluateAll((all) => {
-    const edge = all[0]?.closest(".fade-ends-x")?.getBoundingClientRect().right ?? 0;
+    const edge = all[0]?.closest(".fade-ends-x-from")?.getBoundingClientRect().right ?? 0;
     return all.findIndex((photo) => photo.getBoundingClientRect().right > edge - 32);
   });
   await photos.nth(cut).evaluate((photo: HTMLElement) => photo.click());
   await expect
     .poll(() =>
       photos.nth(cut).evaluate((photo) => {
-        const edge = photo.closest(".fade-ends-x")?.getBoundingClientRect().right ?? 0;
+        const edge = photo.closest(".fade-ends-x-from")?.getBoundingClientRect().right ?? 0;
         return edge - photo.getBoundingClientRect().right;
       }),
     )
     .toBeGreaterThanOrEqual(35);
 
+  // The add tiles are partly past the start now, and not faded.
+  expect(await fade()).toEqual([0, 32]);
+
   await strip.evaluate((el) => el.scrollTo({ left: el.scrollWidth, behavior: "instant" }));
-  await expect.poll(async () => (await fade())[1]).toBe(0);
+  await expect.poll(fade).toEqual([32, 0]);
 });
