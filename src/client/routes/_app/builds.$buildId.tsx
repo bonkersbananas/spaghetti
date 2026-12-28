@@ -764,7 +764,8 @@ function Build({ item }: { item: ItemView }) {
                     largeTitle={itemName(item, "build")}
                     withStrip
                   />
-                  {item.stage === "done" && hero && gallery[photoIndex]?.id === hero.id && (
+                  {/* Only a picture of a print: a build finished without one keeps the cover it had. */}
+                  {item.stage === "done" && hero?.attemptId && gallery[photoIndex]?.id === hero.id && (
                     <Chip tone="basil" icon={FinishIcon} className="shadow-soft absolute top-3 left-3">
                       Final print
                     </Chip>

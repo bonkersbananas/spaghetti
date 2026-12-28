@@ -202,7 +202,7 @@ describe("a print the bridge files", () => {
     expect(item.photos.find((photo) => photo.id === photoId)).toMatchObject({
       itemId: glass.id,
       attemptId,
-      // The printer's camera frame, not a photo a person took.
+      // The printer's camera frame, not a photo a person took (decision 0088, amended).
       fromPrinter: true,
     });
 

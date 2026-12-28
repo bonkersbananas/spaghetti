@@ -5,6 +5,7 @@
  * that worked.
  */
 import { type AttemptSettings, byPrintTime, diffSettings, type Outcome, plateName, tagLabel } from "./attempts.ts";
+import { bestPhoto } from "./cover.ts";
 import { settingsMaterial } from "./recipes.ts";
 
 /** What the computation needs of an attempt (plus its build's title for the longest builds). */
@@ -88,6 +89,8 @@ export interface InsightPhoto extends MadePhoto {
   /** The attempt it shows, null for the build's own photos. */
   attemptId: string | null;
   createdAt: number;
+  /** A frame from the printer's camera. */
+  fromPrinter?: boolean;
 }
 
 /** How many finished builds the year hands over: the screen shows a dozen and counts the rest. */
@@ -220,27 +223,14 @@ export function whatFixed(attempts: readonly InsightAttempt[], inRange: (attempt
   return fixes;
 }
 
-/**
- * The photo that stands for a build: the cover picked for it, else the newest
- * picture of its latest attempt that worked, else the newest of any attempt,
- * else any picture of it (the same guess the app makes for a finished build).
- */
+/** The photo that stands for a build: the one cover rule (shared/cover.ts), its attempts in print order. */
 export function finalPhoto(
   item: Pick<InsightItem, "coverPhotoId">,
   photos: readonly InsightPhoto[],
   attempts: readonly Pick<InsightAttempt, "id" | "outcome" | "printedAt" | "createdAt">[],
 ): MadePhoto | null {
-  const newest = (list: readonly InsightPhoto[]) =>
-    list.reduce<InsightPhoto | undefined>((a, b) => (!a || b.createdAt > a.createdAt ? b : a), undefined);
-  const cover = item.coverPhotoId ? photos.find((photo) => photo.id === item.coverPhotoId) : undefined;
-  if (cover) return { id: cover.id, color: cover.color };
-  const worked = [...attempts]
-    .filter((a) => a.outcome === "success")
-    .sort((a, b) => b.printedAt - a.printedAt || b.createdAt - a.createdAt)[0];
-  const pick =
-    newest(worked ? photos.filter((photo) => photo.attemptId === worked.id) : []) ??
-    newest(photos.filter((photo) => photo.attemptId)) ??
-    newest(photos);
+  const ordered = [...attempts].sort((a, b) => a.printedAt - b.printedAt || a.createdAt - b.createdAt);
+  const pick = bestPhoto(photos, ordered, item.coverPhotoId);
   return pick ? { id: pick.id, color: pick.color } : null;
 }
 
@@ -293,8 +283,13 @@ export function computeInsights(
     attemptsByBuild.set(attempt.itemId, [...(attemptsByBuild.get(attempt.itemId) ?? []), attempt]);
   const photosByBuild = new Map<string, InsightPhoto[]>();
   for (const photo of photos) photosByBuild.set(photo.itemId, [...(photosByBuild.get(photo.itemId) ?? []), photo]);
-  const pictureOf = (itemId: string, list: readonly InsightAttempt[]) =>
-    finalPhoto(items.get(itemId) ?? { coverPhotoId: null }, photosByBuild.get(itemId) ?? [], list);
+  // As its card pictures it: by all its prints, also those of another year.
+  const pictureOf = (itemId: string) =>
+    finalPhoto(
+      items.get(itemId) ?? { coverPhotoId: null },
+      photosByBuild.get(itemId) ?? [],
+      attempts.filter((attempt) => attempt.itemId === itemId),
+    );
 
   const longestBuilds = [...attemptsByBuild]
     .filter(([, list]) => list.length >= 3)
@@ -304,7 +299,7 @@ export function computeInsights(
       itemId,
       title: items.get(itemId)?.title ?? null,
       attempts: list.length,
-      photo: pictureOf(itemId, list),
+      photo: pictureOf(itemId),
       outcomes: byPrintTime(list).map((attempt) => attempt.outcome),
       offBed: byPrintTime(list).map((attempt) => attempt.outcome === null && attempt.endedAt != null),
     }));
@@ -312,7 +307,7 @@ export function computeInsights(
   const allMade = [...attemptsByBuild]
     .flatMap(([itemId, list]) => {
       const worked = list.filter((attempt) => attempt.outcome === "success");
-      const photo = worked.length ? pictureOf(itemId, list) : null;
+      const photo = worked.length ? pictureOf(itemId) : null;
       const at = Math.max(0, ...worked.map((attempt) => attempt.printedAt));
       return photo ? [{ itemId, title: items.get(itemId)?.title ?? null, photo, at }] : [];
     })

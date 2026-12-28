@@ -180,6 +180,7 @@ export function itemPhoto(itemPhotos: Photo[], itemAttempts: Attempt[], coverPho
     photo,
     id: photo.id,
     attemptId: photo.attemptId,
+    fromPrinter: photo.fromPrinter,
     createdAt: +photo.createdAt,
   }));
   return bestPhoto(timed, ordered, coverPhotoId)?.photo ?? null;
