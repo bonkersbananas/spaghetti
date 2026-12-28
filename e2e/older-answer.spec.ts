@@ -143,10 +143,11 @@ test("a part added before the build's answer comes stays", async ({ page }) => {
 
 test("a new Up next order that waits for another idea's change isn't put back by an answer", async ({ page }) => {
   const day = Date.now() - 40 * DAY;
-  const [first, second, third] = [
+  const [first, second, third, fourth] = [
     await make(page, { title: "First", createdAt: day + 3 }),
     await make(page, { title: "Second", createdAt: day + 2 }),
     await make(page, { title: "Third", createdAt: day + 1 }),
+    await make(page, { title: "Fourth", createdAt: day }),
   ];
   const patch = (id: string, data: Record<string, unknown>) =>
     page.request.patch(`/api/items/${id}`, { headers: headers(page), data });
@@ -164,9 +165,9 @@ test("a new Up next order that waits for another idea's change isn't put back by
   await page.keyboard.press("[");
   await expect.poll(hrefs).toEqual([`/ideas/${second}`, `/ideas/${first}`, `/ideas/${third}`]);
   // The other phone's news brings the list, which has the old order still.
-  await patch(first, { title: NEWS });
+  await patch(fourth, { title: NEWS });
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await expect(page.getByRole("list", { name: "Up next" }).getByText(NEWS)).toBeVisible();
+  await expect(page.locator(`main a[href="/ideas/${fourth}"]`).first()).toContainText(NEWS);
   expect(await hrefs()).toEqual([`/ideas/${second}`, `/ideas/${first}`, `/ideas/${third}`]);
   const ordered = page.waitForResponse((response) => response.url().endsWith("/up-next/order"));
   await slow.release();

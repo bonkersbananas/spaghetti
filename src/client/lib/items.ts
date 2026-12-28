@@ -59,27 +59,6 @@ const withoutDeletedHere = (items: Item[]) => {
 export const releaseDeletedHere = (id: string) => void deletedHere.delete(id);
 
 /**
- * Ideas archived or brought back here, like `deletedHere`: an answer asked before the change reached the server would
- * draw the idea where it was, beside its Undo toast. Until when the change is held over such an answer (Infinity while
- * it is in flight), and which way it went.
- */
-const archivedHere = new Map<string, { on: boolean; until: number }>();
-
-/** Notes an archive (or its undo) made here: `until` is Infinity while it is on its way. */
-export const noteArchivedHere = (id: string, on: boolean, until: number) => void archivedHere.set(id, { on, until });
-
-const withArchivedHere = (items: Item[]) => {
-  const now = Date.now();
-  for (const [id, { until }] of archivedHere) if (until <= now) archivedHere.delete(id);
-  if (!archivedHere.size) return items;
-  return items.map((item) => {
-    const held = archivedHere.get(item.id);
-    if (!held || !!item.archivedAt === held.on) return item;
-    return held.on ? { ...item, archivedAt: now, upNext: null } : { ...item, archivedAt: null };
-  });
-};
-
-/**
  * The ideas inbox, newest first. It holds the archived ideas too (decision 0094: the list is asked for with
  * `archived=include`), so putting one away or bringing it back is a change in this one cache; `useIdeas` leaves them
  * out and `useArchivedIdeas` is what is left.
@@ -88,7 +67,7 @@ export const ideasQuery = queryOptions({
   queryKey: itemKeys.list("ideas"),
   queryFn: ({ client, queryKey }) =>
     askAfterChanges(client, queryKey, undefined, async () =>
-      withArchivedHere(withoutDeletedHere((await api<ItemsResponse>("/items?stage=idea&archived=include")).items)),
+      withoutDeletedHere((await api<ItemsResponse>("/items?stage=idea&archived=include")).items),
     ),
 });
 
@@ -120,20 +99,6 @@ function whileReading(items: Pick<Item, "attempts">[]): number | false {
     if (Date.now() - since < 40_000) return 3000;
   }
   return false;
-}
-
-/**
- * The words saved from this screen, by item. An answer to a request sent before such a save was answered may have been
- * read by the server before the save landed: it carries the old words, and would put them back over the new ones (the
- * field follows the cache, so the person's text vanishes, and the next save would send the old words to the server).
- */
-const savedWords = new Map<string, { words: Partial<Item>; open: number; doneAt: number }>();
-
-/** Puts the words saved from here over an answer that may have been read before they landed. */
-function withSavedWords(id: string, item: Item, sentAt: number): Item {
-  const saved = savedWords.get(id);
-  if (!saved || (saved.open === 0 && saved.doneAt < sentAt)) return item;
-  return { ...item, ...saved.words };
 }
 
 /** What was last changed in each field of an attempt from this screen, and when, by attempt. */
@@ -195,11 +160,10 @@ export function itemQuery(id: string) {
     queryKey: itemKeys.detail(id),
     queryFn: ({ client, queryKey }) =>
       askAfterChanges(client, queryKey, id, async () => {
-        const sentAt = performance.now();
         const askedAt = Date.now();
         try {
           const fetched = (await api<ItemResponse>(`/items/${id}`)).item;
-          return withEditedAttempts(withSavedWords(id, keepFilesAddedHere(client, fetched, askedAt), sentAt), askedAt);
+          return withEditedAttempts(keepFilesAddedHere(client, fetched, askedAt), askedAt);
         } catch (error) {
           if (error instanceof ApiError && error.status === 404) return null;
           throw error;
@@ -298,12 +262,6 @@ const sortByNewest = (items: Item[]) => items.sort((a, b) => b.createdAt - a.cre
  * detail. A change of stage moves it from the ideas to the builds or back.
  */
 export function patchCachedItem(queryClient: QueryClient, id: string, make: (item: Item) => Item | null) {
-  // What each copy changes in is noted: an answer read before this doesn't undo it (lib/older-answers.ts).
-  const change = (item: Item) => {
-    const next = make(item);
-    changedHere(id, item, next);
-    return next;
-  };
   // The journal's pages carry the items their entries draw: a print logged here reads as logged there at once (the
   // phone's Journal shows its attempt again only then). Changes only: an item deleted or moved stays until the journal
   // asks again, so an Undo has nothing to put back. First, so the fresher copies below are the last `change` sees.
@@ -313,11 +271,16 @@ export function patchCachedItem(queryClient: QueryClient, id: string, make: (ite
           ...data,
           pages: data.pages.map((page) => ({
             ...page,
-            items: page.items.map((item) => (item.id === id ? (change(item) ?? item) : item)),
+            items: page.items.map((item) => (item.id === id ? (make(item) ?? item) : item)),
           })),
         }
       : data,
   );
+  // An answer read before this change doesn't undo it (lib/older-answers.ts), nor hides an item no copy of which is here.
+  const change = (item: Item) => {
+    changedHere(id);
+    return make(item);
+  };
   let moved: Item | undefined;
   for (const list of LISTS) {
     queryClient.setQueryData<Item[]>(itemKeys.list(list), (items) =>
@@ -342,8 +305,7 @@ export function patchCachedItem(queryClient: QueryClient, id: string, make: (ite
 
 /** Puts an item into its list (newest first) and its detail cache. */
 export function insertCachedItem(queryClient: QueryClient, item: Item) {
-  // All of it: it may have been away until now (an Undo), whatever an answer on its way says.
-  changedHere(item.id, null, item);
+  changedHere(item.id);
   for (const list of LISTS) {
     queryClient.setQueryData<Item[]>(itemKeys.list(list), (items) => {
       if (!items) return items;
@@ -686,27 +648,17 @@ export async function saveItemChanges(
   const { forWhom: _forWhom, ...words } = changes;
   // An idea still in the outbox takes its words there; who it is for waits until the server has it.
   if (outbox.updatePending(id, words)) return { replayed: false };
-  const saved = savedWords.get(id) ?? { words: {}, open: 0, doneAt: 0 };
-  savedWords.set(id, saved);
-  Object.assign(saved.words, changes);
-  saved.open += 1;
-  let item: Item;
   let replayed = false;
-  try {
-    ({ item } = await api<ItemResponse>(`/items/${id}`, {
-      method: "PATCH",
-      json: changes,
-      // Finishes even if the page is closing.
-      keepalive: true,
-      idempotencyKey,
-      onReplayed: () => {
-        replayed = true;
-      },
-    }));
-  } finally {
-    saved.open -= 1;
-    saved.doneAt = performance.now();
-  }
+  const { item } = await api<ItemResponse>(`/items/${id}`, {
+    method: "PATCH",
+    json: changes,
+    // Finishes even if the page is closing.
+    keepalive: true,
+    idempotencyKey,
+    onReplayed: () => {
+      replayed = true;
+    },
+  });
   // An earlier send of these words had landed (its answer was lost): the server may have newer ones since.
   if (replayed) {
     void queryClient.invalidateQueries({ queryKey: itemKeys.detail(id) });

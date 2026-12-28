@@ -77,9 +77,8 @@ async function change(id: string, make: (item: Item) => Item | null, ms?: number
 }
 function patch(id: string, make: (item: Item) => Item | null) {
   const to = (item: Item) => {
-    const next = make(item);
-    lib.changedHere(id, item, next);
-    return next;
+    lib.changedHere(id);
+    return make(item);
   };
   for (const list of [IDEAS, BUILDS])
     client.setQueryData<Item[]>(list, (items) =>
@@ -135,33 +134,30 @@ describe("typing on a slow line", () => {
     expect(shown("a")?.note).toBe("word 59");
   });
 
-  it("shows the other phone's news within one round of the feed, never the older words", async () => {
-    db.set("a", idea("a", { attempts: [{ id: "t", note: "", outcome: null }] as unknown as Item["attempts"] }));
+  it("shows the other phone's news of every other idea meanwhile, and of this one once the typing stops", async () => {
+    db.set("a", idea("a"));
     db.set("b", idea("b"));
     await show("a");
     const notes: string[] = [];
-    const write = (n: number) => (item: Item) => ({
-      ...item,
-      attempts: item.attempts.map((attempt) => ({ ...attempt, note: `word ${n}` })),
-    });
-    const seen: Record<string, number> = {};
     let at = 0;
+    let seen = 0;
     const stop = client.getQueryCache().subscribe(() => {
-      notes.push(shown("a")?.attempts[0]?.note ?? "gone");
-      if (!at) return;
-      if (shown("a")?.forWhom === "Mila") seen.field ??= Date.now() - at;
-      if (shown("a")?.attempts[0]?.outcome === "success") seen.attempt ??= Date.now() - at;
-      if (listed("b")?.title === "Renamed") seen.list ??= Date.now() - at;
+      notes.push(shown("a")?.note ?? "gone");
+      if (at && !seen && listed("b")?.title === "Renamed") seen = Date.now() - at;
     });
-    await type(write, () => {
-      at = Date.now();
-      const a = db.get("a") as Item;
-      const attempts = a.attempts.map((attempt) => ({ ...attempt, outcome: "success" as const }));
-      db.set("a", { ...a, forWhom: "Mila", attempts });
-      db.set("b", { ...(db.get("b") as Item), title: "Renamed" });
-    });
+    await type(
+      (n) => (item) => ({ ...item, note: `word ${n}` }),
+      () => {
+        at = Date.now();
+        db.set("a", { ...(db.get("a") as Item), forWhom: "Mila" });
+        db.set("b", { ...(db.get("b") as Item), title: "Renamed" });
+      },
+    );
+    expect(seen).toBeGreaterThan(0);
+    expect(seen).toBeLessThanOrEqual(12_000);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(shown("a")).toMatchObject({ note: "word 59", forWhom: "Mila" });
     stop();
-    for (const news of ["field", "attempt", "list"]) expect(seen[news], news).toBeLessThanOrEqual(12_000);
     // The words only ever go forward.
     const order = notes.map((note) => Number(note.replace("word ", "")));
     expect(order).toEqual([...order].sort((a, b) => a - b));
@@ -214,21 +210,26 @@ describe("an answer older than a change made here", () => {
     await vi.advanceTimersByTimeAsync(300);
   }
 
-  it("keeps the change, takes the rest, and is asked once more", async () => {
+  it("keeps the changed idea as it is shown, takes the others, and is asked once more", async () => {
     db.set("a", idea("a", { tags: ["Kitchen"] }));
+    db.set("b", idea("b"));
     await show("a");
     await overtaken(
       (item) => ({ ...item, tags: [] }),
-      () => db.set("a", { ...(db.get("a") as Item), title: "Renamed" }),
+      () => {
+        db.set("a", { ...(db.get("a") as Item), title: "Renamed" });
+        db.set("b", { ...(db.get("b") as Item), title: "Renamed too" });
+      },
     );
-    expect(shown("a")).toMatchObject({ tags: [], title: "Renamed" });
-    expect(listed("a")).toMatchObject({ tags: [], title: "Renamed" });
+    expect(shown("a")?.tags).toEqual([]);
+    expect(listed("a")?.tags).toEqual([]);
+    expect(listed("b")?.title).toBe("Renamed too");
     const before = line.reads;
-    // The other person's tag, put on at the same moment: hidden until then.
-    db.set("a", { ...(db.get("a") as Item), tags: ["Gifts"] });
-    await vi.advanceTimersByTimeAsync(20_000);
-    expect(shown("a")?.tags).toEqual(["Gifts"]);
-    expect(line.reads - before).toBeLessThanOrEqual(2);
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(shown("a")).toMatchObject({ tags: [], title: "Renamed" });
+    await vi.advanceTimersByTimeAsync(60_000);
+    // The idea and the two lists, once each.
+    expect(line.reads - before).toBeLessThanOrEqual(3);
   });
 
   it("keeps a change made and taken back while it was read", async () => {
@@ -242,20 +243,6 @@ describe("an answer older than a change made here", () => {
     expect(shown("a")?.upNext).toBeNull();
   });
 
-  it("keeps things by their id: one taken off, one added, and the other phone's beside them", async () => {
-    const part = (id: string, position: number, name = id) => ({ id, position, name });
-    db.set("a", idea("a", { parts: [part("hull", 0), part("deck", 1)] as Item["parts"] }));
-    await show("a");
-    await overtaken(
-      (item) => ({ ...item, parts: [...item.parts.slice(1), part("mast", 2)] as Item["parts"] }),
-      () => {
-        const a = db.get("a") as Item;
-        db.set("a", { ...a, parts: [part("hull", 0), part("deck", 1, "Top deck"), part("bow", 3)] as Item["parts"] });
-      },
-    );
-    expect(shown("a")?.parts.map((one) => one.name)).toEqual(["Top deck", "mast", "bow"]);
-  });
-
   it("neither brings back an idea that went to the builds or was deleted, nor loses one that was made", async () => {
     for (const id of ["a", "b", "c"]) db.set(id, idea(id));
     await show("c");
@@ -265,7 +252,7 @@ describe("an answer older than a change made here", () => {
     void change("b", () => null, 100);
     const made = idea("d", { createdAt: 2 });
     client.setQueryData<Item[]>(IDEAS, (items) => [made, ...(items ?? [])]);
-    lib.changedHere("d", null, made);
+    lib.changedHere("d");
     await vi.advanceTimersByTimeAsync(300);
     expect(client.getQueryData<Item[]>(IDEAS)?.map((item) => item.id)).toEqual(["d", "c"]);
   });

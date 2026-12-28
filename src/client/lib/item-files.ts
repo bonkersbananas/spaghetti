@@ -229,7 +229,7 @@ export function removeItemFile(queryClient: QueryClient, itemId: string, file: A
   const deleted = (uploading.get(file.id) ?? Promise.resolve())
     .then(() => {
       // After an upload that took a while, an answer may have the file until this lands.
-      changedHere(itemId, { files: [file] }, { files: [] });
+      changedHere(itemId);
       return api(`/items/${itemId}/files/${file.id}`, { method: "DELETE" });
     })
     .catch(() => undefined);
