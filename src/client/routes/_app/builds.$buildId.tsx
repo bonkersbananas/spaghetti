@@ -1427,14 +1427,20 @@ function WhatWorked({
   );
 }
 
-/** The recipes' lines and "Save as recipe" while they are on their way: as many, from the last up, as their place takes. */
+/**
+ * The recipes' lines and "Save as recipe" while they are on their way: as many, from the last up, as their place takes.
+ * One that doesn't fit whole wraps out of sight, so none is ever cut through.
+ */
 function RecipeLinesComing() {
   return (
-    <div className="flex h-full flex-col-reverse gap-1 overflow-hidden" aria-hidden>
+    <div
+      className="flex h-full flex-col-reverse flex-wrap content-start gap-y-4.5 overflow-hidden pb-1.5 md:gap-y-4"
+      aria-hidden
+    >
       {["w-32", "w-3/5", "w-1/2", "w-28"].map((width) => (
-        <span key={width} className="flex h-8 shrink-0 items-center">
+        <span key={width} className="h-4 w-full shrink-0">
           {/* A deeper green than the card: the well a Skeleton is drawn in reads pink here. */}
-          <span className={cn("bg-basil/12 h-4 rounded-sm", width)} />
+          <span className={cn("bg-basil/12 block h-full rounded-sm", width)} />
         </span>
       ))}
     </div>
