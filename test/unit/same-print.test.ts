@@ -28,7 +28,7 @@ describe("samePrintKey", () => {
     }
   });
 
-  it("differs by build, file, colour or a setting", () => {
+  it("differs by build, file, color or a setting", () => {
     expect(samePrintKey({ ...print, itemId: "other" }, { name: "headband", plate: 1 }, false)).not.toBe(key);
     expect(samePrintKey(print, { name: "headband-v2", plate: 1 }, false)).not.toBe(key);
     expect(
@@ -42,7 +42,7 @@ describe("samePrintKey", () => {
     expect(samePrintKey({ ...print, settings: blue }, { name: "headband", plate: 1 }, false)).not.toBe(key);
   });
 
-  it("differs by what the slicer said, estimate and weight, and by a colour's name without a hex", () => {
+  it("differs by what the slicer said, estimate and weight, and by a color's name without a hex", () => {
     const small = { ...print, settings: { ...print.settings, estimatedMinutes: 20, weightGrams: 5 } };
     const large = { ...print, settings: { ...print.settings, estimatedMinutes: 180, weightGrams: 80 } };
     const job = { name: "headband", plate: 1 };
