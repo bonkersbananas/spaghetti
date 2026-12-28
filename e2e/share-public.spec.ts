@@ -234,3 +234,48 @@ test("a guest opens a model's 3D view from the shared page, and gets no file to 
   expect(opened?.status()).toBe(404);
   await guestContext.close();
 });
+
+test("a guest reads the end of a long file name: which plate an attempt was", { tag: "@phone" }, async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  await signIn(page);
+  const headers = { Origin: new URL(page.url()).origin };
+  const [id, attempt] = [crypto.randomUUID(), crypto.randomUUID()];
+  // Its long word goes whole, and leaves a row far narrower than the name.
+  const name = "Tray 40x70x15 mm Badezimmertuerhandtuchhalterung-verlaengert_Plate 3.gcode.3mf";
+  const bytes = tugboatFile();
+  await page.request.post("/api/items", { headers, data: { id, title: TITLE, note: "", stage: "building" } });
+  await page.request.post(`/api/items/${id}/attempts`, { headers, data: { id: attempt, outcome: "success" } });
+  const kept = await page.request.put(`/api/attempts/${attempt}/file`, {
+    headers,
+    multipart: {
+      id: crypto.randomUUID(),
+      name,
+      size: String(bytes.length),
+      plate: "1",
+      plateCount: "1",
+      slicer: "BambuStudio 02.01.00.00",
+      prefill: JSON.stringify({ estimatedMinutes: 200 }),
+      objects: JSON.stringify(["Slide Box"]),
+      file: { name, mimeType: "application/octet-stream", buffer: Buffer.from(bytes) },
+    },
+  });
+  expect(kept.ok(), await kept.text()).toBe(true);
+  const { share } = await (await page.request.put(`/api/shares/items/${id}`, { headers })).json();
+
+  const guestContext = await browser.newContext({ baseURL, viewport: { width: 375, height: 800 } });
+  const guest = await guestContext.newPage();
+  await guest.goto(`/s/${share.token}`);
+  const words = guest.locator(".gp-attempt-file-name");
+  // Cut between words; the whole name is what is read out.
+  await expect(words.locator("[data-whole]")).toHaveText(/^Tray .*… Plate 3\.gcode\.3mf$/);
+  await expect(words).toHaveAttribute("title", name);
+  await expect(guest.getByRole("button", { name })).toBeVisible();
+  // It all fits on a wide page, and is itself again.
+  await guest.setViewportSize({ width: 1440, height: 900 });
+  await expect(words.locator("[data-whole]")).toHaveCount(0);
+  await expect(words).toHaveText(name.replace("15 mm", "15\u00a0mm").replace("_", "_\u200b"));
+  await guestContext.close();
+});

@@ -64,7 +64,7 @@ src/
     lib/offline.ts, connection.ts   service worker registration, "is the server reachable"
     styles/app.css        base styles, keyframes, third-party restyling
   landing/                the landing page's stylesheet, script and pictures (landing.html is its page; docs/landing.md)
-  guest/                  the shared page: guest.css (its stylesheet on the tokens; guest.html is its template, filled by worker/guest), island.ts (its one script: opens a plate's 3D view on a tap), viewer.tsx and viewer.css (the app's PrintViewer for guests, loaded on that tap); built on its own by scripts/vite-guest.ts (decision 0077)
+  guest/                  the shared page: guest.css (its stylesheet on the tokens; guest.html is its template, filled by worker/guest), island.ts (its one script: opens a plate's 3D view on a tap, and with names.ts keeps the end of long file names), viewer.tsx and viewer.css (the app's PrintViewer for guests, loaded on that tap); built on its own by scripts/vite-guest.ts (decision 0077)
   sw/sw.js                the service worker (precaches the shell; built into /sw.js by scripts/vite-service-worker.ts)
   worker/                 the Worker
     index.ts              entry: exports the Hono app
