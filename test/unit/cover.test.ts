@@ -85,6 +85,17 @@ describe("the printer's camera frames", () => {
     expect(bestPhoto([photo("own", null, 0), ...photos], failedThenWorked, null)?.id).toBe("own");
   });
 
+  it("give way to a photo a person took when no print worked", () => {
+    const none = [
+      { id: "a1", outcome: "partial" },
+      { id: "a2", outcome: "failed" },
+    ];
+    const photos = [photo("taken", "a1", 1), frame("f2", "a2", 2)];
+    expect(bestPhoto(photos, none, null)?.id).toBe("taken");
+    expect(finalPhoto(photos, none)?.id).toBe("taken");
+    expect(bestPhoto([frame("f1", "a1", 1), frame("f2", "a2", 2)], none, null)?.id).toBe("f2");
+  });
+
   it("lead a print on the bed until somebody takes a newer photo of it", () => {
     const photos = [photo("own", null, 0), ...frames];
     expect(attemptPhoto(photos, "a2")?.id).toBe("f2");

@@ -7,7 +7,8 @@
  * 2. else the newest photo a person took of the latest attempt that worked and has one (decision 0088);
  * 3. else its own first photo (an idea's, kept when it was started);
  * 4. else the printer's camera frame of the latest attempt that worked;
- * 5. else the newest photo of any attempt.
+ * 5. else the newest photo a person took of any attempt;
+ * 6. else the newest frame.
  *
  * The printer's own frame (`fromPrinter`) is a dim record of the bed: it leads a print on the bed, and a build with
  * nothing better, never one that has a picture somebody chose.
@@ -59,7 +60,7 @@ export function attemptPhoto<P extends CoverPhoto>(photos: readonly P[], attempt
 /**
  * A done build's final photo: the newest photo a person took of the latest attempt that worked and has one. Without
  * one, a build with a photo of its own has none and keeps the cover it has; any other takes the printer's frame of the
- * latest that worked, else the newest photo there is. A failure never goes before a print that worked, or before the
+ * latest that worked, else the newest photo a person took, else the newest frame. A failure never goes before a print that worked, or before the
  * build's own photo.
  */
 export function finalPhoto<P extends CoverPhoto>(
@@ -71,7 +72,7 @@ export function finalPhoto<P extends CoverPhoto>(
     attempts,
   );
   if (taken || photos.some((photo) => !photo.attemptId)) return taken;
-  return newestOfWorked(photos, attempts) ?? newest(photos);
+  return newestOfWorked(photos, attempts) ?? newest(photos.filter((photo) => !photo.fromPrinter)) ?? newest(photos);
 }
 
 /**
