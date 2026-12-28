@@ -380,7 +380,7 @@ export function WhichBuildLine({
                       <span className="sr-only">{guess.title}</span>
                     </>
                   ) : (
-                    <CutName>{guess.title}</CutName>
+                    <CutName className="text-left">{guess.title}</CutName>
                   )}
                 </Button>
               ))}

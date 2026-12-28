@@ -34,6 +34,8 @@ test("cuts the middle at a space or an underscore, never inside a measurement", 
   expect(cutName(box, upTo(19))).toBe("Pocket … R10 1R2C");
   // Not even the first word: the line cuts it as any other.
   expect(cutName(box, upTo(10))).toBeNull();
+  const drawer = keepUnits("Spool holder for drawer 40x70x15 mm v2 final.gcode.3mf");
+  expect(cutName(drawer, upTo(45), true)).toBe("Spool holder for drawer … v2 final.gcode.3mf");
   // Plain words at the end: cut there, still at a space.
   expect(cutName("Spiral vase lampshade Large 110%, no supports", upTo(30))).toBe("Spiral vase lampshade Large…");
   const file = keepUnits("Pocket Slide Box (T1) 40x70x15 mm R10 1R2C_Plate 1.gcode.3mf");

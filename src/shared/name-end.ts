@@ -1,9 +1,9 @@
 /** A name this short is never worth splitting: it fits, or nearly. */
 const SHORT = 24;
-/** The kept end: from a word with a figure in it, twelve letters at most (what it takes, the start gives). */
-const END = /\s(?=\S*\d).{1,12}$/s;
+/** A space breaks here, a no-break one (`keepUnits`) doesn't. The kept end: from a word with a figure in it, twelve letters at most (what it takes, the start gives). */
+const END = / (?=\S*\d).{1,12}$/s;
 /** A file's: from its last "_", or a space when there is none ("…_Plate 1.gcode.3mf"). */
-const FILE_END = /[_\s][^_]{1,28}$/;
+const FILE_END = /[_ ][^_]{1,28}$/;
 
 /**
  * The end of a long name that tells it from its siblings, for a line that has to cut the name: the printer calls prints

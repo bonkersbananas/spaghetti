@@ -225,7 +225,17 @@ export function cutTexts(): Cut[] {
       }
     }
     const full = clean(nodes.map((node) => node.data).join(""));
-    if (hides.trim() && shows.trim()) {
+    // A name cut to what fits (ui/FittedName.tsx) hides nothing of its own: the whole of it is said beside it.
+    const whole = clean(el.closest("[data-whole]")?.getAttribute("data-whole") ?? "");
+    if (whole) {
+      const [start = "", end = ""] = full.split("…").map(clean);
+      report("cut in the middle", el, "", {
+        shows: full,
+        hides: whole.slice(start.length, whole.length - end.length),
+        full: whole,
+      });
+      cutNames.push({ el, shows: full, full: whole });
+    } else if (hides.trim() && shows.trim()) {
       const style = styleOf(el);
       const kind = style.webkitLineClamp !== "none" ? "line clamp" : ellipsis ? "ellipsis" : "cut by its parent";
       const by =
