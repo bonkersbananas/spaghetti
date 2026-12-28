@@ -39,6 +39,8 @@ test("adds a tag on the idea page from the ones in use, and takes it off", async
   // The tag in use is offered: one tap adds it as it is spelled.
   await page.getByRole("group", { name: "Tags in use" }).getByRole("button", { name: /^40C3/ }).click();
   await expect(page.getByRole("button", { name: "Take off 40C3" })).toBeVisible();
+  // On the tags' own line, also as the idea opened without tags: never in the actions' row after "+ Tag".
+  await expect(page.getByRole("group", { name: "About this idea" }).getByRole("list", { name: "Tags" })).toHaveCount(0);
   await expect.poll(() => tagsOnServer(page, id)).toEqual(["40C3"]);
   // A new one, typed: another spelling of a tag in use reads as that tag.
   await page.getByRole("button", { name: "Tag", exact: true }).click();

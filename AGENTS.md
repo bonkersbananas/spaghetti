@@ -126,6 +126,7 @@ pnpm build:report   # what the first load holds: the entry's chunks with their b
 pnpm screenshots    # PNGs of every screen at 390 and 1440 px into screenshots/ (--dark, --both, --scale 1, --out DIR; see Screenshots)
 pnpm screenshots:compare   # shots on main and on your branch, a diff image per changed screen, contact sheets (see Screenshots)
 pnpm design:measure [screens]   # what the browser really draws against the design tokens: fonts, sizes, colours, contrast, hit areas and rules of ours that never apply, as a list to judge (a full pass takes about half an hour: run it in the background)
+pnpm design:shift [screens]     # what jumps while a page loads on a slow network: first and return visits, late pictures and fonts, news, offers
 pnpm landing:shots  # the landing page's pictures, from the app on the screenshot seed (docs/landing.md)
 pnpm new route|component|endpoint <name>   # scaffolding with the wiring (see How to…)
 pnpm build && pnpm start   # the built app on workerd, as the container runs it

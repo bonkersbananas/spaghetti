@@ -1,7 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { hangPosts, killAndReopen } from "./fixtures/answer-lost.ts";
 import { SLICER_FILE_NAME, slicerFile } from "./fixtures/slicer-file.ts";
-import { signIn } from "./helpers.ts";
+import { cacheHolds, signIn } from "./helpers.ts";
 
 const origin = (page: Page) => new URL(page.url()).origin;
 
@@ -879,6 +879,12 @@ test("two spools swapped by a drag stay swapped when the page is left before the
 test("a spool added into a slot shows when the spool list that was on its way before it answers late", {
   tag: "@phone",
 }, async ({ page }) => {
+  // The next visit draws the bays from the saved copy (they say nothing until the spools are known) and asks again.
+  await page.goto("/printer");
+  await expect(page.getByRole("button", { name: /^A1 empty/ })).toBeVisible();
+  await expect.poll(() => cacheHolds(page, "spools")).toBe(true);
+  await page.goto("about:blank");
+  await page.clock.setFixedTime(Date.now() + 5 * 60_000);
   let release: () => void = () => {};
   const held = new Promise<void>((resolve) => {
     release = resolve;
@@ -894,6 +900,7 @@ test("a spool added into a slot shows when the spool list that was on its way be
     await route.fulfill({ response }).catch(() => {});
   });
   await page.goto("/printer");
+  await expect.poll(() => asked).toBe(1);
   await page.getByRole("button", { name: /^A1 empty/ }).click();
   await page.getByRole("dialog", { name: "Slot A1" }).getByRole("button", { name: "New spool" }).click();
   const sheet = page.getByRole("dialog", { name: "New spool" });

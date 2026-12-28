@@ -24,6 +24,7 @@ import { ClaudeLine } from "@/components/ui/ClaudeLine";
 import { ConfirmDelete } from "@/components/ui/ConfirmDelete";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { TextArea } from "@/components/ui/Field";
+import { HeldPlace, useKeepHeight } from "@/components/ui/HeldPlace";
 import {
   ArchiveIcon,
   BuildsIcon,
@@ -338,6 +339,8 @@ const Idea = memo(function Idea({ item }: { item: ItemView }) {
   // A .gcode.3mf, .3mf or .stl is kept with the idea: picked here, or dropped anywhere on the page (desktop).
   const files = item.files ?? [];
   const filePicker = useItemFilePicker(item, files);
+  const filesKey = `idea-files-${isDesktop ? "wide" : "phone"}-${files.length}`;
+  const keepFiles = useKeepHeight(filesKey);
   useSlicerDropTarget(filePicker.keepFile);
 
   const hasPhotos = photos.length > 0;
@@ -538,8 +541,11 @@ const Idea = memo(function Idea({ item }: { item: ItemView }) {
             )}
             <DraftNote item={item} title={title} note={note} readOnly={readOnly} />
             {files.length > 0 && (
-              <Suspense fallback={null}>
-                <ItemFiles itemId={item.id} files={files} readOnly={readOnly || item.pending} folded={!isDesktop} />
+              // Their place is held while their code comes, so "Add a file" under them stays where it is.
+              <Suspense fallback={<HeldPlace name={filesKey} className="h-44" />}>
+                <div ref={keepFiles}>
+                  <ItemFiles itemId={item.id} files={files} readOnly={readOnly || item.pending} folded={!isDesktop} />
+                </div>
               </Suspense>
             )}
             <div className="-mx-3 -mt-1 flex flex-wrap items-center gap-x-1">

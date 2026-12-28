@@ -20,6 +20,12 @@ export async function clearOfflineData() {
       // Private mode: nothing was remembered.
     }
   }
+  // How tall the blocks that come late were (ui/HeldPlace.tsx), as sg-now-height.
+  try {
+    for (const key of Object.keys(localStorage)) if (key.startsWith("sg-height-")) localStorage.removeItem(key);
+  } catch {
+    // Private mode: nothing was remembered.
+  }
   for (const name of DEVICE_CACHES) {
     try {
       await caches.delete(name);
