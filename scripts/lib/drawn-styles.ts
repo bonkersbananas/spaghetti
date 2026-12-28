@@ -405,8 +405,12 @@ export function strays({ phone }: StrayOptions): Stray[] {
         if (hit.content !== "none" && hit.position === "absolute" && hit.pointerEvents !== "none") {
           const w = Number.parseFloat(hit.width) || 0;
           const h = Number.parseFloat(hit.height) || 0;
-          const x = rect.left + rect.width / 2;
-          const y = rect.top + rect.height / 2;
+          // It is placed in the nearest positioned box, which for a link stretched over its row is the row.
+          let holder: Element = element;
+          while (holder.parentElement && styleOf(holder).position === "static") holder = holder.parentElement;
+          const within = holder.getBoundingClientRect();
+          const x = within.left + within.width / 2;
+          const y = within.top + within.height / 2;
           [left, top, right, bottom] = [
             Math.min(left, x - w / 2),
             Math.min(top, y - h / 2),
@@ -414,7 +418,7 @@ export function strays({ phone }: StrayOptions): Stray[] {
             Math.max(bottom, y + h / 2),
           ];
           // What clips it: an ancestor that hides its overflow (one that scrolls sideways clips top and bottom too).
-          for (let at: Element | null = element; at && at !== document.body; at = at.parentElement) {
+          for (let at: Element | null = holder; at && at !== document.body; at = at.parentElement) {
             const s = styleOf(at);
             if (s.overflowX === "visible" && s.overflowY === "visible") continue;
             const cut = at.getBoundingClientRect();
