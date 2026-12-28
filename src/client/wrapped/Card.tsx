@@ -7,7 +7,7 @@ import { useIsDesktop } from "@/lib/use-media-query";
 import "./wrapped.css";
 import { RIBBON, ribbonFigure, write } from "./art/figures.ts";
 import { reel } from "./art/stage.ts";
-import { keepCard, keepPlace, keptPlace } from "./place.ts";
+import { isPutAway, keepCard, keepPlace, keptPlace } from "./place.ts";
 import { wrappedQuery } from "./query.ts";
 import type { Kept, Told } from "./WayIn.tsx";
 
@@ -33,7 +33,7 @@ export default function Card({ stays, asked, seen }: { stays: boolean; asked: bo
   const navigate = useNavigate();
   const router = useRouter();
   const [tapped, setTapped] = useState(false);
-  const [away, setAway] = useState(false);
+  const [away, setAway] = useState(() => !stays && isPutAway());
   const card = useRef<HTMLButtonElement>(null);
   const Story = story.use()?.Story;
   const open = (asked || tapped) && !!data;

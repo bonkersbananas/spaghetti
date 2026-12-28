@@ -20,6 +20,15 @@ export function keptPlace(): number {
   }
 }
 
+/** Whether it was put away since: a phone turned on its side and back shows the card anew. */
+export function isPutAway() {
+  try {
+    return localStorage.getItem("sg-wrapped") === "away";
+  } catch {
+    return false;
+  }
+}
+
 /** Read by `cardIs` (WayIn.tsx), which every page with the way in loads at once. */
 export function keepCard(as: "seen" | "away") {
   try {

@@ -379,6 +379,24 @@ test.describe("on a phone @phone", () => {
     await expect(card(page)).toHaveCount(0);
   });
 
+  test("put away, it stays away as the phone is turned on its side and back", async ({ page }) => {
+    await tell(page);
+    await signIn(page);
+    await page.goto("/ideas");
+    await expect(card(page)).toBeVisible();
+    await page.getByRole("button", { name: "Put away" }).tap();
+    await expect(card(page)).toHaveCount(0);
+    await page.setViewportSize({ width: 844, height: 390 });
+    // Two frames each way: the page has followed its width by then.
+    const drawn = () =>
+      page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    await drawn();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await drawn();
+    await expect(card(page)).toHaveCount(0);
+    expect(await page.evaluate(() => localStorage.getItem("sg-wrapped"))).toBe("away");
+  });
+
   test("is there until midnight after January 6, and gone after it", async ({ page }) => {
     await tell(page, LAST);
     await signIn(page);
