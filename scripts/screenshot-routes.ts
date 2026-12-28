@@ -1416,7 +1416,7 @@ async function pickOurSlicer(page: Page) {
   const slicer = settings.getByRole("group", { name: "Slicer" });
   await slicer.getByRole("radio", { name: "Spaghetti's own" }).click();
   await settings
-    .getByText(/^Sliced in this browser in [\d.]+ s by Spaghetti's own slicer/)
+    .getByText(/^Sliced in this browser in [\d.]+\ss by Spaghetti's own slicer/)
     .waitFor({ timeout: 90_000 });
   await page.waitForTimeout(400);
   return { slicer };

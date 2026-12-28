@@ -166,7 +166,7 @@ test("a model tries a 0.2 mm nozzle on its own: kept across a reload, said on Pr
   const model = page.getByRole("region", { name: "Model" });
   await expect(model.getByText(/Sliced by Spaghetti$/)).toBeVisible({ timeout: SLICED });
   // Fitted as it is, Print it says nothing about a nozzle.
-  await expect(page.getByText(/Fit the 0\.2 mm first/)).toHaveCount(0);
+  await expect(page.getByText(/Fit the 0\.2\smm first/)).toHaveCount(0);
 
   // Pick 0.2 mm under More: this model slices again for it.
   await model.getByRole("button", { name: /^Slice with…/ }).click();

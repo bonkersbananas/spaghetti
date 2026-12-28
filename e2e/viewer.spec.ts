@@ -62,7 +62,7 @@ test("opens the 3D view of a sliced file, scrubs its layers and closes with Esca
   // The slider scrubs, and says how high that is.
   const slider = dialog.getByRole("slider", { name: "Layer" });
   await slider.fill("99");
-  await expect(dialog.getByText(/^Layer 100 of 317 · 12 mm/)).toBeVisible();
+  await expect(dialog.getByText(/^Layer 100 of 317 · 12\smm/)).toBeVisible();
 
   // The arrow keys step from anywhere in the viewer (here from the replay button).
   await dialog.getByRole("button", { name: "Build it up again" }).focus();
@@ -238,14 +238,14 @@ test("a printing attempt's 3D view opens at the layer being printed and comes ba
     const slider = dialog.getByRole("slider", { name: "Layer" });
     const backToNow = dialog.getByRole("button", { name: "Back to now" });
     // No build-up for a print in progress: it opens at the printer's layer, in one line, with "now" on the slider.
-    await expect(readout).toHaveText(/^Printing now\. Layer 120 of 317 · 2 h left$/, { timeout: 20_000 });
+    await expect(readout).toHaveText(/^Printing now\. Layer 120 of 317 · 2\sh left$/, { timeout: 20_000 });
     await expect(dialog.locator("[data-viewer=ready]")).toBeVisible({ timeout: 30_000 });
     await expect(slider).toHaveValue("119");
     await expect(dialog.locator("[data-live-label]")).toHaveText("now");
     await expect(backToNow).toBeHidden();
     // The printer moves on: the view follows it (the change feed brings it).
     await report(126, 115);
-    await expect(readout).toHaveText(/Layer 126 of 317 · 1 h 55 min left$/, { timeout: 25_000 });
+    await expect(readout).toHaveText(/Layer 126 of 317 · 1\sh 55\smin left$/, { timeout: 25_000 });
     await expect(slider).toHaveValue("125");
     // Moved away, it says which layer it shows and offers the way back; the printer moving on doesn't pull it along.
     if (isMobile) await slider.fill("59");
@@ -264,7 +264,7 @@ test("a printing attempt's 3D view opens at the layer being printed and comes ba
     if (isMobile) await backToNow.click();
     else await page.keyboard.press("n");
     await expect(slider).toHaveValue("129", { timeout: 25_000 });
-    await expect(readout).toHaveText(/Layer 130 of 317 · 1 h 50 min left$/);
+    await expect(readout).toHaveText(/Layer 130 of 317 · 1\sh 50\smin left$/);
     await expect(backToNow).toBeHidden();
     // The build-up is moving away too: Space plays it, and the chip takes it back.
     if (!isMobile) {

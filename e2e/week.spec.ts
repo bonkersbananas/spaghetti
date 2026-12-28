@@ -61,7 +61,7 @@ test("shows the week's prints as photos, then a few lines, and turns to the week
   const lines = page.getByRole("region", { name: /The week in a few lines/ });
   await expect(lines).toContainText(/\d+ prints?:/);
   await expect(lines.getByRole("link", { name: "Week test boat" })).toHaveAttribute("href", `/builds/${itemId}`);
-  await expect(lines).toContainText(/About \d+ g of filament/);
+  await expect(lines).toContainText(/About \d+\sg of filament/);
   // No paragraph by Claude: it isn't written until the week is over (or from Sunday 19:00, when this test, run on a
   // Sunday evening, finds it written), and nothing about the page needs it.
   if (!weekIsReadyToWrite(thisWeek(), Date.now())) await expect(page.getByLabel("Claude on the week")).toHaveCount(0);
