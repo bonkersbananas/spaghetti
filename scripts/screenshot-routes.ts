@@ -454,20 +454,33 @@ async function openViewer(page: Page) {
 /** Closes the live view and clears the bridge's report, so the shots after it see a print that isn't live. */
 async function closeLiveViewer(page: Page) {
   await closeDialog(page);
-  await page.request.put("/api/printer/bridge", {
-    headers: { Origin: new URL(page.url()).origin },
-    data: { progress: null },
+  const { origin } = new URL(page.url());
+  await page.request.patch(`/api/attempts/${TUGBOAT_WAITING}`, {
+    headers: { Origin: origin },
+    data: { endedAt: SEED_NOW - 15 * 60_000 },
   });
+  await page.request.patch(`/api/attempts/${SEED_BUILD_IDS.towelHookAttempt}`, {
+    headers: { Origin: origin },
+    data: { endedAt: null },
+  });
+  await seedBridge(page.request, origin);
 }
 
-/** The bridge says the tugboat's printing attempt is at layer 140 of 317; its 3D view opens there. */
+/** The tugboat's third attempt: off the bed, waiting for its answer. */
+const TUGBOAT_WAITING = "5eed0000-0000-4000-8000-0000000a0003";
+
+/** The tugboat's last attempt still printing, at layer 140 of 317 as the bridge says; its 3D view opens there. */
 async function openLiveViewer(page: Page) {
+  await page.request.patch(`/api/attempts/${TUGBOAT_WAITING}`, {
+    headers: { Origin: new URL(page.url()).origin },
+    data: { endedAt: null },
+  });
   await page.request.put("/api/printer/bridge", {
     headers: { Origin: new URL(page.url()).origin },
     data: {
       printerState: "printing",
       progress: {
-        attemptId: "5eed0000-0000-4000-8000-0000000a0003",
+        attemptId: TUGBOAT_WAITING,
         percent: 44,
         remainingMinutes: 105,
         layer: 140,
@@ -477,7 +490,7 @@ async function openLiveViewer(page: Page) {
   });
   await page.reload();
   await page
-    .locator(`[data-attempt-id="5eed0000-0000-4000-8000-0000000a0003"]`)
+    .locator(`[data-attempt-id="${TUGBOAT_WAITING}"]`)
     .getByRole("button", { name: "See tugboat.gcode.3mf in 3D" })
     .click();
   const dialog = page.getByRole("dialog", { name: "3D view" });
@@ -541,9 +554,24 @@ async function closeDialog(page: Page) {
   await page.getByRole("dialog").waitFor({ state: "detached" });
 }
 
-/** A build that began as an idea (captured, then started), with this many attempts, opened on its page; removed by cleanup. */
+/** A build started as one, with nothing in it yet. */
+async function emptyBuild(page: Page) {
+  // A new id each time: one that was deleted doesn't come back.
+  NO_ATTEMPTS_BUILD = crypto.randomUUID();
+  const headers = { Origin: new URL(page.url()).origin };
+  await page.request.post("/api/items", {
+    headers,
+    data: { id: NO_ATTEMPTS_BUILD, title: "Spice rack label clips", stage: "building" },
+  });
+  await page.goto(`/builds/${NO_ATTEMPTS_BUILD}`);
+}
+async function removeEmptyBuild(page: Page) {
+  await page.request.delete(`/api/items/${NO_ATTEMPTS_BUILD}`, { headers: { Origin: new URL(page.url()).origin } });
+}
+
+/** A build that began as an idea (captured, then started), with no attempt, opened on its page; removed by cleanup. */
 let BACK_TO_IDEAS_BUILD = "";
-async function buildFromIdea(page: Page, attempts: number) {
+async function buildFromIdea(page: Page) {
   const headers = { Origin: new URL(page.url()).origin };
   BACK_TO_IDEAS_BUILD = crypto.randomUUID();
   await page.request.post("/api/items", {
@@ -552,14 +580,14 @@ async function buildFromIdea(page: Page, attempts: number) {
   });
   await page.waitForTimeout(100);
   await page.request.patch(`/api/items/${BACK_TO_IDEAS_BUILD}`, { headers, data: { stage: "building" } });
-  for (let n = 0; n < attempts; n++) {
-    await page.request.post(`/api/items/${BACK_TO_IDEAS_BUILD}/attempts`, {
-      headers,
-      data: { id: crypto.randomUUID(), outcome: n === 0 ? "partial" : null },
-    });
-  }
   await page.goto(`/builds/${BACK_TO_IDEAS_BUILD}`);
-  await page.getByRole("button", { name: "Back to Ideas" }).waitFor();
+  await page.getByRole("button", { name: "More for this build" }).waitFor();
+}
+/** "Turn back into an idea", in the build's "…": a phone asks in the menu's sheet, desktop in the top bar. */
+async function askBackToIdeas(page: Page) {
+  await page.getByRole("button", { name: "More for this build" }).click();
+  await page.getByRole("button", { name: "Turn back into an idea" }).click();
+  await page.getByRole("button", { name: "Back to Ideas", exact: true }).waitFor();
 }
 async function removeBuildFromIdea(page: Page) {
   await page.request.delete(`/api/items/${BACK_TO_IDEAS_BUILD}`, { headers: { Origin: new URL(page.url()).origin } });
@@ -598,7 +626,7 @@ function backdateDeletions(kinds: DeletedKinds) {
 let deletedKinds: DeletedKinds | undefined;
 
 /** The build the "no attempts yet" shot makes, and removes again. */
-const NO_ATTEMPTS_BUILD = "5eed0000-0000-4000-8000-0000000b0b01";
+let NO_ATTEMPTS_BUILD = "";
 
 /** Six more tags on the seed's ideas (fourteen in use), for capture's tag line at an event (decision 0102). */
 async function manyTags(page: Page) {
@@ -866,7 +894,10 @@ async function ideaWithBigModel(page: Page, until: RegExp) {
   const dir = mkdtempSync(join(tmpdir(), "spaghetti-shot-"));
   try {
     const file = join(dir, "dragon-scale-armour.stl");
-    writeFileSync(file, Buffer.alloc(48 * 1024 * 1024, 7));
+    // An STL by its head (the count of its triangles fits its size), or the app says it isn't a model.
+    const bytes = Buffer.alloc(48 * 1024 * 1024, 7);
+    bytes.writeUInt32LE(Math.floor((bytes.length - 84) / 50), 80);
+    writeFileSync(file, bytes);
     const id = crypto.randomUUID();
     modelItems.push(id);
     await page.request.post("/api/items", {
@@ -898,6 +929,11 @@ async function settleLargePhotos(page: Page, name: RegExp) {
 async function closeLargePhotos(page: Page) {
   await page.keyboard.press("Escape");
   await page.getByRole("dialog").waitFor({ state: "detached" });
+}
+
+/** The attempt sheet, new, on a build whose last attempt worked: the button says "another try" there. */
+async function logAnotherTry(page: Page) {
+  await page.getByRole("button", { name: "Log another try" }).first().click();
 }
 
 async function openCompare(page: Page) {
@@ -1669,20 +1705,9 @@ async function removeModelItems(page: Page) {
   for (const id of modelItems.splice(0)) await page.request.delete(`/api/items/${id}`, { headers });
 }
 
-/**
- * Once a model in the attempt sheet is sliced, the sheet reads the sliced file and the settings open with what it
- * says, with an animation that changes the sheet's height. The shots' fixed clock starts the settings' fade late, more
- * so as a run goes on: finish it rather than wait for it.
- */
+/** The attempt sheet once a model's slice has filled it in: its settings stay folded, on a line that says them. */
 async function sheetSettled(page: Page, sheet: Locator) {
-  await sheet.getByLabel("Layer height").waitFor();
-  const panel = await sheet.getByRole("button", { name: /^Settings/ }).getAttribute("aria-controls");
-  await page.waitForFunction((id) => {
-    const element = id ? document.getElementById(id) : null;
-    if (!element) return false;
-    for (const animation of element.getAnimations()) animation.finish();
-    return getComputedStyle(element).opacity === "1";
-  }, panel);
+  await sheet.getByRole("button", { name: /^Settings.*0\.20 mm/ }).waitFor();
   await page.waitForTimeout(900);
 }
 
@@ -2133,6 +2158,20 @@ async function printingFromIdea(page: Page) {
   await page.waitForTimeout(500);
 }
 
+/**
+ * The answer sheet of the open build's print. Its button starts with the words: the sidebar's card of another print
+ * ends with them. On desktop a print off the bed has its three outcomes instead, and the key opens the sheet.
+ */
+async function askHowItWent(page: Page) {
+  const ask = page.getByRole("button", { name: /^How did it go\?/ }).first();
+  if ((page.viewportSize()?.width ?? 1440) < 768) await ask.click();
+  else {
+    await page.locator("li[data-attempt-id]").first().waitFor();
+    if (await ask.isVisible()) await ask.click();
+    else await page.keyboard.press("a");
+  }
+}
+
 /** A build with a print on the bed, opened on its "How did it go?" sheet (a phone's thumb-reach order). */
 async function finishSheet(page: Page) {
   const headers = { Origin: new URL(page.url()).origin };
@@ -2144,7 +2183,7 @@ async function finishSheet(page: Page) {
     data: { id: crypto.randomUUID(), printedAt: Date.now() - 95 * 60_000, settings: { estimatedMinutes: 90 } },
   });
   await page.goto(`/builds/${id}`);
-  await page.getByRole("button", { name: "How did it go?" }).first().click();
+  await askHowItWent(page);
   const sheet = page.getByRole("dialog", { name: /^Attempt 1/ });
   await sheet.waitFor();
   await page.waitForTimeout(700);
@@ -3075,6 +3114,17 @@ async function unmockToday(page: Page) {
   await page.unrouteAll({ behavior: "ignoreErrors" });
 }
 
+/** Five different reactions on an idea that shows as a card (one in Up next is a slim row, with none), or off again. */
+async function reactMany(page: Page, method: "PUT" | "DELETE") {
+  const headers = { Origin: new URL(page.url()).origin };
+  for (const emoji of ["🔥", "🎉", "🍝", "👏", "😍"]) {
+    await page.request.fetch(`/api/items/${SEED_IDS.bigTugboat}/reactions/${encodeURIComponent(emoji)}`, {
+      method,
+      headers,
+    });
+  }
+}
+
 /** The spools taken out of the AMS for a shot (slot and spool), for `restoreSlots` to load back. */
 const unloadedSlots: Array<{ slot: string; spoolId: string }> = [];
 
@@ -3160,7 +3210,7 @@ async function addToSlot(page: Page, empty: string[], slot: string, options: { o
   // The seed's AMS is full: only these slots are emptied.
   for (const key of empty) await page.request.put(`/api/printer/slots/${key}`, { headers, data: { spoolId: null } });
   await page.reload();
-  await page.getByRole("button", { name: new RegExp(`^${slot} Empty`) }).click();
+  await page.getByRole("button", { name: `${slot} empty, load a spool` }).click();
   await page
     .getByRole("dialog", { name: /^Slot / })
     .getByRole("button", { name: "New spool" })
@@ -3846,7 +3896,7 @@ export const shots: Shot[] = [
     path: "/today",
     fullPage: true,
     prepare: async (page) => {
-      await page.getByRole("link", { name: /Sam Okafor on .*: / }).waitFor();
+      await page.getByRole("link", { name: /^Sam Okafor( on .*)?: / }).waitFor();
     },
   },
   {
@@ -3857,7 +3907,8 @@ export const shots: Shot[] = [
     prepare: async (page) => {
       await mockToday(page, { builds: "all", journal: "all", spools: "all", ideas: "all", offBed: true });
       await page
-        .getByText(/Off the bed at/)
+        .getByText(/^Off the bed/)
+        .filter({ visible: true })
         .first()
         .waitFor();
     },
@@ -5132,8 +5183,8 @@ export const shots: Shot[] = [
     name: "build-scrapped",
     path: `/builds/${SEED_BUILD_IDS.headphoneStand}`,
     prepare: async (page) => {
-      // Two steps (decision 0062): "Back to Ideas" asks in place, then "Back to Ideas" does it.
-      await page.getByRole("button", { name: "Back to Ideas" }).click();
+      // Two steps (decision 0062): the menu's row asks, then "Back to Ideas" does it.
+      await askBackToIdeas(page);
       await page.getByRole("button", { name: "Back to Ideas", exact: true }).click();
       await page.getByText("Back in Ideas", { exact: true }).waitFor();
       await page.getByRole("heading", { level: 1, name: "Ideas" }).waitFor();
@@ -5564,17 +5615,6 @@ export const shots: Shot[] = [
     cleanup: unmockToday,
   },
   {
-    // The print that waits for "how did it go?", where a phone shows it on the first screen (a full-page shot draws
-    // the tab bar over it).
-    name: "builds-off-bed",
-    path: "/builds",
-    prepare: async (page) => {
-      const card = page.getByRole("heading", { name: "Drawer divider", level: 3 }).first();
-      await card.waitFor();
-      await page.waitForTimeout(400);
-    },
-  },
-  {
     // Done as a photo grid: the seed's finished builds, the newest ones large, scrolled to its heading.
     name: "builds-done",
     path: "/builds",
@@ -5835,7 +5875,7 @@ export const shots: Shot[] = [
     name: "printer-bed-card-own-frame",
     path: "/printer",
     prepare: async (page) => {
-      await coverRuleBuild(page, "waiting");
+      await coverRuleBuild(page, "printing");
       await page.goto("/printer");
       await page.getByRole("heading", { name: /^(Printing now|The bed is clear)$/ }).waitFor();
     },
@@ -5925,9 +5965,7 @@ export const shots: Shot[] = [
     name: "build-topbar-asking",
     path: `/builds/${SEED_IDS.headphoneStand}`,
     beforeShot: async (page) => {
-      await page.getByRole("button", { name: "More for this build" }).click();
-      await page.getByRole("button", { name: "Turn back into an idea" }).click();
-      await page.getByRole("button", { name: "Back to Ideas", exact: true }).waitFor();
+      await askBackToIdeas(page);
       await page.waitForTimeout(700);
     },
   },
@@ -6171,14 +6209,17 @@ export const shots: Shot[] = [
   {
     // The first press of Delete on a build: the trash can has turned into the question, in the bar.
     name: "build-delete-confirm",
-    path: `/builds/${SEED_BUILD_IDS.tugboat}`,
+    path: "/builds",
     prepare: async (page) => {
-      await page.getByRole("button", { name: /^(Delete build|Back to Ideas)$/ }).click();
-      await page.getByRole("button", { name: /^(Delete|Back to Ideas)$/ }).waitFor();
+      // Started as a build: one that began as an idea asks from its "…" (build-topbar-asking).
+      await emptyBuild(page);
+      await page.getByRole("button", { name: "Delete build" }).click();
+      await page.getByRole("button", { name: "Delete", exact: true }).waitFor();
       await page.evaluate(() => {
         for (const animation of document.getAnimations()) animation.finish();
       });
     },
+    cleanup: removeEmptyBuild,
   },
   // An idea with a sliced file kept with it: the file's card under the chips, and the sticker on its card.
   { name: "idea-file", path: `/ideas/${SEED_IDS.bigTugboat}`, fullPage: true },
@@ -7866,7 +7907,7 @@ export const shots: Shot[] = [
     name: "attempt-scrolled",
     path: `/builds/${SEED_IDS.desiccantHook}`,
     prepare: async (page) => {
-      await page.getByRole("button", { name: "Log attempt" }).first().click();
+      await logAnotherTry(page);
       const sheet = page.getByRole("dialog");
       await sheet.getByRole("radio", { name: "Spaghetti" }).click();
       await sheet.getByRole("button", { name: "Bed adhesion" }).click();
@@ -8046,41 +8087,30 @@ export const shots: Shot[] = [
     name: "build-no-attempts",
     path: "/builds",
     prepare: async (page) => {
-      const origin = new URL(page.url()).origin;
-      await page.request.post("/api/items", {
-        headers: { Origin: origin },
-        data: { id: NO_ATTEMPTS_BUILD, title: "Spice rack label clips", stage: "building" },
-      });
-      await page.goto(`/builds/${NO_ATTEMPTS_BUILD}`);
+      await emptyBuild(page);
       await page.getByText("The water's still heating").waitFor();
     },
-    cleanup: async (page) => {
-      await page.request.delete(`/api/items/${NO_ATTEMPTS_BUILD}`, {
-        headers: { Origin: new URL(page.url()).origin },
-      });
-    },
+    cleanup: removeEmptyBuild,
   },
   // A shelved build: its chip, then when and after how many attempts; no For offer.
   { name: "build-shelved", path: `/builds/${SEED_IDS.planter}` },
-  // A build that began as an idea: its header says "Back to Ideas", and the question names what goes with it.
-  ...[0, 2].flatMap((attempts) => [
-    {
-      name: `build-back-to-ideas-${attempts}`,
-      path: "/builds",
-      prepare: (page: Page) => buildFromIdea(page, attempts),
-      cleanup: removeBuildFromIdea,
+  // A build that began as an idea and has no attempt yet: the question says nothing goes with it (build-topbar-asking
+  // is the one that names its attempts).
+  {
+    name: "build-back-to-ideas-asking",
+    path: "/builds",
+    prepare: async (page) => {
+      await buildFromIdea(page);
+      await page.getByText("The water's still heating").waitFor();
+      await askBackToIdeas(page);
+      await page.waitForTimeout(700);
+      // The empty pot's fade starts late under the shots' fixed clock.
+      await page.evaluate(() => {
+        for (const animation of document.getAnimations()) animation.finish();
+      });
     },
-    {
-      name: `build-back-to-ideas-asking-${attempts}`,
-      path: "/builds",
-      prepare: async (page: Page) => {
-        await buildFromIdea(page, attempts);
-        await page.getByRole("button", { name: "Back to Ideas" }).click();
-        await page.getByText("Back to Ideas?").waitFor();
-      },
-      cleanup: removeBuildFromIdea,
-    },
-  ]),
+    cleanup: removeBuildFromIdea,
+  },
   { name: "journal", path: "/journal" },
   // Work done through an agent among the rest (scripts/seed/agents.ts): the person's own avatar, with the agent's mark.
   {
@@ -8500,7 +8530,7 @@ export const shots: Shot[] = [
     name: "attempt-settings-filament",
     path: `/builds/${SEED_IDS.desiccantHook}`,
     prepare: async (page) => {
-      await page.getByRole("button", { name: "Log attempt" }).first().click();
+      await logAnotherTry(page);
       const sheet = page.getByRole("dialog");
       await sheet.waitFor();
       await page.getByTestId("slicer-file-input").setInputFiles({
@@ -9186,14 +9216,9 @@ export const shots: Shot[] = [
     // Five or more different reactions on one idea: the card shows four and "+n".
     name: "reactions-card-many",
     path: "/ideas",
-    selector: "li:has(a:has-text('Desk tidy-up'))",
+    selector: "li:has(a:has-text('Tugboat for the big tub'))",
     prepare: async (page) => {
-      const origin = new URL(page.url()).origin;
-      for (const emoji of ["🔥", "🎉", "🍝", "👏"]) {
-        await page.request.put(`/api/items/${SEED_IDS.deskTidy}/reactions/${encodeURIComponent(emoji)}`, {
-          headers: { Origin: origin },
-        });
-      }
+      await reactMany(page, "PUT");
       await page.reload();
       await page
         .getByRole("img", { name: /^Reactions:/ })
@@ -9201,6 +9226,7 @@ export const shots: Shot[] = [
         .waitFor();
       await page.waitForTimeout(400);
     },
+    cleanup: (page) => reactMany(page, "DELETE"),
   },
   {
     name: "reactions-comment",
@@ -9836,8 +9862,7 @@ export const shots: Shot[] = [
         .click();
       const sheet = page.getByRole("dialog", { name: "New spool" });
       await sheet.waitFor();
-      await sheet.getByRole("button", { name: /^SUNLU PLA\+ Silk tri-colour/ }).click();
-      await sheet.getByRole("group", { name: "Material" }).scrollIntoViewIfNeeded();
+      await sheet.getByRole("radio", { name: "Three" }).click({ force: true });
       await sheet.getByRole("radiogroup", { name: "Colour to change" }).scrollIntoViewIfNeeded();
       await page.waitForTimeout(400);
     },
@@ -9917,11 +9942,24 @@ export const shots: Shot[] = [
       await page.keyboard.press("Escape");
     },
   },
-  // The print on the bed needs more Sunflower yellow than the spool has left.
+  // The print on the bed needs more Sunflower yellow than the spool has left (the page is told so).
   {
     name: "not-enough",
-    path: `/builds/${SEED_BUILD_IDS.tugboat}`,
+    path: `/builds/${SEED_BUILD_IDS.towelHook}`,
     selector: "li[data-attempt-id]:first-child",
+    prepare: async (page) => {
+      await page.route(new RegExp(`/api/items/${SEED_BUILD_IDS.towelHook}$`), async (route) => {
+        const response = await route.fetch();
+        const json = await response.json();
+        for (const attempt of json.item?.attempts ?? [])
+          if (attempt.id === SEED_BUILD_IDS.towelHookAttempt)
+            attempt.settings.filaments = [
+              { ...attempt.settings.filaments[0], spoolId: SEED_SPOOL_IDS.sunflower, grams: 166 },
+            ];
+        await route.fulfill({ response, json });
+      });
+      await page.reload();
+    },
     beforeShot: async (page) => {
       await page.getByTestId("not-enough").waitFor();
       await page
@@ -9929,14 +9967,14 @@ export const shots: Shot[] = [
         .evaluate((element) => element.scrollIntoView({ block: "start" }));
       await page.evaluate(() => window.scrollBy(0, -90));
     },
+    cleanup: unmockToday,
   },
   {
     // "How did it go?" for the print that has printed: no "has about 56 g left" heads-up, the filament is used already.
     name: "answer-short-spool",
     path: `/builds/${SEED_BUILD_IDS.tugboat}`,
     prepare: async (page) => {
-      await page.getByTestId("not-enough").waitFor();
-      await page.getByRole("button", { name: "How did it go?" }).first().click();
+      await askHowItWent(page);
       await page.getByRole("dialog", { name: /^Attempt/ }).waitFor();
       await page.waitForTimeout(900);
     },
@@ -9949,7 +9987,7 @@ export const shots: Shot[] = [
     name: "answer-sheet-no-photo",
     path: `/builds/${SEED_BUILD_IDS.towelHook}`,
     prepare: async (page) => {
-      await page.getByRole("button", { name: "How did it go?" }).first().click();
+      await askHowItWent(page);
       await page.getByRole("dialog", { name: /^Attempt/ }).waitFor();
       await page.waitForTimeout(900);
     },
@@ -10785,7 +10823,7 @@ export const shots: Shot[] = [
       const headers = { Origin: new URL(page.url()).origin };
       await page.request.put("/api/printer/slots/A1", { headers, data: { spoolId: null } });
       await page.reload();
-      await page.getByRole("button", { name: /^A1 Empty/ }).click();
+      await page.getByRole("button", { name: "A1 empty, load a spool" }).click();
       await page
         .getByRole("dialog", { name: /^Slot / })
         .getByRole("button", { name: "New spool" })
@@ -11148,7 +11186,7 @@ export const shots: Shot[] = [
     name: "attempt-file-plates",
     path: `/builds/${SEED_IDS.desiccantHook}`,
     prepare: async (page) => {
-      await page.getByRole("button", { name: "Log attempt" }).first().click();
+      await logAnotherTry(page);
       const sheet = page.getByRole("dialog");
       await sheet.waitFor();
       await page.getByTestId("slicer-file-input").setInputFiles({
@@ -11171,7 +11209,7 @@ export const shots: Shot[] = [
     name: "attempt-file",
     path: `/builds/${SEED_IDS.desiccantHook}`,
     prepare: async (page) => {
-      await page.getByRole("button", { name: "Log attempt" }).first().click();
+      await logAnotherTry(page);
       const sheet = page.getByRole("dialog");
       await sheet.waitFor();
       await page.getByTestId("slicer-file-input").setInputFiles({
@@ -11303,9 +11341,15 @@ export const shots: Shot[] = [
     path: "/journal",
     prepare: async (page) => {
       const row = page.getByText(/^Hull half/).first();
+      // A few pages down: the next one loads as the end of the list comes into view.
+      for (let tries = 0; tries < 20 && !(await row.count()); tries++) {
+        await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+        await page.waitForTimeout(300);
+      }
       await row.waitFor();
       await row.evaluate((element) => element.scrollIntoView({ block: "center" }));
     },
+    cleanup: scrollJournalToTop,
   },
   { name: "styleguide", path: "/styleguide", fullPage: true },
   { name: "model-mark-options", path: "/styleguide", selector: "#model-mark" },
@@ -11577,7 +11621,7 @@ async function goOffline(page: Page) {
 /** On the tugboat build (attempt 3 is printing): open the finish sheet offline and fill it in. */
 async function fillFinish(page: Page) {
   await goOffline(page);
-  await page.getByRole("button", { name: "How did it go?" }).first().click();
+  await askHowItWent(page);
   const sheet = page.getByRole("dialog");
   await sheet.getByRole("radio", { name: "Worked" }).click();
   const note = sheet.getByRole("textbox", { name: "Note" });
@@ -12098,6 +12142,7 @@ shots.push(
       path: "/builds",
       prepare: async (page) => {
         const { ownId, attemptId } = await printClaudePicks(page);
+        await onlyOnTheBed(page, [ownId]);
         await claudesPickShown(page);
         await page.goto(`/builds/${ownId}?attempt=${attemptId}&finish=1`);
         await page
@@ -12252,11 +12297,12 @@ shots.push(
       name: "builds-which-build-loading",
       path: "/builds",
       prepare: async (page) => {
-        await page.route("**/api/attempts/*/suggestions", () => {
-          // Held: the guesses never arrive while the shot is taken.
-        });
         const { ownId } = await printToAskAbout(page);
         await onlyOnTheBed(page, [ownId]);
+        await page.route("**/api/attempts/*/suggestions", () => {
+          // Held: the guesses never arrive while the shot is taken (so the reload can't wait for a quiet network).
+        });
+        await page.reload({ waitUntil: "load" });
         await page.locator("section[aria-busy=true]").first().waitFor();
         await page.waitForTimeout(400);
       },
@@ -12562,7 +12608,11 @@ shots.push(
       beforeShot: async (page) => {
         const sheet = await fillFinish(page);
         await sheet.getByRole("button", { name: "Finish attempt" }).click();
-        await sheet.waitFor({ state: "hidden" });
+        await page.waitForTimeout(600);
+        // Opened from the phone's bar, the sheet goes on to the next print that waits for its answer: closed, that one is
+        // left as it was. With no sheet, Escape would go back to Builds.
+        if (await page.getByRole("dialog").isVisible()) await page.keyboard.press("Escape");
+        await page.getByRole("dialog").waitFor({ state: "hidden" });
         await page.getByRole("status").filter({ hasText: "finished print is waiting" }).waitFor();
       },
     },
