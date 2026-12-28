@@ -324,7 +324,7 @@ test("Today says the year just ended is in the book from January 1 to 7, and ope
   await signInAnywhere(page);
   await clearIdeas(page);
   await seedPrints(page, "Test cube", "2025-11-10", ["failed", "success", "success"]);
-  const line = page.getByRole("link", { name: "2025, in the book 3 prints, 2 worked" });
+  const line = page.getByRole("link", { name: "2025, in the book · 3 prints, 2 worked" });
   const today = async (time: string) => {
     await page.clock.setFixedTime(new Date(`${time}+01:00`));
     await page.goto("/today");

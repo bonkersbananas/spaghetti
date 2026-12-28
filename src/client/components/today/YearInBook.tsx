@@ -20,8 +20,9 @@ export default function YearInBook({ year, items }: YearInBookProps) {
   return (
     <span className="mt-1 block">
       <Link to="/year" search={{ year }} className="hover:text-ink focus-ring touch-target relative rounded-sm">
-        <span className="text-ink-soft decoration-ink/30 underline underline-offset-4">{year}, in the book</span>{" "}
-        <span className="tabular ml-1.5">
+        <span className="text-ink-soft decoration-ink/30 underline underline-offset-4">{year}, in the book</span>
+        <span className="tabular">
+          {" · "}
           {prints.length} {prints.length === 1 ? "print" : "prints"}
           {worked > 0 && `, ${worked} worked`}
         </span>
