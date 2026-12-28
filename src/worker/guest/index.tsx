@@ -6,6 +6,7 @@ import { sharePath } from "../../shared/shares.ts";
 import { signedInUserId } from "../auth/session.ts";
 import { type Db, getDb } from "../db/index.ts";
 import { attemptFiles, attempts, itemFiles, items, photos, type ShareRow, twistFiles, twists } from "../db/schema.ts";
+import { livePhoto } from "../live-photo.ts";
 import { setPageHeaders } from "../page-headers.ts";
 import { fileKey, photoKey } from "../photos.ts";
 import { cut } from "../previews.ts";
@@ -242,7 +243,7 @@ async function photoOfShare(db: Db, share: ShareRow, photoId: string) {
     .from(twists)
     .innerJoin(photos, eq(photos.id, twists.sourcePhotoId))
     .innerJoin(items, eq(items.id, photos.itemId))
-    .where(and(live, eq(twists.id, share.targetId), isNull(twists.deletedAt), isNull(items.deletedAt)))
+    .where(and(live, livePhoto(), eq(twists.id, share.targetId), isNull(twists.deletedAt), isNull(items.deletedAt)))
     .get();
 }
 

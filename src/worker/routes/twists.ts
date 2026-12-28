@@ -17,6 +17,7 @@ import type { Db } from "../db/index.ts";
 import { itemDrafts, items, photos, recipes, type TwistRow, twistFiles, twists } from "../db/schema.ts";
 import type { AppEnv } from "../env.ts";
 import { apiError, toApiFile, toApiPhoto } from "../http.ts";
+import { livePhoto } from "../live-photo.ts";
 import { itemPhoto, liveAttempts, livePhotos } from "./search.ts";
 
 const short = (max: number) =>
@@ -79,7 +80,7 @@ export async function toApiTwists(db: Db, rows: TwistRow[]): Promise<Twist[]> {
     const photo = await db
       .select()
       .from(photos)
-      .where(and(eq(photos.id, row.sourcePhotoId), isNull(photos.deletedAt)))
+      .where(and(eq(photos.id, row.sourcePhotoId), livePhoto()))
       .get();
     if (photo) pictures.set(photo.id, toApiPhoto(photo));
   }

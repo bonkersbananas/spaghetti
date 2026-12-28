@@ -5,6 +5,7 @@ import { hasPhotoMetadata, stripPhotoMetadata } from "../shared/photo-metadata.t
 import { getDb } from "./db/index.ts";
 import { attempts, items, photos, twists } from "./db/schema.ts";
 import { linkTitles } from "./link-titles.ts";
+import { livePhoto } from "./live-photo.ts";
 import { setPageHeaders } from "./page-headers.ts";
 import { photoKey } from "./photos.ts";
 
@@ -81,7 +82,7 @@ export async function findPreview(env: Env, kind: PreviewKind, id: string): Prom
           .select({ id: photos.id, contentType: photos.contentType })
           .from(photos)
           .innerJoin(items, eq(items.id, photos.itemId))
-          .where(and(eq(photos.id, twist.sourcePhotoId), isNull(photos.deletedAt), isNull(items.deletedAt)))
+          .where(and(eq(photos.id, twist.sourcePhotoId), livePhoto(), isNull(items.deletedAt)))
           .get()
       : undefined;
     return { ...words(twist.name, twist.note), photoId: photo?.id ?? null, contentType: photo?.contentType ?? null };
