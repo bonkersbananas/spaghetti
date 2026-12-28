@@ -72,7 +72,7 @@ export function AttemptMenu({ number, onCompare, onSaveRecipe, onMove, changed }
   );
   if (isDesktop) {
     return (
-      <Popover label={label} side="bottom" align="end" className="w-60 p-1.5" trigger={trigger}>
+      <Popover label={label} side="bottom" align="end" size="narrow" trigger={trigger}>
         {rows()}
       </Popover>
     );

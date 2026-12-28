@@ -169,6 +169,10 @@ export function ChipSection() {
           <ToggleChip tone="semolina" selected icon={Icons.DriedIcon}>
             Dried
           </ToggleChip>
+          {/* After the choices, the way to write one: a hairline, no fill. */}
+          <ToggleChip appearance="add" icon={Icons.PlusIcon}>
+            Add your own
+          </ToggleChip>
         </div>
         <Label>
           Suggested (Claude's, or the printer's "· printer"): unpicked, the suggested outcome tile's dashed ring;

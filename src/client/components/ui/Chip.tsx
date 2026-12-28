@@ -61,9 +61,10 @@ interface ToggleChipProps extends Omit<ComponentPropsWithRef<"button">, "childre
   /** Starts with a picture (a spool disc, a swatch) that sits closer to the edge than a word would. */
   lead?: boolean;
   /**
-   * `quiet`: words with no chip around them until picked, for a filter that must sit in running text (Ideas' filters are plain chips); picked, the same ink pill as a picked chip, tight around the label and count. With a `tone` other than neutral it is a status instead (Up next, My wishlist on an idea): picked, the tone's soft fill.
+   * `quiet`: words with no chip around them until picked, for a filter that must sit in running text (Ideas' filters are plain chips); picked, the same ink pill as a picked chip, tight around the label and count. With a `tone` other than neutral it is a status instead (Up next, My wishlist on an idea): picked, the tone's soft fill. `add`: not one more choice but the way to write your own, after the choices: a hairline
+   * outline around faint words, no fill.
    */
-  appearance?: "chip" | "quiet";
+  appearance?: "chip" | "quiet" | "add";
   /** How many it would show, after the label: faint at rest, in the pill's own ink once picked. */
   count?: number;
   /**
@@ -135,7 +136,9 @@ export function ToggleChip({
             ? "text-ink-soft hover:bg-ink/5 hover:text-ink"
             : suggested
               ? cn("text-ink-soft hover:text-ink border-2 border-dashed", suggestedToggleTones[tone])
-              : "bg-cream text-ink-soft shadow-soft hover:text-ink",
+              : appearance === "add"
+                ? "text-ink-faint hover:text-ink ring-ink/10 ring-1 ring-inset"
+                : "bg-cream text-ink-soft shadow-soft hover:text-ink",
         className,
       )}
       {...props}

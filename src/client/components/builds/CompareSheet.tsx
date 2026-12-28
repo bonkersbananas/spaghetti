@@ -272,7 +272,6 @@ function AttemptPicker({
       label={`Pick the attempt to compare`}
       side="bottom"
       align="start"
-      className="w-64 p-2"
       trigger={
         <button
           type="button"
