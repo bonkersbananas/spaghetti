@@ -30,9 +30,8 @@ export function NameFacts({
 }: NameFactsProps) {
   const fact = (words: ReactNode, key: number | string, only?: string) => (
     <span key={key} className={cn("relative shrink-0 pl-3 whitespace-nowrap", factClassName, only)}>
-      <span aria-hidden className="text-ink-faint absolute left-0 w-3 text-center font-medium">
-        ·
-      </span>
+      {/* Part of the row's words ("Gear wall · attempt 1"): read out, it is the pause between the name and the fact. */}
+      <span className="text-ink-faint absolute left-0 w-3 text-center font-medium">{" · "}</span>
       {words}
     </span>
   );

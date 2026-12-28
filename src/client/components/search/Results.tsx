@@ -27,6 +27,7 @@ import {
   ShelveIcon,
   SlicerFileIcon,
 } from "@/components/ui/icons";
+import { MetaList } from "@/components/ui/MetaList";
 import { NameFacts } from "@/components/ui/NameFacts";
 import { PhotoRow } from "@/components/ui/PhotoRow";
 import { cn } from "@/lib/cn";
@@ -450,8 +451,8 @@ export const ItemResult = forwardRef<HTMLAnchorElement, ItemResultProps>(functio
   const snippet = hit.snippet ? snippetSegments(hit.snippet) : null;
   // Under the name, the words it doesn't already say: an untitled thing's note goes on after the line it is named by.
   const rest = noteAfterName(item);
-  // A count goes with the name, as an attempt's number does ("· 3 attempts"); a time sits under the name, in the same
-  // place on every row. Beside two chips a count would wrap onto a line of its own on a phone.
+  // A time sits under the name, in the same place on every row, and a count after it: never behind the name, which a
+  // long one would cut or push onto a line of its own.
   const count =
     item.stage !== "idea" && hit.attempts
       ? `${hit.attempts}\u00a0${hit.attempts === 1 ? "attempt" : "attempts"}`
@@ -514,13 +515,18 @@ export const ItemResult = forwardRef<HTMLAnchorElement, ItemResultProps>(functio
         </span>
       )}
       {/* Two lines, then an ellipsis: a long page title wraps rather than being cut mid-word. */}
-      <NameFacts
-        name={<Highlight text={name.text} terms={terms} />}
-        className={cn("text-body", name.from === "none" ? "text-ink-faint font-medium" : "text-ink font-semibold")}
+      <span
+        className={cn(
+          "text-body line-clamp-2 break-words",
+          name.from === "none" ? "text-ink-faint font-medium" : "text-ink font-semibold",
+        )}
       >
+        <Highlight text={name.text} terms={terms} />
+      </span>
+      <MetaList className="text-small -mt-1">
+        {meta}
         {count}
-      </NameFacts>
-      {meta && <span className="text-small text-ink-faint -mt-1">{meta}</span>}
+      </MetaList>
       {hit.comment && snippet ? (
         // Found in the thread: who said it and when, then their words.
         <span className="flex min-w-0 flex-col gap-0.5">
