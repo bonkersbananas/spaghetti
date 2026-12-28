@@ -48,7 +48,7 @@ export function Upkeep() {
   if (waitsFor(query)) return <UpkeepPlace />;
   return (
     // Kept as the next visit finds it: with its answer, and folded.
-    <div ref={data && !folded ? keep : undefined}>
+    <div ref={data && !(fold && folded) ? keep : undefined}>
       <Section
         id="printer-upkeep"
         title="Upkeep"
