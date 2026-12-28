@@ -272,6 +272,8 @@ function AttemptPicker({
       label={`Pick the attempt to compare`}
       side="bottom"
       align="start"
+      // The full width: "Attempt 12" beside "Off the bed · other side" breaks in a narrower one.
+      size="menu"
       trigger={
         <button
           type="button"

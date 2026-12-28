@@ -236,7 +236,11 @@ function Cropper({ file, bitmap, view, problem, update }: { file: File } & Crop)
         />
       </div>
       {/* The slider's 44 px to press fit in the room the row already has. */}
-      <div className="text-small text-ink-soft -my-3 flex w-full items-center gap-3" style={{ maxWidth: SIZE }}>
+      <fieldset
+        disabled={!view}
+        className="text-small text-ink-soft -my-3 flex w-full min-w-0 items-center gap-3"
+        style={{ maxWidth: SIZE }}
+      >
         <span aria-hidden>Zoom</span>
         <LayerSlider
           label="Zoom"
@@ -248,7 +252,7 @@ function Cropper({ file, bitmap, view, problem, update }: { file: File } & Crop)
           }
           className="min-w-0 flex-1"
         />
-      </div>
+      </fieldset>
     </div>
   );
 }
