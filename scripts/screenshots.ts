@@ -15,6 +15,7 @@
  *                                   # a page too tall for WebKit (the styleguide) comes in parts: styleguide-webkit-402-part1.png …
  *   pnpm screenshots --out DIR      # write somewhere else (default ./screenshots)
  *   pnpm screenshots --width 1440   # one width only (a width under 768 is a phone, any other number a desktop window of that width, 900 tall)
+ *   pnpm screenshots --long         # with names as long as the real ones (scripts/seed/long-names.ts)
  *   pnpm screenshots --scale 1      # device pixel ratio 1 at both widths (default 3 on the phone, 2 on the desktop)
  *
  * Every theme and width is taken on its own freshly seeded app, so a shot that changes data (finishing a
@@ -118,6 +119,7 @@ try {
         port: port++,
         built,
         now: SEED_NOW,
+        long: argv.includes("--long"),
         log: (message) => console.log(`  ${message}`),
       });
       shotApp.stateDir = app.stateDir;
