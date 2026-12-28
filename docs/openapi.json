@@ -19446,6 +19446,14 @@
             }
           },
           {
+            "name": "zone",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "tz",
             "in": "query",
             "required": false,
