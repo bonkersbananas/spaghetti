@@ -8,7 +8,9 @@
  *   pnpm design:measure ideas capture   # only these
  *   pnpm design:measure --width 390     # one width
  *   pnpm design:measure --part 1/4      # a quarter of the screens
- *   pnpm design:measure --lanes 3       # how many run side by side (default 3; each has its own server, data and browser, about 1.2 GB)
+ *   pnpm design:measure --gently        # one page at a time instead of two
+ *   pnpm design:measure --lanes 2       # how many run side by side (default 1; each has its own server, data and browser, about 1.2 GB, and
+ *                                       # keeps two processors busy: three of them, or one beside a build, stopped the sandbox twice)
  *   pnpm design:measure --keep DIR      # keep the seeded data in DIR, and use it when it is there
  *   pnpm design:measure --cut           # what can't be read instead: cut, clipped, overlapping or alike texts and rows that scroll
  *                                       # sideways (scripts/lib/cut-texts.ts), on names as long as the real ones, at 375, 390, 768 and 1440
@@ -44,6 +46,8 @@ interface Batch {
   names: string[];
   /** Look for what is cut (cut-texts.ts) rather than for what isn't in the design system. */
   cut: boolean;
+  /** One page at a time. */
+  gently: boolean;
 }
 interface Answer {
   findings: Finding[];
@@ -98,13 +102,14 @@ async function main() {
       width,
       names: here.slice(i * 8, i * 8 + 8),
       cut,
+      gently: argv.includes("--gently"),
     }));
   });
   mkdirSync(dirname(out), { recursive: true });
   const total = batches.length;
   const findings = new Map<string, Finding>();
   const failures: string[] = [];
-  const lanes = Math.min(Number(option("--lanes") ?? 3), total);
+  const lanes = Math.min(Number(option("--lanes") ?? 1), total);
   let answered = 0;
   // After every batch, so a run that is stopped keeps what it found.
   const write = (whole: boolean) => {
@@ -250,7 +255,7 @@ async function lane(index: number, stateDir: string) {
       for (let name = queue.shift(); name; name = queue.shift())
         if (!(await visit(name, side, false))) again.push(name);
     };
-    await Promise.all([work(0), work(1)]);
+    await Promise.all(batch.gently ? [work(0)] : [work(0), work(1)]);
     for (const name of again) await visit(name, 0, true);
     process.send?.({ findings: [...findings.values()], failures } satisfies Answer);
   });

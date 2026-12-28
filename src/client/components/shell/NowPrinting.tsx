@@ -4,6 +4,7 @@ import { Link, useLocation } from "@tanstack/react-router";
 import { AnimatePresence, m } from "motion/react";
 import { useMemo } from "react";
 import { CoverPicture } from "@/components/ui/CoverPicture";
+import { CutName } from "@/components/ui/CutName";
 import { BuildsIcon } from "@/components/ui/icons";
 import { PrintProgress } from "@/components/ui/PrintProgress";
 import { useAnswerHere } from "@/lib/answer-here";
@@ -49,7 +50,7 @@ export function NowPrintingCard({ item, attempt }: NowPrintingCardProps) {
         className="size-9 shrink-0 rounded-sm"
       />
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="text-small text-ink truncate font-semibold">{itemName(item).text}</span>
+        <CutName className="text-small text-ink font-semibold">{itemName(item).text}</CutName>
         <span className="text-caption text-ink-faint tabular flex items-center gap-1.5">
           {offBed ? (
             "Off the bed · how did it go?"
