@@ -134,13 +134,11 @@ export function NoteFace({
           <div ref={measured} className="min-h-0 flex-1 overflow-hidden">
             <p
               className={cn(
-                "font-display text-ink line-clamp-3 font-normal break-words whitespace-pre-line",
+                "line-clamp-3 break-words whitespace-pre-line",
                 // A stand-in name is a quiet label, not the face's headline: body size, not the note's step.
                 quietName
                   ? cn("text-ink-faint font-sans font-medium", compact === "fill" ? "text-small" : "text-body")
-                  : compact === "fill"
-                    ? miniSizes[face]
-                    : sizes[face],
+                  : cn("font-display text-ink font-normal", compact === "fill" ? miniSizes[face] : sizes[face]),
               )}
             >
               {/* A number keeps its unit on the line ("42 mm"); an address may break after its slashes. */}

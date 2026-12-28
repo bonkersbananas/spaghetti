@@ -237,8 +237,8 @@ function PaletteRowView({
       ) : (
         <span
           className={cn(
-            "bg-ink/5 text-ink-soft flex size-10 shrink-0 items-center justify-center rounded-sm",
-            active && "bg-cream text-ink shadow-soft",
+            "flex size-10 shrink-0 items-center justify-center rounded-sm",
+            active ? "bg-cream text-ink shadow-soft" : "bg-ink/5 text-ink-soft",
           )}
         >
           {FallbackIcon && <FallbackIcon size={20} aria-hidden />}

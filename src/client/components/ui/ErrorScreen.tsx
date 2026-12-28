@@ -79,7 +79,7 @@ export default function ErrorScreen({
         )}
       </div>
       <details className="text-small text-ink-faint mt-8 w-full max-w-sm text-left">
-        <summary className="focus-ring text-small text-ink-faint hover:text-ink group mx-auto flex w-fit cursor-pointer list-none items-center gap-1.5 rounded-xs py-2 font-medium [&::-webkit-details-marker]:hidden">
+        <summary className="focus-ring touch-target text-small text-ink-faint hover:text-ink group relative mx-auto flex w-fit cursor-pointer list-none items-center gap-1.5 rounded-xs py-2 font-medium [&::-webkit-details-marker]:hidden">
           Details
           <ExpandIcon
             size={16}

@@ -87,7 +87,7 @@ export function OfflineBanner({
           </div>
         </div>
       </div>
-      <div className={cn("hidden items-start gap-2.5 px-3.5 py-2 md:flex", !seenAt && "items-center")}>
+      <div className={cn("hidden gap-2.5 px-3.5 py-2 md:flex", seenAt ? "items-start" : "items-center")}>
         <OfflineIcon size={18} weight="bold" className={cn("shrink-0", !!seenAt && "mt-0.5")} aria-hidden />
         {seenAt ? (
           <p>

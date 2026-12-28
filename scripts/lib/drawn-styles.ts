@@ -423,9 +423,12 @@ export function strays({ phone }: StrayOptions): Stray[] {
             if (s.overflowX === "visible" && s.overflowY === "visible") continue;
             const cut = at.getBoundingClientRect();
             const before = [left, top, right, bottom].join();
-            if ((s.overflowY !== "auto" && s.overflowY !== "scroll") || at.scrollHeight <= at.clientHeight)
+            // Sideways only (overflow-x-clip) leaves the height alone. What scrolls can be scrolled to.
+            const cuts = (overflow: string, scrolls: boolean) =>
+              overflow === "hidden" || overflow === "clip" || (overflow !== "visible" && !scrolls);
+            if (cuts(s.overflowY, at.scrollHeight > at.clientHeight))
               [top, bottom] = [Math.max(top, cut.top), Math.min(bottom, cut.bottom)];
-            if ((s.overflowX !== "auto" && s.overflowX !== "scroll") || at.scrollWidth <= at.clientWidth)
+            if (cuts(s.overflowX, at.scrollWidth > at.clientWidth))
               [left, right] = [Math.max(left, cut.left), Math.min(right, cut.right)];
             if (before !== [left, top, right, bottom].join()) clipped = " (clipped)";
           }
