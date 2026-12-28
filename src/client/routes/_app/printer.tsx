@@ -142,6 +142,12 @@ function Setup({ initial }: { initial: PrinterSetup }) {
   };
   const keepBed = useKeepHeight("printer-bed");
   const keepLow = useKeepHeight("printer-low");
+  const keepUpkeep = useKeepHeight("printer-upkeep");
+  const upkeepPlace = heldHeight("printer-upkeep") ? (
+    <HeldPlace name="printer-upkeep" className="" />
+  ) : (
+    <UpkeepSkeleton />
+  );
   const [adding, setAdding] = useState<string | null>(null);
   const idle = useIdle();
   const [dryingOpen, setDryingOpen] = useState(false);
@@ -254,11 +260,13 @@ function Setup({ initial }: { initial: PrinterSetup }) {
         </div>
         <div>
           {idle ? (
-            <Suspense fallback={<UpkeepSkeleton />}>
-              <Upkeep />
+            <Suspense fallback={upkeepPlace}>
+              <div ref={keepUpkeep}>
+                <Upkeep />
+              </div>
             </Suspense>
           ) : (
-            <UpkeepSkeleton />
+            upkeepPlace
           )}
         </div>
       </div>
