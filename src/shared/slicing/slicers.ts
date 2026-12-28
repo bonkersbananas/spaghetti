@@ -122,11 +122,11 @@ export function slicedBy(
 /** "0.4 s", "2.3 s", "12 s", "1 min 12 s": how long a slice took, as a line says it. */
 export function durationWords(ms: number): string {
   const seconds = ms / 1000;
-  if (seconds < 9.95) return `${Math.max(0.1, Math.round(seconds * 10) / 10).toLocaleString("en")} s`;
-  if (seconds < 59.5) return `${Math.round(seconds)} s`;
+  if (seconds < 9.95) return `${Math.max(0.1, Math.round(seconds * 10) / 10).toLocaleString("en")}\u00A0s`;
+  if (seconds < 59.5) return `${Math.round(seconds)}\u00A0s`;
   const whole = Math.round(seconds);
   const rest = whole % 60;
-  return `${Math.floor(whole / 60)} min${rest ? ` ${rest} s` : ""}`;
+  return `${Math.floor(whole / 60)}\u00A0min${rest ? ` ${rest}\u00A0s` : ""}`;
 }
 
 /**

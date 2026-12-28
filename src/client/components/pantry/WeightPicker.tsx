@@ -32,7 +32,7 @@ export function WeightPicker({
             }}
             className="tabular"
           >
-            {grams >= 1000 ? `${grams / 1000} kg` : `${grams} g`}
+            {grams >= 1000 ? `${grams / 1000}\u00A0kg` : `${grams}\u00A0g`}
           </ToggleChip>
         ))}
         <ToggleChip

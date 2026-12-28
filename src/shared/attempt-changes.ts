@@ -23,7 +23,8 @@ export const plateName = (bed: string) => {
   return /\bPEI$/i.test(short) ? short : bed.trim();
 };
 /** A slicer profile's name without its machine ("0.20mm Standard @BBL X2D" is "0.20 mm Standard"): units get their space. */
-export const shortPreset = (preset: string) => preset.replace(/\s*@.*$/, "").replace(/^(\d+(?:\.\d+)?)mm\b/, "$1 mm");
+export const shortPreset = (preset: string) =>
+  preset.replace(/\s*@.*$/, "").replace(/^(\d+(?:\.\d+)?)mm\b/, "$1\u00A0mm");
 
 function numberChange(
   key: string,
@@ -243,10 +244,10 @@ export function diffSettings(before: AttemptSettings, after: AttemptSettings): S
       before.nozzleDiameter,
       after.nozzleDiameter,
       num,
-      " mm",
+      "\u00A0mm",
       "no nozzle size",
     ),
-    numberDiff("layerHeight", "Layers", "layers", before.layerHeight, after.layerHeight, mm2, " mm"),
+    numberDiff("layerHeight", "Layers", "layers", before.layerHeight, after.layerHeight, mm2, "\u00A0mm"),
     numberDiff("infillDensity", "Infill", "infill", before.infillDensity, after.infillDensity, num, "%"),
     numberDiff("wallLoops", "Walls", "walls", before.wallLoops, after.wallLoops, num, "", "no wall count"),
     supportsDiff(before, after),
@@ -261,7 +262,7 @@ export function diffSettings(before: AttemptSettings, after: AttemptSettings): S
       before.nozzleTemperature,
       after.nozzleTemperature,
       num,
-      " °C",
+      "\u00A0°C",
       "no nozzle temperature",
     ),
     numberDiff(
@@ -271,7 +272,7 @@ export function diffSettings(before: AttemptSettings, after: AttemptSettings): S
       before.bedTemperature,
       after.bedTemperature,
       num,
-      " °C",
+      "\u00A0°C",
       "no bed temperature",
     ),
     numberDiff(
@@ -281,7 +282,7 @@ export function diffSettings(before: AttemptSettings, after: AttemptSettings): S
       before.chamberTemperature,
       after.chamberTemperature,
       num,
-      " °C",
+      "\u00A0°C",
       "no chamber temperature",
       "none",
     ),

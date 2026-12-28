@@ -113,7 +113,7 @@ test("adds a passkey, signs out and signs in with it; remove asks for no confirm
   // It remembers being used. Removing it is undone with the toast, then done.
   await openRow(page, isMobile, "Passkeys and password");
   const again = page.getByRole("dialog", { name: "Passkeys and password" });
-  await expect(again.getByText(/used (just now|\d+ min ago)/)).toBeVisible();
+  await expect(again.getByText(/used (just now|\d+\smin ago)/)).toBeVisible();
   await again.getByRole("button", { name: "Remove Kitchen laptop" }).click();
   await expect(again.getByText("Kitchen laptop")).toBeHidden();
   await page.getByRole("button", { name: "Undo" }).click();

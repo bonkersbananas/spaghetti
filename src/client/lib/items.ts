@@ -934,7 +934,7 @@ export function scrapBuild(queryClient: QueryClient, item: ItemView) {
   });
 
   toast.undo("Back in Ideas", {
-    description: `${name} is back in Ideas`,
+    description: name,
     onUndo: async () => {
       try {
         await scrapped;

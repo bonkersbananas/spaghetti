@@ -16,11 +16,11 @@ describe("printProgress", () => {
     const result = printProgress(start, 75, start + 30 * MINUTE);
     expect(result.state).toBe("running");
     expect(result.fraction).toBeCloseTo(0.4);
-    expect(result.label).toBe("About 45 min left");
+    expect(result.label).toBe("About 45\u00A0min left");
   });
 
   it("counts hours and minutes down while it is under 90 minutes", () => {
-    expect(printProgress(start, 120, start + 40 * MINUTE).label).toBe("About 1 h 20 min left");
+    expect(printProgress(start, 120, start + 40 * MINUTE).label).toBe("About 1\u00A0h 20\u00A0min left");
   });
 
   it("names the time it will be done once more than 90 minutes are left", () => {
@@ -39,7 +39,7 @@ describe("printProgress", () => {
   });
 
   it("switches to the countdown just under 90 minutes left", () => {
-    expect(printProgress(start, 190, start + 101 * MINUTE).label).toBe("About 1 h 29 min left");
+    expect(printProgress(start, 190, start + 101 * MINUTE).label).toBe("About 1\u00A0h 29\u00A0min left");
     expect(printProgress(start, 190, start + 100 * MINUTE).label).toMatch(/^Done around/);
   });
 
@@ -69,7 +69,7 @@ describe("printProgress", () => {
   });
 
   it("never reports less than a minute left", () => {
-    expect(printProgress(start, 60, start + 60 * MINUTE - 5_000).label).toBe("About 1 min left");
+    expect(printProgress(start, 60, start + 60 * MINUTE - 5_000).label).toBe("About 1\u00A0min left");
   });
 });
 
@@ -86,14 +86,14 @@ describe("the printer's own progress", () => {
     expect(livePrintProgress(live, 1_000_000 + 30_000)).toEqual({
       fraction: 0.47,
       state: "running",
-      label: "Layer 112 of 240 · 38 min left",
+      label: "Layer 112 of 240 · 38\u00A0min left",
     });
   });
 
   it("falls back to the percent, or says nearly done, with less to go on", () => {
     expect(livePrintProgress({ ...live, layer: null, remainingMinutes: null }, live.at)?.label).toBe("47% done");
     expect(livePrintProgress({ ...live, remainingMinutes: 0 }, live.at)?.label).toBe("Layer 112 of 240 · nearly done");
-    expect(livePrintProgress({ ...live, layer: null }, live.at)?.label).toBe("38 min left");
+    expect(livePrintProgress({ ...live, layer: null }, live.at)?.label).toBe("38\u00A0min left");
   });
 
   it("is gone when the bridge goes quiet", () => {

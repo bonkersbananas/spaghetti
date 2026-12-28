@@ -244,6 +244,8 @@ export function buildStory(item: Item, context: StoryContext): string {
   }
   return `${lines
     .join("\n")
+    // For an agent to read and search: the no-break space a screen keeps a number and its unit together with is plain.
+    .replaceAll("\u00A0", " ")
     .replace(/\n{3,}/g, "\n\n")
     .trimEnd()}\n`;
 }

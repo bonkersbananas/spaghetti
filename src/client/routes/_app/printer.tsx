@@ -103,8 +103,8 @@ function setupWords(setup: PrinterSetup): string {
   const { main, auxiliary } = setup.nozzles;
   const nozzles =
     main.diameter === auxiliary.diameter
-      ? `Two ${main.diameter} mm nozzles`
-      : `${main.diameter} mm and ${auxiliary.diameter} mm nozzles`;
+      ? `Two ${main.diameter}\u00A0mm nozzles`
+      : `${main.diameter}\u00A0mm and ${auxiliary.diameter}\u00A0mm nozzles`;
   const plates = setup.plates.length === 1 ? "1 plate" : `${setup.plates.length} plates`;
   return `${nozzles} · ${plates}`;
 }
@@ -182,16 +182,16 @@ function Setup({ initial }: { initial: PrinterSetup }) {
             {/* The machine's fixed numbers: label and value rows, the values starting in one place. */}
             <FactList>
               <Fact label="Build volume">
-                {X2D.buildVolume.x} × {X2D.buildVolume.y} × {X2D.buildVolume.z} mm
+                {X2D.buildVolume.x} × {X2D.buildVolume.y} × {X2D.buildVolume.z}&nbsp;mm
               </Fact>
               <Fact label="Both nozzles">
-                about {X2D.dualBuildVolume.x} × {X2D.dualBuildVolume.y} × {X2D.dualBuildVolume.z} mm
+                about {X2D.dualBuildVolume.x} × {X2D.dualBuildVolume.y} × {X2D.dualBuildVolume.z}&nbsp;mm
               </Fact>
               <Fact label="Max heat">
                 <MetaList>
-                  <span>nozzle {X2D.maxNozzleTemperature} °C</span>
-                  <span>bed {X2D.maxBedTemperature} °C</span>
-                  <span>chamber {X2D.maxChamberTemperature} °C</span>
+                  <span>nozzle {X2D.maxNozzleTemperature}&nbsp;°C</span>
+                  <span>bed {X2D.maxBedTemperature}&nbsp;°C</span>
+                  <span>chamber {X2D.maxChamberTemperature}&nbsp;°C</span>
                 </MetaList>
               </Fact>
             </FactList>
@@ -291,7 +291,7 @@ function Setup({ initial }: { initial: PrinterSetup }) {
                             labelHidden
                             options={NOZZLE_DIAMETERS.map((diameter) => ({
                               value: String(diameter),
-                              label: `${diameter} mm`,
+                              label: `${diameter}\u00A0mm`,
                             }))}
                             value={String(fitted.diameter)}
                             onChange={(diameter) => setNozzle(nozzle, { diameter: Number(diameter) })}

@@ -73,7 +73,7 @@ describe("the slicing settings", () => {
     expect(qualityWords(0.12)).toBe("Fine");
     // The strength has a Standard too: a line says which.
     expect(qualityWords(0.2)).toBe("Standard quality");
-    expect(qualityWords(0.16)).toBe("0.16 mm layers");
+    expect(qualityWords(0.16)).toBe("0.16\u00A0mm layers");
     expect(qualityOf(0.16)).toBeNull();
   });
 
@@ -203,7 +203,7 @@ describe("saying the settings", () => {
       }),
     ).toEqual(["Fine", "Strong", "Fins", "PLA", "110%"]);
     expect(slicingSummary({ ...DEFAULT_SLICING, layerHeight: 0.16, walls: 3, infill: 20, pattern: "gyroid" })).toEqual([
-      "0.16 mm layers",
+      "0.16\u00A0mm layers",
       "3 walls, 20% gyroid",
       "No supports",
       "PLA",
@@ -226,7 +226,7 @@ describe("saying the settings", () => {
         scale: 80,
         filaments: [orange, { material: "PETG" }],
       }),
-    ).toEqual(["0.16 mm layers", "PLA Basic orange", "+1 more", "supports everywhere", "Strong", "80%"]);
+    ).toEqual(["0.16\u00A0mm layers", "PLA Basic orange", "+1 more", "supports everywhere", "Strong", "80%"]);
     expect(slicingLine({ ...DEFAULT_SLICING, walls: 3, infill: 20, pattern: "gyroid" })).toEqual([
       "Standard quality",
       "PLA",
@@ -369,8 +369,8 @@ describe("another nozzle", () => {
 
   it("is named on the card's row and line, unless it is the 0.4 mm", () => {
     const fine = withNozzle({ ...DEFAULT_SLICING, layerHeight: 0.12 }, 0.2);
-    expect(slicingSummary(fine)).toEqual(["Fine", "Everyday strength", "No supports", "0.2 mm nozzle", "PLA"]);
-    expect(slicingLine(fine).slice(0, 2)).toEqual(["Fine", "0.2 mm nozzle"]);
+    expect(slicingSummary(fine)).toEqual(["Fine", "Everyday strength", "No supports", "0.2\u00A0mm nozzle", "PLA"]);
+    expect(slicingLine(fine).slice(0, 2)).toEqual(["Fine", "0.2\u00A0mm nozzle"]);
     expect(slicingSummary(DEFAULT_SLICING).join(" ")).not.toMatch(/nozzle/);
   });
 });

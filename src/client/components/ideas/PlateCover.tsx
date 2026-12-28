@@ -39,12 +39,12 @@ export function PlateCover({
       {original && (
         <div className="absolute inset-x-0 bottom-3 flex justify-center">
           <SegmentedControl
-            label="Colours shown"
+            label="Colors shown"
             labelHidden
             overlay
             options={[
               { value: "matched", label: "In our filaments" },
-              { value: "original", label: "Model's colours" },
+              { value: "original", label: "Model's colors" },
             ]}
             value={shown}
             onChange={setShown}

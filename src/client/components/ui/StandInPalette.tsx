@@ -19,7 +19,7 @@ const COLOURS = [...QUICK_COLORS, ...TRYOUT_COLOURS];
 export function StandInPalette({
   value,
   onPick,
-  label = "Any colour",
+  label = "Any color",
   className,
 }: {
   /** The colour picked now (#rrggbb), if one is. */
@@ -55,7 +55,7 @@ export function StandInPalette({
       <SwatchPicker
         value={value && !common ? value : undefined}
         onChange={(hex) => onPick(hex)}
-        label="Your own colour"
+        label="Your own color"
         className="size-10 rounded-full md:size-8"
       />
     </div>

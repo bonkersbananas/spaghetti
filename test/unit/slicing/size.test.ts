@@ -126,9 +126,9 @@ describe("sizeOfBoxes", () => {
 
 describe("saying a size", () => {
   it("shows up to two decimals with trailing zeros trimmed", () => {
-    expect(sizeWords([29.96, 11.5, 11.35])).toBe("29.96 × 11.5 × 11.35 mm");
-    expect(sizeWords([20, 20.004, 19.999])).toBe("20 × 20 × 20 mm");
-    expect(sizeSpoken([29.96, 11.5, 11.35])).toBe("Width 29.96 mm, depth 11.5 mm, height 11.35 mm");
+    expect(sizeWords([29.96, 11.5, 11.35])).toBe("29.96 × 11.5 × 11.35\u00A0mm");
+    expect(sizeWords([20, 20.004, 19.999])).toBe("20 × 20 × 20\u00A0mm");
+    expect(sizeSpoken([29.96, 11.5, 11.35])).toBe("Width 29.96\u00A0mm, depth 11.5\u00A0mm, height 11.35\u00A0mm");
   });
 
   it("reads only three good numbers", () => {

@@ -95,7 +95,7 @@ function Hints({
 
 /**
  * A filament picked from the pantry: the spool itself, its slot, and a way to
- * pick another or type it in instead.
+ * pick another, or say it is not from the Pantry.
  */
 function LinkedSpool({
   spool,
@@ -146,7 +146,7 @@ export function SpoolChoices({
     .filter((spool) => spool.remaining !== "empty")
     .sort(
       (a, b) =>
-        Number(!b.slot) - Number(!a.slot) ||
+        Number(!a.slot) - Number(!b.slot) ||
         (a.slot ?? "").localeCompare(b.slot ?? "") ||
         a.material.localeCompare(b.material),
     );
@@ -369,7 +369,7 @@ export function SettingsEditor({ value, onChange, outcome, fromFile, className }
                             toggleChoosing(index, false);
                           }}
                         >
-                          Type it in instead
+                          Not from the Pantry
                         </Button>
                       )}
                     </div>
@@ -429,7 +429,7 @@ export function SettingsEditor({ value, onChange, outcome, fromFile, className }
           options={NOZZLE_DIAMETERS as readonly number[]}
           value={value.nozzleDiameter}
           onChange={(nozzleDiameter) => set("nozzleDiameter", nozzleDiameter)}
-          format={(diameter) => `${diameter} mm`}
+          format={(diameter) => `${diameter}\u00A0mm`}
         />
         <Hints hints={hints} fields={["nozzle", "nozzleDiameter"]} />
       </Group>
@@ -440,7 +440,7 @@ export function SettingsEditor({ value, onChange, outcome, fromFile, className }
           options={LAYER_HEIGHTS as readonly number[]}
           value={value.layerHeight}
           onChange={(layerHeight) => set("layerHeight", layerHeight)}
-          format={(height) => `${height.toFixed(2)} mm`}
+          format={(height) => `${height.toFixed(2)}\u00A0mm`}
         />
         <div className="grid grid-cols-3 gap-2.5">
           <NumberField

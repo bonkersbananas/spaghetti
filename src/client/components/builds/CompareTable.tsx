@@ -33,7 +33,9 @@ function results(
   newer: Compared,
 ): Array<{ key: string; label: string; before: string; after: string }> {
   const grams = (attempt: Compared) =>
-    attempt.outcome !== null && attempt.settings.weightGrams !== undefined ? `${attempt.settings.weightGrams} g` : none;
+    attempt.outcome !== null && attempt.settings.weightGrams !== undefined
+      ? `${attempt.settings.weightGrams}\u00A0g`
+      : none;
   return [
     { key: "time", label: "Time", before: took(older), after: took(newer) },
     { key: "filament", label: "Filament", before: grams(older), after: grams(newer) },

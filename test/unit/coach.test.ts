@@ -31,7 +31,7 @@ describe("the failure coach's rules", () => {
   it("tells what Use this fills in, in the words of the attempt's changes", () => {
     expect(coachChangeWords({ settings: { brim: true }, note: null }, {})).toEqual(["added a brim"]);
     expect(coachChangeWords({ settings: { bedTemperature: 65 }, note: null }, { bedTemperature: 60 })).toEqual([
-      "bed 60 → 65 °C",
+      "bed 60 → 65\u00A0°C",
     ]);
     expect(coachChangeWords({ settings: null, note: "Outer wall 60 mm/s" }, {})).toEqual(["Outer wall 60 mm/s"]);
   });
