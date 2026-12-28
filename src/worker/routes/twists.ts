@@ -17,6 +17,7 @@ import type { Db } from "../db/index.ts";
 import { itemDrafts, items, photos, recipes, type TwistRow, twistFiles, twists } from "../db/schema.ts";
 import type { AppEnv } from "../env.ts";
 import { apiError, toApiFile, toApiPhoto } from "../http.ts";
+import { itemPhoto, liveAttempts, livePhotos } from "./search.ts";
 
 const short = (max: number) =>
   z
@@ -193,22 +194,10 @@ export const twistRoutes = new Hono<AppEnv>()
       sourceUrl ??= modelOf({ note: item.note, draft })?.url ?? null;
       sourceTitle ??= item.title?.trim() || null;
       if (!sourcePhotoId) {
-        const cover = item.coverPhotoId
-          ? await db
-              .select({ id: photos.id })
-              .from(photos)
-              .where(and(eq(photos.id, item.coverPhotoId), isNull(photos.deletedAt)))
-              .get()
-          : null;
-        const first =
-          cover ??
-          (await db
-            .select({ id: photos.id })
-            .from(photos)
-            .where(and(eq(photos.itemId, item.id), isNull(photos.deletedAt), isNull(photos.attemptId)))
-            .orderBy(photos.position)
-            .get());
-        sourcePhotoId = first?.id ?? null;
+        // The picture the build or idea leads with, as its card shows it.
+        const tries = await liveAttempts(db, [item.id]);
+        const pictures = await livePhotos(db, [item.id], new Set(tries.map((attempt) => attempt.id)));
+        sourcePhotoId = itemPhoto(pictures, tries, item.coverPhotoId)?.id ?? null;
       }
     }
     if (body.recipeId && !(await recipeExists(db, body.recipeId))) {
