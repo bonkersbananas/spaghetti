@@ -17,7 +17,7 @@ import { NotificationsOfferGate } from "@/components/today/NotificationsOfferGat
 import { PickUpAgain, pickUpAgain } from "@/components/today/PickUpAgain";
 import { Since } from "@/components/today/Since";
 import { UpNext, upNextIdeas } from "@/components/today/UpNext";
-import { CheckIcon, } from "@/components/ui/icons";
+import { CheckIcon } from "@/components/ui/icons";
 import { Section } from "@/components/ui/Section";
 import { CardSkeleton, RowSkeleton } from "@/components/ui/Skeleton";
 import { useVia } from "@/lib/agents-query";
