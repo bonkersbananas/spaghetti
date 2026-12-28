@@ -145,7 +145,7 @@ export function heroPhoto(item: Pick<ItemView, "photos" | "attempts" | "coverPho
   return bestPhoto(item.photos, item.attempts, item.coverPhotoId);
 }
 
-/** The photo finishing a build picks, if any (`finalPhoto` in shared/cover.ts says which). */
+/** The newest photo of the latest attempt that worked, else the newest of any attempt. */
 export function finalPhotoGuess(item: Pick<ItemView, "photos" | "attempts">): PhotoView | undefined {
   return finalPhoto(item.photos, item.attempts);
 }

@@ -96,7 +96,6 @@ export async function findPreview(env: Env, kind: PreviewKind, id: string): Prom
       .select({
         id: photos.id,
         attemptId: photos.attemptId,
-        fromPrinter: photos.fromPrinter,
         createdAt: photos.createdAt,
         contentType: photos.contentType,
         attemptDeleted: attempts.deletedAt,
@@ -118,7 +117,6 @@ export async function findPreview(env: Env, kind: PreviewKind, id: string): Prom
     .map((p) => ({
       id: p.id,
       attemptId: p.attemptId,
-      fromPrinter: p.fromPrinter,
       createdAt: +p.createdAt,
       contentType: p.contentType,
     }));
