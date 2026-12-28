@@ -4,17 +4,19 @@ import { isOffTheBed } from "@shared/print-progress";
 import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { lazy, type ReactNode, Suspense, useEffect, useMemo, useState } from "react";
+import { BedPlace } from "@/components/builds/BedPlace";
 import { BuildCard, BuildRow, BuildTile } from "@/components/builds/BuildCard";
 import { LazyStartBuildSheet } from "@/components/builds/LazyStartBuildSheet";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { RecentlyDeletedLink } from "@/components/shell/RecentlyDeletedLink";
 import { ActionBar } from "@/components/ui/ActionBar";
 import { Button } from "@/components/ui/Button";
+import { useKeepHeight } from "@/components/ui/HeldPlace";
 import { PlusIcon } from "@/components/ui/icons";
 import { printTileGrid } from "@/components/ui/PrintTile";
 import { Reflow } from "@/components/ui/Reflow";
 import { Section as PageSection } from "@/components/ui/Section";
-import { CardSkeleton, Skeleton } from "@/components/ui/Skeleton";
+import { CardSkeleton } from "@/components/ui/Skeleton";
 import { useVia } from "@/lib/agents-query";
 import { useArrived } from "@/lib/arrived";
 import { createBuild, lastActivity, printingAttempts } from "@/lib/builds";
@@ -103,6 +105,11 @@ function Builds() {
   // Counted as drawn: on a phone the waiting prints are one row that says how many ("5 prints to answer"), so the
   // heading counts only what is printing, and never says a print that came off hours ago is on the plate.
   const bedCount = asRow ? printing.length : bed.length;
+  // Their place is as tall as they were last time, by what is on the bed, so "In progress" never drops as they come.
+  const bedKey = `builds-bed-${bed.length}-${waiting.length}`;
+  const answerKey = `builds-answer-${waiting.length}`;
+  const keepBed = useKeepHeight(bedKey);
+  const keepAnswer = useKeepHeight(answerKey);
   if (onBed.length > 0 && !BedCards && !PrintingCard && !ToAnswerRow) void bedCards.start();
   const onBedIds = new Set(onBed.map(({ item }) => item.id));
   const inProgress = items.filter((item) => item.stage === "building" && !onBedIds.has(item.id)).sort(byActivity);
@@ -145,12 +152,12 @@ function Builds() {
           {bed.length > 0 && (
             <Section title="On the bed" count={bedCount > 1 ? bedCount : undefined}>
               {!BedCards || !PrintingCard || !ToAnswerRow ? (
-                <Skeleton className="h-44 rounded-lg" />
+                <BedPlace name={bedKey} className="h-108 md:h-44 xl:h-76" cards={bedCount} row={asRow} />
               ) : asRow ? (
                 // A phone with two or more prints off the bed: what is still printing keeps its compact card, and the
                 // waiting ones are one row that opens the answer sheet, not a card each (six after a long evening
                 // were two screens). One waiting print keeps its card, with the answers a tap away.
-                <div data-picks className="flex flex-col gap-4">
+                <div data-picks ref={keepBed} className="flex flex-col gap-4">
                   {printing.map(({ item, attempt }) => (
                     <PrintingCard
                       key={attempt.id}
@@ -168,7 +175,7 @@ function Builds() {
                 </div>
               ) : (
                 // J and K walk these too, before the In progress grid.
-                <div data-picks>
+                <div data-picks ref={keepBed}>
                   <BedCards prints={bed} people={byId} via={via} unread={unread} spread />
                 </div>
               )}
@@ -177,11 +184,11 @@ function Builds() {
           {isDesktop && waiting.length > 0 && (
             <Section title="Prints to answer" count={waiting.length > 1 ? waiting.length : undefined}>
               {BedCards ? (
-                <div data-picks>
+                <div data-picks ref={keepAnswer}>
                   <BedCards prints={waiting} people={byId} via={via} unread={unread} spread />
                 </div>
               ) : (
-                <Skeleton className="h-44 rounded-lg" />
+                <BedPlace name={answerKey} className="h-44" cards={waiting.length} />
               )}
             </Section>
           )}
