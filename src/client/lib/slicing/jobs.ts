@@ -14,6 +14,7 @@ import { ApiError, api } from "../api";
 import { tooBigForPhone, uploadInParts } from "../big-upload";
 import { itemKeys } from "../item-keys";
 import { patchCachedItem } from "../items";
+import { writeStarts } from "../older-answers";
 import { printerQuery, spoolsQuery } from "../pantry-queries";
 import { dropPreview, setPreview } from "../previews";
 import { twistsQuery } from "../twists-query";
@@ -550,7 +551,15 @@ export async function undoSlice(queryClient: QueryClient, target: SliceTarget, f
 }
 
 /** Settings waiting to be kept, by file: a few quick taps make one write (and one slice). */
-const pending = new Map<string, ReturnType<typeof setTimeout>>();
+const pending = new Map<string, { timer: ReturnType<typeof setTimeout>; over: (() => void) | undefined }>();
+/** Settings waiting to be kept aren't sent: something newer takes their place. */
+function dropPending(fileId: string) {
+  const waiting = pending.get(fileId);
+  if (!waiting) return;
+  clearTimeout(waiting.timer);
+  waiting.over?.();
+  pending.delete(fileId);
+}
 /** How long a change waits for the next tap before it is kept and sliced. */
 export const CHANGE_PAUSE_MS = 450;
 
@@ -571,17 +580,19 @@ export function changeSlicing(
   });
   patchFile(queryClient, target, file.id, { slicing: next });
   forgetChange(file.id);
-  clearTimeout(pending.get(file.id));
-  pending.set(
-    file.id,
-    setTimeout(() => {
-      pending.delete(file.id);
-      api<ItemFileResponse>(`/files/${file.id}`, { method: "PATCH", json: { slicing: next } }).catch((error) => {
+  dropPending(file.id);
+  // Its write is on its way from now, not from when the pause is over: no answer in between puts the old ones back.
+  const over = target.itemId === undefined ? undefined : writeStarts(`/items/${target.itemId}`, undefined);
+  const timer = setTimeout(() => {
+    pending.delete(file.id);
+    api<ItemFileResponse>(`/files/${file.id}`, { method: "PATCH", json: { slicing: next } })
+      .catch((error) => {
         patchFile(queryClient, target, file.id, { slicing: before });
         couldnt(error, "Couldn't keep those settings", "Check the connection and try again.");
-      });
-    }, CHANGE_PAUSE_MS),
-  );
+      })
+      .finally(over);
+  }, CHANGE_PAUSE_MS);
+  pending.set(file.id, { timer, over });
   // The job is there at once (the card says "Slicing with Fine"), and waits the pause before its turn.
   const sliced = file.slice?.status === "sliced";
   void startSlice(queryClient, {
@@ -600,8 +611,7 @@ export function changeSlicing(
  * Takes back a change still being sliced: the job stops, and the settings are what the slice there was made with.
  */
 export function keepSlice(queryClient: QueryClient, target: SliceTarget, file: AttemptFile) {
-  clearTimeout(pending.get(file.id));
-  pending.delete(file.id);
+  dropPending(file.id);
   cancelSlice(file.id);
   const made = file.slice ? slicingOfSlice(file.slice) : null;
   patchFile(queryClient, target, file.id, { slicing: made });

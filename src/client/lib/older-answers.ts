@@ -53,9 +53,10 @@ function itemOf(path: string): string | undefined {
 }
 
 /**
- * Notes a write as it starts; call what it returns once it is over. `api()` does this; a write that first waits for
- * other items' notes itself as the wait starts, or its changes would count as settled meanwhile. Uploads (a
- * body that isn't text) are left out: they can take minutes, and what they add is kept by its own rules until it lands.
+ * Notes a write as it starts; call what it returns once it is over. `api()` does this; a write that first waits (for
+ * other items' writes, or a pause in the taps) notes itself as the wait starts, or its changes would count as settled
+ * meanwhile. Uploads (a body that isn't text) are left out: they can take minutes, and what they add is kept by its
+ * own rules until it lands.
  */
 export function writeStarts(path: string, body: unknown): (() => void) | undefined {
   const item = body === undefined || body === null || typeof body === "string" ? itemOf(path) : undefined;
