@@ -62,3 +62,6 @@ export interface WrappedPerson {
   what: string;
   line: string;
 }
+
+/** What the server answers: the document, and the size of its film in bytes, once there is one to save (video.ts). */
+export type WrappedStory = WrappedDocument & { video?: number | null };

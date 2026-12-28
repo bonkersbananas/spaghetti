@@ -360,6 +360,13 @@ const rows: Array<{ name: string; scope: AgentScope; method: string; path: strin
     path: "/api/printer/upkeep/plate/done",
     json: { id: uuid() },
   },
+  {
+    name: "bring the film of 2026 Wrapped",
+    scope: "capture",
+    method: "PUT",
+    path: "/api/wrapped/2026/video",
+    json: {},
+  },
 ];
 
 describe("scopes", () => {
