@@ -8242,6 +8242,19 @@ export const shots: Shot[] = [
   { name: "year-few", path: "/year?year=2025", fullPage: true, prepare: printsIn2025, cleanup: forget2025 },
   // What the Year page's "turned to spaghetti" opens.
   { name: "journal-year", path: "/journal?outcome=failed&year=2026" },
+  // The first week of January: one line that opens the year just ended.
+  {
+    name: "today-new-year",
+    path: "/today",
+    width: 1440,
+    why: "phones have no Today",
+    fullPage: true,
+    prepare: async (page) => {
+      await inJanuary(page, "/today");
+      await page.getByRole("link", { name: /in the book/ }).waitFor();
+    },
+    cleanup: backToOctober,
+  },
   // 2026 Wrapped (src/client/wrapped): its first slide and its last, as they are once drawn. The Worker goes by the real
   // date, so there is nothing to shoot once the story is over.
   ...(wrappedIsOn(Date.now()) ? (["", "-last"] as const) : []).map(

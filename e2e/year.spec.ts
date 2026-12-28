@@ -319,3 +319,29 @@ test("the year's first and last print stand side by side from ten prints on, and
   await first.getByRole("link").click();
   await expect(page).toHaveURL(new RegExp(`/builds/${nine.id}\\?attempt=${nine.attempts[0]}`));
 });
+
+test("Today says the year just ended is in the book from January 1 to 7, and opens it", async ({ page }) => {
+  await signInAnywhere(page);
+  await clearIdeas(page);
+  await seedPrints(page, "Test cube", "2025-11-10", ["failed", "success", "success"]);
+  const line = page.getByRole("link", { name: "2025, in the book 3 prints, 2 worked" });
+  const today = async (time: string) => {
+    await page.clock.setFixedTime(new Date(`${time}+01:00`));
+    await page.goto("/today");
+    // Drawn from the same builds as the line, so the page has them.
+    await expect(page.getByRole("heading", { name: "Pick up again" })).toBeVisible();
+  };
+  await today("2025-12-31T23:59:00");
+  await expect(page.getByRole("link", { name: /in the book/ })).toHaveCount(0);
+  await today("2026-01-01T00:01:00");
+  await expect(line).toBeVisible();
+  await today("2026-01-08T00:01:00");
+  await expect(page.getByRole("link", { name: /in the book/ })).toHaveCount(0);
+  await today("2026-01-07T23:59:00");
+  await line.click();
+  await expect(page).toHaveURL(/\/year\?year=2025$/);
+  await expect(page.getByRole("heading", { level: 1, name: "2025", exact: true })).toBeVisible();
+  // Nor a word of a year without a print that got a verdict.
+  await today("2025-01-05T12:00:00");
+  await expect(page.getByRole("link", { name: /in the book/ })).toHaveCount(0);
+});
