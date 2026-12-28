@@ -131,6 +131,27 @@ export async function smallTargets(page: Page, within = "body") {
   }, within);
 }
 
+/**
+ * Text on screen in a font that isn't ours: Figtree, Fraunces, the emoji's or the monospace's (docs/design.md). A
+ * library's stylesheet can win over app.css without anything looking wrong in the code, as sonner's did for the toasts.
+ */
+export async function strayFonts(page: Page) {
+  return page.evaluate(() => {
+    const stray = new Set<string>();
+    for (const el of Array.from(document.body.querySelectorAll<HTMLElement>("*"))) {
+      const words =
+        Array.from(el.childNodes, (node) => (node.nodeType === Node.TEXT_NODE ? node.textContent : ""))
+          .join("")
+          .trim() || (el as HTMLInputElement).placeholder;
+      if (!words || !el.checkVisibility()) continue;
+      const font = getComputedStyle(el).fontFamily;
+      if (!/^"?(Figtree Variable|Fraunces Variable|Apple Color Emoji|ui-monospace)\b/.test(font))
+        stray.add(`"${words.slice(0, 40)}" in ${font}`);
+    }
+    return Array.from(stray);
+  });
+}
+
 /** Rows that scroll sideways with nothing for the keyboard: no tabindex, no focusable item inside. */
 export async function strandedScrollers(page: Page) {
   return page.evaluate(() => {

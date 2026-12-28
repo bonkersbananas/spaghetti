@@ -1,0 +1,294 @@
+/**
+ * pnpm design:measure — asks the browser what it really draws, on every screen and state of
+ * scripts/screenshot-routes.ts, and lists what is not in the design system (scripts/lib/drawn-styles.ts): fonts,
+ * sizes, colours, contrast, corners, shadows and, on the phone, press targets. A picture can look right while a
+ * library's own rule wins over ours, as the toasts' font did (PR 946).
+ *
+ *   pnpm design:measure                 # every screen at 390 and 1440, light and dark (half an hour: run it in the background)
+ *   pnpm design:measure ideas capture   # only these
+ *   pnpm design:measure --width 390     # one width
+ *   pnpm design:measure --part 1/4      # a quarter of the screens
+ *   pnpm design:measure --lanes 3       # how many run side by side (default 3; each has its own server, data and browser, about 1.2 GB)
+ *   pnpm design:measure --keep DIR      # keep the seeded data in DIR, and use it when it is there
+ *   pnpm design:measure --built         # measure the build as it is (made with --minify false), without a new one
+ *   pnpm design:measure --out FILE      # where the findings go as JSON (default screenshots/design-measure.json)
+ *
+ * Most of what it lists is right as it is: it is a list to judge, not a check that passes or fails. Kinds ending in
+ * "used" or "opacity" only count what the tokens allow. One visit measures both themes, by switching data-theme.
+ * It measures the production build, unminified so that components keep their names.
+ */
+import { type ChildProcess, fork, spawnSync } from "node:child_process";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { type Browser, type BrowserContext, chromium, type Page } from "@playwright/test";
+import { launchOptions } from "./lib/browser.ts";
+import { lostRules, type Stray, strays } from "./lib/drawn-styles.ts";
+import { startFakeClaude } from "./lib/fake-claude.ts";
+import { SEED_USERS, startBuiltServer } from "./lib/local-app.ts";
+import { startSeededApp } from "./lib/seeded-app.ts";
+import { root } from "./lib/wrangler.ts";
+import { type Shot, shotApp, shots } from "./screenshot-routes.ts";
+import { SEED_LOCALE, SEED_NOW } from "./seed/index.ts";
+
+/** One finding: what strays, how often, and where it was seen first. */
+interface Finding extends Stray {
+  count: number;
+  where: string[];
+}
+interface Batch {
+  width: number;
+  names: string[];
+}
+interface Answer {
+  findings: Finding[];
+  failures: string[];
+}
+
+if (process.send) await lane(Number(process.argv[2]), process.argv[3] as string);
+else await main();
+
+async function main() {
+  const argv = process.argv.slice(2);
+  const option = (name: string) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : undefined);
+  const values = new Set(["--width", "--part", "--lanes", "--out", "--keep"].map(option));
+  const only = argv.filter((arg) => !arg.startsWith("--") && !values.has(arg));
+  const widths = option("--width") ? [Number(option("--width"))] : [390, 1440];
+  const [part = 1, parts = 1] = (option("--part") ?? "1/1").split("/").map(Number);
+  const out = resolve(option("--out") ?? join(root, "screenshots/design-measure.json"));
+  const all = shots.map((shot) => shot.name);
+  const chosen = only.length
+    ? all.filter((name) => only.includes(name))
+    : all.slice(Math.floor(((part - 1) * all.length) / parts), Math.floor((part * all.length) / parts));
+
+  const keep = option("--keep");
+  const base = keep ? resolve(keep) : mkdtempSync(join(tmpdir(), "spaghetti-measure-"));
+  if (!argv.includes("--built")) {
+    const vite = join(root, "node_modules/.bin/vite");
+    const built = spawnSync(vite, ["build", "--minify", "false", "--logLevel", "warn"], {
+      cwd: root,
+      stdio: "inherit",
+    });
+    if (built.status !== 0) process.exit(built.status ?? 1);
+  }
+  if (!existsSync(join(base, "seed"))) {
+    const app = await startSeededApp({ port: 5300, built: true, now: SEED_NOW });
+    cpSync(app.stateDir, join(base, "seed"), { recursive: true });
+    app.stop();
+  }
+
+  // Small batches from one queue, so no lane is left with the slow screens.
+  const batches: Batch[] = widths.flatMap((width) => {
+    const here = chosen.filter((name) => {
+      const only = shots.find((shot) => shot.name === name)?.width;
+      return !only || only === (width < 768 ? 390 : 1440);
+    });
+    return Array.from({ length: Math.ceil(here.length / 8) }, (_, i) => ({
+      width,
+      names: here.slice(i * 8, i * 8 + 8),
+    }));
+  });
+  mkdirSync(dirname(out), { recursive: true });
+  const total = batches.length;
+  const findings = new Map<string, Finding>();
+  const failures: string[] = [];
+  const lanes = Math.min(Number(option("--lanes") ?? 3), total);
+  let answered = 0;
+  // After every batch, so a run that is stopped keeps what it found.
+  const write = (whole: boolean) => {
+    const list = [...findings.values()].sort((a, b) => a.kind.localeCompare(b.kind) || b.count - a.count);
+    writeFileSync(out, JSON.stringify({ whole, findings: list, failures }, null, 1));
+    return list;
+  };
+  try {
+    await Promise.all(
+      Array.from({ length: lanes }, async (_, index) => {
+        const state = join(base, `lane-${index}`);
+        rmSync(state, { recursive: true, force: true });
+        cpSync(join(base, "seed"), state, { recursive: true });
+        while (batches.length) {
+          const child = fork(import.meta.filename, [String(index), state], { stdio: "inherit" });
+          let batch: Batch | undefined;
+          let sent = 0;
+          child.on("message", (message: Answer | "ready") => {
+            if (message !== "ready") {
+              batch = undefined;
+              merge(findings, message.findings);
+              failures.push(...message.failures);
+              write(false);
+              if (++answered % 5 === 0) console.log(`  ${answered} of ${total} batches`);
+            }
+            // A server and a browser that have seen a hundred screens hold two gigabytes: start new ones.
+            batch = sent++ < 4 ? batches.shift() : undefined;
+            child.send(batch ?? "done");
+          });
+          await ended(child);
+          if (batch) failures.push(`${batch.names.join(", ")} at ${batch.width}: the lane stopped`);
+          if (!sent) break;
+        }
+        rmSync(state, { recursive: true, force: true });
+      }),
+    );
+  } finally {
+    if (!keep) rmSync(base, { recursive: true, force: true });
+  }
+
+  const list = write(true);
+  const kinds = new Map<string, number>();
+  for (const { kind } of list) kinds.set(kind, (kinds.get(kind) ?? 0) + 1);
+  console.log(`\n${[...kinds].map(([kind, n]) => `${String(n).padStart(5)}  ${kind}`).join("\n")}\n\nin ${out}`);
+  if (failures.length) console.log(`\n${failures.length} not measured:\n${failures.map((f) => `  - ${f}`).join("\n")}`);
+}
+
+function ended(child: ChildProcess) {
+  return new Promise<void>((done) => child.on("exit", () => done()));
+}
+
+function merge(into: Map<string, Finding>, found: Finding[]) {
+  for (const finding of found) {
+    const key = [finding.kind, finding.value, finding.component].join("|");
+    const known = into.get(key);
+    if (!known) into.set(key, finding);
+    else {
+      known.count += finding.count;
+      known.where = [...new Set([...known.where, ...finding.where])].slice(0, 6);
+    }
+  }
+}
+
+/** One lane: its own copy of the seeded notebook, server and browser. It measures the batches it is sent. */
+async function lane(index: number, stateDir: string) {
+  const port = 5310 + index;
+  shotApp.stateDir = stateDir;
+  const claude = await startFakeClaude(port + 100, { scoutAlways: true });
+  const server = await startBuiltServer({ port, stateDir, claudeUrl: claude.url, inspectorPort: port + 200 });
+  const browser = await chromium.launch(launchOptions());
+  const contexts = new Map<string, Promise<BrowserContext>>();
+  const contextFor = (width: number, signedOut: boolean) => {
+    const key = `${width}${signedOut}`;
+    const made = contexts.get(key) ?? newContext(browser, server.url, width, signedOut);
+    contexts.set(key, made);
+    return made;
+  };
+  // Stopped with the run (Ctrl-C, a crash): the server doesn't stay behind.
+  process.on("disconnect", () => {
+    server.stop();
+    claude.stop();
+    process.exit(1);
+  });
+  process.on("message", async (batch: Batch | "done") => {
+    if (batch === "done") {
+      await browser.close();
+      server.stop();
+      claude.stop();
+      process.exit(0);
+    }
+    const findings = new Map<string, Finding>();
+    const failures: string[] = [];
+    const visit = async (name: string, last: boolean) => {
+      const began = performance.now();
+      const shot = shots.find((one) => one.name === name) as Shot;
+      const context = await contextFor(batch.width, !!shot.signedOut);
+      const page = await context.newPage();
+      page.setDefaultTimeout(last ? 10_000 : 5000);
+      try {
+        merge(findings, await measure(page, shot, batch.width, last));
+        return true;
+      } catch (error) {
+        const why = (error instanceof Error ? error.message : String(error)).split("\n").slice(0, 2).join(" ");
+        if (last) failures.push(`${name}-${batch.width}: ${why.slice(0, 200)}`);
+        return false;
+      } finally {
+        await shot.cleanup?.(page).catch(() => undefined);
+        await context.setOffline(false);
+        await page.close();
+        const took = Math.round(performance.now() - began);
+        if (took > 6000)
+          console.log(`  slow: ${name} at ${batch.width}, ${(took / 1000).toFixed(1)} s${last ? ", second go" : ""}`);
+      }
+    };
+    // Two at a time: much of a visit is waiting. One that fails, perhaps because the other changed the notebook under
+    // it, has another go alone.
+    const queue = [...batch.names];
+    const again: string[] = [];
+    const work = async () => {
+      for (let name = queue.shift(); name; name = queue.shift()) if (!(await visit(name, false))) again.push(name);
+    };
+    await Promise.all([work(), work()]);
+    for (const name of again) await visit(name, true);
+    process.send?.({ findings: [...findings.values()], failures } satisfies Answer);
+  });
+  process.send?.("ready");
+}
+
+async function newContext(browser: Browser, url: string, width: number, signedOut: boolean) {
+  const phone = width < 768;
+  const context = await browser.newContext({
+    viewport: { width, height: phone ? 844 : 900 },
+    isMobile: phone,
+    hasTouch: phone,
+    ...SEED_LOCALE,
+    baseURL: url,
+    reducedMotion: "reduce",
+    colorScheme: "light",
+    serviceWorkers: "block",
+  });
+  await context.clock.setFixedTime(SEED_NOW);
+  if (signedOut) return context;
+  const headers = { Origin: url };
+  const [user] = SEED_USERS;
+  const response = await context.request.post("/api/session", {
+    data: { username: user.username, password: user.password },
+    headers,
+  });
+  if (!response.ok()) throw new Error(`Signing in failed: ${response.status()}`);
+  await context.request.put("/api/push/offer", { data: { dismissed: true }, headers });
+  return context;
+}
+
+/** The kinds of element whose rules this lane has already tried, at each width. */
+const tried: Record<"phone" | "desktop", string[]> = { phone: [], desktop: [] };
+
+/** Opens a page and waits for 150 ms without a request on its way (`networkidle` waits for 500). */
+async function quietly(page: Page, path: string) {
+  let open = 0;
+  let last = performance.now();
+  const count = (by: number) => () => {
+    open += by;
+    last = performance.now();
+  };
+  page.on("request", count(1));
+  page.on("requestfinished", count(-1));
+  page.on("requestfailed", count(-1));
+  await page.goto(path);
+  const until = performance.now() + 5000;
+  while ((open > 0 || performance.now() - last < 150) && performance.now() < until) await page.waitForTimeout(25);
+}
+
+async function measure(page: Page, shot: Shot, width: number, patient: boolean): Promise<Finding[]> {
+  if (patient) await page.goto(shot.path, { waitUntil: "networkidle" });
+  else await quietly(page, shot.path);
+  await page.locator("h1").first().waitFor();
+  await page.evaluate(() => new Promise((next) => requestAnimationFrame(() => requestAnimationFrame(next))));
+  await shot.prepare?.(page);
+  await shot.beforeShot?.(page);
+  await page.waitForTimeout(250);
+  // A colour on its way from one theme to the other is in neither.
+  await page.addStyleTag({ content: "*, *::before, *::after { transition: none !important; }" });
+  const found: Finding[] = [];
+  for (const theme of ["light", "dark"]) {
+    await page.evaluate(async (value) => {
+      document.documentElement.dataset.theme = value;
+      await new Promise((next) => requestAnimationFrame(() => requestAnimationFrame(next)));
+      for (const animation of document.getAnimations())
+        if (Number.isFinite(Number(animation.effect?.getComputedTiming().endTime))) animation.finish();
+    }, theme);
+    const where = [`${shot.name}-${width}${theme === "dark" ? "-dark" : ""}`];
+    for (const stray of await page.evaluate(strays, { phone: width < 768 })) found.push({ ...stray, count: 1, where });
+  }
+  const key = width < 768 ? "phone" : "desktop";
+  const lost = await page.evaluate(lostRules, tried[key]);
+  tried[key] = lost.seen;
+  for (const stray of lost.found) found.push({ ...stray, count: 1, where: [`${shot.name}-${width}`] });
+  return found;
+}
