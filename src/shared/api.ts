@@ -76,6 +76,8 @@ export interface Photo {
    * browser resizes it and uploads the real variants (`lib/photo-resize.ts`).
    */
   needsResize: boolean;
+  /** The printer's own camera frame, not a picture a person took. */
+  fromPrinter?: boolean;
   createdBy: string;
   createdAt: number;
 }

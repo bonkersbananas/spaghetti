@@ -505,6 +505,13 @@
       "when": 1798367761227,
       "tag": "0071_wrapped",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "6",
+      "when": 1798374172804,
+      "tag": "0072_photos-from-printer",
+      "breakpoints": true
     }
   ]
 }

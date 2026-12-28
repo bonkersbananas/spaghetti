@@ -22979,6 +22979,10 @@
           "needsResize": {
             "type": "boolean"
           },
+          "fromPrinter": {
+            "description": "A frame from the printer's own camera, sent by the printer bridge.",
+            "type": "boolean"
+          },
           "createdBy": {
             "type": "string",
             "description": "A UUID."

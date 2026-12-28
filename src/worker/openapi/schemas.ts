@@ -60,6 +60,7 @@ export const Photo = z
     takenAt: epoch.nullable(),
     attemptId: id.nullable(),
     needsResize: z.boolean(),
+    fromPrinter: z.boolean().optional().describe("A frame from the printer's own camera, sent by the printer bridge."),
     createdBy: id,
     createdAt: epoch,
   })

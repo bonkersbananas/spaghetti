@@ -1485,6 +1485,7 @@ export const itemRoutes = new Hono<AppEnv>()
           contentType,
           takenAt: takenAt ? new Date(takenAt) : null,
           needsResize: unresized,
+          fromPrinter: !!c.var.via && (await printerAgents(c.var.db)).has(c.var.via),
           attemptId,
           createdBy: c.var.user.id,
           createdAt: now,
