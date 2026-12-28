@@ -132,6 +132,38 @@ test("a row opens with Enter or Space, and J then Enter opens a row before its s
   await expect(page.getByRole("dialog", { name: "Attempt 2" })).toBeVisible();
 });
 
+test("a row opened while the page is still drawing keeps the focus, whichever update it lands after", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "Keys are for the desktop");
+  test.setTimeout(60_000);
+  const { id, attemptIds } = await fourAttempts(page);
+  // Presses the row in the very moment the page has drawn an update: before that update's effects have run, where no
+  // key sent from outside can be sure to land. `at` says after which change of the page since the row came.
+  await page.addInitScript((attemptId) => {
+    const at = Number(new URLSearchParams(location.search).get("at"));
+    if (!at) return;
+    let changes = 0;
+    new MutationObserver((_, observer) => {
+      const button = document.querySelector<HTMLButtonElement>(
+        `[data-attempt-id="${attemptId}"][data-attempt-row] button[aria-expanded]`,
+      );
+      if (!button || ++changes < at) return;
+      observer.disconnect();
+      button.focus();
+      document.documentElement.dataset.pressed = String(at);
+      button.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    }).observe(document, { childList: true, subtree: true, attributes: true, characterData: true });
+  }, attemptIds[0]);
+  for (let at = 1; at <= 8; at++) {
+    await page.evaluate(() => sessionStorage.clear());
+    await page.goto(`/builds/${id}?at=${at}`);
+    await expect(page.locator("html"), `change ${at}`).toHaveAttribute("data-pressed", String(at));
+    await expect(page.getByRole("button", { name: "Attempt 1: failed. Open" }), `change ${at}`).toBeFocused();
+  }
+});
+
 test("a row's picture and the open card's photos open large; the card shows small what the page leads with @phone", async ({
   page,
   isMobile,

@@ -75,8 +75,8 @@ export function IdeaTitleChips({ item, forWhom, setForWhom, readOnly }: IdeaTitl
   const offers = locked || item.archivedAt ? [] : suggestTags(offered, [...ideas, ...builds]);
   // What comes while the page is being read (offers from the notebook's tags on a first visit, Claude's look at a photo)
   // goes after what is there for this visit: "+ Tag" never slides from under a finger, and no line opens above the note.
-  // Taken there, an offer is the tag where it stood.
-  const [drawn] = useState(() => new Set([...tags.map(tagKey), ...offers.map(({ key }) => key)]));
+  // Taken there, an offer is the tag where it stood. A tag typed here isn't late: it joins the tags' line at once.
+  const [drawn, setDrawn] = useState(() => new Set([...tags.map(tagKey), ...offers.map(({ key }) => key)]));
   const tagChip = (tag: string) => (
     <li key={tag} className="flex">
       <TagChip onRemove={locked ? undefined : () => removeTag(queryClient, item, tag)}>{tag}</TagChip>
@@ -183,14 +183,22 @@ export function IdeaTitleChips({ item, forWhom, setForWhom, readOnly }: IdeaTitl
           {late}
         </div>
       )}
-      {tagging && <TagLine item={item} onClose={() => setTagging(false)} />}
+      {tagging && (
+        <TagLine
+          item={item}
+          onAdd={(tag) => {
+            setDrawn((keys) => new Set(keys).add(tagKey(tag)));
+            addTag(queryClient, item, tag);
+          }}
+          onClose={() => setTagging(false)}
+        />
+      )}
     </>
   );
 }
 
 /** The open `TagField`, offering the tags the ideas and builds use. */
-function TagLine({ item, onClose }: { item: ItemView; onClose: () => void }) {
-  const queryClient = useQueryClient();
+function TagLine({ item, onAdd, onClose }: { item: ItemView; onAdd: (tag: string) => void; onClose: () => void }) {
   const { items: ideas } = useIdeas();
   const { items: builds } = useBuilds();
   const field = tagField.use();
@@ -201,7 +209,7 @@ function TagLine({ item, onClose }: { item: ItemView; onClose: () => void }) {
       className="mt-2"
       uses={tagUses([...ideas, ...builds])}
       own={item.tags ?? []}
-      onAdd={(tag) => addTag(queryClient, item, tag)}
+      onAdd={onAdd}
       onClose={onClose}
     />
   );

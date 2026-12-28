@@ -57,7 +57,7 @@ export function InThePrinter({ setup, slots, spools }: InThePrinterProps) {
         title="In the printer"
         size="overline"
         aside={
-          <Link to="/pantry" className="focus-ring rounded-sm">
+          <Link to="/pantry" className="focus-ring flex rounded-sm">
             <Button variant="quiet" size="sm" tabIndex={-1} className="-my-2 -mr-3">
               Pantry
             </Button>

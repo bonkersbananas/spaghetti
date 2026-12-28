@@ -8101,6 +8101,20 @@ export const shots: Shot[] = [
     },
     cleanup: removeEmptyBuild,
   },
+  {
+    // Its foot: who started it, a step under the empty pot, then the conversation.
+    name: "build-no-attempts-foot",
+    path: "/builds",
+    prepare: async (page) => {
+      await emptyBuild(page);
+      await page.getByText("The water's still heating").waitFor();
+    },
+    beforeShot: async (page) => {
+      const line = page.getByText(/You started just now/).last();
+      await line.evaluate((element) => element.scrollIntoView({ block: "center", behavior: "instant" }));
+    },
+    cleanup: removeEmptyBuild,
+  },
   // A shelved build: its chip, then when and after how many attempts; no For offer.
   { name: "build-shelved", path: `/builds/${SEED_IDS.planter}` },
   // A build that began as an idea and has no attempt yet: the question says nothing goes with it (build-topbar-asking
