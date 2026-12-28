@@ -7910,9 +7910,7 @@ export const shots: Shot[] = [
       await sheet.getByRole("textbox", { name: "Note" }).fill("Corner lifted at layer 30, then it was all noodles.");
       await sheet.getByRole("textbox", { name: "Note" }).blur();
     },
-    cleanup: async (page) => {
-      await page.keyboard.press("Escape");
-    },
+    cleanup: dropAttemptDraft,
   },
   {
     // The log-attempt sheet scrolled a little: the header is solid with a hairline under it.
@@ -8513,9 +8511,7 @@ export const shots: Shot[] = [
       await sheet.getByLabel("Bed", { exact: true }).evaluate((element) => element.scrollIntoView({ block: "center" }));
       await page.waitForTimeout(300);
     },
-    cleanup: async (page) => {
-      await page.keyboard.press("Escape");
-    },
+    cleanup: dropAttemptDraft,
   },
   {
     // After an outcome is picked the footer's one button says "Log attempt", and the line above it is no longer "Starting now".
@@ -8531,9 +8527,7 @@ export const shots: Shot[] = [
         .evaluate((element) => element.scrollIntoView({ block: "end" }));
       await page.waitForTimeout(300);
     },
-    cleanup: async (page) => {
-      await page.keyboard.press("Escape");
-    },
+    cleanup: dropAttemptDraft,
   },
   {
     // Settings open on a filament from the pantry: one ✕ (remove) and its Change; "Type it in instead" is behind Change.
