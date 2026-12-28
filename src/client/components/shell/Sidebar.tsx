@@ -63,7 +63,7 @@ function NavItems({ items }: { items: Section[] }) {
           <span className="flex-1">{label}</span>
           {/* After the name, so the link is "Today, something new". */}
           {to === "/today" && unread && !isActive && <span className="sr-only">, something new</span>}
-          <Kbd keys={shortcutCaps(shortcut)} />
+          <Kbd keys={shortcutCaps(shortcut)} tone="quiet" />
         </>
       )}
     </Link>

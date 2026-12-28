@@ -3,8 +3,11 @@ import { cn } from "@/lib/cn";
 interface KbdProps {
   /** One or more keys, shown as separate caps: ["G", "I"]. */
   keys: string[];
-  /** "onAccent" for use on a tomato button. */
-  tone?: "default" | "onAccent";
+  /**
+   * "onAccent" for use on a tomato button. "quiet" for a column of them (the sidebar's sections): plain letters, whose
+   * cap comes as the `group` they sit in is hovered or has the keyboard's focus. The letter's box is the cap's all along.
+   */
+  tone?: "default" | "onAccent" | "quiet";
   className?: string;
   /** Show on phones too (the styleguide's lists); elsewhere keys are for desktop only. */
   always?: boolean;
@@ -31,9 +34,13 @@ export function Kbd({ keys, tone = "default", className, always }: KbdProps) {
           )}
           <kbd
             className={cn(
-              "text-caption inline-flex h-5 min-w-5 items-center justify-center rounded-xs px-1 font-sans font-semibold",
+              "text-caption inline-flex h-5 min-w-5 items-center justify-center rounded-xs px-1 font-sans",
               // The cap on tomato is a shade deeper, not lighter: cream on a lighter tomato falls under 4.5:1.
-              tone === "onAccent" ? "bg-tomato-pressed/50 text-on-accent" : "bg-ink/6 text-ink-soft",
+              tone === "onAccent"
+                ? "bg-tomato-pressed/50 text-on-accent font-semibold"
+                : tone === "quiet"
+                  ? "text-ink-soft group-hover:bg-ink/6 group-focus-visible:bg-ink/6 duration-fast font-normal transition-colors"
+                  : "bg-ink/6 text-ink-soft font-semibold",
             )}
           >
             {key}
