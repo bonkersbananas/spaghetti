@@ -56,7 +56,7 @@ export function SpoolRow({
         </span>
         <span className="w-20 shrink-0">
           {spool.slot && (
-            <Chip tone="semolina" className="tabular">
+            <Chip tone="semolina" className="on-just-added tabular">
               {spool.slot === "Ext" ? "Ext" : spool.slot}
             </Chip>
           )}

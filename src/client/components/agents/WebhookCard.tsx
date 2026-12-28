@@ -203,7 +203,7 @@ export function WebhookCard({
           aria-expanded={open}
           aria-controls={listId}
           onClick={() => onOpenChange(!open)}
-          className="pressable focus-ring text-small text-ink-soft -mx-1 flex min-h-9 items-center gap-2 rounded-md px-1 text-left font-semibold"
+          className="pressable focus-ring touch-target text-small text-ink-soft relative -mx-1 flex min-h-9 items-center gap-2 rounded-md px-1 text-left font-semibold"
         >
           Recent deliveries
           <ExpandIcon size={16} className={cn("transition-transform", open && "rotate-180")} aria-hidden />

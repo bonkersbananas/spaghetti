@@ -108,8 +108,8 @@ export function PantrySection() {
             ))}
           </div>
           <Label>
-            Dual colour and tri-colour: a co-extruded silk is drawn as even slices of the wound filament, a hard split
-            on a slant (never a rainbow); stored as its colours, with no single colour to match
+            Dual color and tri-color: a co-extruded silk is drawn as even slices of the wound filament, a hard split on
+            a slant (never a rainbow); stored as its colors, with no single colour to match
           </Label>
           <div className="flex flex-wrap items-end gap-4">
             <SpoolDisc colors={PURPLE_BLACK} size="sm" />
@@ -123,9 +123,9 @@ export function PantrySection() {
             <SpoolDisc colors={PURPLE_BLACK} size="lg" />
             <SpoolDisc colors={WHITE_GOLD} size="lg" />
           </div>
-          <Label>Picking a colour: one, or two or three in order, the common colours one tap each</Label>
+          <Label>Picking a color: one, or two or three in order, the common colors one tap each</Label>
           <SpoolColourField value={colourValue} onChange={setColourValue} />
-          <Label>Named as the label reads, with how many colours</Label>
+          <Label>Named as the label reads, with how many colors</Label>
           <ul className="text-small flex flex-col gap-1">
             {LABELS.map((spool) => (
               <li key={spoolLabel(spool)} className="flex items-center gap-2.5">

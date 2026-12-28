@@ -53,7 +53,7 @@ test("a project's filaments are each matched to a spool, can be changed, and the
   const files = page.getByRole("region", { name: /^Files/ });
   await files.getByRole("button", { name: "Slice with…" }).click();
   const settings = page.getByRole("dialog", { name: "How to slice it" });
-  const summary = settings.getByRole("button", { name: /^Colours/ });
+  const summary = settings.getByRole("button", { name: /^Colors/ });
   await expect(summary).toContainText("4 filaments on 4 spools");
   await summary.click();
   const first = settings.getByRole("button", { name: /Filament 1/ });

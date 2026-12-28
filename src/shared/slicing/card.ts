@@ -8,7 +8,7 @@ import { readSize, sizeWords } from "./size.ts";
 import type { FileSlice } from "./types.ts";
 
 /** "10.6 g", "1,204 g". */
-export const gramsWords = (value: number) => `${value.toLocaleString("en", { maximumFractionDigits: 1 })} g`;
+export const gramsWords = (value: number) => `${value.toLocaleString("en", { maximumFractionDigits: 1 })}\u00A0g`;
 
 /** "About 36 min · 10.6 g": what a sliced model's card leads with. */
 export function sliceLead(

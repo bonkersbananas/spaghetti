@@ -298,13 +298,7 @@ export function SlicingChoices({
     );
   const resetGroup = model && onReset && (
     <div className="-mt-3">
-      <Button
-        variant="quiet"
-        size="sm"
-        icon={UndoIcon}
-        onClick={onReset}
-        className="-ml-3 h-auto max-w-full py-2 text-left whitespace-normal"
-      >
+      <Button variant="quiet" size="sm" icon={UndoIcon} onClick={onReset} wrap className="-ml-3">
         Back to the usual settings
       </Button>
     </div>
@@ -480,12 +474,12 @@ function LayItDown({
     return {
       value: option.down ? `face-${index}` : "designed",
       label: lyingLabel(option, side, sides),
-      detail: `${Math.round(option.height)} mm tall`,
+      detail: `${Math.round(option.height)}\u00A0mm tall`,
       effect: !option.down
         ? "the way the file lies"
         : option.spots
           ? "touches the plate in a few spots: a brim helps"
-          : `laid on a ${Math.round(option.area / 100)} cm² face`,
+          : `laid on a ${Math.round(option.area / 100)}\u00A0cm² face`,
       picture: <PlatePicture src={option.src} />,
     };
   });
@@ -526,12 +520,13 @@ function NozzleNote({ nozzle, main, workspace }: { nozzle: number; main: number;
         <p className="text-small text-ink-soft text-pretty">
           {workspace ? (
             <>
-              <span className="text-ink font-semibold">New models slice for the main nozzle ({main} mm)</span> · a model
-              can try another size under More.
+              <span className="text-ink font-semibold">New models slice for the main nozzle ({main}&nbsp;mm)</span> · a
+              model can try another size under More.
             </>
           ) : (
             <>
-              <span className="text-ink font-semibold">For a {nozzle} mm nozzle</span> · the main nozzle has the {main}
+              <span className="text-ink font-semibold">For a {nozzle}&nbsp;mm nozzle</span> · the main nozzle has the{" "}
+              {main}
               {"\u00A0"}mm. Fit the {nozzle}
               {"\u00A0"}mm first.
             </>
@@ -556,7 +551,7 @@ function FilamentChoice({
   wrapped: boolean;
 }) {
   const [index, setIndex] = useState(0);
-  // "Any colour…" open: the palette for a stand-in that isn't in the Pantry.
+  // "Any color…" open: the palette for a stand-in that isn't in the Pantry.
   const [anyColour, setAnyColour] = useState(false);
   // The colour last picked from the palette: its tile reads as that colour, and a tap on it opens the palette again.
   const [paletteHex, setPaletteHex] = useState<string | null>(null);
@@ -617,13 +612,13 @@ function FilamentChoice({
     custom && filament
       ? {
           value: "any",
-          label: filament.colorName ?? "Your colour",
+          label: filament.colorName ?? "Your color",
           detail: "Not in the Pantry",
           glyph: <SpoolDisc color={filament.colorHex} size="md" empty />,
         }
       : {
           value: "any",
-          label: "Any colour…",
+          label: "Any color…",
           detail: "Not in the Pantry",
           glyph: <PaletteIcon size={24} aria-hidden />,
         };
@@ -739,7 +734,7 @@ function MoreSettings({
     `${settings.walls} walls`,
     `${settings.infill}% ${patternWords(settings.pattern)}`,
     model ? plateName(settings.plate) : "",
-    nozzleSize ? `${settings.nozzle} mm nozzle` : "",
+    nozzleSize ? `${settings.nozzle}\u00A0mm nozzle` : "",
     model && settings.scale !== 100 ? `${settings.scale}%` : "",
     settings.slicer !== DEFAULT_SLICER ? slicerWords(settings.slicer) : "",
   ].filter(Boolean);
@@ -763,7 +758,7 @@ function MoreSettings({
               labelHidden
               options={SLICING_NOZZLES.map((nozzle) => ({
                 value: String(nozzle),
-                label: `${nozzle} mm`,
+                label: `${nozzle}\u00A0mm`,
                 ...(nozzle === mainNozzle
                   ? { mark: "solid" as const, markWords: "main nozzle" }
                   : nozzle === nozzles?.auxiliary.diameter
@@ -776,7 +771,7 @@ function MoreSettings({
             {mainNozzle !== undefined && (
               <>
                 <Effect
-                  name={`${settings.nozzle} mm`}
+                  name={`${settings.nozzle}\u00A0mm`}
                   effect={
                     settings.nozzle === mainNozzle
                       ? "on the main nozzle"
@@ -1006,7 +1001,7 @@ const plateFigureWords = (figure: PlateFigure) =>
     ? "can't be sliced"
     : [
         figure.minutes !== undefined ? formatDuration(figure.minutes) : "",
-        figure.grams !== undefined ? `${Math.round(figure.grams * 10) / 10} g` : "",
+        figure.grams !== undefined ? `${Math.round(figure.grams * 10) / 10}\u00A0g` : "",
       ]
         .filter(Boolean)
         .join(" · ");
@@ -1213,7 +1208,7 @@ export function WorkspaceSlicing({
       />
       {own && (
         <div className="-mt-3">
-          <Button variant="quiet" size="sm" icon={UndoIcon} onClick={reset} className="-ml-3">
+          <Button variant="quiet" size="sm" icon={UndoIcon} onClick={reset} wrap className="-ml-3">
             Back to the usual settings
           </Button>
         </div>

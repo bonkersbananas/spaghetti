@@ -23,6 +23,7 @@
     "doctor": "node scripts/doctor.ts",
     "screenshots": "node scripts/screenshots.ts",
     "screenshots:compare": "node scripts/screenshots-compare.ts",
+    "design:measure": "node scripts/design-measure.ts",
     "landing:shots": "node scripts/landing-shots.ts",
     "perf": "node scripts/perf.ts",
     "tap-table": "node scripts/tap-table.ts",

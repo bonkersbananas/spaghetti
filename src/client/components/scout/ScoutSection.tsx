@@ -54,7 +54,7 @@ function Cards({ picks: current, round }: { picks: ScoutPick[]; round: "today" |
                   <Link
                     to="/ideas/$ideaId"
                     params={{ ideaId: pick.itemId }}
-                    className="focus-ring decoration-ink/30 rounded-xs underline underline-offset-2"
+                    className="focus-ring touch-target decoration-ink/30 relative rounded-xs underline underline-offset-2"
                   >
                     Kept as an idea
                   </Link>

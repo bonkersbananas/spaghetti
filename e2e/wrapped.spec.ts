@@ -145,6 +145,34 @@ test.describe("on a phone @phone", () => {
     await expect(slide(page, 3).getByText(story.hours.headline)).toBeVisible();
   });
 
+  test("sets a long name smaller, so that it stays under its picture", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await tell(page);
+    // Three lines at full size, and a word wider than the page.
+    const long = ["Roller spool holder with ball bearings and guide rails", "Hörlursställningsförlängningen"];
+    const top = story.top.map((print, i) => ({ ...print, title: long[i] ?? print.title }));
+    await page.route("**/api/wrapped/2026", (route) => route.fulfill({ json: { ...story, top } }));
+    await signIn(page);
+    await page.goto("/wrapped");
+    for (let number = 1; number < 5; number++) {
+      await expect(slide(page, number)).toBeVisible();
+      await page.keyboard.press("ArrowRight");
+    }
+    await expect(slide(page, 5)).toBeVisible();
+    const over = () =>
+      slide(page, 5)
+        .locator(".wr-name")
+        .evaluateAll((names: HTMLElement[]) =>
+          names
+            .filter((name) => {
+              const words = name.firstElementChild as HTMLElement | null;
+              return !words || words.offsetHeight > name.clientHeight || words.offsetWidth > name.clientWidth;
+            })
+            .map((name) => name.textContent),
+        );
+    await expect.poll(over).toEqual([]);
+  });
+
   test("offers nothing it can't open", async ({ page }) => {
     await tell(page);
     await signIn(page);

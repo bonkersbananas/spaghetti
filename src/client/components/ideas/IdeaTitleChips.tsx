@@ -12,7 +12,7 @@ import { TagOffer } from "@/components/ui/TagOffer";
 import { TagButton, TagChip } from "@/components/ui/Tags";
 import { loadTagField, tagField } from "@/components/ui/tag-field-load";
 import { useForLine, useOtherPerson } from "@/lib/for-whom";
-import { addTag, dismissTag, removeTag } from "@/lib/item-tags";
+import { addTag, dismissTag, removeTag, useWithPutAway } from "@/lib/item-tags";
 import { type ItemView, useBuilds, useIdeas } from "@/lib/items";
 import { sessionQuery } from "@/lib/queries";
 import { useKeepEditing } from "@/lib/read-only";
@@ -51,6 +51,7 @@ export function IdeaTitleChips({ item, forWhom, setForWhom, readOnly }: IdeaTitl
   const isDesktop = useIsDesktop();
   // Suggested tags (decision 0101): dashed offers after the tags, on the tags' line only, so taking one turns it into
   // the tag where it stood and nothing else on the page moves.
+  const offered = useWithPutAway(item);
   const { items: ideas } = useIdeas();
   const { items: builds } = useBuilds();
   const addButton = () =>
@@ -71,7 +72,7 @@ export function IdeaTitleChips({ item, forWhom, setForWhom, readOnly }: IdeaTitl
   const keep = useKeepEditing(readOnly);
   const locked = readOnly || item.pending;
   const fieldLocked = keep.readOnly || item.pending;
-  const offers = locked || item.archivedAt ? [] : suggestTags(item, [...ideas, ...builds]);
+  const offers = locked || item.archivedAt ? [] : suggestTags(offered, [...ideas, ...builds]);
   const tagsLine = tags.length > 0 || offers.length > 0;
 
   return (

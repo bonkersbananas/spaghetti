@@ -16,6 +16,7 @@ import { AddPhotoTile, PhotoThumb, useFilePicker } from "@/components/ui/PhotoTi
 import { Sheet } from "@/components/ui/Sheet";
 import { SpoolColourField, withColourCount } from "@/components/ui/SpoolColourField";
 import { SpoolDisc } from "@/components/ui/SpoolDisc";
+import { centreInRow } from "@/lib/centre-in-row";
 import { cn } from "@/lib/cn";
 import { useKeptDraft } from "@/lib/kept-draft";
 import { labelReadsEnabled, useLabelReadsEnabled } from "@/lib/label-read";
@@ -176,6 +177,12 @@ export function AddSpoolSheet({
   // The lit product always shows, first.
   const lit = products.find((product) => product.id === litProduct?.id);
   const shown = allProducts ? products : [...(lit ? [lit] : []), ...products.filter((p) => p !== lit)].slice(0, FEW);
+  // The row may be scrolled along when a chip further on is tapped, and the lit one then leads it: the row follows.
+  const productsRef = useRef<HTMLFieldSetElement>(null);
+  const litId = lit?.id;
+  useEffect(() => {
+    if (litId) centreInRow(productsRef.current?.querySelector<HTMLElement>('[aria-pressed="true"]'));
+  }, [litId]);
   // A known product fills in what its label says; the colours stay as picked, spread over as many as it has.
   const pickProduct = (id: string) => {
     const product = PRODUCTS.find((entry) => entry.id === id);
@@ -354,7 +361,7 @@ export function AddSpoolSheet({
         </fieldset>
 
         {products.length > 0 && (
-          <fieldset className="flex flex-col">
+          <fieldset ref={productsRef} className="flex flex-col">
             <legend className="text-small text-ink-soft mb-2 px-0.5 font-semibold">Start from a product</legend>
             <ChipRow label="Products" wrap={allProducts}>
               {shown.map((product) => (

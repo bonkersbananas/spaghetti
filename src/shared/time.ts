@@ -22,11 +22,11 @@ export function needsYear(time: number, now = Date.now()): boolean {
 export function relativeTime(time: number, now = Date.now()): string {
   const diff = Math.max(0, now - time);
   if (diff < MINUTE) return "Just now";
-  if (diff < HOUR) return `${Math.floor(diff / MINUTE)} min ago`;
+  if (diff < HOUR) return `${Math.floor(diff / MINUTE)}\u00A0min ago`;
   const date = new Date(time);
   const today = new Date(now);
   const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
-  if (time >= startOfToday) return `${Math.floor(diff / HOUR)} h ago`;
+  if (time >= startOfToday) return `${Math.floor(diff / HOUR)}\u00A0h ago`;
   const days = Math.ceil((startOfToday - time) / DAY);
   if (days <= 1) return "Yesterday";
   if (days < 7) return `${days} days ago`;
@@ -64,8 +64,8 @@ export function fullTime(time: number): string {
 export function formatDuration(minutes: number): string {
   const hours = Math.floor(minutes / 60);
   const rest = Math.round(minutes % 60);
-  if (!hours) return `${rest} min`;
-  return rest ? `${hours} h ${rest} min` : `${hours} h`;
+  if (!hours) return `${rest}\u00A0min`;
+  return rest ? `${hours}\u00A0h ${rest}\u00A0min` : `${hours}\u00A0h`;
 }
 
 /**
@@ -74,13 +74,13 @@ export function formatDuration(minutes: number): string {
  */
 export function formatDurationShort(minutes: number): string {
   const hours = Math.floor(minutes / 60);
-  return hours ? `${hours} h ${Math.round(minutes % 60)}` : `${Math.max(1, Math.round(minutes))} min`;
+  return hours ? `${hours}\u00A0h ${Math.round(minutes % 60)}` : `${Math.max(1, Math.round(minutes))}\u00A0min`;
 }
 
 /** How long ago something was, in whole days, for a spool's "dried 12 d ago": "today", "1 d ago", "12 d ago". */
 export function daysAgo(time: number, now = Date.now()): string {
   const days = Math.floor(Math.max(0, now - time) / DAY);
-  return days === 0 ? "today" : `${days} d ago`;
+  return days === 0 ? "today" : `${days}\u00A0d ago`;
 }
 
 /**

@@ -7,7 +7,7 @@ import { MetaList } from "./MetaList";
 /** "checked today", "checked 3 d ago": prices are always found at a time, never a promise. */
 export function checkedWords(checkedAt: number, now = Date.now()): string {
   const days = Math.floor(Math.max(0, now - checkedAt) / 86_400_000);
-  return days === 0 ? "checked today" : days === 1 ? "checked yesterday" : `checked ${days} d ago`;
+  return days === 0 ? "checked today" : days === 1 ? "checked yesterday" : `checked ${days}\u00A0d ago`;
 }
 
 interface PriceLineProps {

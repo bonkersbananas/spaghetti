@@ -28,11 +28,11 @@ const rounded = (mm: number) => Math.round(mm * 100) / 100;
 export const mmWords = (mm: number) => String(rounded(mm));
 
 /** "29.96 × 11.5 × 11.35 mm". */
-export const sizeWords = (size: Size) => `${size.map(mmWords).join(" × ")} mm`;
+export const sizeWords = (size: Size) => `${size.map(mmWords).join(" × ")}\u00A0mm`;
 
 /** "Width 29.96 mm, depth 11.5 mm, height 11.35 mm", for screen readers. */
 export const sizeSpoken = (size: Size) =>
-  `Width ${mmWords(size[0])} mm, depth ${mmWords(size[1])} mm, height ${mmWords(size[2])} mm`;
+  `Width ${mmWords(size[0])}\u00A0mm, depth ${mmWords(size[1])}\u00A0mm, height ${mmWords(size[2])}\u00A0mm`;
 
 /** Only a size that is three finite, non-negative numbers. */
 export function readSize(value: unknown): Size | undefined {

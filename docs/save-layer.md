@@ -36,11 +36,12 @@ From the server outwards.
 ### 4. Kept sends (comments, shopping lines, weighings, a new build for a moved print)
 
 - `client/lib/kept-ids.ts` keeps each send **by the id it goes under**, with its words, in `localStorage` (`spaghetti:kept-ids`) from the moment it starts until an answer settles it (`keptId`, `sentId`). The server takes a known id for the row it already has, so a send made again is never a second row. The thread's or list's next answer says which ids landed (`forgetLanded`) and sends the others again (`unsettled`, `claim`). Rules are in decision 0083; the short version:
+  - The same words again go under the kept id only while the kept thing is still the same on the screen: pass `keptId` a `stillSame` that says so (a line ticked off or renamed, a comment edited, is something else, and its id would swallow the new words). This device can't see what others changed: `takeId` says whether the id is a kept one, and then the server's answer must be checked against what was asked for, and sent as a new one if it is something else.
   - Settled by an answer: forgotten. By no answer with the page there: the words go back into their box (`keepBack`, marked `back`), and are never sent by the device itself. By the page going: the next answer of its thread or list decides.
   - Only the author's: a kept send is reused, sent again or put back only for the person who wrote it (`by`).
   - Expiry: a send whose words are in the box, or without words, goes after 24 hours. A send holding the only copy of its words, or a delete still to make, never expires on age.
 - `client/lib/box.ts` (`boxes(...)`): the words typed into a message box or the shopping add field, kept on the device and shared across fields and tabs by `storage` events. `free(name)` is true only when the box is empty **and not focused**: words go back there only then, else they wait in the kept send. Focus is a **count** (`focus(name, on)`), not a flag, because a removed field's cleanup runs after the new field's layout effect.
-- Used in `client/lib/comments.ts` and `client/lib/shopping.ts`. Comment edits that wait are kept apart (`unsent` name `comment-edits`): in a thread's replay, a cached comment equal to the kept text does **not** mean it was sent.
+- Used in `client/lib/comments.ts` and `client/lib/shopping.ts`, and by a build's "New part" field (`client/lib/part-field.ts`): its name goes back by the same rule and the same name goes under the same id, but a part is never sent again by the device. Comment edits that wait are kept apart (`unsent` name `comment-edits`): in a thread's replay, a cached comment equal to the kept text does **not** mean it was sent.
 
 ### 5. The outbox (captures, attempts, finishes, photos, slicer files)
 
@@ -61,6 +62,7 @@ From the server outwards.
 
 - `client/lib/connection.ts`: whether the server can be reached. `navigator.onLine` is not enough, so `api()` reports every answer (`reportReachable`) and every request that got none (`reportUnreachable`), except when the page is leaving (cancelled requests on `pagehide` say nothing about the connection) or the caller cancelled. While offline a probe asks `/api/health` at 1, 3, then every 8 s; a spell offline after a short spell online (`isFlapping`) does not restart the probing from 1 s.
 - `client/lib/read-only.ts`: offline, saved data is read-only (`useReadOnly`, `canEdit`), because a change would be made on a copy that may be out of date. Things still in the outbox (`pending`) stay editable. After any lost answer the app is read-only until `/api/health` answers (a few seconds, `e2e/probe-after-lost-answer.spec.ts`).
+- An answer about an idea or build that was read before a tap made here can undo that tap on the screen until the next read. That is accepted ([0109](decisions/0109-a-tap-an-older-answer-undoes-is-put-right-by-the-next-read.md)): add nothing that holds, repeats, calls off or merges those reads. The guards already in `client/lib/items.ts` (words, what `saveAttemptChanges` saves, deleted and archived ideas, files on their way) and in `changeSlicing` stay.
 
 ### 8. Moves and merges (a late write must find where its target went)
 

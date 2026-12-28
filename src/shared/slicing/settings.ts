@@ -429,7 +429,7 @@ export function slicingProblems(value: unknown): string[] {
   if (value.colours !== undefined) {
     const given = value.colours;
     if (!Array.isArray(given) || given.length > MAX_CHOICES || colourChoices(given).length !== given.length) {
-      problems.push("colours lists up to 16 choices, each a colour like #f2754e and the filament that prints it.");
+      problems.push("colours lists up to 16 choices, each a color like #f2754e and the filament that prints it.");
     }
   }
   if (value.modelPlate !== undefined && !plateNumber(value.modelPlate)) {
@@ -534,7 +534,7 @@ export function changedSlicing(before: SlicingSettings, after: SlicingSettings):
  */
 export function qualityWords(layerHeight: number, nozzle: number = DEFAULT_SLICING.nozzle): string {
   const quality = qualityOf(layerHeight, nozzle);
-  if (!quality) return `${Number(layerHeight.toFixed(2))} mm layers`;
+  if (!quality) return `${Number(layerHeight.toFixed(2))}\u00A0mm layers`;
   return quality.id === "standard" ? "Standard quality" : quality.label;
 }
 
@@ -557,13 +557,13 @@ export function copiesWords(settings: Pick<SlicingSettings, "copies">, made?: nu
 }
 
 /** "0.12 mm": a layer height as slicers write it, beside its name. */
-export const layerMillimetres = (layerHeight: number) => `${layerHeight.toFixed(2)} mm`;
+export const layerMillimetres = (layerHeight: number) => `${layerHeight.toFixed(2)}\u00A0mm`;
 
 /**
  * "0.2 mm nozzle" for a slice made for any nozzle but the 0.4 mm, which most are made for and goes without saying.
  */
 export const nozzleWords = (settings: Pick<SlicingSettings, "nozzle">) =>
-  settings.nozzle === DEFAULT_SLICING.nozzle ? "" : `${settings.nozzle} mm nozzle`;
+  settings.nozzle === DEFAULT_SLICING.nozzle ? "" : `${settings.nozzle}\u00A0mm nozzle`;
 
 /** "PLA Basic orange", "PETG black", "PLA": a filament the way people say it, for one quiet line. */
 export function filamentWords(filament: SlicingFilament): string {
@@ -628,7 +628,8 @@ export function slicingSummary(settings: SlicingSettings): string[] {
     // Which plate of a project, first: it is what the rest is about.
     settings.modelPlate ? `Plate ${settings.modelPlate}` : "",
     copiesWords(settings),
-    qualityOf(settings.layerHeight, settings.nozzle)?.label ?? `${Number(settings.layerHeight.toFixed(2))} mm layers`,
+    qualityOf(settings.layerHeight, settings.nozzle)?.label ??
+      `${Number(settings.layerHeight.toFixed(2))}\u00A0mm layers`,
     strength
       ? strengthWords(strength)
       : `${settings.walls} walls, ${settings.infill}% ${patternWords(settings.pattern)}`,

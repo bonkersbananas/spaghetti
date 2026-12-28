@@ -16,7 +16,7 @@ export function liveReadout(layer: number, count: number, remainingMinutes: numb
 /** The slider's readout for a layer: "Layer 112 of 240 · 13.4 mm · 1 h 12 min in". */
 export function layerReadout(index: number, count: number, z: number | undefined, seconds: number | null | undefined) {
   const parts = [`Layer ${index + 1} of ${count}`];
-  if (z !== undefined) parts.push(`${(Math.round(z * 100) / 100).toString()} mm`);
+  if (z !== undefined) parts.push(`${(Math.round(z * 100) / 100).toString()}\u00A0mm`);
   if (seconds != null) parts.push(seconds < 60 ? "at the start" : `${formatDuration(seconds / 60)} in`);
   return parts.join(" · ");
 }

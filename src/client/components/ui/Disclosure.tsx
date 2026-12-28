@@ -64,7 +64,7 @@ export function Disclosure({
           <span className="text-body text-ink block font-semibold">{title}</span>
           {summary && !open && (
             <span
-              className={cn("text-small text-ink-faint mt-0.5 block", typeof summary === "string" && "line-clamp-2")}
+              className={cn("text-small text-ink-faint mt-0.5", typeof summary === "string" ? "line-clamp-2" : "block")}
             >
               {summary}
             </span>

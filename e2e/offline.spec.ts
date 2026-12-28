@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { type BrowserContext, expect, type Page, request, test } from "@playwright/test";
 import { SEED_PASSWORD, SEED_USERS } from "../scripts/lib/local-app.ts";
-import { clearIdeas, signIn } from "./helpers";
+import { cacheHolds, clearIdeas, signIn } from "./helpers";
 
 // These run against the production build (the dev server has no service worker).
 
@@ -111,24 +111,6 @@ test("never serves the API from a cache, but keeps photos already seen", async (
   expect(photo).toBe(true);
   expect(items).toBe("unreachable");
 });
-
-/** Whether the persisted query cache (IndexedDB) holds the text, or anything at all when none is given. */
-const cacheHolds = (page: Page, text?: string) =>
-  page.evaluate(
-    (needle) =>
-      new Promise<boolean>((resolve) => {
-        const open = indexedDB.open("spaghetti-cache");
-        open.onerror = () => resolve(false);
-        open.onsuccess = () => {
-          const db = open.result;
-          if (!db.objectStoreNames.contains("queries")) return resolve(false);
-          const all = db.transaction("queries").objectStore("queries").getAll();
-          all.onsuccess = () => resolve(needle ? JSON.stringify(all.result).includes(needle) : all.result.length > 0);
-          all.onerror = () => resolve(false);
-        };
-      }),
-    text,
-  );
 
 test("shows a build and the inbox as last seen with no connection, read-only, and sign-out forgets them", async ({
   page,

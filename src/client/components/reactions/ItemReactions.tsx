@@ -59,7 +59,7 @@ export default function ItemReactions({ itemId, reactions, noun, readOnly, class
           label={title}
           side="bottom"
           align="start"
-          className={more ? "w-auto p-3" : "w-auto p-1.5"}
+          size={more ? "fit" : "bar"}
           trigger={button}
           open={menuOpen}
           onOpenChange={(open) => {

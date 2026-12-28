@@ -136,7 +136,7 @@ function foldedPieces(file: AttemptFile): string[] {
   return [
     file.prefill.estimatedMinutes !== undefined ? `est. ${formatMinutes(file.prefill.estimatedMinutes)}` : "",
     file.prefill.weightGrams !== undefined
-      ? `${file.prefill.weightGrams.toLocaleString("en", { maximumFractionDigits: 1 })} g`
+      ? `${file.prefill.weightGrams.toLocaleString("en", { maximumFractionDigits: 1 })}\u00A0g`
       : "",
     quality ?? "",
   ].filter(Boolean);

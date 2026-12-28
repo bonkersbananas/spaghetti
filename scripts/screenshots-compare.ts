@@ -153,7 +153,8 @@ const baseFiles = parse("base");
 const headFiles = parse("head");
 const { shots } = await import("./screenshot-routes.ts");
 const expected = shots
-  .filter((shot) => !names.length || names.includes(shot.name))
+  // It compares dev servers: a shot of the built app alone was skipped in both.
+  .filter((shot) => !shot.builtOnly && (!names.length || names.includes(shot.name)))
   .flatMap((shot) =>
     [390, 1440]
       .filter((width) => !shot.width || shot.width === width)

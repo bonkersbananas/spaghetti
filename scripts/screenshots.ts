@@ -181,6 +181,10 @@ async function attempt(
   theme: "light" | "dark",
 ): Promise<Page> {
   const label = `${shot.name}${suffix(theme)}-${width}`;
+  if (shot.builtOnly && !built) {
+    console.log(`  - ${label} skipped: only the built app can show it (take it with --built)`);
+    return page;
+  }
   if (shot.width && shot.width !== (width < 768 ? 390 : 1440)) {
     console.log(`  - ${label} skipped: this screen only exists at ${shot.width} px${shot.why ? ` (${shot.why})` : ""}`);
     return page;

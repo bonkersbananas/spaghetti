@@ -91,7 +91,7 @@ export function WebhooksSection() {
     <Section
       id="webhooks"
       title="Webhooks"
-      note="A small section of the Agents page, not a dashboard: one card per webhook with where it goes, whether it works (or why not, in words and a chip, never colour alone) and its recent deliveries behind a quiet disclosure. Phones put the actions in a row under the status; from tablet width they sit beside the heading."
+      note="A small section of the Agents page, not a dashboard: one card per webhook with where it goes, whether it works (or why not, in words and a chip, never color alone) and its recent deliveries behind a quiet disclosure. Phones put the actions in a row under the status; from tablet width they sit beside the heading."
     >
       <div className="grid min-w-0 gap-4 lg:grid-cols-2">
         <Panel className="flex min-w-0 flex-col gap-4">

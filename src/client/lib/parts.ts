@@ -3,7 +3,7 @@ import { cleanPartName, MAX_PART_QUANTITY, MAX_PARTS } from "@shared/parts";
 import type { QueryClient } from "@tanstack/react-query";
 import { toast } from "@/components/ui/Toast";
 import { couldnt } from "@/lib/couldnt";
-import { api } from "./api";
+import { ApiError, api } from "./api";
 import { cachedItem, patchCachedItem } from "./items";
 import { canEdit } from "./read-only";
 
@@ -21,7 +21,13 @@ export { MAX_PART_QUANTITY, MAX_PARTS };
 const sorted = (parts: Part[]) =>
   [...parts].sort((a, b) => a.position - b.position || a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1));
 
-/** Adds or changes parts at once (the cache), then on the server; a failure puts the list back. */
+/** The new parts on their way to the server: taking one off goes after its add, which would bring it back. */
+const adding = new Map<string, Promise<unknown>>();
+/** Parts being taken off on this page, until the server has answered: one that shows again after that is like any other. */
+const takenOff = new Set<string>();
+export const isTakenOff = (id: string) => takenOff.has(id);
+
+/** Adds or changes parts at once (the cache), then on the server; a failure puts back these parts, and only these. */
 export async function saveParts(queryClient: QueryClient, itemId: string, drafts: PartDraft[]) {
   const before = cachedItem(queryClient, itemId)?.parts ?? [];
   const now = Date.now();
@@ -46,8 +52,9 @@ export async function saveParts(queryClient: QueryClient, itemId: string, drafts
     }
     return { ...item, parts: sorted([...byId.values()]) };
   });
+  const fresh = clean.filter((draft) => !known.has(draft.id));
   try {
-    const { item: saved } = await api<ItemResponse>(`/items/${itemId}/parts`, {
+    const sent = api<ItemResponse>(`/items/${itemId}/parts`, {
       method: "PUT",
       json: {
         parts: clean.map((draft) => ({
@@ -59,15 +66,27 @@ export async function saveParts(queryClient: QueryClient, itemId: string, drafts
       },
       keepalive: true,
     });
+    for (const draft of fresh) adding.set(draft.id, sent);
+    const { item: saved } = await sent;
     // Positions the server chose; the rest stays as typed here.
     patchCachedItem(queryClient, itemId, (item) => ({
       ...item,
       parts: sorted(item.parts.map((part) => saved.parts.find((s) => s.id === part.id) ?? part)),
     }));
   } catch (error) {
-    patchCachedItem(queryClient, itemId, (item) => ({ ...item, parts: before }));
-    couldnt(error, "Couldn't save that part", "It's back the way it was. Try again in a moment.");
+    const sent = new Set(clean.map((draft) => draft.id));
+    patchCachedItem(queryClient, itemId, (item) => ({
+      ...item,
+      parts: item.parts.flatMap((part) => (sent.has(part.id) ? (known.get(part.id) ?? []) : [part])),
+    }));
+    // A part taken off meanwhile is nothing to tell of; a new one's name says itself where it went (lib/part-field.ts).
+    if (!clean.every((draft) => isTakenOff(draft.id))) {
+      const back = fresh.length < clean.length ? "It's back the way it was. " : "";
+      couldnt(error, "Couldn't save that part", `${back}Try again in a moment.`);
+    }
     throw error;
+  } finally {
+    for (const draft of fresh) adding.delete(draft.id);
   }
 }
 
@@ -75,14 +94,31 @@ export async function saveParts(queryClient: QueryClient, itemId: string, drafts
 export function removePart(queryClient: QueryClient, itemId: string, part: Part) {
   if (!canEdit()) return;
   patchCachedItem(queryClient, itemId, (item) => ({ ...item, parts: item.parts.filter((p) => p.id !== part.id) }));
-  const removed = api(`/items/${itemId}/parts/${part.id}`, { method: "DELETE" }).then(
+  takenOff.add(part.id);
+  const remove = () => api(`/items/${itemId}/parts/${part.id}`, { method: "DELETE" });
+  // Its add failed: the server may never have had it, so there is no place to put it back in if this fails too.
+  let unsaved = false;
+  const removeUnsaved = () => {
+    unsaved = true;
+    return remove();
+  };
+  const added = adding.get(part.id);
+  const removed = (added ? added.then(remove, removeUnsaved) : remove()).then(
     () => true,
     (error) => {
+      // Not there: its add never landed, or the other person took it off.
+      if (error instanceof ApiError && error.status === 404) return true;
+      if (unsaved) {
+        // It stays off, as asked, and its Undo adds it; should it be on the server after all, the build shows it again.
+        couldnt(error, `Couldn't remove ${part.name}`);
+        return true;
+      }
       patchCachedItem(queryClient, itemId, (item) => ({ ...item, parts: sorted([...item.parts, part]) }));
       couldnt(error, `Couldn't remove ${part.name}`, "It's back where it was.");
       return false;
     },
   );
+  void removed.then(() => takenOff.delete(part.id));
   toast.undo(`${part.name} removed`, {
     description: "Attempts that printed it keep their counts.",
     onUndo: async () => {

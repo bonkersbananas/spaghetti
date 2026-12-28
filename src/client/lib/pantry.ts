@@ -5,7 +5,7 @@ import { toast } from "@/components/ui/Toast";
 import { couldnt } from "@/lib/couldnt";
 import { ApiError, api, wasAnswered } from "./api";
 import { processPhoto } from "./images";
-import { keptId, sentId } from "./kept-ids";
+import { sentId, takeId, unsettled } from "./kept-ids";
 import {
   asSpoolLike,
   printerQuery,
@@ -231,6 +231,9 @@ export async function setSpoolWeight(
   }
 }
 
+/** The newest weighing made here of each spool: an older one still on its way isn't kept if it fails. */
+const latestWeighing = new Map<string, string>();
+
 /**
  * A weighing: "On the scale: 812 g" (minus the empty spool) or the filament left, as the new baseline.
  * It shows at once; the toast undoes it.
@@ -245,7 +248,12 @@ export async function weighSpool(
   const left = weighing.gramsLeft ?? gramsFromScale(weighing.onScale ?? 0, tare);
   // By what it comes to: the empty spool's weight, saved by the first send, isn't asked for again.
   const what = `weighing:${spool.id}:${left}`;
-  const id = keptId(what);
+  const taken = takeId(what);
+  let id = taken.id;
+  // An earlier weighing that no answer settled is history from here on, whether it landed or not: the same weight after
+  // this one is a new weighing, and under the old id the server would leave the spool at this one's.
+  for (const earlier of unsettled(`weighing:${spool.id}:`)) sentId(earlier.id, true);
+  latestWeighing.set(spool.id, id);
   const change = (current: Spool, gramsLeft: number | null): Spool => {
     const next = { ...current, gramsLeft, weighedAt: gramsLeft === null ? null : Date.now() };
     return { ...next, remaining: levelOf(next) };
@@ -260,21 +268,38 @@ export async function weighSpool(
       changedSinceAdd.add(spool.id);
       await afterAdd(spool.id);
     }
-    const { spool: stored } = await api<SpoolResponse>(`/spools/${spool.id}/weighings`, {
-      method: "POST",
-      json: { id, ...weighing },
-      keepalive: true,
-    });
+    const send = () =>
+      api<SpoolResponse>(`/spools/${spool.id}/weighings`, {
+        method: "POST",
+        json: { id, ...weighing },
+        keepalive: true,
+      });
+    let { spool: stored } = await send();
+    // It had landed, and the spool holds something else since (the other person weighed it, a print used some): this is
+    // what it holds now, a new weighing.
+    if (
+      taken.before &&
+      Math.round(stored.gramsLeft ?? -1) !== Math.round(left) &&
+      latestWeighing.get(spool.id) === id
+    ) {
+      sentId(id, true);
+      id = takeId(what).id;
+      latestWeighing.set(spool.id, id);
+      ({ spool: stored } = await send());
+    }
     sentId(id, true);
     replaceSpool(queryClient, stored);
     void queryClient.invalidateQueries({ queryKey: ["spools", spool.id, "usage"] });
   } catch (error) {
-    sentId(id, wasAnswered(error));
-    restoreWeight(queryClient, spool);
+    const newest = latestWeighing.get(spool.id) === id;
+    sentId(id, wasAnswered(error) || !newest);
+    // Weighed again since: the grams from before this one aren't what it goes back to. The server says what it holds.
+    if (newest) restoreWeight(queryClient, spool);
+    else void queryClient.invalidateQueries({ queryKey: ["spools"] });
     couldnt(error, "Couldn't save the weighing", "It's back the way it was.");
     return;
   }
-  toast.undo(`Weighed: about ${left} g`, {
+  toast.undo(`Weighed: about ${left}\u00A0g`, {
     description: [spool.colorName, spool.material].filter(Boolean).join(" "),
     onUndo: async () => {
       restoreWeight(queryClient, spool);

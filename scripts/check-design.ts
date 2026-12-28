@@ -14,7 +14,12 @@
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
-import { TOUCH_TARGET_MESSAGE, unpositionedTouchTargets } from "./lib/touch-target.ts";
+import {
+  CLIPPED_TARGET_MESSAGE,
+  clippedTouchTargets,
+  TOUCH_TARGET_MESSAGE,
+  unpositionedTouchTargets,
+} from "./lib/touch-target.ts";
 import { root } from "./lib/wrangler.ts";
 
 const clientDir = join(root, "src/client");
@@ -61,6 +66,8 @@ for (const file of files(clientDir)) {
   const source = readFileSync(file, "utf8");
   const lines = source.split("\n");
   if (!file.endsWith(".css")) {
+    for (const line of clippedTouchTargets(source))
+      problems.push(`${relative(root, file)}:${line}  touch-target  ${CLIPPED_TARGET_MESSAGE}`);
     for (const line of unpositionedTouchTargets(source)) {
       problems.push(`${relative(root, file)}:${line}  touch-target  ${TOUCH_TARGET_MESSAGE}`);
     }

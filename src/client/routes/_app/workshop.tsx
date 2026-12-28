@@ -176,8 +176,7 @@ function Workshop() {
                         <span
                           className={cn(
                             dense && "hidden",
-                            "text-caption tabular font-semibold tracking-wider uppercase",
-                            spool ? "text-ink-faint" : "text-ink-ghost",
+                            "text-caption text-ink-faint tabular font-semibold tracking-wider uppercase",
                           )}
                         >
                           {slot}

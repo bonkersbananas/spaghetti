@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { SEED_USERS } from "../scripts/lib/local-app.ts";
-import { clearIdeas, signIn } from "./helpers";
+import { holdAnswer } from "./fixtures/answer-lost";
+import { clearIdeas, restOnToast, signIn } from "./helpers";
 
 const [, sam] = SEED_USERS;
 const origin = (page: Page) => new URL(page.url()).origin;
@@ -41,7 +42,7 @@ test("archives from the card menu with an undo, and the foot says how many are p
   // Undo is on for 6 s, and a stalled runner can hold this test for longer between two steps (a CI trace showed the
   // page right, Undo on screen, and the next check answered 10 s later). So rest the pointer on the toast, as a person
   // reading it does: Sonner keeps a hovered toast up.
-  await page.getByRole("button", { name: "Undo" }).hover();
+  await restOnToast(page, "Hose clip");
   await expect(page.getByRole("heading", { name: "Hose clip" })).toHaveCount(0);
   await expect.poll(() => archivedOnServer(page)).toEqual(["Hose clip"]);
   await expect(page.getByRole("button", { name: "Archived 1" })).toBeVisible();
@@ -158,6 +159,49 @@ test("after E archives the focused idea, focus goes to the next card and J carri
   await expect(page.getByRole("link", { name: /First kept/ })).toBeFocused();
   await page.keyboard.press("k");
   await expect(page.getByRole("link", { name: /Third kept/ })).toBeFocused();
+});
+
+test("a card archived as the list settles leaves the page, and hands the focus on", async ({ page, isMobile }) => {
+  test.skip(isMobile, "keys are for the laptop");
+  await makeIdea(page, "First kept");
+  await makeIdea(page, "Second archived");
+  await makeIdea(page, "Third kept");
+  // The feed is silent: its refetch would draw the list again and take the card out.
+  await page.route("**/api/changes*", (route) =>
+    route.fulfill({ json: { changes: [], cursor: 1, more: false, reset: false } }),
+  );
+  // The list lets its rows slide 700 ms after it is drawn (ui/Reflow.tsx). Here that happens as the card is fading out.
+  await page.addInitScript(() => {
+    const later = window.setTimeout.bind(window);
+    const held: Array<() => void> = [];
+    window.setTimeout = ((run: () => void, ms?: number, ...rest: unknown[]) =>
+      ms === 700 ? held.push(run) : later(run, ms, ...rest)) as typeof window.setTimeout;
+    const watch = () => {
+      const leaving = [...document.querySelectorAll("main [data-picks] > li")].some(
+        (row) => Number(getComputedStyle(row).opacity) < 0.9,
+      );
+      if (leaving) for (const run of held.splice(0)) run();
+      requestAnimationFrame(watch);
+    };
+    requestAnimationFrame(watch);
+  });
+  // The code that lets rows slide (lib/motion-max.ts) comes once the page is idle: wait until it is here, and has run.
+  const slides = page.waitForResponse(/\/motion-max-[^/]*\.js$/);
+  await page.goto("/ideas");
+  await expect(page.getByRole("heading", { name: "Second archived" })).toBeVisible();
+  await page.evaluate(async (url) => {
+    const code = (await import(url)) as Record<string, () => Promise<unknown>>;
+    await Promise.all(Object.values(code).map((load) => load()));
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  }, (await slides).url());
+  // Nor does the write's own answer, which draws the list again too, come before the card has gone.
+  const held = await holdAnswer(page, "**/api/items/*", { method: "PATCH" });
+  await page.getByRole("link", { name: /Second archived/ }).focus();
+  await page.keyboard.press("e");
+  await held.landed;
+  await expect(page.getByRole("heading", { name: "Second archived" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /First kept/ })).toBeFocused();
+  await held.release();
 });
 
 test("Bring back by keyboard hands the focus to the next row's button, not to the top of the page", async ({

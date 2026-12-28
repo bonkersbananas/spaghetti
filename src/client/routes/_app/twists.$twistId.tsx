@@ -140,7 +140,7 @@ function TwistBody({ twist }: { twist: Twist }) {
   const printFigures = [
     prefill?.estimatedMinutes !== undefined ? formatDuration(prefill.estimatedMinutes) : "",
     prefill?.weightGrams !== undefined
-      ? `${prefill.weightGrams.toLocaleString("en", { maximumFractionDigits: 1 })} g`
+      ? `${prefill.weightGrams.toLocaleString("en", { maximumFractionDigits: 1 })}\u00A0g`
       : "",
   ].filter(Boolean);
   // A file prints through the main nozzle: a slice for another size says so where it could be printed (decision 0057).
@@ -153,7 +153,7 @@ function TwistBody({ twist }: { twist: Twist }) {
   const sliceNozzle = printNote && model?.slice?.status === "sliced" ? slicingOfSlice(model.slice).nozzle : null;
   const printWords = [
     printLabel,
-    ...(sliceNozzle ? [`${sliceNozzle} mm`] : []),
+    ...(sliceNozzle ? [`${sliceNozzle}\u00A0mm`] : []),
     ...(sliceNozzle && !isDesktop ? printFigures.slice(0, 1) : printFigures),
   ].join(" · ");
   function printIt() {

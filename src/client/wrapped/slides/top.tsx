@@ -1,7 +1,7 @@
 import { RIBBON, ribbonFigure, write } from "../art/figures.ts";
 import { INK } from "../art/palette.ts";
 import { reel } from "../art/stage.ts";
-import { at, from, type Page, Picture, type SlideMaker } from "../slide.tsx";
+import { at, from, Name, type Page, Picture, type SlideMaker } from "../slide.tsx";
 
 /** How long each place has the page to itself; the winner keeps it. */
 const EACH = 1750;
@@ -66,9 +66,7 @@ export const top: SlideMaker = (doc) => {
             return (
               <div key={place} className="wr-scene" style={{ background: GROUNDS[place - 1], ...from(begins(place)) }}>
                 <Picture photo={photo} className="wr-edge" style={at(0, head, 390, names - head)} />
-                <p className="wr-name" style={at(18, names + 14, 354)}>
-                  {title}
-                </p>
+                <Name style={at(18, names + 14, 354)}>{title}</Name>
                 <p className="wr-say wr-times" style={at(18, names + 84, 354)}>
                   {prints} times
                 </p>
