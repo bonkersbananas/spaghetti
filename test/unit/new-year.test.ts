@@ -6,7 +6,7 @@ import { groupJournal, monthLabel } from "../../src/shared/journal.ts";
 import { sinceLabel } from "../../src/shared/since.ts";
 import { needsYear, relativeTime } from "../../src/shared/time.ts";
 import { mondayOf, weekRangeLabel } from "../../src/shared/week.ts";
-import { neighbourYears, shownYear, yearsWithPrints } from "../../src/shared/years.ts";
+import { neighbourYears, printsOf, shownYear, yearsWithPrints } from "../../src/shared/years.ts";
 
 // The app runs on phones in Stockholm; the dates below are its clock (UTC+1 in winter).
 const zone = process.env.TZ;
@@ -126,5 +126,42 @@ describe("the Journal's year", () => {
     expect(readYear({ year: "2026" })).toEqual({ year: 2026 });
     for (const year of [undefined, "soon", 12, 2026.5]) expect(readYear({ year })).toEqual({});
     expect(filterParams({ outcome: "failed" }, undefined).toString()).toBe("outcome=failed");
+  });
+});
+
+describe("the prints of a year, first to last", () => {
+  const print = (id: string, time: string, outcome: string | null, created = time) => ({
+    id,
+    outcome,
+    printedAt: at(time),
+    createdAt: at(created),
+  });
+  const items = [
+    {
+      name: "hook",
+      attempts: [
+        print("eve", "2026-12-31T23:59:00+01:00", "failed"),
+        print("day", "2027-01-01T00:01:00+01:00", "success"),
+      ],
+    },
+    {
+      name: "cube",
+      attempts: [
+        print("old", "2025-12-31T23:59:00+01:00", "success"),
+        print("asking", "2026-01-01T00:01:00+01:00", null),
+        print("second", "2026-01-01T00:30:00+01:00", "success", "2026-01-03T12:00:00+01:00"),
+        print("first", "2026-01-01T00:30:00+01:00", "failed", "2026-01-02T12:00:00+01:00"),
+      ],
+    },
+  ];
+
+  it("are the ones with a verdict from one New Year's midnight to the next, a failure like any other", () => {
+    expect(printsOf(items, 2026).map(({ item, attempt }) => `${item.name} ${attempt.id}`)).toEqual([
+      "cube first",
+      "cube second",
+      "hook eve",
+    ]);
+    expect(printsOf(items, 2027).map(({ attempt }) => attempt.id)).toEqual(["day"]);
+    expect(printsOf(items, 2024)).toEqual([]);
   });
 });
