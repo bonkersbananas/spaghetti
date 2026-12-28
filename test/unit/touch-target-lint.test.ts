@@ -39,6 +39,10 @@ describe("design lint: a hit area its own element cuts off", () => {
     expect(clippedTouchTargets(`"touch-target relative h-7 overflow-hidden rounded-full"`)).toEqual([1]);
   });
 
+  it("flags one that is 44 px on a phone but smaller on a tablet", () => {
+    expect(clippedTouchTargets(`"touch-target relative size-11 overflow-hidden md:size-9"`)).toEqual([1]);
+  });
+
   it("passes one that clips nothing, or is 44 px already", () => {
     expect(clippedTouchTargets(`"touch-target relative h-7 rounded-full"`)).toEqual([]);
     expect(clippedTouchTargets(`"touch-target relative size-11 overflow-hidden"`)).toEqual([]);
