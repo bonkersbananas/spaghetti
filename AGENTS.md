@@ -64,7 +64,7 @@ src/
     lib/offline.ts, connection.ts   service worker registration, "is the server reachable"
     styles/app.css        base styles, keyframes, third-party restyling
   landing/                the landing page's stylesheet, script and pictures (landing.html is its page; docs/landing.md)
-  guest/                  the shared page: guest.css (its stylesheet on the tokens; guest.html is its template, filled by worker/guest), island.ts (its one script: opens a plate's 3D view on a tap), viewer.tsx and viewer.css (the app's PrintViewer for guests, loaded on that tap); built on its own by scripts/vite-guest.ts (decision 0077)
+  guest/                  the shared page: guest.css (its stylesheet on the tokens; guest.html is its template, filled by worker/guest), island.ts (its one script: opens a plate's 3D view on a tap, and with names.ts keeps the end of long file names), viewer.tsx and viewer.css (the app's PrintViewer for guests, loaded on that tap); built on its own by scripts/vite-guest.ts (decision 0077)
   sw/sw.js                the service worker (precaches the shell; built into /sw.js by scripts/vite-service-worker.ts)
   worker/                 the Worker
     index.ts              entry: exports the Hono app
@@ -125,7 +125,9 @@ pnpm build && pnpm tap-table [--runs 6] [--only a,b] [--profile phone|desktop] [
 pnpm build:report   # what the first load holds: the entry's chunks with their biggest modules, and the on-demand chunks
 pnpm screenshots    # PNGs of every screen at 390 and 1440 px into screenshots/ (--dark, --both, --scale 1, --out DIR; see Screenshots)
 pnpm screenshots:compare   # shots on main and on your branch, a diff image per changed screen, contact sheets (see Screenshots)
-pnpm design:measure [screens]   # what the browser really draws against the design tokens: fonts, sizes, colours, contrast, hit areas and rules of ours that never apply, as a list to judge (a full pass takes about half an hour: run it in the background)
+pnpm design:measure [screens]   # what the browser really draws against the design tokens: fonts, sizes, colours, contrast, hit areas and rules of ours that never apply, as a list to judge (a full pass takes an hour: run it in the background, one lane, and nothing heavy beside it, or the sandbox stops)
+pnpm design:measure --cut [screens]   # which texts are cut, clipped, off the screen or alike, on names as long as the real ones: name a few screens (about 4 s each)
+pnpm design:shift [screens]     # what jumps while a page loads on a slow network: first and return visits, late pictures and fonts, news, offers
 pnpm landing:shots  # the landing page's pictures, from the app on the screenshot seed (docs/landing.md)
 pnpm new route|component|endpoint <name>   # scaffolding with the wiring (see How to…)
 pnpm build && pnpm start   # the built app on workerd, as the container runs it

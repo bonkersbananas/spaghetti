@@ -1,3 +1,4 @@
+import { keepUnits } from "@shared/typography";
 import { type ReactNode, useId } from "react";
 import { cn } from "@/lib/cn";
 import type { Icon } from "./icons";
@@ -49,13 +50,13 @@ export function AskLine({
       className={cn(
         "flex flex-wrap items-center justify-between gap-x-3 gap-y-2",
         // The answers alone sit on the card itself: the secondary button is the cue, and the line has the card's width.
-        wordsHidden && !loading ? "max-md:flex-nowrap" : "sg-lifted-surface bg-ink/4 rounded-md py-2 pr-2 pl-3",
+        wordsHidden ? "max-md:flex-nowrap" : "sg-lifted-surface bg-ink/4 rounded-md py-2 pr-2 pl-3",
         className,
       )}
     >
-      <div className={cn("flex min-w-0 flex-[1_1_12rem] items-start gap-2", wordsHidden && !loading && "sr-only")}>
+      <div className={cn("flex min-w-0 flex-[1_1_12rem] items-start gap-2", wordsHidden && "sr-only")}>
         {Glyph && <Glyph size={16} aria-hidden className="text-ink-faint mt-0.5 shrink-0" />}
-        {loading ? (
+        {loading && wordsHidden ? null : loading ? (
           <div aria-hidden className="flex flex-1 flex-col gap-1.5 py-0.5">
             <Skeleton className="h-3.5 w-3/5 rounded-sm" />
             <Skeleton className="h-3 w-2/5 rounded-sm" />
@@ -70,7 +71,7 @@ export function AskLine({
         )}
       </div>
       {loading ? (
-        <div aria-hidden className={cn("flex shrink-0 items-center gap-1.5", Glyph && "pl-6")}>
+        <div aria-hidden className={cn("flex shrink-0 items-center gap-1.5", Glyph && !wordsHidden && "pl-6")}>
           <Skeleton className="h-8 w-14 rounded-sm" />
           <Skeleton className="h-8 w-28 rounded-sm" />
         </div>
@@ -88,7 +89,9 @@ export function AskLine({
   );
 }
 
-/** The one name in an `AskLine`'s question: the build it guesses, in `ink` semibold. */
+/** The one name in an `AskLine`'s question: the build it guesses, in `ink` semibold, its measurements whole. */
 export function AskName({ children }: { children: ReactNode }) {
-  return <span className="text-ink font-semibold">{children}</span>;
+  return (
+    <span className="text-ink font-semibold">{typeof children === "string" ? keepUnits(children) : children}</span>
+  );
 }

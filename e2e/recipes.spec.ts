@@ -178,7 +178,9 @@ for (const order of ["after the save's answer", "while the save is on its way"] 
     await asked;
 
     const card = page.getByRole("region", { name: "What worked" });
-    await card.getByRole("button", { name: "Save as recipe" }).click();
+    // The card's button waits for the list (the attempt may be a recipe already); the key doesn't.
+    await expect(card).toBeVisible();
+    await page.keyboard.press("r");
     const sheet = page.getByRole("dialog", { name: "Save as a recipe" });
     await sheet.getByRole("textbox", { name: "Name it" }).fill("Held list");
     const saved = page.waitForResponse(

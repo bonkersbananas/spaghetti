@@ -4,12 +4,10 @@ import { isOffTheBed } from "@shared/print-progress";
 import { foldSame, isPhotographed, samePrintKey } from "@shared/same-print";
 import { backBurnerIdea } from "@shared/today";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { createFileRoute, Link, redirect, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { lazy, Suspense, useMemo } from "react";
 import { BedCards } from "@/components/builds/PrintingCard";
-import { EmptyPot } from "@/components/illustrations/EmptyPot";
-import { SpoolStrand } from "@/components/illustrations/SpoolStrand";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { BackBurner } from "@/components/today/BackBurner";
 import { InThePrinter } from "@/components/today/InThePrinter";
@@ -19,9 +17,7 @@ import { NotificationsOfferGate } from "@/components/today/NotificationsOfferGat
 import { PickUpAgain, pickUpAgain } from "@/components/today/PickUpAgain";
 import { Since } from "@/components/today/Since";
 import { UpNext, upNextIdeas } from "@/components/today/UpNext";
-import { Button } from "@/components/ui/Button";
-import { EmptyState } from "@/components/ui/EmptyState";
-import { CheckIcon, PlusIcon } from "@/components/ui/icons";
+import { CheckIcon } from "@/components/ui/icons";
 import { Section } from "@/components/ui/Section";
 import { CardSkeleton, RowSkeleton } from "@/components/ui/Skeleton";
 import { useVia } from "@/lib/agents-query";
@@ -41,6 +37,9 @@ import { useStickyColumn } from "@/lib/sticky-column";
 import { useDueUpkeep } from "@/lib/upkeep";
 import { useNow } from "@/lib/use-now";
 
+// The page with nothing on it, and its drawings: a day most people never see, so not part of the first load.
+const NothingYet = lazy(() => import("@/components/today/TodayEmpty").then((m) => ({ default: m.NothingYet })));
+const AllQuiet = lazy(() => import("@/components/today/TodayEmpty").then((m) => ({ default: m.AllQuiet })));
 const ScoutSection = lazy(() => import("@/components/scout/ScoutSection"));
 
 export const Route = createFileRoute("/_app/today")({
@@ -187,31 +186,13 @@ function Today() {
       <Since />
       <NeedsYou comments={!loading} upkeep={hasDueUpkeep} />
       {brandNew ? (
-        <EmptyState
-          illustration={<EmptyPot />}
-          title="Nothing on the stove yet"
-          action={
-            <Button variant="secondary" icon={PlusIcon} onClick={() => setOpen(true)}>
-              New idea
-            </Button>
-          }
-        >
-          Capture an idea or start a build. What's printing and what to pick up next will show here.
-        </EmptyState>
+        <Suspense fallback={null}>
+          <NothingYet onNew={() => setOpen(true)} />
+        </Suspense>
       ) : quiet ? (
-        <EmptyState
-          illustration={<SpoolStrand />}
-          title="All quiet in the kitchen"
-          action={
-            <Link to="/ideas" className="focus-ring rounded-md">
-              <Button variant="secondary" tabIndex={-1}>
-                See the ideas
-              </Button>
-            </Link>
-          }
-        >
-          Nothing is printing and nothing is waiting. Pick an idea and put it on the bed.
-        </EmptyState>
+        <Suspense fallback={null}>
+          <AllQuiet />
+        </Suspense>
       ) : (
         // On a phone the blocks run in one column in the order below (bed, up next, pick up, printer, month, back burner).
         // From lg they sit in two columns, the prints and the scout's picks on the left, and the printer, Up next, Pick up

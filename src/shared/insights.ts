@@ -6,7 +6,9 @@
  */
 import { type AttemptSettings, byPrintTime, diffSettings, type Outcome, plateName, tagLabel } from "./attempts.ts";
 import { bestPhoto } from "./cover.ts";
+import { isTimeZone } from "./push.ts";
 import { settingsMaterial } from "./recipes.ts";
+import { zonedParts } from "./week.ts";
 
 /** What the computation needs of an attempt (plus its build's title for the longest builds). */
 export interface InsightAttempt {
@@ -114,10 +116,23 @@ export interface Insights {
 
 const emptyCounts = (): OutcomeCounts => ({ success: 0, partial: 0, failed: 0 });
 
-/** The calendar year and month of a time, for a zone given as minutes behind UTC (`Date.getTimezoneOffset`). */
-export function localParts(at: number, tzOffset = 0): { year: number; month: number } {
-  const date = new Date(at - tzOffset * 60_000);
-  return { year: date.getUTCFullYear(), month: date.getUTCMonth() };
+/** The calendar year and month (0 = January) of a time, where the viewer is. */
+export type LocalClock = (at: number) => { year: number; month: number };
+
+/**
+ * The viewer's clock: by their zone's name, so summer time counts on the dates that have it; for a name nobody knows,
+ * or none (an older app), by one offset all year, in minutes behind UTC (`Date.getTimezoneOffset`).
+ */
+export function localClock(zone?: string, tzOffset = 0): LocalClock {
+  if (zone && isTimeZone(zone))
+    return (at) => {
+      const { year, month } = zonedParts(at, zone);
+      return { year, month: month - 1 };
+    };
+  return (at) => {
+    const date = new Date(at - tzOffset * 60_000);
+    return { year: date.getUTCFullYear(), month: date.getUTCMonth() };
+  };
 }
 
 const percent = (worked: number, total: number) => Math.round((worked / total) * 100);
@@ -236,18 +251,18 @@ export function finalPhoto(
 
 /**
  * The year in a few facts. `items` and `photos` name and picture the builds.
- * `tzOffset` is the viewer's zone in minutes behind UTC, so a print at 23:30
- * on New Year's Eve lands in their year.
+ * `clock` is the viewer's (`localClock`), so a print at 23:30 on New Year's
+ * Eve lands in their year.
  */
 export function computeInsights(
   attempts: readonly InsightAttempt[],
   items: ReadonlyMap<string, InsightItem>,
   photos: readonly InsightPhoto[],
   year: number,
-  tzOffset = 0,
+  clock: LocalClock = localClock(),
   customTags: readonly { slug: string; label: string }[] = [],
 ): Insights {
-  const inYear = (attempt: InsightAttempt) => localParts(attempt.printedAt, tzOffset).year === year;
+  const inYear = (attempt: InsightAttempt) => clock(attempt.printedAt).year === year;
   const mine = attempts.filter(inYear);
   const decided = mine.filter((attempt) => attempt.outcome !== null);
   const outcomes = emptyCounts();
@@ -255,7 +270,7 @@ export function computeInsights(
   for (const attempt of decided) {
     if (!attempt.outcome) continue;
     outcomes[attempt.outcome] += 1;
-    const bar = months[localParts(attempt.printedAt, tzOffset).month];
+    const bar = months[clock(attempt.printedAt).month];
     if (bar) bar[attempt.outcome] += 1;
   }
 

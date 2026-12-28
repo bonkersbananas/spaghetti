@@ -89,6 +89,31 @@ describe("GET /api/insights", () => {
     expect(insights.longestBuilds).toMatchObject([{ itemId: id, attempts: 3, photo: null }]);
   });
 
+  it("counts a print by the viewer's zone, on workerd, and by the minutes for an older app or an unknown zone", async () => {
+    const item = await build("Tugboat");
+    const response = await request(`/api/items/${item}/attempts`, {
+      method: "POST",
+      cookie,
+      json: {
+        id: crypto.randomUUID(),
+        outcome: "success",
+        settings: {},
+        printedAt: Date.parse("2026-07-01T00:30:00+02:00"),
+      },
+    });
+    expect(response.status).toBe(201);
+    const monthOf = async (query: string) => {
+      const answer = await request(`/api/insights?year=2026&${query}`, { cookie });
+      expect(answer.status).toBe(200);
+      return (await answer.json<InsightsResponse>()).insights.months.findIndex((month) => month.success === 1);
+    };
+    expect(await monthOf("tz=-60&zone=Europe%2FStockholm")).toBe(6);
+    expect(await monthOf("tz=300&zone=America%2FNew_York")).toBe(5);
+    expect(await monthOf("tz=-60")).toBe(5);
+    expect(await monthOf("tz=-120&zone=Mars%2FOlympus_Mons")).toBe(6);
+    expect(await monthOf("zone=Mars%2FOlympus_Mons")).toBe(5);
+  });
+
   it("refuses a year that makes no sense", async () => {
     expect((await request("/api/insights?year=abc", { cookie })).status).toBe(400);
   });

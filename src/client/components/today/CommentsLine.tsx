@@ -39,34 +39,39 @@ export default function CommentsLine({
   const search = { thread: 1, comment: thread.latestId } as never;
   const row = (
     <QuietRowContent icon={CommentIcon} iconClassName={counted ? undefined : "text-tomato-ink"}>
-      <span className={cn("md:block md:truncate", oneLine && "block")}>
-        {oneLine && line.quote ? (
-          // On a phone the comment runs as one text, "Who: what they wrote", up to two lines, and the idea's name sits
-          // quiet on a line of its own under it, so at most one of them is ever cut; from md up it is the one line
-          // "Who on Name: what they wrote", cut at its end.
-          <>
-            <span className="md:hidden">
-              <span className="line-clamp-2 break-words">
-                <span className="text-ink font-semibold">{line.who}</span>: {line.quote}
+      <span className="md:flex">
+        <span className={cn("min-w-0 md:block md:truncate", oneLine && "block")}>
+          {oneLine && line.quote ? (
+            // On a phone the comment runs as one text, "Who: what they wrote", up to two lines, and the idea's name sits
+            // quiet on a line of its own under it, so at most one of them is ever cut; from md up it is the one line
+            // "Who on Name: what they wrote", cut at its end.
+            <>
+              <span className="md:hidden">
+                <span className="line-clamp-2 break-words">
+                  <span className="text-ink font-semibold">{line.who}</span>: {line.quote}
+                </span>
+                <span className="text-ink-faint block truncate">{line.what}</span>
               </span>
-              <span className="text-ink-faint block truncate">{line.what}</span>
-            </span>
-            <span className="max-md:hidden">
-              <span className="text-ink font-semibold">{line.who}</span>{" "}
-              <span className="text-ink inline-block max-w-1/2 truncate align-bottom font-semibold">
-                on {line.what}
+              <span className="max-md:hidden">
+                <span className="text-ink font-semibold">{line.who}</span>{" "}
+                <span className="text-ink inline-block max-w-1/2 truncate align-bottom font-semibold">
+                  on {line.what}
+                </span>
+                <span>: {line.quote}</span>
               </span>
-              <span>: {line.quote}</span>
-            </span>
-          </>
-        ) : (
-          <>
-            <span className="text-ink font-semibold">{line.lead}</span>
-            {line.quote && <span>: {line.quote}</span>}
-          </>
+            </>
+          ) : (
+            <>
+              <span className="text-ink font-semibold">{line.lead}</span>
+              {line.quote && <span>: {line.quote}</span>}
+            </>
+          )}
+          {/* In the "needs you" strip there is no label to carry the count: it follows the words, and past a cut line. */}
+          {counted && line.total > 1 && <span className="text-ink-faint md:hidden"> · {line.total} new</span>}
+        </span>
+        {counted && line.total > 1 && (
+          <span className="text-ink-faint shrink-0 whitespace-pre max-md:hidden"> · {line.total} new</span>
         )}
-        {/* In the "needs you" strip there is no label to carry the count. */}
-        {counted && line.total > 1 && <span className="text-ink-faint"> · {line.total} new</span>}
       </span>
     </QuietRowContent>
   );

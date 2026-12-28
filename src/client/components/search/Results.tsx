@@ -27,6 +27,8 @@ import {
   ShelveIcon,
   SlicerFileIcon,
 } from "@/components/ui/icons";
+import { MetaList } from "@/components/ui/MetaList";
+import { NameFacts } from "@/components/ui/NameFacts";
 import { PhotoRow } from "@/components/ui/PhotoRow";
 import { cn } from "@/lib/cn";
 import { flight, heroClick } from "@/lib/hero";
@@ -140,7 +142,8 @@ export const ResultRow = forwardRef<HTMLAnchorElement, RowProps>(function Result
               step.showLargePhotos({
                 photos: [photo],
                 start: 0,
-                title: `${name} · attempt ${attempt.number}`,
+                title: `attempt ${attempt.number}`,
+                place: name ? { name } : null,
                 // The result carries one photo: the rest of the attempt's join it once the build has come.
                 more: [queryClient, attempt.item.id],
                 opener,
@@ -281,26 +284,18 @@ export const AttemptResult = forwardRef<HTMLAnchorElement, AttemptResultProps>(f
           </span>
         </span>
       )}
-      <span className="text-body text-ink line-clamp-2 min-w-0 font-semibold">
-        <Highlight text={title} terms={terms} />
-        <span className={cn("text-small text-ink-faint font-medium", action ? "max-md:block" : "hidden md:inline")}>
-          {" "}
-          <span className="whitespace-nowrap">
-            <span className={cn(!!action && "max-md:hidden")}>· </span>
-            {runWords(alike ?? [hit.number])}
-            {action && ` · ${alike ? `last ${inlineTime(attempt.printedAt)}` : relativeTime(attempt.printedAt)}`}
-          </span>
-        </span>
-        {hit.partsLabel && (
-          <span className="text-small text-ink-faint font-medium">
-            {" "}
-            <span className="whitespace-nowrap">
-              <span className="hidden md:inline">· </span>
-              {hit.partsLabel}
-            </span>
-          </span>
-        )}
-      </span>
+      <NameFacts
+        name={<Highlight text={title} terms={terms} />}
+        className="text-body text-ink font-semibold"
+        // On a phone a row with its chip says the number beside the time, above; "What worked" has no chip, and says both
+        // on a line of their own under the name.
+        fromMd={action ? undefined : runWords(alike ?? [hit.number])}
+        factClassName={cn("text-small text-ink-faint font-medium", !!action && "max-md:basis-full")}
+      >
+        {action &&
+          `${runWords(alike ?? [hit.number])} · ${alike ? `last ${inlineTime(attempt.printedAt)}` : relativeTime(attempt.printedAt)}`}
+        {hit.partsLabel}
+      </NameFacts>
       {attempt.note && (
         // A long note starts at the match, so the line that shows why it was found shows it.
         <Highlight
@@ -456,8 +451,8 @@ export const ItemResult = forwardRef<HTMLAnchorElement, ItemResultProps>(functio
   const snippet = hit.snippet ? snippetSegments(hit.snippet) : null;
   // Under the name, the words it doesn't already say: an untitled thing's note goes on after the line it is named by.
   const rest = noteAfterName(item);
-  // A count goes with the name, as an attempt's number does ("· 3 attempts"); a time sits under the name, in the same
-  // place on every row. Beside two chips a count would wrap onto a line of its own on a phone.
+  // A time sits under the name, in the same place on every row, and a count after it: never behind the name, which a
+  // long one would cut or push onto a line of its own.
   const count =
     item.stage !== "idea" && hit.attempts
       ? `${hit.attempts}\u00a0${hit.attempts === 1 ? "attempt" : "attempts"}`
@@ -527,9 +522,11 @@ export const ItemResult = forwardRef<HTMLAnchorElement, ItemResultProps>(functio
         )}
       >
         <Highlight text={name.text} terms={terms} />
-        {count && <span className="text-small text-ink-faint font-medium"> · {count}</span>}
       </span>
-      {meta && <span className="text-small text-ink-faint -mt-1">{meta}</span>}
+      <MetaList className="text-small text-ink-faint -mt-1">
+        {meta}
+        {count}
+      </MetaList>
       {hit.comment && snippet ? (
         // Found in the thread: who said it and when, then their words.
         <span className="flex min-w-0 flex-col gap-0.5">

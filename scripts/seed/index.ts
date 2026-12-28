@@ -11,6 +11,7 @@ import { seedAgentWork } from "./agents.ts";
 import { seedBridge, seedBuilds } from "./builds.ts";
 import { seedComments } from "./comments.ts";
 import { seedIdeas } from "./ideas.ts";
+import { lengthenNames } from "./long-names.ts";
 import { seedPantry } from "./pantry.ts";
 import { seedRecipes } from "./recipes.ts";
 import { seedShopping } from "./shopping.ts";
@@ -37,12 +38,15 @@ export async function seedAll({
   origin,
   stateDir,
   now,
+  long = false,
 }: {
   browser: Browser;
   origin: string;
   stateDir: string;
   /** What "now" is for the seed's dates: SEED_NOW, or the real time to explore a live-feeling app. */
   now: number;
+  /** Names as long as the real ones (long-names.ts). */
+  long?: boolean;
 }) {
   const [alex, sam] = await Promise.all(
     SEED_USERS.map(async (user) => {
@@ -76,6 +80,7 @@ export async function seedAll({
     await seedShopping({ alex, sam }, origin, stateDir, now);
     seedAgentWork(stateDir);
     await seedWrapped(alex, stateDir);
+    if (long) await lengthenNames(alex, origin, stateDir, now);
   } finally {
     await Promise.all([alex.dispose(), sam.dispose()]);
   }

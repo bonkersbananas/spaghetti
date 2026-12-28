@@ -3,7 +3,8 @@ import { asksWhichBuild, isOutcome, outcomeLabel, tagLabel } from "@shared/attem
 import { dateFormat } from "@shared/date-format";
 import { attemptPartsLabel } from "@shared/parts";
 import { isOffTheBed, offTheBedLabel } from "@shared/print-progress";
-import { fullTime } from "@shared/time";
+import { fullTime, rowTime } from "@shared/time";
+import { keepUnits } from "@shared/typography";
 import { Link } from "@tanstack/react-router";
 import { forwardRef, lazy, type ReactNode, Suspense, useState } from "react";
 import { OutcomeChip, outcomeIcons } from "@/components/builds/Outcome";
@@ -12,6 +13,7 @@ import { summarizeSettings } from "@/components/builds/settings";
 import { Avatar, ViaText } from "@/components/ui/Avatar";
 import { coverPhoto, PhotoCountBadge, SlicerPreviewBadge } from "@/components/ui/Card";
 import { Chip } from "@/components/ui/Chip";
+import { CutName } from "@/components/ui/CutName";
 import {
   BuildsIcon,
   CheckIcon,
@@ -44,6 +46,7 @@ export function entryLink(entry: Entry, item: Pick<Item, "id" | "stage">) {
 
 const clock = (time: number) => dateFormat({ hour: "numeric", minute: "2-digit" }).format(time);
 const weekday = (time: number) => dateFormat({ weekday: "short", day: "numeric", month: "short" }).format(time);
+const timeWords = { time: clock, date: weekday, row: (time: number) => rowTime(time) };
 
 interface JournalEntryProps {
   entry: Entry;
@@ -53,8 +56,8 @@ interface JournalEntryProps {
   via?: string;
   /** Picked with J and K on desktop. */
   selected?: boolean;
-  /** "time" under a day heading ("14:05"), "date" under a week heading ("Tue 27"). */
-  when: "time" | "date";
+  /** "time" under a day heading ("14:05"), "date" under a week heading ("Tue 27"), "row" under neither: `rowTime`. */
+  when: "time" | "date" | "row";
   /** One quiet row for every kind of entry, attempts included: Today's "Lately" uses it. */
   compact?: boolean;
   /** The identical prints this one stands for (shared/same-print.ts), newest first: under its card, one tap each. */
@@ -125,7 +128,7 @@ const AttemptCard = forwardRef<HTMLAnchorElement, JournalEntryProps>(function At
   const name = itemName(item);
   const filaments = attempt.settings.filaments ?? [];
   const settings = summarizeSettings(attempt.settings).slice(0, 3);
-  const time = when === "time" ? clock(attempt.printedAt) : weekday(attempt.printedAt);
+  const time = timeWords[when](attempt.printedAt);
 
   return (
     <Link
@@ -402,7 +405,7 @@ const EventRow = forwardRef<HTMLAnchorElement, JournalEntryProps>(function Event
             title={fullTime(entry.at)}
             className="text-ink-faint tabular font-medium whitespace-nowrap"
           >
-            {when === "time" ? clock(entry.at) : weekday(entry.at)}
+            {timeWords[when](entry.at)}
           </time>
         </MetaList>
         {
@@ -413,13 +416,13 @@ const EventRow = forwardRef<HTMLAnchorElement, JournalEntryProps>(function Event
             <span
               key={name.titled ? "title" : "note"}
               className={cn(
-                "truncate",
-                finished ? "font-display text-title" : "text-body",
+                finished ? "font-display text-title break-words" : "text-body",
                 name.titled ? "text-ink font-semibold" : "text-ink-soft font-medium",
                 name.titled && untitled && "sg-arrive",
               )}
             >
-              {name.text}
+              {/* A finished print is the day's event: its name is whole, on as many lines as it takes. */}
+              {finished ? keepUnits(name.text) : <CutName>{name.text}</CutName>}
             </span>
           )
         }
@@ -513,13 +516,13 @@ const AttemptRow = forwardRef<HTMLAnchorElement, JournalEntryProps>(function Att
             title={fullTime(attempt.printedAt)}
             className="text-ink-faint tabular font-medium whitespace-nowrap"
           >
-            {when === "time" ? clock(attempt.printedAt) : weekday(attempt.printedAt)}
+            {timeWords[when](attempt.printedAt)}
           </time>
         </MetaList>
         <span className="text-body flex min-w-0 items-baseline gap-2">
-          <span className={cn("truncate", name.titled ? "text-ink font-semibold" : "text-ink-soft font-medium")}>
+          <CutName className={name.titled ? "text-ink font-semibold" : "text-ink-soft font-medium"}>
             {name.text}
-          </span>
+          </CutName>
           <span className="text-small text-ink-faint font-medium whitespace-nowrap">attempt {index + 1}</span>
         </span>
       </span>

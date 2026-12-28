@@ -21,12 +21,15 @@ export async function startSeededApp({
   port,
   built = false,
   now,
+  long = false,
   log = () => {},
 }: {
   port: number;
   built?: boolean;
   /** What "now" is for the seed's dates (see SEED_NOW). */
   now: number;
+  /** Names as long as the real ones (scripts/seed/long-names.ts). */
+  long?: boolean;
   log?: (message: string) => void;
 }): Promise<SeededApp> {
   const state = await seedThrowawayState();
@@ -38,7 +41,7 @@ export async function startSeededApp({
     server = await (built ? startBuiltServer : startDevServer)({ port, stateDir: state.dir, claudeUrl: claude.url });
     log("seeding ideas, the pantry and builds…");
     browser = await chromium.launch(launchOptions());
-    await seedAll({ browser, origin: server.url, stateDir: state.dir, now });
+    await seedAll({ browser, origin: server.url, stateDir: state.dir, now, long });
   } catch (error) {
     server?.stop();
     claude.stop();

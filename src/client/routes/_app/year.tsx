@@ -11,6 +11,7 @@ import { MonthBars } from "@/components/insights/MonthBars";
 import { Mosaic } from "@/components/insights/Mosaic";
 import { RateRows } from "@/components/insights/RateRows";
 import { PageHeader } from "@/components/shell/PageHeader";
+import { CutName } from "@/components/ui/CutName";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Photo } from "@/components/ui/Photo";
 import { Section } from "@/components/ui/Section";
@@ -229,9 +230,9 @@ function Tries({ builds }: { builds: LongBuild[] }) {
                 <span className="bg-well size-14 shrink-0 rounded-md" aria-hidden />
               )}
               <span className="flex min-w-0 flex-1 flex-col gap-1.5">
-                <span className="text-body text-ink truncate font-semibold">
+                <CutName className="text-body text-ink font-semibold">
                   {build.title?.trim() || "Untitled build"}
-                </span>
+                </CutName>
                 <span className="flex items-center gap-2.5">
                   <OutcomeStrip
                     attempts={build.outcomes.map((outcome, index) => ({

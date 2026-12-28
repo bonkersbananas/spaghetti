@@ -5,7 +5,7 @@ import {
   computeInsights,
   fixSentence,
   type InsightAttempt,
-  localParts,
+  localClock,
   successRates,
 } from "../../src/shared/insights.ts";
 
@@ -27,11 +27,28 @@ const at = (
   settings,
 });
 
-describe("localParts", () => {
+describe("localClock", () => {
   it("puts New Year's Eve late evening in the viewer's year", () => {
     const t = Date.UTC(2027, 0, 1, 1, 30);
-    expect(localParts(t, 0).year).toBe(2027);
-    expect(localParts(t, 120).year).toBe(2026); // two hours behind UTC
+    expect(localClock()(t).year).toBe(2027);
+    expect(localClock(undefined, 120)(t).year).toBe(2026); // two hours behind UTC
+  });
+
+  it("counts a date by that day's clock, summer time too", () => {
+    const july = Date.parse("2026-07-01T00:30:00+02:00");
+    expect(localClock("Europe/Stockholm", -60)(july)).toEqual({ year: 2026, month: 6 });
+    // The same print, seen from New York, is still June's.
+    expect(localClock("America/New_York", 300)(july)).toEqual({ year: 2026, month: 5 });
+    const newYearsEve = Date.parse("2026-12-31T23:30:00+01:00");
+    expect(localClock("Europe/Stockholm", -60)(newYearsEve)).toEqual({ year: 2026, month: 11 });
+    expect(localClock("Europe/Stockholm", -60)(newYearsEve + 60 * 60_000)).toEqual({ year: 2027, month: 0 });
+  });
+
+  it("goes by the minutes for a zone nobody knows", () => {
+    const t = Date.UTC(2027, 0, 1, 1, 30);
+    for (const zone of ["Mars/Olympus_Mons", "", undefined])
+      expect(localClock(zone, 120)(t)).toEqual({ year: 2026, month: 11 });
+    expect(localClock("Mars/Olympus_Mons")(t)).toEqual({ year: 2027, month: 0 });
   });
 });
 

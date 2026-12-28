@@ -1,6 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
-import { printerQuery } from "@/lib/pantry-queries";
+import { useKeepHeight } from "@/components/ui/HeldPlace";
+import { printerQuery, spoolsQuery, waitsFor } from "@/lib/pantry-queries";
 import { useRunningLow } from "@/lib/running-low";
+import { LowPlace } from "./LowPlace";
 import { RunningLow } from "./RunningLow";
 
 /**
@@ -9,7 +11,15 @@ import { RunningLow } from "./RunningLow";
  */
 export function LowUnderBays() {
   const { low } = useRunningLow();
+  const spools = useQuery(spoolsQuery);
   const slots = useQuery(printerQuery).data?.slots ?? {};
+  const keep = useKeepHeight("printer-low");
+  // Until the spools are here nothing is known to be low: its place stays, so the chores under it do too.
+  if (waitsFor(spools)) return <LowPlace />;
   const loaded = new Set(Object.values(slots));
-  return <RunningLow low={low.filter(({ spool }) => loaded.has(spool.id))} copy={false} />;
+  return (
+    <div ref={spools.data && keep}>
+      <RunningLow low={low.filter(({ spool }) => loaded.has(spool.id))} copy={false} />
+    </div>
+  );
 }

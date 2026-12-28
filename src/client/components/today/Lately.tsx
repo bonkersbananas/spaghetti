@@ -28,8 +28,7 @@ export const LATELY_ENTRIES = 3;
  */
 export function Lately({ label, summary, entries, items, people, via }: LatelyProps) {
   if (!entries.length && !summary) return null;
-  // In a month's first days the newest entries are still the month before's: those rows say their date, not just a
-  // time of day, and with nothing from this month at all the block isn't headed with it.
+  // In a month's first days the newest entries can all be the month before's: the block isn't headed with this one.
   const today = new Date();
   const monthStart = new Date(today.getFullYear(), today.getMonth(), 1).getTime();
   // Said by the entries alone, without waiting for the sentence, so the heading doesn't change under the eye.
@@ -68,7 +67,7 @@ export function Lately({ label, summary, entries, items, people, via }: LatelyPr
                 item={item}
                 person={people.get((attempt ? creditedTo(attempt) : entry.by) ?? "")}
                 via={via(entry.via)}
-                when={entry.at < monthStart ? "date" : "time"}
+                when="row"
                 compact
               />
             </div>

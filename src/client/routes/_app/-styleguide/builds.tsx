@@ -25,7 +25,9 @@ import { TagPicker } from "@/components/builds/TagPicker";
 import { FileRow, FoldButton } from "@/components/ideas/ItemFiles";
 import { ACTION_ROOM, ActionCard } from "@/components/ui/ActionCard";
 import { Button } from "@/components/ui/Button";
+import { CutName } from "@/components/ui/CutName";
 import * as Icons from "@/components/ui/icons";
+import { NameFacts } from "@/components/ui/NameFacts";
 import { PhotoRow } from "@/components/ui/PhotoRow";
 import { PrintProgress, PrintProgressView } from "@/components/ui/PrintProgress";
 import { Stepper } from "@/components/ui/Stepper";
@@ -433,6 +435,26 @@ export function BuildsSection() {
             >
               <span className="text-body text-ink min-w-0 flex-1 font-semibold">A result the keyboard is on</span>
             </PhotoRow>
+          </div>
+          <Label>
+            CutName: one line, the end that tells it from its siblings stays; NameFacts: the facts stay whole
+          </Label>
+          <div className="flex max-w-80 flex-col gap-2">
+            {["R10 1R2C", "R10 2R2C", "R10 1R3C"].map((end) => (
+              <CutName key={end} className="text-body text-ink font-semibold">
+                {`Pocket Slide Box (T1) 40x70x15 mm ${end}`}
+              </CutName>
+            ))}
+            <NameFacts name="Headphone stand" className="text-body text-ink font-semibold">
+              <span>attempt 3</span>
+            </NameFacts>
+            <NameFacts
+              name="Headphone stand with a weighted base for over-ear headphones and a hook for the cable"
+              className="text-body text-ink font-semibold"
+            >
+              <span>attempt 3</span>
+              <span>2 days ago</span>
+            </NameFacts>
           </div>
           <Label>ActionCard: a row with a button of its own, inside its card (picked here)</Label>
           <ActionCard

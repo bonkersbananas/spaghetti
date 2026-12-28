@@ -1,40 +1,37 @@
-import { BED_TYPES, NOZZLE_DIAMETERS, type Nozzle, plateName } from "@shared/attempts";
-import { DRYING_DAYS } from "@shared/drying";
-import { type NozzleSetup, type PrinterSetup, X2D } from "@shared/spools";
+import { type PrinterSetup, X2D } from "@shared/spools";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { lazy, type ReactNode, Suspense, useMemo, useState } from "react";
 import { AmsLoadout } from "@/components/pantry/Ams";
+import { LowPlace } from "@/components/pantry/LowPlace";
 import { BridgeCard } from "@/components/printer/BridgeCard";
+import { PrinterBedPlace } from "@/components/printer/PrinterBedPlace";
+import type { SetupFields } from "@/components/printer/SetupForm";
 import { SlicingDefaultsSkeleton } from "@/components/printer/SlicingDefaultsSkeleton";
-import { UpkeepSkeleton } from "@/components/printer/UpkeepSkeleton";
+import { UpkeepPlace } from "@/components/printer/UpkeepPlace";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { IconButton } from "@/components/ui/Button";
-import { ToggleChip } from "@/components/ui/Chip";
 import { Disclosure } from "@/components/ui/Disclosure";
 import { Fact, FactList } from "@/components/ui/FactList";
-import { HardenedIcon, InfoIcon, MinusIcon, PantryIcon, PlusIcon } from "@/components/ui/icons";
+import { InfoIcon, MinusIcon, PantryIcon, PlusIcon } from "@/components/ui/icons";
 import { MetaList } from "@/components/ui/MetaList";
 import { SaveStatus } from "@/components/ui/SaveStatus";
 import { Section } from "@/components/ui/Section";
-import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { printerQuery } from "@/lib/pantry-queries";
 import { loadSlot, savePrinterSetup } from "@/lib/pantry-slots";
+import { preloaded } from "@/lib/preloaded";
 import { useReadOnly } from "@/lib/read-only";
 import { unsent } from "@/lib/unsent";
 import { useLiveFields } from "@/lib/use-autosave";
 import { useIdle } from "@/lib/use-idle";
+import { useWarmSoon } from "@/lib/warm-soon";
 
 const LowUnderBays = lazy(() => import("@/components/pantry/LowUnderBays").then((m) => ({ default: m.LowUnderBays })));
 const OnTheBed = lazy(() => import("@/components/printer/OnTheBed").then((m) => ({ default: m.OnTheBed })));
 const Upkeep = lazy(() => import("@/components/printer/Upkeep").then((m) => ({ default: m.Upkeep })));
-// Below the fold, or only after a tap: their own chunks, not part of the first load.
-const DryingTable = lazy(() => import("@/components/printer/DryingTable").then((m) => ({ default: m.DryingTable })));
-// The workspace's slicing defaults (decision 0051), which load the slicing settings' tiles in turn.
-const SlicingDefaults = lazy(() =>
-  import("@/components/printer/SlicingDefaults").then((m) => ({ default: m.SlicingDefaults })),
-);
+// Folded under "Setup": its own chunk, not part of the first load.
+const setupForm = preloaded(() => import("@/components/printer/SetupForm"));
 const AddSpoolSheet = lazy(() =>
   import("@/components/pantry/AddSpoolSheet").then((m) => ({ default: m.AddSpoolSheet })),
 );
@@ -84,20 +81,6 @@ function PrinterSection({
   );
 }
 
-const NOZZLE_NAMES: Record<Nozzle, { title: string; detail: string }> = {
-  main: { title: "Main nozzle", detail: "Direct drive, on the left. Takes TPU." },
-  auxiliary: { title: "Auxiliary nozzle", detail: "Fed through a Bowden tube. Best for supports." },
-};
-
-/** The setup as the form's fields: each can be edited (and saved) on its own. */
-interface SetupFields extends Record<string, unknown> {
-  main: NozzleSetup;
-  auxiliary: NozzleSetup;
-  plates: string[];
-  amsUnits: number;
-  dryingDays: Record<string, number>;
-}
-
 /** The folded setup in a line: the nozzles fitted and the plates owned. */
 function setupWords(setup: PrinterSetup): string {
   const { main, auxiliary } = setup.nozzles;
@@ -140,21 +123,17 @@ function Setup({ initial }: { initial: PrinterSetup }) {
   };
   const [adding, setAdding] = useState<string | null>(null);
   const idle = useIdle();
-  const [dryingOpen, setDryingOpen] = useState(false);
+  useWarmSoon(() => setupForm.start());
+  const SetupForm = setupForm.use()?.SetupForm;
   // Open from the start when slicing defaults were left unsent: they are saved by their own form, which only exists while it is open.
   const [setupOpen, setSetupOpen] = useState(() => unsent("slicing-defaults") !== undefined);
+  if (setupOpen && !SetupForm) void setupForm.start();
   // The add-a-spool sheet's code loads with the first tap and stays mounted after, so it can slide away.
   const [sheetLoaded, setSheetLoaded] = useState(false);
   if (adding !== null && !sheetLoaded) setSheetLoaded(true);
   // Offline, the setup is only for reading (see lib/read-only.ts).
   const readOnly = useReadOnly();
 
-  const setNozzle = (nozzle: Nozzle, patch: Partial<NozzleSetup>) =>
-    change((current) => ({ [nozzle]: { ...current[nozzle], ...patch } }));
-  const togglePlate = (plate: string) =>
-    change((current) => ({
-      plates: current.plates.includes(plate) ? current.plates.filter((p) => p !== plate) : [...current.plates, plate],
-    }));
   const units = setup.amsUnits;
 
   return (
@@ -162,13 +141,7 @@ function Setup({ initial }: { initial: PrinterSetup }) {
       {/* From 1280 the page is two columns: the machine and what it holds on the left, its upkeep on the right. */}
       <div className="flex flex-col gap-12 md:gap-16">
         {/* The page leads with the print on the bed (or says the bed is empty), as Today and Builds draw it. */}
-        <Suspense
-          fallback={
-            <div aria-hidden>
-              <Skeleton className="h-28 rounded-lg" />
-            </div>
-          }
-        >
+        <Suspense fallback={<PrinterBedPlace />}>
           <OnTheBed />
         </Suspense>
         <PrinterSection title={X2D.name}>
@@ -244,18 +217,19 @@ function Setup({ initial }: { initial: PrinterSetup }) {
           under the bays. Never reordered with CSS `order`: Tab follows the page's order, so Upkeep first on screen
           and last in the DOM sent the keyboard past it into the list below. */}
       <div className="flex flex-col gap-12 max-xl:contents md:gap-16">
-        <div className="empty:hidden">
-          <Suspense fallback={null}>
+        {/* Held as tall as last time while its code and the spools come, so the chores under it stay put; with none low there is no gap. */}
+        <div className="empty:hidden has-[>:empty]:hidden">
+          <Suspense fallback={<LowPlace />}>
             <LowUnderBays />
           </Suspense>
         </div>
         <div>
           {idle ? (
-            <Suspense fallback={<UpkeepSkeleton />}>
+            <Suspense fallback={<UpkeepPlace />}>
               <Upkeep />
             </Suspense>
           ) : (
-            <UpkeepSkeleton />
+            <UpkeepPlace />
           )}
         </div>
       </div>
@@ -269,95 +243,13 @@ function Setup({ initial }: { initial: PrinterSetup }) {
             title="Nozzles, plates, slicing and drying"
             summary={setupWords(setup)}
           >
-            {setupOpen && (
-              <fieldset disabled={readOnly} className="flex flex-col gap-10 px-4 pt-2 pb-5">
-                <PrinterSection title="Nozzles" size="overline" as="h3">
-                  <div className="grid gap-3 md:grid-cols-2">
-                    {(["main", "auxiliary"] as const).map((nozzle) => {
-                      const fitted = setup.nozzles[nozzle];
-                      return (
-                        <section
-                          key={nozzle}
-                          className="bg-cream shadow-soft flex flex-col gap-4 rounded-lg p-4"
-                          aria-label={NOZZLE_NAMES[nozzle].title}
-                        >
-                          <div className="flex flex-col">
-                            <span className="text-body text-ink font-semibold">{NOZZLE_NAMES[nozzle].title}</span>
-                            <span className="text-small text-ink-faint">{NOZZLE_NAMES[nozzle].detail}</span>
-                          </div>
-                          {/* Four sizes side by side: never a lone 0.8 mm wrapped onto its own line. */}
-                          <SegmentedControl
-                            label={`${NOZZLE_NAMES[nozzle].title} size`}
-                            labelHidden
-                            options={NOZZLE_DIAMETERS.map((diameter) => ({
-                              value: String(diameter),
-                              label: `${diameter}\u00A0mm`,
-                            }))}
-                            value={String(fitted.diameter)}
-                            onChange={(diameter) => setNozzle(nozzle, { diameter: Number(diameter) })}
-                            className="w-full"
-                          />
-                          <ToggleChip
-                            tone="basil"
-                            icon={HardenedIcon}
-                            selected={fitted.hardened}
-                            onClick={() => setNozzle(nozzle, { hardened: !fitted.hardened })}
-                            className="self-start"
-                          >
-                            {fitted.hardened ? "Hardened steel" : "Not hardened"}
-                          </ToggleChip>
-                        </section>
-                      );
-                    })}
-                  </div>
-                </PrinterSection>
-
-                <PrinterSection title="Plates you own" size="overline" as="h3" description="Tap the ones you have.">
-                  {/* biome-ignore lint/a11y/useSemanticElements: a row of chips, not a form field set. */}
-                  <div className="flex flex-wrap gap-2" role="group" aria-label="Plates you own">
-                    {[
-                      ...BED_TYPES,
-                      ...setup.plates.filter((plate) => !(BED_TYPES as readonly string[]).includes(plate)),
-                    ].map((plate) => (
-                      <ToggleChip
-                        key={plate}
-                        selected={setup.plates.includes(plate)}
-                        onClick={() => togglePlate(plate)}
-                      >
-                        {plateName(plate)}
-                      </ToggleChip>
-                    ))}
-                  </div>
-                </PrinterSection>
-
-                {idle ? (
-                  <Suspense fallback={<SlicingDefaultsSkeleton />}>
-                    <SlicingDefaults />
-                  </Suspense>
-                ) : (
+            {setupOpen &&
+              // Its code comes just after the first screen, so it is here at the tap.
+              ((SetupForm && <SetupForm setup={setup} change={change} readOnly={readOnly} />) || (
+                <div className="px-4 pt-2 pb-5">
                   <SlicingDefaultsSkeleton />
-                )}
-
-                <PrinterSection title="Staying dry" size="overline" as="h3">
-                  <Disclosure
-                    appearance="plain"
-                    open={dryingOpen}
-                    onOpenChange={setDryingOpen}
-                    title="Days each material stays dry"
-                    summary="Past that, Spaghetti says to dry it before printing. Starting values are a guide, not Bambu's word."
-                  >
-                    {dryingOpen && (
-                      <Suspense fallback={null}>
-                        <DryingTable
-                          days={{ ...DRYING_DAYS, ...value.dryingDays }}
-                          onChange={(dryingDays) => change({ dryingDays })}
-                        />
-                      </Suspense>
-                    )}
-                  </Disclosure>
-                </PrinterSection>
-              </fieldset>
-            )}
+                </div>
+              ))}
           </Disclosure>
         </PrinterSection>
       </div>

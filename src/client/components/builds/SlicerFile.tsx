@@ -6,6 +6,7 @@ import { ActionMenuItem, MoreMenu } from "@/components/ui/ActionMenu";
 import { Button, IconButton } from "@/components/ui/Button";
 import { Caution } from "@/components/ui/Caution";
 import { ToggleChip } from "@/components/ui/Chip";
+import { CutName } from "@/components/ui/CutName";
 import { CloseIcon, DownloadIcon, PlusIcon, SlicerFileIcon, TrashIcon } from "@/components/ui/icons";
 import { MetaList } from "@/components/ui/MetaList";
 import { ProgressRing } from "@/components/ui/ProgressRing";
@@ -181,9 +182,10 @@ export function FileCard({
   const oneLine = !!compact && !named && !opener && !note && !status && meta.length > 0;
   const text = oneLine ? (
     <span className="text-small text-ink-faint tabular flex min-w-0 flex-1 flex-col gap-0.5">
-      <span className="text-ink-soft truncate font-medium" title={name}>
+      {/* Which plate it was stands at the end of the printer's long ones ("… Plate 1.gcode.3mf"). */}
+      <CutName file className="text-ink-soft font-medium">
         {name}
-      </span>
+      </CutName>
       <MetaList className="text-caption">
         {meta.map((piece, index) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: the pieces are their place in the line.
@@ -211,14 +213,14 @@ export function FileCard({
           </span>
         </>
       ) : (
-        <span
-          className={cn(
-            "text-small wrap-anywhere",
-            compact ? "text-ink-soft truncate font-medium" : "text-ink line-clamp-4 font-semibold",
+        <span className={cn("text-small", compact ? "text-ink-soft font-medium" : "text-ink font-semibold")}>
+          {compact ? (
+            <CutName file>{name}</CutName>
+          ) : (
+            <span className="line-clamp-4 wrap-anywhere" title={name}>
+              {breakable(name)}
+            </span>
           )}
-          title={name}
-        >
-          {compact ? name : breakable(name)}
         </span>
       )}
       {meta.length > 0 && (
@@ -273,7 +275,7 @@ export function FileCard({
   );
   if (!status) {
     return (
-      <div className={cn("flex items-center gap-3", box, className)}>
+      <div className={cn("flex gap-3", compact ? "items-start" : "items-center", box, className)}>
         {thumb}
         {text}
         <div className={cn("flex items-center", raised && "self-start")}>{actions}</div>

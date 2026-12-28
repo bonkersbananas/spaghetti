@@ -103,7 +103,8 @@ function AttemptPhotos({
             openLarge(event, {
               photos,
               start: Math.max(0, photos.indexOf(shown)),
-              title: `${name} · attempt ${attempt.number}`,
+              title: `attempt ${attempt.number}`,
+              place: { name },
               badge: <OutcomeChip outcome={attempt.outcome} offTheBed={isOffTheBed(attempt)} />,
               detail: relativeTime(attempt.printedAt),
             })

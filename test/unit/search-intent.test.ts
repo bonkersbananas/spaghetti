@@ -226,6 +226,9 @@ describe("links in results", () => {
     expect(
       plain(shortenLinks([{ text: "see https://www.printables.com/model/512340-bath-tugboat/fi…", match: false }])),
     ).toBe("see printables.com · Bath tugboat…");
+    // An address whose short form is cut itself ends on one "…", not two.
+    const long = "https://www.printables.com/model/1234567-quick-release-poop-bucket-for-p2s-x2d-and-more/fi…";
+    expect(plain(shortenLinks([{ text: long, match: false }]))).toMatch(/[^…]…$/);
     expect(plain(shortenLinks([{ text: "…printables.com/model/512340-bath-tugboat and more", match: false }]))).toBe(
       "…printables.com · Bath tugboat and more",
     );
