@@ -81,18 +81,19 @@ export function UsedBy({ spool }: { spool: Spool }) {
   if (!rows.length) return null;
   return (
     <Section id="used-by" title="What used it" size="title">
-      <ul className="flex flex-col gap-2.5 md:max-w-md">
+      {/* On touch screens a row is 44 px and its link is the whole row; the margin keeps the list as far from its heading. */}
+      <ul className="flex flex-col gap-2.5 md:max-w-md pointer-coarse:-my-2.5 pointer-coarse:gap-0">
         {rows.map((row) => (
           <li
             key={row.kind === "used" ? row.entry.attemptId : row.weighing.id}
-            className="text-body flex items-baseline justify-between gap-4"
+            className="text-body relative flex items-baseline justify-between gap-4 pointer-coarse:min-h-11 pointer-coarse:items-center"
           >
             {row.kind === "used" ? (
               <>
                 <Link
                   to="/builds/$buildId"
                   params={{ buildId: row.entry.itemId }}
-                  className="focus-ring text-ink min-w-0 truncate rounded-sm hover:underline"
+                  className="focus-ring text-ink min-w-0 truncate rounded-sm hover:underline pointer-coarse:after:absolute pointer-coarse:after:inset-0 pointer-coarse:after:content-['']"
                 >
                   {row.entry.title || "Untitled build"}, attempt {row.entry.number}
                   <span className="text-ink-faint">
