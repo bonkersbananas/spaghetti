@@ -172,6 +172,7 @@ export const Attempt = z
     print: z
       .object({
         name: z.string().nullable().describe("The job's name as the printer said it."),
+        plate: z.number().int().nullable().optional().describe("The plate of the file it printed, when known."),
         placed: z.enum(["matched", "new"]),
         reasons: z.array(z.looseObject({})).describe("Why it was put in the build it is in."),
         asking: z.boolean().describe('Still asks "which build is this?"'),
@@ -289,8 +290,8 @@ export const Spool = z
     material: z.string(),
     brand: z.string().nullable(),
     colorName: z.string().nullable(),
-    colorHex: z.string().nullable().describe("Null for a dual- or tri-colour spool: see colors."),
-    colors: z.array(z.string()).nullable().describe("Two or three #rrggbb for a multi-colour spool, else null."),
+    colorHex: z.string().nullable().describe("Null for a dual- or tri-color spool: see colors."),
+    colors: z.array(z.string()).nullable().describe("Two or three #rrggbb for a multi-color spool, else null."),
     line: z.string().nullable().describe("The product line before the material: PolyTerra, Panchroma."),
     finish: z.string().nullable(),
     remaining: z.string().describe("The level: derived from the grams when there are gram data."),

@@ -8101,6 +8101,20 @@ export const shots: Shot[] = [
     },
     cleanup: removeEmptyBuild,
   },
+  {
+    // Its foot: who started it, a step under the empty pot, then the conversation.
+    name: "build-no-attempts-foot",
+    path: "/builds",
+    prepare: async (page) => {
+      await emptyBuild(page);
+      await page.getByText("The water's still heating").waitFor();
+    },
+    beforeShot: async (page) => {
+      const line = page.getByText(/You started just now/).last();
+      await line.evaluate((element) => element.scrollIntoView({ block: "center", behavior: "instant" }));
+    },
+    cleanup: removeEmptyBuild,
+  },
   // A shelved build: its chip, then when and after how many attempts; no For offer.
   { name: "build-shelved", path: `/builds/${SEED_IDS.planter}` },
   // A build that began as an idea and has no attempt yet: the question says nothing goes with it (build-topbar-asking
@@ -9807,6 +9821,8 @@ export const shots: Shot[] = [
   { name: "styleguide-search", path: "/styleguide", selector: "#search" },
   { name: "styleguide-spools", path: "/styleguide", selector: "#pantry" },
   { name: "styleguide-recipes", path: "/styleguide", selector: "#recipes" },
+  // Journal entries, a run of identical prints among them, one longer than a phone is wide.
+  { name: "styleguide-journal", path: "/styleguide", selector: "#journal" },
   {
     name: "styleguide-twists",
     path: "/styleguide",
@@ -12654,7 +12670,30 @@ const reprintShots = (asking: boolean): Shot[] => {
     },
   ];
 };
-shots.push(...reprintShots(false), ...reprintShots(true));
+shots.push(...reprintShots(false), ...reprintShots(true), {
+  // Two weeks back, where the Journal groups by week: the small pictures say their day, and the time where two share it.
+  name: "reprints-journal-week",
+  path: "/journal",
+  selector: "section[aria-label^='Oct 5']",
+  prepare: async (page) => {
+    const browser = page.context().browser();
+    if (!browser) throw new Error("The reprints need a browser to draw their photos");
+    await removeModelItems(page);
+    reprints = undefined;
+    const origin = new URL(page.url()).origin;
+    const now = SEED_NOW - 14 * 24 * 3_600_000;
+    modelItems.push(await seedReprints({ browser, request: page.request, origin, stateDir: shotApp.stateDir, now }));
+    await page.reload({ waitUntil: "networkidle" });
+    const week = page.locator("section[aria-label^='Oct 5']");
+    for (let step = 0; step < 12 && !(await week.isVisible()); step++) {
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      await page.waitForTimeout(400);
+    }
+    await week.getByText("the same print").waitFor();
+    await page.waitForTimeout(600);
+  },
+  cleanup: removeModelItems,
+});
 
 // Last: the queued finish stays offline and unsent, so nothing after it would work.
 shots.push(

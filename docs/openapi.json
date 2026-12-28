@@ -13281,7 +13281,7 @@
       },
       "patch": {
         "operationId": "patchSpoolsById",
-        "summary": "Changes a spool: material, colour, level, note, drying.",
+        "summary": "Changes a spool: material, color, level, note, drying.",
         "description": "Needs the \"printer\" scope. A route may narrow this by what the body asks for; see docs/api.md.",
         "tags": [
           "spools"
@@ -20826,6 +20826,19 @@
                       "null"
                     ]
                   },
+                  "plate": {
+                    "description": "The plate of the file it printed, when known.",
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "placed": {
                     "type": "string",
                     "enum": [
@@ -21369,11 +21382,11 @@
                     }
                   },
                   "originalPicture": {
-                    "description": "The plate's picture in the model's own colours is kept too (`/api/files/:id/original-thumb`).",
+                    "description": "The plate's picture in the model's own colors is kept too (`/api/files/:id/original-thumb`).",
                     "type": "boolean"
                   },
                   "colours": {
-                    "description": "A model with colours of its own: each, and the filament that printed it.",
+                    "description": "A model with colors of its own: each, and the filament that printed it.",
                     "maxItems": 16,
                     "type": "array",
                     "items": {
@@ -21795,11 +21808,11 @@
                         }
                       },
                       "originalPicture": {
-                        "description": "The plate's picture in the model's own colours is kept too (`/api/files/:id/original-thumb`).",
+                        "description": "The plate's picture in the model's own colors is kept too (`/api/files/:id/original-thumb`).",
                         "type": "boolean"
                       },
                       "colours": {
-                        "description": "A model with colours of its own: each, and the filament that printed it.",
+                        "description": "A model with colors of its own: each, and the filament that printed it.",
                         "maxItems": 16,
                         "type": "array",
                         "items": {
@@ -23251,7 +23264,7 @@
                   "maxLength": 40
                 },
                 "colors": {
-                  "description": "The two or three colours of a multi-colour spool, in order (colorHex is the first).",
+                  "description": "The two or three colors of a multi-color spool, in order (colorHex is the first).",
                   "minItems": 2,
                   "maxItems": 3,
                   "type": "array",
@@ -23340,7 +23353,7 @@
             "type": "boolean"
           },
           "colours": {
-            "description": "What prints each of a model's own colours, where someone chose: the colour (#rrggbb, as the slice lists it) and the filament. A colour not listed prints in the Pantry spool nearest it.",
+            "description": "What prints each of a model's own colors, where someone chose: the color (#rrggbb, as the slice lists it) and the filament. A color not listed prints in the Pantry spool nearest it.",
             "maxItems": 16,
             "type": "array",
             "items": {
@@ -23370,7 +23383,7 @@
                       "maxLength": 40
                     },
                     "colors": {
-                      "description": "The two or three colours of a multi-colour spool, in order (colorHex is the first).",
+                      "description": "The two or three colors of a multi-color spool, in order (colorHex is the first).",
                       "minItems": 2,
                       "maxItems": 3,
                       "type": "array",
@@ -23526,7 +23539,7 @@
             ]
           },
           "colorHex": {
-            "description": "Null for a dual- or tri-colour spool: see colors.",
+            "description": "Null for a dual- or tri-color spool: see colors.",
             "type": [
               "string",
               "null"
@@ -23544,7 +23557,7 @@
                 "type": "null"
               }
             ],
-            "description": "Two or three #rrggbb for a multi-colour spool, else null."
+            "description": "Two or three #rrggbb for a multi-color spool, else null."
           },
           "line": {
             "description": "The product line before the material: PolyTerra, Panchroma.",

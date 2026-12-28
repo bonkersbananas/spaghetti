@@ -407,6 +407,7 @@ export async function printViews(
       print: job
         ? {
             name: job.name,
+            plate: job.plate,
             placed: job.placed === "calibration" ? "new" : job.placed,
             reasons: here && job.placed === "matched" ? job.reasons : [],
             asking: here && job.asking,

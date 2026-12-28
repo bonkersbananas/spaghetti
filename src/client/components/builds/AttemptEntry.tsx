@@ -53,6 +53,8 @@ interface AttemptEntryProps {
    * action bar instead, within thumb reach, so the card only shows how far along it is: one question, never two.
    */
   askOnCard?: boolean;
+  /** Something else on the page asks for its one red button ("Back to Ideas?"): the card's steps back meanwhile. */
+  askQuietly?: boolean;
   /** The keys that ask it too, shown on the card's button ("A"), or after an off-the-bed print's question. */
   askShortcut?: string[];
   /** With an attempt before it: compare the two. */
@@ -113,6 +115,7 @@ export const AttemptEntry = forwardRef<HTMLLIElement, AttemptEntryProps>(functio
     onOpen,
     onFinish,
     askOnCard = true,
+    askQuietly = false,
     askShortcut,
     onCompare,
     onSaveRecipe,
@@ -146,7 +149,16 @@ export const AttemptEntry = forwardRef<HTMLLIElement, AttemptEntryProps>(functio
   const filaments = attempt.settings.filaments ?? [];
   const isDesktop = useIsDesktop();
   const holdsHero = !!heroId && photos.some((photo) => photo.id === heroId);
-  const thumbsOnly = holdsHero && (isDesktop || photos.length === 1);
+  // The same print as an earlier attempt, with only the printer's frame of it: nothing new to see large. The print that
+  // asks which build it is has no such reason, and leads with its picture.
+  // Another plate of the file (its reason says which) shows another thing, and leads as any print does.
+  const reprintFrames =
+    photos.length > 0 &&
+    !!attempt.print?.reasons.some(
+      (reason) => reason.kind === "printed" && (reason.own || reason.exact) && reason.plate === undefined,
+    ) &&
+    photos.every((photo) => photo.fromPrinter);
+  const thumbsOnly = reprintFrames || (holdsHero && (isDesktop || photos.length === 1));
   // On a phone the hero is far up the page: lead with a photo it isn't showing.
   const other = holdsHero && !thumbsOnly ? photos.find((photo) => photo.id !== heroId) : undefined;
   const [lead, ...rest] = other ? [other, ...photos.filter((photo) => photo !== other)] : photos;
@@ -286,7 +298,7 @@ export const AttemptEntry = forwardRef<HTMLLIElement, AttemptEntryProps>(functio
             {attempt.note && <p className="text-lead md:text-body text-ink break-words">{attempt.note}</p>}
 
             {thumbsOnly ? (
-              // The page already leads with one of these photos: here they are all thumbnails, each once.
+              // The page already leads with one of these photos, or it is a reprint's frame: all thumbnails here, each once.
               <div className="flex gap-2">
                 {photos.slice(0, 4).map((photo, index) => (
                   <EntryPhoto
@@ -431,7 +443,7 @@ export const AttemptEntry = forwardRef<HTMLLIElement, AttemptEntryProps>(functio
                   // the same question in the same words).
                   <Button
                     size="sm"
-                    variant="primary"
+                    variant={askQuietly ? "secondary" : "primary"}
                     shortcut={askShortcut}
                     onClick={() => onFinish()}
                     className="ml-auto"
