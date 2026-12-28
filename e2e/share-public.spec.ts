@@ -243,7 +243,8 @@ test("a guest reads the end of a long file name: which plate an attempt was", { 
   await signIn(page);
   const headers = { Origin: new URL(page.url()).origin };
   const [id, attempt] = [crypto.randomUUID(), crypto.randomUUID()];
-  const name = "Pocket Slide Box with a sliding lid and room for labels (T1) 40x70x15 mm R10 1R2C_Plate 2.gcode.3mf";
+  // Its long word goes whole, and leaves a row far narrower than the name.
+  const name = "Tray 40x70x15 mm Badezimmertuerhandtuchhalterung-verlaengert_Plate 3.gcode.3mf";
   const bytes = tugboatFile();
   await page.request.post("/api/items", { headers, data: { id, title: TITLE, note: "", stage: "building" } });
   await page.request.post(`/api/items/${id}/attempts`, { headers, data: { id: attempt, outcome: "success" } });
@@ -268,12 +269,13 @@ test("a guest reads the end of a long file name: which plate an attempt was", { 
   const guest = await guestContext.newPage();
   await guest.goto(`/s/${share.token}`);
   const words = guest.locator(".gp-attempt-file-name");
-  // Cut between words, never inside "40x70x15 mm"; the whole name is what is read out.
-  await expect(words.locator("[data-whole]")).toHaveText(/^Pocket Slide Box .*… Plate 2\.gcode\.3mf$/);
+  // Cut between words; the whole name is what is read out.
+  await expect(words.locator("[data-whole]")).toHaveText(/^Tray .*… Plate 3\.gcode\.3mf$/);
   await expect(words).toHaveAttribute("title", name);
   await expect(guest.getByRole("button", { name })).toBeVisible();
   // It all fits on a wide page, and is itself again.
   await guest.setViewportSize({ width: 1440, height: 900 });
-  await expect(words).toContainText("40x70x15");
+  await expect(words.locator("[data-whole]")).toHaveCount(0);
+  await expect(words).toHaveText(name.replace("15 mm", "15\u00a0mm").replace("_", "_\u200b"));
   await guestContext.close();
 });

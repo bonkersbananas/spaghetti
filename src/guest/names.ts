@@ -16,10 +16,12 @@ export function keepNameEnd(box: HTMLElement) {
     if (!width) return;
     const cut = fitName(box, name, 2, 0, true);
     box.title = cut === null ? "" : whole;
+    box.classList.toggle("gp-name-cut", cut !== null);
     if (cut === null) return box.replaceChildren(name);
-    // The whole name is what is read out.
+    // The whole name keeps the width (a row is as wide as its words, so it is whole again once there is room) and is
+    // what is read out.
     const said = span(whole);
-    said.className = "gp-sr";
+    said.className = "gp-name-whole";
     const shown = span(cut);
     shown.ariaHidden = "true";
     // For what measures the cuts (scripts/lib/cut-texts.ts).

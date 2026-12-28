@@ -1290,6 +1290,24 @@ html:has(.gp-lightbox:target) {
   -webkit-line-clamp: 2;
 }
 
+/* Cut to what fits: the whole name is a line nobody sees, over the two that show. */
+.gp-name-cut {
+  display: block;
+}
+
+.gp-name-whole {
+  display: block;
+  height: 1px;
+  margin-bottom: -1px;
+  overflow: hidden;
+  opacity: 0;
+  white-space: nowrap;
+}
+
+.gp-name-cut > [data-whole] {
+  display: block;
+}
+
 .gp-file-name {
   font-size: var(--sg-text-small);
   line-height: var(--sg-text-small-lh);
