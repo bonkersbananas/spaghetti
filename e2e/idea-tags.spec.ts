@@ -280,3 +280,31 @@ test("'N more' unfolds in the capture sheet in the iOS order, and a chip release
     await expect(field).toBeFocused();
   }
 });
+
+test("a chip that starts a line starts where the title does", { tag: "@phone" }, async ({ page, isMobile }) => {
+  test.skip(!isMobile, "From md the row wraps, each quiet chip pulled by itself.");
+  const id = await makeIdea(page, "Badge holder", ["Workshop drawers", "Presents for friends", "Kitchen"]);
+  const quiet = page.getByRole("button", { name: "Tag", exact: true });
+  const upNext = page.getByRole("button", { name: "Up next" });
+  const left = (what: ReturnType<Page["locator"]>) => what.evaluate((el) => el.getBoundingClientRect().left);
+  // Tags long enough that "+ Tag" wraps at one of these widths.
+  let began = 0;
+  for (const width of [390, 375, 360, 340]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto(`/ideas/${id}`);
+    await expect(quiet).toBeVisible();
+    const title = await left(page.getByRole("textbox", { name: "Title" }));
+    // A quiet chip's words, past its own 10 px of padding.
+    expect((await left(upNext)) + 10).toBeCloseTo(title, 0);
+    const at = await left(quiet);
+    if (at < title + 40) {
+      began++;
+      expect(at + 10).toBeCloseTo(title, 0);
+    }
+  }
+  expect(began).toBeGreaterThan(0);
+  // Picked, it is a filled pill: its edge lines up.
+  const title = await left(page.getByRole("textbox", { name: "Title" }));
+  await upNext.click();
+  await expect.poll(() => left(upNext)).toBeCloseTo(title, 0);
+});
