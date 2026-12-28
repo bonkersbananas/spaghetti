@@ -186,7 +186,7 @@ export const colours: SlideMaker = (doc) => {
             key={name}
             className={`wr-sheet wr-rise ${i ? "" : "wr-sheet-first"}`}
             style={{
-              ...at(16, y + (i ? 10 : 13), 358, thick - 8),
+              ...at(16, y + (i && i < layers.length - 1 ? 10 : 14), 358, thick - 8),
               color: light(hex) ? INK.black : INK.white,
               ...from(begins(i) + 500),
             }}

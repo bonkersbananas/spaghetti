@@ -50,6 +50,8 @@ interface Layer {
   key: number;
   index: number;
   state: "waiting" | "showing" | "leaving";
+  /** What was drawn goes on in the slide after it; its words fade out over that. */
+  over?: boolean;
   /** Fades out over the slide it went back to, rather than being printed over. */
   back?: boolean;
   /** How long the slide before is still being printed over (ms), as this one starts. */
@@ -72,7 +74,7 @@ interface Scene {
 
 type Move =
   | { type: "ready"; index: number }
-  | { type: "go"; index: number; back: boolean; wait: number }
+  | { type: "go"; index: number; back: boolean; wait: number; over?: boolean }
   | { type: "settled" }
   /** The page is another size: what is on show is made again, `wait` before its beginning (or after it, below zero). */
   | { type: "resized"; wait: number };
@@ -126,7 +128,7 @@ function moved(layers: Layer[], move: Move): Layer[] {
   if (move.type === "ready") return waiting ? layers : [...layers, fresh(move.index, "waiting")];
   const leaving = layers
     .filter(({ state }) => state === "showing")
-    .map((layer) => ({ ...layer, state: "leaving" as const, back: move.back }));
+    .map((layer) => ({ ...layer, state: "leaving" as const, back: move.back, over: move.over }));
   const showing = { ...(waiting ?? fresh(move.index, "showing")), state: "showing" as const, wait: move.wait };
   // Under the slide that fades away, or over the one that is printed over.
   return move.back ? [showing, ...leaving] : [...leaving, showing];
@@ -249,7 +251,7 @@ export function Story({
         at.cutMs = 0;
       } else at.cut = null;
       setHidden(to === last);
-      move({ type: "go", index: to, back, wait });
+      move({ type: "go", index: to, back, wait, over: next.over && !!at.before });
       keepPlace(to);
     },
     [slides, last, still],
@@ -623,6 +625,7 @@ export function Sheet({
       className="wr-page"
       data-state={layer.state}
       data-back={layer.back || undefined}
+      data-over={layer.over || undefined}
       data-slide={slide.id}
       aria-roledescription="slide"
       aria-label={`${layer.index + 1} of ${count}: ${slide.name}`}
@@ -633,7 +636,7 @@ export function Sheet({
         transform: `scale(${scale})`,
         color: slide.ink,
         // On show it stands on the curtain, and then on the story's own ground.
-        background: layer.state === "leaving" ? slide.ground : "none",
+        background: layer.state === "leaving" && !layer.over ? slide.ground : "none",
         ...({ "--wait": `${layer.wait ?? 0}ms` } as React.CSSProperties),
       }}
     >

@@ -103,8 +103,9 @@ export const poster: SlideMaker = (doc) => ({
           back.roundRect(left, roof, right - left, floor - roof, 44 * (1 - t));
           back.clip();
           // Both at the size and the place they have come to, so that the one turns into the other unseen.
+          // In the end only the one here, or the other's edge shows along its own.
           for (const [{ canvas }, at, size, alpha] of [
-            [was, hung.lips, 1, 1],
+            [was, hung.lips, 1, grown ? 0 : 1],
             [now, portrait.lips, portrait.size / hung.size, t * 3 - 2],
           ] as const) {
             back.save();

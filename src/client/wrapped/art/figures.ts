@@ -1,5 +1,5 @@
 import { INK } from "./palette.ts";
-import { figure, type Point, through, trace } from "./path.ts";
+import { figure, type Point, relax, through, trace } from "./path.ts";
 import { type Cue, dice, ease, strokes } from "./stage.ts";
 import { Bundle, type BundleLook, Strand, type StrandLook } from "./strand.ts";
 
@@ -44,7 +44,8 @@ export function ribbonFigure(
   strand: number,
 ): Point[][] {
   const half = (strand * RIBBON.length) / 2;
-  const lines = figure(digit, x + half, y + half, width - half * 2, height - half * 2);
+  // No corner is tighter than the ribbon is wide, or its inner strands run into each other.
+  const lines = figure(digit, x + half, y + half, width - half * 2, height - half * 2).map((line) => relax(line, half));
   // The foot of a 2 is as wide as the figure, or the ribbon that comes down to it shows past its end.
   if (digit === "2")
     lines[1] = [
@@ -258,7 +259,7 @@ export function heads(
         ctx,
         print: () => {
           const color = (HAIR[side] as string[])[k % 3] as string;
-          const hair = new Strand(through(lock), { width: 13.5 * size, color, shadow: 0.55 });
+          const hair = new Strand(through(lock), { width: 13.5 * size, color, shadow: 0.3 });
           return { length: hair.length, to: (_, length) => inside(() => hair.to(ctx, length), frame) };
         },
         from: start,

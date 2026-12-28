@@ -76,7 +76,7 @@ export const streak: SlideMaker = (doc) => ({
           new Strand(
             relax(
               [...edge, ...through([[ex, ey] as Point, ...fall.map(([x, y]) => [ex + x, ey + y] as Point)]).slice(1)],
-              LOOSE,
+              LOOSE * 2,
             ),
             {
               width: LOOSE,

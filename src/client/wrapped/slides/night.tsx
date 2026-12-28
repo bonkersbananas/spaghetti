@@ -41,7 +41,7 @@ export const night: SlideMaker = (doc) => {
                   [x, floor(page)],
                   [x, top(hour, page)],
                 ],
-                { width: HOUR * 0.96, color, shadow: 0.3, cut: "start" },
+                { width: HOUR * 0.96, color, cut: "start" },
               ),
             from: start,
             to: start + (peak ? 1100 : 800),

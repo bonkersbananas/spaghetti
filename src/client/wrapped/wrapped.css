@@ -413,6 +413,19 @@
   animation: wr-away 200ms ease-out both;
 }
 
+/* What it drew goes on in the next slide: only its words are left, over that, and fade. */
+.wr-page[data-over] {
+  z-index: 2;
+}
+
+.wr-page[data-over] canvas {
+  visibility: hidden;
+}
+
+.wr-page[data-over] .wr-words {
+  animation: wr-away 240ms ease-out both;
+}
+
 /*
  * Words come in on the same clock as the drawing: `--from` after the slide has begun, which is `--wait` after the tap.
  * They keep their animations as the slide leaves, or whatever hadn't come in yet would jump out.
@@ -469,7 +482,7 @@
   animation-timing-function: cubic-bezier(0.16, 0.9, 0.24, 1);
 }
 
-.wr-page[data-state="leaving"] *,
+.wr-page[data-state="leaving"] :not(.wr-words),
 .wr-story:is([data-paused], [data-held]) .wr-page * {
   animation-play-state: paused;
 }

@@ -79,12 +79,21 @@ interface Slice {
 
 const HALF = Math.PI / 2;
 
-/** A slice moved along the strand. */
-const along = (slice: Slice, by: number): Slice => ({
-  ...slice,
-  x: slice.x + slice.ny * by,
-  y: slice.y - slice.nx * by,
-});
+/** The end of a layer of shadow, `by` past a slice, with its corners rounded off: the fainter it is, the rounder. */
+function corner(slice: Slice, by: number, grow: number): Slice[] {
+  const { x, y, nx, ny, r } = slice;
+  const round = Math.max(0, grow - 0.85) * r;
+  return [0, 0.25, 0.5, 0.75, 1].map((k) => {
+    const angle = k * HALF;
+    const along = by - Math.sign(by) * round * (1 - Math.sin(angle));
+    return {
+      ...slice,
+      x: x + ny * along,
+      y: y - nx * along,
+      r: r - (round * (1 - Math.cos(angle))) / grow,
+    };
+  });
+}
 
 /** A shadow is a few flat layers, each a share of the strand's thickness wide and so dark; a thick one takes more. */
 const SHADOW = [
@@ -125,15 +134,24 @@ export class Strand implements Print {
     const { points } = this.line;
     const last = points.length - 1;
     const before = shut ? points.at(-2) : undefined;
+    // Which way it bends at each point, and how tightly: positive towards the side `nx`, `ny` points to. Its ends are straight.
+    const bends = points.map(([x, y], i) => {
+      if (!i || i === last) return 0;
+      const [[ax, ay], [bx, by]] = [points[i - 1] as Point, points[i + 1] as Point];
+      const [tx, ty, ux, uy] = [x - ax, y - ay, bx - x, by - y];
+      return Math.atan2(tx * uy - ty * ux, tx * ux + ty * uy) / ((Math.hypot(tx, ty) + Math.hypot(ux, uy)) / 2 || 1);
+    });
     this.slices = points.map(([x, y], i) => {
       const [ax, ay] = (i ? points[i - 1] : (before ?? points[0])) as Point;
       const [bx, by] = points[Math.min(last, i + 1)] as Point;
       const long = Math.hypot(bx - ax, by - ay) || 1;
       const [nx, ny] = [-(by - ay) / long, (bx - ax) / long];
       const r = (look.width / 2) * (look.swell ? look.swell(last ? i / last : 0) : 1);
-      // Which way it bends here, and how tightly: positive towards the side `nx`, `ny` points to. Its ends are straight.
-      const [tx, ty, ux, uy] = [x - ax, y - ay, bx - x, by - y];
-      const bend = i && i < last ? Math.atan2(tx * uy - ty * ux, tx * ux + ty * uy) / (long / 2) : 0;
+      // Over as far as it is thick, or the crease on the inside of a bend is as ragged as the line's points are few.
+      const near = Math.max(1, Math.round(r / 3 / this.line.step));
+      let bend = 0;
+      for (let k = i - near; k <= i + near; k++)
+        bend += (bends[Math.max(0, Math.min(last, k))] as number) / (near * 2 + 1);
       const inside = 0.96 / Math.max(1e-6, Math.abs(bend));
       return {
         x,
@@ -305,8 +323,8 @@ export class Strand implements Print {
       const by = soft === undefined ? 0 : (grow - 1) * first.r + soft;
       const gone = Math.max(0, Math.ceil(-by / this.line.step));
       const slices = whole.slice(begins ? gone : 0, whole.length - (ends ? gone : 0));
-      if (by && begins) slices[0] = along(first, -by);
-      if (by && ends) slices[slices.length - 1] = along(end, by);
+      if (by && begins) slices.splice(0, 1, ...corner(first, -by, grow).reverse());
+      if (by && ends) slices.splice(-1, 1, ...corner(end, by, grow));
       slices.forEach(({ x, y, nx, ny, r, right }, i) => {
         const across = Math.min(r * grow, right);
         const [px, py] = [x + r * LEANS_X + nx * across, y + r * LEANS_Y + ny * across];
