@@ -218,7 +218,8 @@ export function PhotoViewer({
                     color={photo.color || undefined}
                     fit={capOnPhone && !isDesktop ? "cover" : "contain"}
                     eager={Math.abs(i - index) <= 1}
-                    className="bg-paper-deep size-full"
+                    frame="deep"
+                    className="size-full"
                   />
                 </OpenLarge>
               ) : (
@@ -228,7 +229,8 @@ export function PhotoViewer({
                   color={photo.color || undefined}
                   fit={capOnPhone && !isDesktop ? "cover" : "contain"}
                   eager={Math.abs(i - index) <= 1}
-                  className="bg-paper-deep size-full"
+                  frame="deep"
+                  className="size-full"
                 />
               )}
             </ViewerFigure>
@@ -238,7 +240,7 @@ export function PhotoViewer({
           <OpenLarge
             label="Enlarge picture"
             onClick={(event) => showLarge(event, index)}
-            className="bg-veil text-on-veil hover:bg-veil-strong touch-target absolute right-3 bottom-3 flex size-9 items-center justify-center rounded-full backdrop-blur-md"
+            className="bg-veil text-on-veil hover:bg-veil-strong touch-target absolute right-3 bottom-3 flex size-9 items-center justify-center overflow-visible rounded-full backdrop-blur-md"
           >
             <svg
               viewBox="0 0 20 20"

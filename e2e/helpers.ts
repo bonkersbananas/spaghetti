@@ -119,8 +119,29 @@ export async function smallTargets(page: Page, within = "body") {
         const rect = element.getBoundingClientRect();
         const hit = getComputedStyle(element, "::after");
         const extended = hit.content !== "none" && hit.position === "absolute";
-        width = Math.max(width, rect.width, extended ? Number.parseFloat(hit.width) || 0 : 0);
-        height = Math.max(height, rect.height, extended ? Number.parseFloat(hit.height) || 0 : 0);
+        // The ::after sits on the control's middle, and is cut off by whatever hides its overflow, the control too.
+        const middle = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+        const reach = { x: Number.parseFloat(hit.width) / 2 || 0, y: Number.parseFloat(hit.height) / 2 || 0 };
+        const area = {
+          left: middle.x - reach.x,
+          right: middle.x + reach.x,
+          top: middle.y - reach.y,
+          bottom: middle.y + reach.y,
+        };
+        for (let at: Element | null = extended ? element : null; at && at !== document.body; at = at.parentElement) {
+          const { overflowX, overflowY } = getComputedStyle(at);
+          const cut = at.getBoundingClientRect();
+          if (overflowX === "hidden" || overflowX === "clip") {
+            area.left = Math.max(area.left, cut.left);
+            area.right = Math.min(area.right, cut.right);
+          }
+          if (overflowY === "hidden" || overflowY === "clip") {
+            area.top = Math.max(area.top, cut.top);
+            area.bottom = Math.min(area.bottom, cut.bottom);
+          }
+        }
+        width = Math.max(width, rect.width, extended ? area.right - area.left : 0);
+        height = Math.max(height, rect.height, extended ? area.bottom - area.top : 0);
       }
       if (width < 43.5 || height < 43.5) {
         const name = (control.getAttribute("aria-label") ?? control.textContent ?? "").trim().slice(0, 40);
