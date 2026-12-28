@@ -156,8 +156,8 @@ export function AgentAvatar({
       className={cn(
         "text-on-accent font-display inline-flex shrink-0 items-center justify-center font-semibold select-none",
         colors[owner.color],
-        sizes[size],
-        size === "lg" ? "text-title rounded-md" : "rounded-sm",
+        // Its one letter is set larger than a face's two.
+        size === "lg" ? "text-title size-12 rounded-md tracking-wide" : cn(sizes[size], "rounded-sm"),
         className,
       )}
     >
