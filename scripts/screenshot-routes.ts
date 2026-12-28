@@ -10656,15 +10656,9 @@ export const shots: Shot[] = [
     name: "journal-off-bed",
     path: "/journal",
     prepare: async (page) => {
-      await page
-        .getByText(/how did it go\?/)
-        .first()
-        .waitFor();
-      await page.evaluate(() =>
-        Array.from(document.querySelectorAll("p"))
-          .find((p) => /how did it go\?/.test(p.textContent ?? ""))
-          ?.scrollIntoView({ block: "center" }),
-      );
+      const asks = page.locator("main").getByText(/how did it go\?/);
+      await asks.first().waitFor();
+      await asks.first().evaluate((words) => words.scrollIntoView({ block: "center" }));
     },
   },
   {
