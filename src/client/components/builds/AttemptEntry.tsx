@@ -53,6 +53,8 @@ interface AttemptEntryProps {
    * action bar instead, within thumb reach, so the card only shows how far along it is: one question, never two.
    */
   askOnCard?: boolean;
+  /** Something else on the page asks for its one red button ("Back to Ideas?"): the card's steps back meanwhile. */
+  askQuietly?: boolean;
   /** The keys that ask it too, shown on the card's button ("A"), or after an off-the-bed print's question. */
   askShortcut?: string[];
   /** With an attempt before it: compare the two. */
@@ -113,6 +115,7 @@ export const AttemptEntry = forwardRef<HTMLLIElement, AttemptEntryProps>(functio
     onOpen,
     onFinish,
     askOnCard = true,
+    askQuietly = false,
     askShortcut,
     onCompare,
     onSaveRecipe,
@@ -440,7 +443,7 @@ export const AttemptEntry = forwardRef<HTMLLIElement, AttemptEntryProps>(functio
                   // the same question in the same words).
                   <Button
                     size="sm"
-                    variant="primary"
+                    variant={askQuietly ? "secondary" : "primary"}
                     shortcut={askShortcut}
                     onClick={() => onFinish()}
                     className="ml-auto"

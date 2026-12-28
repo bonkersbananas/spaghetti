@@ -73,6 +73,7 @@ import { useVia } from "@/lib/agents-query";
 import { useAnswerHere } from "@/lib/answer-here";
 import { deleteAttempt, finishBuild, heroPhoto, reopenBuild, setCover, shelveBuild } from "@/lib/builds";
 import { useCaptureHere } from "@/lib/capture";
+import { cn } from "@/lib/cn";
 import { ariaShortcuts, shortcutCaps, useHotkeys } from "@/lib/hotkeys";
 import { useSelectorInView } from "@/lib/in-view";
 import { useItemFields } from "@/lib/item-fields";
@@ -357,14 +358,14 @@ function Build({ item }: { item: ItemView }) {
   const isCard = (attempt: AttemptView) => alwaysCard(attempt) || opened.includes(attempt.id);
   const openRow = (attemptId: string) => setOpened((ids) => (ids.includes(attemptId) ? ids : [...ids, attemptId]));
   // Folding takes the focus back to the row, and opening to the card's own button, so a keyboard keeps its place.
-  const focusAfter = useRef<string | null>(null);
+  // State, set in the same update as the row it opens or the card it folds, so the focus moves once that very render is
+  // on the page: in a ref, an earlier render's effect could use it up first, and what it left would move the focus later.
+  const [focusAfter, setFocusAfter] = useState<{ id: string } | null>(null);
   useEffect(() => {
-    const id = focusAfter.current;
-    if (!id) return;
-    focusAfter.current = null;
+    if (!focusAfter) return;
     // The row's first button opens it; the card's first button opens its sheet.
-    entryRefs.current.get(id)?.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true });
-  });
+    entryRefs.current.get(focusAfter.id)?.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true });
+  }, [focusAfter]);
   // Came here for one attempt: bring it into view.
   useEffect(() => {
     if (!linkedAttempt) return;
@@ -957,7 +958,8 @@ function Build({ item }: { item: ItemView }) {
                     isDesktop &&
                     !printing && (
                       <Button
-                        variant={finishNext ? "secondary" : "primary"}
+                        // One red button at a time: while the page asks "Back to Ideas?", that answer has it.
+                        variant={finishNext || deleting ? "secondary" : "primary"}
                         icon={PlusIcon}
                         shortcut={shortcutCaps("buildLog")}
                         onClick={primary}
@@ -1010,7 +1012,7 @@ function Build({ item }: { item: ItemView }) {
                                     person={person}
                                     selected={attempt.id === selected}
                                     onExpand={() => {
-                                      focusAfter.current = attempt.id;
+                                      setFocusAfter({ id: attempt.id });
                                       openRow(attempt.id);
                                     }}
                                     onCompare={onCompare}
@@ -1030,7 +1032,7 @@ function Build({ item }: { item: ItemView }) {
                                   onFold={
                                     fold
                                       ? () => {
-                                          focusAfter.current = attempt.id;
+                                          setFocusAfter({ id: attempt.id });
                                           setOpened((ids) => ids.filter((id) => id !== attempt.id));
                                         }
                                       : undefined
@@ -1049,6 +1051,7 @@ function Build({ item }: { item: ItemView }) {
                                   }}
                                   onFinish={(outcome) => openSheet(attempt.id, outcome)}
                                   askOnCard={isDesktop}
+                                  askQuietly={deleting}
                                   askShortcut={shortcutCaps("buildLog")}
                                   onCompare={onCompare}
                                   onSaveRecipe={onSaveRecipe}
@@ -1079,7 +1082,13 @@ function Build({ item }: { item: ItemView }) {
                     {foldedLast > 0 && (
                       <FoldedAttempts onOpen={() => setShowEarlier(true)}>{foldedLast} earlier attempts</FoldedAttempts>
                     )}
-                    <div className="text-small text-ink-faint mt-1 flex items-center gap-3 pl-0.5">
+                    <div
+                      className={cn(
+                        "text-small text-ink-faint flex items-center gap-3 pl-0.5",
+                        // The end of the thread; with no attempts there is none, and it stands clear of the empty pot.
+                        story.length ? "mt-1" : "mt-5",
+                      )}
+                    >
                       <span className="bg-ink/10 flex size-3 items-center justify-center rounded-full" aria-hidden />
                       {item.fromPrinter ? (
                         <PrinterMark size="xs" decorative />
