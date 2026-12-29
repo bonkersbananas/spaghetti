@@ -8,10 +8,11 @@
  * Migrations go first and are additive, so the running version keeps working while the new one goes up.
  */
 import { spawnSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join, relative } from "node:path";
 import { addNote, entryOfHtml } from "../src/shared/whats-new.ts";
 import { migrationsSummary, parseMigrationNames, READ_MIGRATIONS } from "./lib/ship-migrations.ts";
+import { checkNames } from "./lib/ship-names.ts";
 import { root } from "./lib/wrangler.ts";
 
 const SITE = "https://spaghetti.day";
@@ -71,6 +72,7 @@ if (!process.env.CLOUDFLARE_API_TOKEN) {
 }
 
 step("Building", "pnpm", ["build"]);
+await guardNames();
 await writeNote(note ?? "");
 const migrationsBefore = readMigrations();
 step("Applying remote migrations", "pnpm", ["exec", "wrangler", "d1", "migrations", "apply", "DB", "--remote"]);
@@ -89,6 +91,35 @@ step("Deploying", "pnpm", [
 const migrationsAfter = readMigrations();
 console.log("\n✓ Live at https://spaghetti.day");
 console.log(migrationsSummary(migrationsBefore, migrationsAfter));
+
+/**
+ * Stops the ship when a built file has the name of a live one that browsers keep for a year, but other content
+ * (lib/ship-names.ts). A site that can't be asked doesn't stop it.
+ */
+async function guardNames() {
+  console.log("\n→ Comparing file names with the live site");
+  const assets = join(root, ASSETS_DIR, "assets");
+  const files = readdirSync(assets, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => relative(assets, join(entry.parentPath, entry.name)));
+  const { shared, clashes, unkept, unchecked } = await checkNames(
+    files,
+    (file) => readFileSync(join(assets, file)),
+    (file) => fetch(`${SITE}/assets/${file}`, { cache: "no-store", signal: AbortSignal.timeout(10_000) }),
+  );
+  console.log(
+    `${files.length} files, ${shared} names live already, ${clashes.length + unkept.length} with other content`,
+  );
+  if (unkept.length) console.log(`Other content, but nobody keeps the live one: ${unkept.join(", ")}`);
+  if (unchecked.length)
+    console.warn(`! ${unchecked.length} files couldn't be compared (the site didn't answer); going on without them.`);
+  if (!clashes.length) return;
+  console.error(`✗ These files are live under the same name with other content, and browsers keep them for a year:
+${clashes.map((file) => `  /assets/${file}`).join("\n")}
+Nothing was migrated or deployed. A phone that has the old file would never fetch the new one: the name no longer
+follows the content (scripts/vite-preload.ts, docs/deploy.md).`);
+  process.exit(1);
+}
 
 /** The names in the remote d1_migrations, or undefined when they can't be read: this only feeds the summary and never stops a deploy. */
 function readMigrations(): string[] | undefined {
