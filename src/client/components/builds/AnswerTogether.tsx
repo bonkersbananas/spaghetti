@@ -10,8 +10,9 @@ import type { SaveState } from "@/components/ui/SaveStatus";
 import { cn } from "@/lib/cn";
 import type { AttemptView, ItemView } from "@/lib/items";
 import { printCoverOf } from "@/lib/previews";
+import { answerByKey, fromElsewhere } from "./attempt-sheet/AttemptFields";
 import { RunFooter } from "./attempt-sheet/RunFooter";
-import { answerByKey, fromElsewhere, OutcomePicker, outcomeIcons, selectedStyles } from "./Outcome";
+import { OutcomePicker, outcomeIcons, selectedStyles } from "./Outcome";
 
 const PrintPlace = lazy(() => import("./print-place-lazy").then((entry) => entry.loadPrintPlace()));
 

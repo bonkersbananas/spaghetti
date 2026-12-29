@@ -82,7 +82,7 @@ export async function saveAttemptChanges(
         : attempt,
     ),
   }));
-  if (outbox.updatePendingAttempt(attemptId, changes)) return { replayed: false, refused: false };
+  if (outbox.updatePendingAttempt(attemptId, changes)) return { replayed: false };
   const { settings: _whole, ...rest } = changes;
   let replayed = false;
   const { attempt: saved } = await api<AttemptResponse>(`/attempts/${attemptId}`, {
@@ -99,9 +99,6 @@ export async function saveAttemptChanges(
   if (replayed) void queryClient.invalidateQueries({ queryKey: itemKeys.detail(itemId) });
   // The outcome, filaments or spools may have changed what a spool has left.
   void queryClient.invalidateQueries({ queryKey: ["spools"] });
-  // Someone else's answer stood (`over`): theirs is shown, also over a read asked before now.
-  const refused = !!over && changes.outcome !== undefined && saved.outcome !== changes.outcome;
-  if (refused) noteAttemptEdit(attemptId, { outcome: saved.outcome, failureTags: saved.failureTags });
   // Only what the server works out itself: later local edits stay.
   patchCachedItem(queryClient, itemId, (item) => ({
     ...item,
@@ -112,14 +109,11 @@ export async function saveAttemptChanges(
             finishedAt: saved.finishedAt,
             updatedAt: saved.updatedAt,
             coach: saved.coach,
-            ...(refused
-              ? { outcome: saved.outcome, failureTags: saved.failureTags, successNotes: saved.successNotes }
-              : {}),
             // Whether it still asks which build is the server's to say (an answer settles it, a cleared one undoes that).
             ...(saved.print ? { print: saved.print } : {}),
           }
         : attempt,
     ),
   }));
-  return { replayed, refused };
+  return { replayed, saved };
 }

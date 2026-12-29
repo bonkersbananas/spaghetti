@@ -107,15 +107,18 @@ import { SEED_PASSWORD, SEED_USERS } from "../scripts/lib/local-app.ts";
  * the previous attempt's settings (`before`) and the build page's rows work the chips out (lib/attempt-diff.ts); the small
  * order/merge helpers moved to shared/attempt-order.ts. useVia moved from lib/agents (tokens, revoking) to lib/agents-query,
  * about 1 kB gzip off every screen that says "via". /ideas 262.6 -> 259.8, /builds 258 -> 255.2 (ceilings /ideas 262, /builds 259).
+ * 2026-12-29: /builds, /search and /pantry +0.5, all three within 0.1 kB of their ceilings on main already. Answering prints
+ * together (decision 0110) puts about 0.2 kB on every screen: an autosave clears only what it kept itself, which the save
+ * layer in every screen's load must know, and the answer sheet's new chunks are longer in the lists of files to preload.
  */
 const CEILING_KB = {
   "/sign-in": 179.5,
   "/today": 279.5,
   "/ideas": 253.5,
-  "/builds": 248.5,
+  "/builds": 249,
   "/journal": 262.5,
-  "/search": 263.5,
-  "/pantry": 240.5,
+  "/search": 264,
+  "/pantry": 241,
   "/printer": 243.5,
 } as const;
 

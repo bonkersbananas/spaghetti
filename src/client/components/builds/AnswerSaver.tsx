@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef } from "react";
 import type { SaveState } from "@/components/ui/SaveStatus";
 import { saveAttemptChanges } from "@/lib/attempt-saves";
-import type { AttemptView, ItemView } from "@/lib/items";
+import { type AttemptView, type ItemView, noteAttemptEdit, patchCachedItem } from "@/lib/items";
 import { useReadOnly } from "@/lib/read-only";
 import { useLiveFields } from "@/lib/use-autosave";
 import { elapsedIfPlausible } from "./Estimate";
@@ -54,7 +54,19 @@ export function AnswerSaver({
       const { changes: send, settingsMerge } = toChanges(changes, latestSettings.current);
       const { over } = latestSaid.current;
       const answer = await saveAttemptChanges(queryClient, item.id, attempt.id, send, settingsMerge, key, over);
-      if (answer.refused) onRefused(attempt.id);
+      const { saved } = answer;
+      // Someone else's answer stood (`over`): theirs is shown, also over a read asked before now.
+      if (saved && send.outcome !== undefined && saved.outcome !== send.outcome) {
+        const { outcome, failureTags, successNotes } = saved;
+        noteAttemptEdit(attempt.id, { outcome, failureTags });
+        patchCachedItem(queryClient, item.id, (cached) => ({
+          ...cached,
+          attempts: cached.attempts.map((one) =>
+            one.id === attempt.id ? { ...one, outcome, failureTags, successNotes } : one,
+          ),
+        }));
+        onRefused(attempt.id);
+      }
       return answer;
     },
     // A tap, not typing: it goes at once. Offline it is held for the finish button, as in the print's own sheet.
