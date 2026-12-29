@@ -196,6 +196,10 @@ Claude can read a MakerWorld, Printables or Thingiverse page and draft the idea 
 - Every call is a row in `draft_runs` with its `outcome` and a `detail` (statuses and codes, no page content); how to read them is in [deploy.md](deploy.md). The page's title also goes into the link preview cache, so the note's link card shows it.
 - Capped at 30 Claude calls a day for the whole workspace (UTC days, `draft_runs`); past it a draft fails with `failure: "cap"`.
 
+## Failure tags and success notes
+
+An attempt's `failureTags` and `successNotes` are slugs. The built-in ones are listed in [printer.md](printer.md) section 7; among them `surface-holes`, `top-layer-scruffy`, `bottom-layer-scruffy` (a rough top or underside, which is not `under-extrusion`) and `brittle`. `POST /tags` (`{ kind, label }`) adds a reason in someone's own words, a sentence of up to 80 characters (400 beyond it), and answers its slug (up to 96 characters). A label that names a built-in tag, by slug or typed out, answers that one. `GET /tags` lists the added ones; a built-in slug among them is the built-in tag, under its built-in label.
+
 ## Reading a print from its photo (automatic)
 
 When an attempt that has no outcome yet gets a photo (`PUT /api/items/:id/photos/:photoId` with an `attemptId`), Claude looks at the photo's large variant and *suggests* how it went ([decision 0023](decisions/0023-claude-reads-a-print-from-its-photo.md)). Nothing is called to start it: the upload does, after its response (`waitUntil`), and the 5-minute cron picks up a read that was lost. It needs `ANTHROPIC_API_KEY`; without it nothing happens and nothing shows.

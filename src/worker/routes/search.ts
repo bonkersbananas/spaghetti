@@ -19,6 +19,7 @@ import {
   describeChanges,
   OUTCOMES,
   type Outcome,
+  TAG_SLUG_MAX,
   type TagKind,
   tagLabel,
 } from "../../shared/attempts.ts";
@@ -98,7 +99,7 @@ const searchQuery = filters.extend({
   closest: z.literal("1").optional(),
   tag: z
     .string()
-    .max(48)
+    .max(TAG_SLUG_MAX)
     .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/)
     .optional(),
 });
@@ -628,7 +629,7 @@ async function fixesFor(
 /** What anyone prints about, so a typo in "warping" is mended even in an empty notebook. */
 const KNOWN_WORDS =
   "petg nozzle bed plate temperature warping stringing adhesion brim supports support layer infill filament spool " +
-  "silk matte printer first dried drying wet clog overhang seam banding purge";
+  "silk matte printer first dried drying wet clog overhang seam banding purge surface holes scruffy brittle";
 
 /** One search for these terms and filters. */
 async function searchWith(

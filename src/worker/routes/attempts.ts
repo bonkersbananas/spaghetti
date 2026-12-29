@@ -12,6 +12,7 @@ import {
   OUTCOMES,
   SETTING_KEYS,
   SUPPORT_TYPES,
+  TAG_SLUG_MAX,
   unionTags,
 } from "../../shared/attempts.ts";
 import { clipText, MAX_KEPT_NOTE, noteFits } from "../../shared/item-words.ts";
@@ -86,7 +87,7 @@ export const settings = z.object({
 /** Tag slugs (built in or people's own), each once, in the order given. */
 const slug = z
   .string()
-  .max(48)
+  .max(TAG_SLUG_MAX)
   .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/);
 // More than 40 are cut to the first 40, never refused (an attempt refused from the outbox is lost).
 const slugs = z.array(slug).transform((list) => [...new Set(list)].slice(0, 40));

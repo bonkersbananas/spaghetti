@@ -19,9 +19,15 @@ const suggestedTones: Record<ChipTone, string> = {
   semolina: "border border-dashed border-semolina/70 text-semolina-ink",
 };
 
-const shape = "inline-flex shrink-0 items-center gap-1.5 rounded-pill font-semibold";
-const base = `${shape} h-7 px-2.5 text-small md:h-6`;
-const small = `${shape} h-5 px-1.5 text-caption md:h-6 md:px-2.5 md:text-small`;
+const shape = "inline-flex shrink-0 items-center gap-1.5 font-semibold";
+/**
+ * Words that may be a whole sentence (someone's own reason) wrap at about 34 characters, never wider than their row.
+ * `rounded-chip` is half a one-line chip's height or more, so one line is a pill and two read as a soft box. `h-fit`
+ * keeps a short neighbour from stretching to a long one's height.
+ */
+const wraps = "h-fit max-w-full rounded-chip text-left whitespace-normal";
+const base = `${shape} ${wraps} min-h-7 px-2.5 py-1 text-small md:min-h-6 md:py-0.75`;
+const small = `${shape} rounded-pill h-5 px-1.5 text-caption md:h-6 md:px-2.5 md:text-small`;
 
 interface ChipProps {
   tone?: ChipTone;
@@ -35,6 +41,17 @@ interface ChipProps {
   children: ReactNode;
   className?: string;
 }
+
+/**
+ * A chip's words in a box of their own, so a sentence wraps at about 34 characters. A `long` one (over 30: someone's own
+ * sentence, not a tag's word or two) is a step lighter, as two in semibold tomato read as alerts. A chip does this to
+ * bare words by itself; one with more than words in it (a suffix, a word for screen readers) wraps them in this.
+ */
+export const Words = ({ children, long }: { children: ReactNode; long?: boolean }) => (
+  <span className={cn("max-w-[34ch] min-w-0 wrap-anywhere", long && "font-medium text-pretty")}>{children}</span>
+);
+const words = (children: ReactNode) =>
+  typeof children === "string" ? <Words long={children.length > 30}>{children}</Words> : children;
 
 /** A label: status, material, tag. Static; for filters use ToggleChip. */
 export function Chip({
@@ -58,8 +75,8 @@ export function Chip({
         className,
       )}
     >
-      {IconComponent && <IconComponent size={14} weight="bold" aria-hidden />}
-      {children}
+      {IconComponent && <IconComponent size={14} weight="bold" className="shrink-0" aria-hidden />}
+      {words(children)}
     </span>
   );
 }
@@ -139,7 +156,10 @@ export function ToggleChip({
         // exactly as wide as when it is picked: a tap never moves the chips after it.
         quiet
           ? "h-7 px-2.5"
-          : cn("h-9 md:h-8", lead ? "gap-2 pr-3.5 pl-2" : suggested && !selected ? "px-3" : "px-3.5"),
+          : cn(
+              "min-h-9 py-1.5 md:min-h-8 md:py-1",
+              lead ? "gap-2 pr-3.5 pl-2" : suggested && !selected ? "px-3" : "px-3.5",
+            ),
         selected
           ? quiet && tone !== "neutral"
             ? quietSelectedTones[tone]
@@ -155,8 +175,10 @@ export function ToggleChip({
       )}
       {...props}
     >
-      {IconComponent && <IconComponent size={16} weight={selected ? "fill" : "regular"} aria-hidden />}
-      {children}
+      {IconComponent && (
+        <IconComponent size={16} weight={selected ? "fill" : "regular"} className="shrink-0" aria-hidden />
+      )}
+      {words(children)}
       {count !== undefined && (
         <span className={cn("tabular font-medium", selected ? "opacity-70" : "text-ink-faint")}>{count}</span>
       )}

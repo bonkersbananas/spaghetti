@@ -353,7 +353,7 @@ describe("attempts", () => {
       { settings: { processPreset: "x".repeat(121) } },
       { failureTags: ["Not A Slug"] },
       { failureTags: ["-spaghetti"] },
-      { failureTags: ["x".repeat(49)] },
+      { failureTags: ["x".repeat(97)] },
     ];
     for (const body of bad) {
       expect((await postAttempt(build.id, body)).status, JSON.stringify(body).slice(0, 80)).toBe(400);
@@ -501,7 +501,7 @@ describe("tags", () => {
     for (const [kind, label] of [
       ["failure", "   "],
       ["failure", "!!!"],
-      ["failure", "x".repeat(41)],
+      ["failure", "x".repeat(81)],
       ["meh", "Fine"],
     ] as const) {
       expect((await addTag(kind, label)).status, `${kind} ${label}`).toBe(400);

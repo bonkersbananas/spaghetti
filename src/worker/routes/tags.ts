@@ -2,7 +2,8 @@ import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { Tag, TagResponse, TagsResponse } from "../../shared/api.ts";
-import { BUILT_IN_TAGS, slugify } from "../../shared/attempts.ts";
+import { slugify, TAG_LABEL_MAX } from "../../shared/attempts.ts";
+import { builtInTag } from "../../shared/tag-offers.ts";
 import { recordChange } from "../changes.ts";
 import { tags } from "../db/schema.ts";
 import type { AppEnv } from "../env.ts";
@@ -10,7 +11,7 @@ import { apiError } from "../http.ts";
 
 const createTag = z.object({
   kind: z.enum(["failure", "success"]),
-  label: z.string().trim().min(1).max(40),
+  label: z.string().trim().min(1).max(TAG_LABEL_MAX),
 });
 
 const toTag = (row: Tag): Tag => ({ kind: row.kind, slug: row.slug, label: row.label });
@@ -29,13 +30,14 @@ export const tagRoutes = new Hono<AppEnv>()
   /** Adding one that exists (built in or not) returns it, so a retry or a double tap is harmless. */
   .post("/", async (c) => {
     const parsed = createTag.safeParse(await c.req.json().catch(() => null));
-    if (!parsed.success) return apiError(c, 400, "invalid", "A tag needs a short name.");
+    if (!parsed.success)
+      return apiError(c, 400, "invalid", `A tag needs a name of at most ${TAG_LABEL_MAX} characters.`);
     const { kind, label } = parsed.data;
     const slug = slugify(label);
     if (!slug) return apiError(c, 400, "invalid", "A tag needs some letters or numbers.");
 
-    const builtIn = BUILT_IN_TAGS[kind].find((tag) => tag.slug === slug);
-    if (builtIn) return c.json<TagResponse>({ tag: { kind, slug, label: builtIn.label } });
+    const builtIn = builtInTag(kind, slug);
+    if (builtIn) return c.json<TagResponse>({ tag: { kind, ...builtIn } });
 
     const [[inserted]] = await c.var.db.batch([
       c.var.db

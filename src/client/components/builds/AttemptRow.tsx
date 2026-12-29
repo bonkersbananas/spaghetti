@@ -54,13 +54,15 @@ export const AttemptRow = forwardRef<HTMLLIElement, AttemptRowProps>(function At
   const [lead] = photos;
   const outcome = attempt.outcome ?? "failed";
   const Icon = outcomeIcons[outcome];
-  // The one line that matters: what someone wrote, else what went wrong, else what worked.
+  // The one line that matters: what someone wrote, else what went wrong, else what worked. The short reasons first, so
+  // that only a sentence is ever cut.
+  const named = (labels: string[]) => labels.sort((a, b) => Number(a.length > 30) - Number(b.length > 30)).join(" · ");
   const line = attempt.note.trim()
     ? attempt.note.trim()
     : attempt.failureTags.length
-      ? attempt.failureTags.map((slug) => tagLabel("failure", slug, failureOptions)).join(" · ")
+      ? named(attempt.failureTags.map((slug) => tagLabel("failure", slug, failureOptions)))
       : attempt.successNotes.length
-        ? attempt.successNotes.map((slug) => tagLabel("success", slug, successOptions)).join(" · ")
+        ? named(attempt.successNotes.map((slug) => tagLabel("success", slug, successOptions)))
         : null;
   // Enter opens the row here, before the page's Enter (open the picked attempt's sheet) can take it.
   const onKeyDown = (event: KeyboardEvent) => {
