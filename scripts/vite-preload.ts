@@ -7,6 +7,7 @@
  * loaded already when the importing chunk runs. A chunk that is already loaded is never fetched again, so dropping it from a list
  * changes no request: what is left is exactly what a tap still has to fetch, all at once.
  */
+import { relative } from "node:path";
 import type { Plugin } from "vite";
 
 /**
@@ -93,14 +94,67 @@ export function loadedWith(graph: ChunkGraph): Map<string, Set<string>> {
   return loaded;
 }
 
+/**
+ * What a chunk's lists will hold, by the modules in each listed chunk. Vite writes the lists into a chunk after naming
+ * it, so without this in its hash a chunk could keep its name while its list changed, and a browser that keeps
+ * /assets/ for a year (public/_headers) would go on reading the old one.
+ */
+export function listsOf(
+  graph: ChunkGraph,
+  loaded: Map<string, Set<string>>,
+  name: string,
+  idOf: (n: string) => string,
+) {
+  const there = loaded.get(name);
+  return (graph[name]?.dynamicImports ?? [])
+    .map((target) =>
+      [...closureOf(graph, target)]
+        .filter((dep) => !there?.has(dep))
+        .map(idOf)
+        .sort()
+        .join(),
+    )
+    .sort()
+    .join(";");
+}
+
 export function preloadLists() {
   let loaded = new Map<string, Set<string>>();
+  let root = "";
+  // The graph before the files have their names, for the hashes.
+  let rendering: { graph: ChunkGraph; loaded: Map<string, Set<string>>; ids: Map<string, string> } | undefined;
   const plugin: Plugin = {
     name: "spaghetti:preload-lists",
     apply: "build",
+    configResolved(config) {
+      root = config.root;
+    },
     config: () => ({
       environments: { client: { build: { rolldownOptions: { output: { chunkFileNames: chunkFileName } } } } },
     }),
+    renderStart() {
+      rendering = undefined;
+    },
+    renderChunk(_code, _chunk, _options, meta) {
+      if (this.environment.name !== "client" || rendering) return null;
+      // Paths from the project, so that a build elsewhere gives the files the same names.
+      const ids = new Map(
+        Object.entries(meta.chunks).map(([name, c]) => [
+          name,
+          c.moduleIds
+            .map((id) => relative(root, id))
+            .sort()
+            .join(),
+        ]),
+      );
+      rendering = { graph: meta.chunks, loaded: loadedWith(meta.chunks), ids };
+      return null;
+    },
+    augmentChunkHash(chunk) {
+      if (!rendering || !chunk.dynamicImports.length) return undefined;
+      const { graph, loaded, ids } = rendering;
+      return listsOf(graph, loaded, chunk.fileName, (name) => ids.get(name) ?? name);
+    },
     generateBundle: {
       // Before Vite writes the lists.
       order: "pre",

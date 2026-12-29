@@ -10,12 +10,11 @@
   Cache-Control: no-cache
   X-Content-Type-Options: nosniff
 
-# The landing page's script, styles and pictures (landing.html, src/landing): their names are hashed, so they never change.
-/assets/landing/*
-  Cache-Control: public, max-age=31536000, immutable
-
-# The shared page's styles (guest.html, src/guest; decision 0075): hashed names too.
-/assets/guest/*
+# The built files (the app's, the landing page's and the shared page's): each name is a hash of its content, the preload
+# lists included (scripts/vite-preload.ts), so a file never changes under its name. A missing one is not kept: Cloudflare
+# applies this file only to the static files it serves, and a miss is the Worker's 404 with "no-store"
+# (src/worker/spa.ts; e2e/asset-caching.spec.ts holds both). One rule: overlapping ones would join their headers.
+/assets/*
   Cache-Control: public, max-age=31536000, immutable
 
 # The picture a shared link to spaghetti.day shows (pnpm landing:shots makes it).
