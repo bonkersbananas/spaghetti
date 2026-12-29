@@ -43,13 +43,15 @@ interface ChipProps {
 }
 
 /**
- * A chip's words in a box of their own, so a sentence wraps at about 34 characters. A chip does this to bare words by
- * itself; one with more than words in it (a suffix, a word for screen readers) wraps them in this.
+ * A chip's words in a box of their own, so a sentence wraps at about 34 characters. A `long` one (over 30: someone's own
+ * sentence, not a tag's word or two) is a step lighter, as two in semibold tomato read as alerts. A chip does this to
+ * bare words by itself; one with more than words in it (a suffix, a word for screen readers) wraps them in this.
  */
-export const Words = ({ children }: { children: ReactNode }) => (
-  <span className="max-w-[34ch] min-w-0 wrap-anywhere">{children}</span>
+export const Words = ({ children, long }: { children: ReactNode; long?: boolean }) => (
+  <span className={`max-w-[34ch] min-w-0 wrap-anywhere${long ? "font-medium text-pretty" : ""}`}>{children}</span>
 );
-const words = (children: ReactNode) => (typeof children === "string" ? <Words>{children}</Words> : children);
+const words = (children: ReactNode) =>
+  typeof children === "string" ? <Words long={children.length > 30}>{children}</Words> : children;
 
 /** A label: status, material, tag. Static; for filters use ToggleChip. */
 export function Chip({

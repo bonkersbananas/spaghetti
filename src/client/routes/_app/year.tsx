@@ -236,7 +236,7 @@ function Story({ insights, finished, items }: { insights: Insights; finished: bo
                         ? `Fixed the same ways as ${before.label}.`
                         : fixed
                           ? `${fixed.charAt(0).toUpperCase()}${fixed.slice(1)}.`
-                          : "Nothing has fixed it yet: that is still to find."}
+                          : "Nothing has fixed it yet."}
                     </p>
                   </li>
                 );

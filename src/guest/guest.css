@@ -794,6 +794,11 @@ html:has(.gp-lightbox:target) {
   font-weight: 600;
 }
 
+/* A sentence of someone's own, a step lighter than a tag's word. */
+.gp-chip--long {
+  font-weight: 500;
+}
+
 .gp-chip .gp-icon {
   font-size: 0.875rem;
 }

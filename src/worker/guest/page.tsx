@@ -583,7 +583,7 @@ function Tags({ wrong, well }: { wrong: string[]; well: string[] }) {
   return (
     <ul class="gp-chips" aria-label="Tags">
       {wrong.map((tag) => (
-        <li class="gp-chip gp-chip--tomato">{tag}</li>
+        <li class={`gp-chip gp-chip--tomato${tag.length > 30 ? "gp-chip--long" : ""}`}>{tag}</li>
       ))}
       {well.map((tag) => (
         <li class="gp-chip gp-chip--basil">

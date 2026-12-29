@@ -103,17 +103,31 @@ export function TagPicker({
     expanded,
   });
 
-  // What was saved of words still being typed (the phone locked): finishing them takes its place.
-  const early = useRef<string | null>(null);
-  /** The picked tags with what is typed among them, as its own reason. */
-  function withDraft(picked: readonly string[]) {
+  // What an early save put on the print (the phone locked mid-sentence), and whether "Something else" made way for it.
+  const early = useRef<{ slug: string; door: boolean } | null>(null);
+  /** The picked tags as before that save. */
+  function unsaved(picked: readonly string[]) {
+    const saved = early.current;
+    if (!saved) return [...picked];
+    const rest = picked.filter((slug) => slug !== saved.slug);
+    return saved.door && !rest.includes("other") ? [...rest, "other"] : rest;
+  }
+  /**
+   * The picked tags with what is typed among them, as its own reason. Only words that are `final` are kept to be
+   * offered again: a half-written sentence goes on the print alone.
+   */
+  function withDraft(picked: readonly string[], final = true) {
+    const base = unsaved(picked);
     const typed = draft.replace(/\s+/g, " ").trim();
-    if (!typed) return [...picked];
+    if (!typed) return base;
     // A label typed out is that tag, whatever its slug ("Scruffy top layer").
     const same = allOptions.find((option) => fold(option.label) === fold(typed));
-    const slug = same?.slug ?? builtInTag(kind, slugify(typed))?.slug ?? addTag(queryClient, kind, typed);
-    if (!slug) return [...picked];
-    const rest = picked.filter((other) => !isDoor(other) && other !== early.current);
+    const slug =
+      same?.slug ??
+      builtInTag(kind, slugify(typed))?.slug ??
+      (final ? addTag(queryClient, kind, typed) : slugify(typed));
+    if (!slug) return base;
+    const rest = base.filter((other) => !isDoor(other));
     return rest.includes(slug) ? rest : [...rest, slug];
   }
   function close() {
@@ -123,7 +137,12 @@ export function TagPicker({
   }
   function commit() {
     if (!adding) return;
-    if (draft.trim()) onChange(withDraft(value));
+    if (draft.trim() || early.current) onChange(withDraft(value));
+    close();
+  }
+  /** Esc: the words are dropped, from the print too if they were already on it. */
+  function discard() {
+    if (early.current) onChange(unsaved(value));
     close();
   }
   function toggle(slug: string) {
@@ -134,12 +153,13 @@ export function TagPicker({
   }
   /** Taking an offered reason instead of the words typed. */
   function take(slug: string) {
-    const rest = value.filter((other) => !isDoor(other) && other !== early.current);
+    const rest = unsaved(value).filter((other) => !isDoor(other));
     onChange(rest.includes(slug) ? rest : [...rest, slug]);
     close();
   }
   function openDoor() {
-    if (value.includes("other")) return toggle("other");
+    // Picked already (suggested, or left empty before): a tap opens the field, and the next takes it off.
+    if (value.includes("other")) return adding ? toggle("other") : setAdding(true);
     onChange([...withDraft(value), "other"]);
     early.current = null;
     setDraft("");
@@ -149,14 +169,18 @@ export function TagPicker({
   const keepFocus = adding ? (event: MouseEvent) => event.preventDefault() : undefined;
 
   // The sheet closing over the field, the phone locking, the app left: what was typed is saved.
-  const latest = useRef({ commit, early: () => {} });
+  const root = useRef<HTMLFieldSetElement>(null);
+  const latest = useRef({ commit, discard, early: () => {} });
   latest.current = {
     commit,
+    discard,
     // The field stays, for the rest of the sentence.
     early: () => {
-      if (!adding || !draft.trim()) return;
-      const next = withDraft(value);
-      early.current = next.find((slug) => !value.includes(slug)) ?? early.current;
+      if (!adding || (!draft.trim() && !early.current)) return;
+      const base = unsaved(value);
+      const next = withDraft(value, false);
+      const added = next.find((slug) => !base.includes(slug));
+      early.current = added ? { slug: added, door: base.includes("other") && !next.includes("other") } : null;
       flushSync(() => onChange(next));
     },
   };
@@ -171,7 +195,25 @@ export function TagPicker({
     // sent what there was.
     window.addEventListener("popstate", leaving, true);
     window.addEventListener("pagehide", leaving, true);
+    // A sheet closing, however it was closed (a drag takes no focus from the field): the words go in while everything
+    // is still there, as its autosave is gone before the field is.
+    const sheet = root.current?.closest("[role=dialog]");
+    const closing = new MutationObserver(() => {
+      if (sheet?.getAttribute("data-state") === "closed") flushSync(() => latest.current.commit());
+    });
+    if (sheet) closing.observe(sheet, { attributeFilter: ["data-state"] });
+    // Esc in the field is the field's: the dialog listens on the document and would close the sheet first.
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || !(event.target instanceof HTMLTextAreaElement)) return;
+      if (!root.current?.contains(event.target)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      latest.current.discard();
+    };
+    window.addEventListener("keydown", onEscape, true);
     return () => {
+      closing.disconnect();
+      window.removeEventListener("keydown", onEscape, true);
       document.removeEventListener("visibilitychange", hidden, true);
       window.removeEventListener("pagehide", leaving, true);
       window.removeEventListener("popstate", leaving, true);
@@ -179,9 +221,17 @@ export function TagPicker({
     };
   }, []);
 
+  // While its words are in the field, what an early save put on the print isn't a chip as well.
+  const chips = [...shown.map((option) => option.slug), ...unknown].filter(
+    (slug) => !(adding && slug === early.current?.slug),
+  );
+  // Only what isn't in sight already: not a chip above, and not the very words typed.
   const offers = adding
     ? tagOffers(
-        options.filter((option) => !value.includes(option.slug)),
+        options.filter(
+          (option) =>
+            !value.includes(option.slug) && !chips.includes(option.slug) && fold(option.label) !== fold(draft.trim()),
+        ),
         draft,
       )
     : [];
@@ -193,7 +243,7 @@ export function TagPicker({
   const door = kind === "failure" && (!hide.includes("other") || value.includes("other"));
 
   return (
-    <fieldset className={cn("flex flex-col gap-2.5", className)}>
+    <fieldset ref={root} className={cn("flex flex-col gap-2.5", className)}>
       <legend className="text-small text-ink-soft mb-2.5 px-0.5 font-semibold">{label}</legend>
       {claudeOffered.length > 0 && (
         <ClaudeLine className="-mt-1 px-0.5">
@@ -207,7 +257,7 @@ export function TagPicker({
         </ClaudeLine>
       )}
       <div className="flex flex-wrap gap-2">
-        {[...shown.map((option) => option.slug), ...unknown].map((slug) => {
+        {chips.map((slug) => {
           const selected = value.includes(slug);
           return (
             <ToggleChip
@@ -218,7 +268,7 @@ export function TagPicker({
               onMouseDown={keepFocus}
               onClick={() => toggle(slug)}
             >
-              <Words>
+              <Words long={tagLabel(kind, slug, options).length > 30}>
                 {tagLabel(kind, slug, options)}
                 {/* The source, once and quietly: Claude's line above speaks for its marks; the printer's says so here. */}
                 {suggestions.includes(slug) && (
@@ -255,11 +305,15 @@ export function TagPicker({
             // biome-ignore lint/a11y/noAutofocus: it appears because someone tapped for it.
             autoFocus
             aria-label={kind === "failure" ? "New failure tag" : "New success note"}
-            placeholder={kind === "failure" ? "What went wrong?" : "What worked?"}
+            placeholder="In your own words"
+            lead={offers.length > 0 && "Noted before"}
             value={draft}
             max={TAG_LABEL_MAX}
             onChange={(event) => setDraft(event.target.value.replace(/\n/g, " "))}
-            onBlur={commit}
+            // The window losing focus (another app, another tab) blurs a field that is still the one being written in.
+            onBlur={(event) => {
+              if (document.activeElement !== event.currentTarget) commit();
+            }}
             onKeyDown={(event) => {
               if (event.key === "Enter" && !event.nativeEvent.isComposing) {
                 event.preventDefault();
@@ -273,11 +327,6 @@ export function TagPicker({
                     form.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", metaKey, ctrlKey, bubbles: true })),
                   );
               }
-              if (event.key === "Escape") {
-                event.preventDefault();
-                event.stopPropagation();
-                close();
-              }
             }}
           />
         )}
@@ -285,7 +334,7 @@ export function TagPicker({
           <fieldset
             ref={offersRef}
             className="m-0 flex min-w-0 basis-full scroll-mb-3 flex-wrap gap-2 border-0 p-0"
-            aria-label="Already there"
+            aria-label="Noted before"
           >
             {offers.map((option) => (
               <ToggleChip key={option.slug} tone={tone} onMouseDown={keepFocus} onClick={() => take(option.slug)}>

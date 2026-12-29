@@ -260,6 +260,19 @@ export const AttemptResult = forwardRef<HTMLAnchorElement, AttemptResultProps>(f
     ],
     terms,
   );
+  // What the words matched comes first, so it is what a phone's one row shows.
+  const tags = [
+    ...attempt.failureTags.map((slug) => ({
+      key: `f-${slug}`,
+      kind: "failure" as const,
+      label: tagLabel("failure", slug, failureOptions),
+    })),
+    ...attempt.successNotes.map((slug) => ({
+      key: `s-${slug}`,
+      kind: "success" as const,
+      label: tagLabel("success", slug, successOptions),
+    })),
+  ].sort((a, b) => Number(matches(b.label)) - Number(matches(a.label)));
   const row = (
     <ResultRow
       ref={ref}
@@ -313,13 +326,10 @@ export const AttemptResult = forwardRef<HTMLAnchorElement, AttemptResultProps>(f
           </span>
         </span>
       )}
-      {(attempt.failureTags.length > 0 || attempt.successNotes.length > 0) && (
+      {tags.length > 0 && (
         <TagRow>
-          {attempt.failureTags.map((slug) => (
-            <TagChip key={`f-${slug}`} kind="failure" label={tagLabel("failure", slug, failureOptions)} terms={terms} />
-          ))}
-          {attempt.successNotes.map((slug) => (
-            <TagChip key={`s-${slug}`} kind="success" label={tagLabel("success", slug, successOptions)} terms={terms} />
+          {tags.map((tag) => (
+            <TagChip key={tag.key} kind={tag.kind} label={tag.label} terms={terms} />
           ))}
         </TagRow>
       )}
@@ -417,7 +427,7 @@ function TagChip({ kind, label, terms }: { kind: TagKind; label: string; terms: 
       )}
     >
       {matched && <span className="sr-only">Matched: </span>}
-      <Words>{label}</Words>
+      <Words long={label.length > 30}>{label}</Words>
     </Chip>
   );
 }
