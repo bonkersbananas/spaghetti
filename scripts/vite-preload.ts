@@ -16,6 +16,7 @@ import type { Plugin } from "vite";
  */
 const NAMED = new Set([
   "AccountMenu",
+  "BuildsBed",
   "CommandPalette",
   "PrintViewer",
   "ShortcutOverlay",
