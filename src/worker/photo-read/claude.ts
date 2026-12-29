@@ -29,7 +29,7 @@ const JSON_SCHEMA = {
       type: "array",
       items: { type: "string", enum: FAILURE_TAGS.map((tag) => tag.slug) },
       description:
-        "Only the failure tags the photo actually shows, most telling first. Always give the tag for a flaw you name when one fits; empty only when the print looks clean.",
+        "Only the failure tags the photo actually shows, most telling first. Always give the tag for a flaw you name when one fits; empty only when the print looks clean. Tell the surface ones apart: surface-holes is small holes, gaps or pits in a surface that should be closed; top-layer-scruffy is a top that is rough, ridged or uneven; bottom-layer-scruffy is the same on the face that lay on the plate; under-extrusion is thin, starved or missing lines in the walls too, so a rough top alone is not under-extrusion. brittle only when a part is visibly cracked or snapped.",
     },
     successNotes: {
       type: "array",

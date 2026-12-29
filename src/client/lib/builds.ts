@@ -2,9 +2,10 @@ import type { Attempt, AttemptResponse, Item, ItemResponse, ItemStage, Photo, Ta
 import {
   type AttemptSettings,
   asksWhichBuild,
-  BUILT_IN_TAGS,
+  builtInTag,
   type Outcome,
   slugify,
+  TAG_LABEL_MAX,
   type TagKind,
 } from "@shared/attempts";
 import type { BridgeProgress } from "@shared/bridge";
@@ -370,10 +371,11 @@ export const askingAttempts = (items: ItemView[], now = Date.now()) =>
 
 /** Adds someone's own tag on the fly; returns its slug, or null when the label has nothing usable. */
 export function addTag(queryClient: QueryClient, kind: TagKind, label: string): string | null {
-  const trimmed = label.trim().slice(0, 40);
+  const trimmed = label.replace(/\s+/g, " ").trim().slice(0, TAG_LABEL_MAX).trim();
   const slug = slugify(trimmed);
   if (!slug) return null;
-  if (BUILT_IN_TAGS[kind].some((tag) => tag.slug === slug)) return slug;
+  const builtIn = builtInTag(kind, slug);
+  if (builtIn) return builtIn.slug;
   queryClient.setQueryData<Tag[]>(tagsQuery.queryKey, (tags) =>
     tags?.some((tag) => tag.kind === kind && tag.slug === slug)
       ? tags

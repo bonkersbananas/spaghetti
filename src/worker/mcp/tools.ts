@@ -26,6 +26,7 @@ import {
   OUTCOMES,
   outcomeLabel,
   SUCCESS_NOTES,
+  TAG_SLUG_MAX,
   unansweredWord,
 } from "../../shared/attempts.ts";
 import { COMMENT_MAX } from "../../shared/comments.ts";
@@ -228,7 +229,11 @@ export const tools: Tool[] = [
           'Only attempts that ended this way: "failures" (partly or spaghetti), "success", "partial" or "failed".',
         ),
       material: materialArg,
-      tag: z.string().max(48).optional().describe("Only attempts with this failure tag or success note slug."),
+      tag: z
+        .string()
+        .max(TAG_SLUG_MAX)
+        .optional()
+        .describe("Only attempts with this failure tag or success note slug."),
     }),
     async run(args, ctx) {
       const query = new URLSearchParams();

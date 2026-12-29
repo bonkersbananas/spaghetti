@@ -19,9 +19,15 @@ const suggestedTones: Record<ChipTone, string> = {
   semolina: "border border-dashed border-semolina/70 text-semolina-ink",
 };
 
-const shape = "inline-flex shrink-0 items-center gap-1.5 rounded-pill font-semibold";
-const base = `${shape} h-7 px-2.5 text-small md:h-6`;
-const small = `${shape} h-5 px-1.5 text-caption md:h-6 md:px-2.5 md:text-small`;
+const shape = "inline-flex shrink-0 items-center gap-1.5 font-semibold";
+/**
+ * Words that may be a whole sentence (someone's own reason) wrap at about 34 characters, never wider than their row.
+ * `rounded-chip` is half a one-line chip's height or more, so one line is a pill and two read as a soft box. `h-fit`
+ * keeps a short neighbour from stretching to a long one's height.
+ */
+const wraps = "h-fit max-w-[min(100%,34ch)] rounded-chip text-left whitespace-normal";
+const base = `${shape} ${wraps} min-h-7 px-2.5 py-0.5 text-small md:min-h-6`;
+const small = `${shape} rounded-pill h-5 px-1.5 text-caption md:h-6 md:px-2.5 md:text-small`;
 
 interface ChipProps {
   tone?: ChipTone;
@@ -35,6 +41,10 @@ interface ChipProps {
   children: ReactNode;
   className?: string;
 }
+
+/** Bare words get a box of their own, so they can wrap; anything else is laid out by the chip as before. */
+const words = (children: ReactNode) =>
+  typeof children === "string" ? <span className="min-w-0 text-pretty wrap-anywhere">{children}</span> : children;
 
 /** A label: status, material, tag. Static; for filters use ToggleChip. */
 export function Chip({
@@ -59,7 +69,7 @@ export function Chip({
       )}
     >
       {IconComponent && <IconComponent size={14} weight="bold" aria-hidden />}
-      {children}
+      {words(children)}
     </span>
   );
 }
@@ -139,7 +149,7 @@ export function ToggleChip({
         // exactly as wide as when it is picked: a tap never moves the chips after it.
         quiet
           ? "h-7 px-2.5"
-          : cn("h-9 md:h-8", lead ? "gap-2 pr-3.5 pl-2" : suggested && !selected ? "px-3" : "px-3.5"),
+          : cn("min-h-9 py-1 md:min-h-8", lead ? "gap-2 pr-3.5 pl-2" : suggested && !selected ? "px-3" : "px-3.5"),
         selected
           ? quiet && tone !== "neutral"
             ? quietSelectedTones[tone]
@@ -156,7 +166,7 @@ export function ToggleChip({
       {...props}
     >
       {IconComponent && <IconComponent size={16} weight={selected ? "fill" : "regular"} aria-hidden />}
-      {children}
+      {words(children)}
       {count !== undefined && (
         <span className={cn("tabular font-medium", selected ? "opacity-70" : "text-ink-faint")}>{count}</span>
       )}

@@ -124,11 +124,11 @@ describe("slugify", () => {
     expect(slugify("")).toBe("");
   });
 
-  it("is at most 48 characters and never ends in a dash", () => {
-    const slug = slugify(`${"a".repeat(47)} b`);
-    expect(slug.length).toBeLessThanOrEqual(48);
-    expect(slug).toBe("a".repeat(47));
-    expect(slugify("x".repeat(60))).toHaveLength(48);
+  it("is at most 96 characters and never ends in a dash", () => {
+    const slug = slugify(`${"a".repeat(95)} b`);
+    expect(slug.length).toBeLessThanOrEqual(96);
+    expect(slug).toBe("a".repeat(95));
+    expect(slugify("x".repeat(120))).toHaveLength(96);
   });
 });
 

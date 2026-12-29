@@ -1,9 +1,13 @@
-import { type TagKind, tagLabel } from "@shared/attempts";
+import { builtInTag, slugify, TAG_LABEL_MAX, type TagKind, tagLabel } from "@shared/attempts";
+import { fold } from "@shared/search";
+import { tagOffers } from "@shared/tag-offers";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { type MouseEvent, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { collapseChips, MoreChip, ToggleChip } from "@/components/ui/Chip";
 import { ClaudeLine } from "@/components/ui/ClaudeLine";
 import { PlusIcon } from "@/components/ui/icons";
+import { OwnWords } from "@/components/ui/OwnWords";
 import { addTag } from "@/lib/builds";
 import { cn } from "@/lib/cn";
 import { facetsQuery } from "@/lib/journal";
@@ -26,7 +30,8 @@ interface TagPickerProps {
   visible?: number;
   /**
    * The few that matter in one row (after a print that went partly or all wrong, under the note): the suggested
-   * ones, then the ones this workspace uses most, and "Add your own" with the rest behind "more".
+   * ones, then the ones this workspace uses most, with the rest behind "more" ("Add your own" too; a failure's
+   * "Something else" is always there).
    */
   compact?: boolean;
   className?: string;
@@ -34,8 +39,9 @@ interface TagPickerProps {
 
 /**
  * Failure tags or success notes as chips to tap: the suggested ones first (marked "· suggested", picked or not),
- * then the ones this workspace uses most, then the rest, one tap away. People add their own on the fly; it's
- * offered next time too.
+ * then the ones this workspace uses most, then the rest, one tap away. People add their own on the fly, a sentence
+ * if they like; it's offered next time too. For a failure the way in is "Something else" itself: picked, a field
+ * opens for what it was, and left empty it stays "Something else".
  */
 export function TagPicker({
   kind,
@@ -75,28 +81,101 @@ export function TagPicker({
     const used = usage?.indexOf(slug) ?? -1;
     return used >= 0 ? used : 1000;
   };
+  // "Something else" is the door to one's own words: drawn last, on its own.
+  const isDoor = (slug: string) => kind === "failure" && slug === "other";
   const options = allOptions
-    .filter((option) => value.includes(option.slug) || !hide.includes(option.slug))
+    .filter((option) => !isDoor(option.slug) && (value.includes(option.slug) || !hide.includes(option.slug)))
     .map((option, index) => ({ option, index, rank: rank(option.slug) }))
     .sort((a, b) => a.rank - b.rank || a.index - b.index)
     .map(({ option }) => option);
 
   // Picked tags someone else added, before the list of tags has them.
-  const unknown = value.filter((slug) => !options.some((option) => option.slug === slug));
+  const unknown = value.filter((slug) => !isDoor(slug) && !options.some((option) => option.slug === slug));
   const { shown, hidden } = collapseChips(options, {
     visible: compact ? Math.max(4, suggestions.length) : visible,
     picked: (option) => value.includes(option.slug),
     expanded,
   });
 
-  const toggle = (slug: string) => onChange(value.includes(slug) ? value.filter((s) => s !== slug) : [...value, slug]);
-
-  function commit() {
-    const slug = draft.trim() ? addTag(queryClient, kind, draft) : null;
-    if (slug && !value.includes(slug)) onChange([...value, slug]);
+  // What was saved of words still being typed (the phone locked): finishing them takes its place.
+  const early = useRef<string | null>(null);
+  /** The picked tags with what is typed among them, as its own reason. */
+  function withDraft(picked: readonly string[]) {
+    const typed = draft.trim();
+    if (!typed) return [...picked];
+    // A label typed out is that tag, whatever its slug ("Scruffy top layer").
+    const same = allOptions.find((option) => fold(option.label) === fold(typed));
+    const slug = same?.slug ?? builtInTag(kind, slugify(typed))?.slug ?? addTag(queryClient, kind, typed);
+    if (!slug) return [...picked];
+    const rest = picked.filter((other) => !isDoor(other) && other !== early.current);
+    return rest.includes(slug) ? rest : [...rest, slug];
+  }
+  function close() {
+    early.current = null;
     setDraft("");
     setAdding(false);
   }
+  function commit() {
+    if (!adding) return;
+    if (draft.trim()) onChange(withDraft(value));
+    close();
+  }
+  function toggle(slug: string) {
+    const on = !value.includes(slug);
+    const picked = adding ? withDraft(value) : value;
+    onChange(on ? [...new Set([...picked, slug])] : picked.filter((other) => other !== slug));
+    if (adding) close();
+  }
+  /** Taking an offered reason instead of the words typed. */
+  function take(slug: string) {
+    const rest = value.filter((other) => !isDoor(other) && other !== early.current);
+    onChange(rest.includes(slug) ? rest : [...rest, slug]);
+    close();
+  }
+  function openDoor() {
+    if (value.includes("other")) return toggle("other");
+    onChange([...withDraft(value), "other"]);
+    early.current = null;
+    setDraft("");
+    setAdding(true);
+  }
+  // A tap on a chip must not take the field's focus first: its blur would move the chips from under the finger.
+  const keepFocus = adding ? (event: MouseEvent) => event.preventDefault() : undefined;
+
+  // The sheet closing over the field, the phone locking, the app left: what was typed is saved.
+  const latest = useRef({ commit, early: () => {} });
+  latest.current = {
+    commit,
+    // The field stays, for the rest of the sentence.
+    early: () => {
+      if (!adding || !draft.trim()) return;
+      const next = withDraft(value);
+      early.current = next.find((slug) => !value.includes(slug)) ?? early.current;
+      flushSync(() => onChange(next));
+    },
+  };
+  useEffect(() => {
+    const hidden = () => {
+      if (document.visibilityState === "hidden") latest.current.early();
+    };
+    const leaving = () => latest.current.early();
+    // Captured, so it runs before an autosave's own listener sends what there is.
+    document.addEventListener("visibilitychange", hidden, true);
+    window.addEventListener("pagehide", leaving, true);
+    return () => {
+      document.removeEventListener("visibilitychange", hidden, true);
+      window.removeEventListener("pagehide", leaving, true);
+      latest.current.commit();
+    };
+  }, []);
+
+  const offers = adding
+    ? tagOffers(
+        options.filter((option) => !value.includes(option.slug)),
+        draft,
+      )
+    : [];
+  const door = kind === "failure" && (!hide.includes("other") || value.includes("other"));
 
   return (
     <fieldset className={cn("flex flex-col gap-2.5", className)}>
@@ -121,6 +200,7 @@ export function TagPicker({
               selected={selected}
               tone={tone}
               suggested={suggestions.includes(slug)}
+              onMouseDown={keepFocus}
               onClick={() => toggle(slug)}
             >
               {tagLabel(kind, slug, options)}
@@ -131,37 +211,67 @@ export function TagPicker({
             </ToggleChip>
           );
         })}
-        {hidden > 0 && <MoreChip hidden={hidden} onClick={() => setExpanded(true)} />}
-        {compact && hidden > 0 ? null : adding ? (
-          <input
-            // biome-ignore lint/a11y/noAutofocus: it appears because someone tapped "Add your own".
+        {hidden > 0 && <MoreChip hidden={hidden} onClick={() => setExpanded(true)} onPointerDown={keepFocus} />}
+        {door ? (
+          <ToggleChip
+            selected={value.includes("other")}
+            tone={tone}
+            suggested={suggestions.includes("other")}
+            appearance={value.includes("other") || suggestions.includes("other") ? "chip" : "add"}
+            icon={value.includes("other") ? undefined : PlusIcon}
+            onMouseDown={keepFocus}
+            onClick={openDoor}
+          >
+            {tagLabel(kind, "other")}
+            {suggestions.includes("other") && (
+              <span className="font-normal"> · {isPrinters("other") ? "printer" : "suggested"}</span>
+            )}
+          </ToggleChip>
+        ) : null}
+        {kind === "success" && !adding && !(compact && hidden > 0) && (
+          <ToggleChip appearance="add" icon={PlusIcon} onClick={() => setAdding(true)}>
+            Add your own
+          </ToggleChip>
+        )}
+        {adding && (
+          <OwnWords
+            // biome-ignore lint/a11y/noAutofocus: it appears because someone tapped for it.
             autoFocus
             aria-label={kind === "failure" ? "New failure tag" : "New success note"}
             placeholder={kind === "failure" ? "What went wrong?" : "What worked?"}
             value={draft}
-            maxLength={40}
-            enterKeyHint="done"
-            onChange={(event) => setDraft(event.target.value)}
+            max={TAG_LABEL_MAX}
+            onChange={(event) => setDraft(event.target.value.replace(/\n/g, " "))}
             onBlur={commit}
             onKeyDown={(event) => {
-              if (event.key === "Enter") {
+              if (event.key === "Enter" && !event.nativeEvent.isComposing) {
                 event.preventDefault();
-                commit();
+                const { metaKey, ctrlKey, currentTarget } = event;
+                const form = currentTarget.closest("fieldset")?.parentElement;
+                event.stopPropagation();
+                flushSync(commit);
+                // ⌘/Ctrl+Enter is the sheet's: it hears it again once the words are in.
+                if ((metaKey || ctrlKey) && form)
+                  setTimeout(() =>
+                    form.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", metaKey, ctrlKey, bubbles: true })),
+                  );
               }
               if (event.key === "Escape") {
                 event.preventDefault();
                 event.stopPropagation();
-                setDraft("");
-                setAdding(false);
+                close();
               }
             }}
-            className="rounded-pill bg-ink/4 shadow-well text-body md:text-small text-ink placeholder:text-ink-faint focus:shadow-ring h-9 w-44 px-3.5 font-semibold md:h-8"
-            // 16 px on phones: iOS Safari zooms into any field set smaller.
           />
-        ) : (
-          <ToggleChip appearance="add" icon={PlusIcon} onClick={() => setAdding(true)}>
-            Add your own
-          </ToggleChip>
+        )}
+        {offers.length > 0 && (
+          <fieldset className="m-0 flex min-w-0 basis-full flex-wrap gap-2 border-0 p-0" aria-label="Already there">
+            {offers.map((option) => (
+              <ToggleChip key={option.slug} tone={tone} onMouseDown={keepFocus} onClick={() => take(option.slug)}>
+                {option.label}
+              </ToggleChip>
+            ))}
+          </fieldset>
         )}
       </div>
     </fieldset>

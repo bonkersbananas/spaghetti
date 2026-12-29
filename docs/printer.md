@@ -187,7 +187,9 @@ Storage principle: record what the user saw or chose as plain values; never stor
 
 **Failure tags** (multi-select, free text allowed; the label is for people, the slug is stable):
 
-`spaghetti`, `bed-adhesion`, `warping`, `layer-shift`, `clog`, `under-extrusion`, `over-extrusion`, `stringing`, `elephants-foot`, `ams-feed`, `ams-tangle`, `purge-chute-jam`, `wet-filament`, `bad-overhang`, `support-trouble`, `color-bleed`, `seam-or-banding`, `power-or-pause`, `other`.
+`spaghetti`, `bed-adhesion`, `warping`, `layer-shift`, `surface-holes`, `top-layer-scruffy`, `bottom-layer-scruffy`, `clog`, `under-extrusion`, `over-extrusion`, `stringing`, `elephants-foot`, `ams-feed`, `ams-tangle`, `purge-chute-jam`, `wet-filament`, `brittle`, `bad-overhang`, `support-trouble`, `color-bleed`, `seam-or-banding`, `power-or-pause`, `other`.
+
+A reason in someone's own words is a sentence of up to 80 characters. `under-extrusion` is starved or missing lines; a rough top alone is `top-layer-scruffy`.
 
 **Success notes** (quick chips that can be tapped; they feed "what worked last time"):
 
