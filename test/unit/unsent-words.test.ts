@@ -2,7 +2,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../src/client/lib/api.ts";
 
-/** lib/unsent-words.ts (decision 0111): own reasons are kept on the device until the server has answered for them. */
+/** lib/unsent-words.ts (docs/save-layer.md): own reasons are kept on the device until the server has answered for them. */
 let store: Map<string, string>;
 let user: { id: string } | null;
 /** What each POST /api/tags does, and the labels sent. */
