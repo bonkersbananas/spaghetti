@@ -9,11 +9,10 @@ import { tagsQuery } from "./tag-options";
 import { dropWords, unsentWords } from "./unsent-words";
 
 /** How long after a send that failed with the connection there (a 5xx) the next one goes. */
-const RETRY_SECONDS = [5, 15, 60];
+const RETRY_MS = 30_000;
 
 let running: Promise<void> | null = null;
 let again = false;
-let tries = 0;
 let retry: ReturnType<typeof setTimeout> | undefined;
 
 /** One POST for each of this person's words; adding one that exists returns it, so a repeat is harmless. */
@@ -40,11 +39,7 @@ async function pass(queryClient: QueryClient) {
     }
   }
   clearTimeout(retry);
-  if (!failed) tries = 0;
-  else if (isOnline()) {
-    const seconds = RETRY_SECONDS[Math.min(tries++, RETRY_SECONDS.length - 1)] ?? 60;
-    retry = setTimeout(() => void sendWords(queryClient), seconds * 1000);
-  }
+  if (failed && isOnline()) retry = setTimeout(() => void sendWords(queryClient), RETRY_MS);
 }
 
 /** Sends what waits, one pass at a time: words kept during a pass go in one more. */

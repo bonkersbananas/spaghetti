@@ -98,7 +98,7 @@ describe("words the server hasn't confirmed", () => {
     expect(app.unsentWords()).toHaveLength(1);
     expect(refused).not.toHaveBeenCalled();
     answer = async () => {};
-    await vi.advanceTimersByTimeAsync(5000);
+    await vi.advanceTimersByTimeAsync(30_000);
     expect(sent).toEqual([words, words]);
     expect(app.unsentWords()).toEqual([]);
   });

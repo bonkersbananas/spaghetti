@@ -4,10 +4,8 @@ import { useMemo, useSyncExternalStore } from "react";
 import { rememberedUser } from "./queries";
 
 /**
- * Own reasons and success notes whose words the server hasn't confirmed. A print holds only the slug,
- * so until then these are the only copy of "Föremålet lossnade från plattan": kept on this device from before the send,
- * shown with the list of tags, and sent by lib/unsent-words-send.ts. Each is its writer's: it stays through a sign-out,
- * like the outbox, but is never shown or sent for someone else.
+ * Own reasons and success notes the server hasn't confirmed: a print holds only the slug, so this is the only copy of
+ * the words. Sent by lib/unsent-words-send.ts. Kept through a sign-out, never shown or sent for someone else.
  */
 export interface UnsentWord extends Tag {
   by: string;
