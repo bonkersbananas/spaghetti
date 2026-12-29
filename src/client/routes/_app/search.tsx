@@ -600,7 +600,12 @@ function Suggestions({
   const { data: facets, isPending } = useQuery(facetsQuery);
   const failureOptions = useTagOptions("failure");
   const successOptions = useTagOptions("success");
-  const tags = (facets?.tags ?? []).slice(0, 8);
+  // Short ones only: a sentence among them is ragged, and typing any of its words finds it.
+  const tags = (facets?.tags ?? [])
+    .filter(
+      (tag) => tagLabel(tag.kind, tag.slug, tag.kind === "failure" ? failureOptions : successOptions).length <= 30,
+    )
+    .slice(0, 8);
   const materials = (facets?.materials ?? []).slice(0, 4);
   if (isPending && !recent.length) return null;
   if (!recent.length && !tags.length && !materials.length) {

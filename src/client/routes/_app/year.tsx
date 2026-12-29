@@ -218,10 +218,16 @@ function Story({ insights, finished, items }: { insights: Insights; finished: bo
                     <Link
                       to="/search"
                       search={{ tag: failure.slug }}
-                      className="font-display text-title text-ink focus-ring touch-target relative w-fit rounded-md"
+                      className="font-display text-title text-ink focus-ring touch-target relative w-fit rounded-md text-pretty"
                     >
                       {failure.label}
-                      <span className="text-ink-faint tabular text-lead ml-2 font-sans">
+                      {/* After a sentence, the count takes a line of its own: it isn't part of what was said. */}
+                      <span
+                        className={cn(
+                          "text-ink-faint tabular text-lead font-sans",
+                          failure.label.length > 30 ? "block" : "ml-2",
+                        )}
+                      >
                         noted on {failure.count} {failure.count === 1 ? "print" : "prints"}
                       </span>
                     </Link>
@@ -230,7 +236,7 @@ function Story({ insights, finished, items }: { insights: Insights; finished: bo
                         ? `Fixed the same ways as ${before.label}.`
                         : fixed
                           ? `${fixed.charAt(0).toUpperCase()}${fixed.slice(1)}.`
-                          : "Nothing has fixed it yet: that is still to find."}
+                          : "Nothing has fixed it yet."}
                     </p>
                   </li>
                 );

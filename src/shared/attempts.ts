@@ -190,6 +190,9 @@ export const FAILURE_TAGS: readonly TagDefinition[] = [
   { slug: "bed-adhesion", label: "Bed adhesion" },
   { slug: "warping", label: "Warping" },
   { slug: "layer-shift", label: "Layer shift" },
+  { slug: "surface-holes", label: "Surface holes" },
+  { slug: "top-layer-scruffy", label: "Scruffy top layer" },
+  { slug: "bottom-layer-scruffy", label: "Scruffy bottom layer" },
   { slug: "clog", label: "Clog" },
   { slug: "under-extrusion", label: "Under-extrusion" },
   { slug: "over-extrusion", label: "Over-extrusion" },
@@ -199,6 +202,7 @@ export const FAILURE_TAGS: readonly TagDefinition[] = [
   { slug: "ams-tangle", label: "AMS tangle" },
   { slug: "purge-chute-jam", label: "Purge chute jam" },
   { slug: "wet-filament", label: "Wet filament" },
+  { slug: "brittle", label: "Brittle" },
   { slug: "bad-overhang", label: "Bad overhang" },
   { slug: "support-trouble", label: "Support trouble" },
   { slug: "color-bleed", label: "Color bleed" },
@@ -225,6 +229,14 @@ export const BUILT_IN_TAGS: Record<TagKind, readonly TagDefinition[]> = {
   success: SUCCESS_NOTES,
 };
 
+/** The longest reason or note in someone's own words (a sentence). */
+export const TAG_LABEL_MAX = 80;
+/**
+ * The longest slug: room for a whole label, so two long reasons that begin alike stay two. Slugs stored while it was
+ * 48 were made from labels of 40 characters at most, so none of them was cut and none changes.
+ */
+export const TAG_SLUG_MAX = 96;
+
 /** "Nozzle hit the part!" → "nozzle-hit-the-part". Empty when nothing usable is left. */
 export function slugify(label: string): string {
   return label
@@ -234,7 +246,7 @@ export function slugify(label: string): string {
     .replace(/['’]/g, "")
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
-    .slice(0, 48)
+    .slice(0, TAG_SLUG_MAX)
     .replace(/-+$/, "");
 }
 

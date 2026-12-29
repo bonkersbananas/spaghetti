@@ -23,7 +23,8 @@ export function readFilters(search: Record<string, unknown>): Filters {
   const text = (value: unknown, max = 48) =>
     typeof value === "string" && value.trim() && value.length <= max ? value.trim() : undefined;
   const outcome = OUTCOME_FILTERS.find((value) => value === search.outcome);
-  const tag = text(search.tag);
+  // TAG_SLUG_MAX (shared/attempts.ts), written out: that module would add 1.5 kB to the Ideas page's first load.
+  const tag = text(search.tag, 96);
   return {
     ...(outcome ? { outcome } : {}),
     ...(text(search.material) ? { material: text(search.material)?.toUpperCase() } : {}),

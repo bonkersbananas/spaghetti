@@ -48,7 +48,14 @@ export function Filters({ value, onChange, layout, tags = false }: FiltersProps)
 
   const materials = [...(facets?.materials.map((m) => m.value) ?? [])].slice(0, 6);
   if (value.material && !materials.includes(value.material)) materials.unshift(value.material);
-  const tagList = (facets?.tags ?? []).slice(0, 8);
+  // Nobody filters by a sentence, and it would make the row two lines tall: search finds it by any of its words.
+  const tagList = (facets?.tags ?? [])
+    .filter(
+      (tag) =>
+        tag.slug === value.tag ||
+        tagLabel(tag.kind, tag.slug, tag.kind === "failure" ? failureOptions : successOptions).length <= 30,
+    )
+    .slice(0, 8);
   if (value.tag && !tagList.some((tag) => tag.slug === value.tag)) {
     tagList.unshift({
       kind: failureOptions.some((t) => t.slug === value.tag) ? "failure" : "success",
