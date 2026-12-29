@@ -16,13 +16,13 @@ beforeEach(async () => {
 const add = (label: string) => request("/api/tags", { method: "POST", cookie, json: { kind: "failure", label } });
 
 /** A build with one Spaghetti attempt that has these tags. */
-async function printed(failureTags: string[]) {
+async function printed(failureTags: string[], successNotes: string[] = []) {
   const itemId = crypto.randomUUID();
   await request("/api/items", { method: "POST", cookie, json: { id: itemId, title: "Tugboat", stage: "building" } });
   const response = await request(`/api/items/${itemId}/attempts`, {
     method: "POST",
     cookie,
-    json: { id: crypto.randomUUID(), outcome: "failed", failureTags },
+    json: { id: crypto.randomUUID(), outcome: successNotes.length ? "partial" : "failed", failureTags, successNotes },
   });
   expect(response.status).toBe(201);
 }
@@ -70,7 +70,9 @@ describe("reasons in someone's own words", () => {
   it("marks a sentence on the shared page, in the colour of its kind", async () => {
     const label = "Corner lifted after the first hour of printing";
     const { tag } = await (await add(label)).json<TagResponse>();
-    await printed([tag.slug, "warping"]);
+    const good = "The lid closes with a soft click and stays";
+    await request("/api/tags", { method: "POST", cookie, json: { kind: "success", label: good } });
+    await printed([tag.slug, "warping"], [good.toLowerCase().replaceAll(" ", "-")]);
     const [itemId] = (await (await request("/api/items", { cookie })).json<{ items: { id: string }[] }>()).items.map(
       (item) => item.id,
     );
@@ -79,5 +81,6 @@ describe("reasons in someone's own words", () => {
     const page = await (await guestRoute(new Request(`https://spaghetti.test/s/${share.token}`), env)).text();
     expect(page).toContain('class="gp-chip gp-chip--tomato gp-chip--long"');
     expect(page).toContain('class="gp-chip gp-chip--tomato">Warping');
+    expect(page).toContain('class="gp-chip gp-chip--basil gp-chip--long"');
   });
 });
