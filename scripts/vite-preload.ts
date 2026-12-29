@@ -77,13 +77,15 @@ export function loadedWith(graph: ChunkGraph): Map<string, Set<string>> {
     changed = false;
     const reached = new Map<string, Set<string>[]>();
     for (const [root, closure] of closures) {
-      const before = graph[root]?.isEntry ? [] : [...common((importers.get(root) ?? []).map((i) => loaded.get(i)!))];
+      const before = graph[root]?.isEntry
+        ? []
+        : [...common((importers.get(root) ?? []).map((i) => loaded.get(i) ?? new Set()))];
       const after = new Set([...closure, ...before]);
       for (const name of closure) reached.set(name, [...(reached.get(name) ?? []), after]);
     }
     for (const name of names) {
       const next = common(reached.get(name) ?? []);
-      if (next.size === loaded.get(name)!.size) continue;
+      if (next.size === loaded.get(name)?.size) continue;
       loaded.set(name, next);
       changed = true;
     }
