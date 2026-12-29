@@ -1,4 +1,4 @@
-import type { Attempt, AttemptResponse, Item, ItemResponse, ItemStage, Photo, Tag, TagResponse } from "@shared/api";
+import type { Attempt, AttemptResponse, Item, ItemResponse, ItemStage, Photo } from "@shared/api";
 import {
   type AttemptSettings,
   asksWhichBuild,
@@ -30,7 +30,7 @@ import {
 import { scrollBehavior } from "./motion";
 import { outbox } from "./outbox";
 import { canEdit } from "./read-only";
-import { tagsQuery } from "./tag-options";
+import { keepWords } from "./unsent-words";
 
 /** The fields of a stage change, as the server sets them. */
 function stageFields(item: Pick<Item, "startedAt">, stage: ItemStage, now = Date.now()) {
@@ -375,13 +375,9 @@ export function addTag(queryClient: QueryClient, kind: TagKind, label: string): 
   const slug = slugify(trimmed);
   if (!slug) return null;
   if (BUILT_IN_TAGS[kind].some((tag) => tag.slug === slug)) return slug;
-  queryClient.setQueryData<Tag[]>(tagsQuery.queryKey, (tags) =>
-    tags?.some((tag) => tag.kind === kind && tag.slug === slug)
-      ? tags
-      : [...(tags ?? []), { kind, slug, label: trimmed }],
-  );
-  void api<TagResponse>("/tags", { method: "POST", json: { kind, label: trimmed } }).catch((error) =>
-    couldnt(error, "Couldn't save that tag", "It's on this attempt, but won't be offered next time."),
-  );
+  // Kept before it is sent: the print holds only the slug, so these words are the only copy until the server has them.
+  keepWords(kind, slug, trimmed);
+  // A chunk that can't load now loads with a later start, which sends what is kept.
+  void import("./unsent-words-send").then((words) => words.sendWords(queryClient)).catch(() => undefined);
   return slug;
 }

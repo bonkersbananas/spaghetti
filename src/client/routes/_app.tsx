@@ -104,15 +104,20 @@ function Shell() {
       () => import("@/lib/since"),
       (since) => since.followActivity(),
     );
+    const stopWords = startWhenIdle(
+      () => import("@/lib/unsent-words-send"),
+      (words) => words.followWords(queryClient),
+    );
     const stopDownloads = startWhenIdle(
       () => import("@/lib/downloads"),
       (downloads) => downloads.followDownloads(),
     );
     return () => {
+      stopWords();
       stopSince();
       stopDownloads();
     };
-  }, []);
+  }, [queryClient]);
   // Follows what the other person does, while the app is open: the feed's code (lib/live.ts) comes once the app is idle.
   const router = useRouter();
   useEffect(() => {

@@ -3,6 +3,7 @@ import { BUILT_IN_TAGS, type TagDefinition, type TagKind } from "@shared/attempt
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { api } from "./api";
+import { useUnsentWords } from "./unsent-words";
 
 /** Failure tags and success notes people added themselves. */
 export const tagsQuery = queryOptions({
@@ -11,12 +12,16 @@ export const tagsQuery = queryOptions({
   staleTime: 5 * 60_000,
 });
 
-/** Built-in tags first, then people's own, for one kind. */
+/** Built-in tags first, then people's own, for one kind; with them, words the server hasn't confirmed yet. */
 export function useTagOptions(kind: TagKind): TagDefinition[] {
   const { data } = useQuery(tagsQuery);
+  const unsent = useUnsentWords();
   return useMemo(() => {
     const builtIn = BUILT_IN_TAGS[kind];
-    const own = (data ?? []).filter((tag) => tag.kind === kind && !builtIn.some((b) => b.slug === tag.slug));
+    const waiting = unsent.filter((word) => !data?.some((tag) => tag.kind === word.kind && tag.slug === word.slug));
+    const own = [...(data ?? []), ...waiting].filter(
+      (tag) => tag.kind === kind && !builtIn.some((b) => b.slug === tag.slug),
+    );
     return [...builtIn, ...own.map(({ slug, label }) => ({ slug, label }))];
-  }, [data, kind]);
+  }, [data, unsent, kind]);
 }

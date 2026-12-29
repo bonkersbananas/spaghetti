@@ -283,3 +283,31 @@ test("a long reason's own link keeps its filter, and shows whole behind another 
   const shown = page.getByRole("main").getByText(words, { exact: true }).filter({ visible: true });
   await expect(shown.first()).toBeInViewport({ ratio: 1 });
 });
+
+test("words whose save got no answer stay as typed, and are sent again", { tag: "@phone" }, async ({ page }) => {
+  const words = own("Föremålet lossnade från plattan");
+  const { id, sheet, door, field } = await saved(page);
+  // Neither the send nor its resend gets through.
+  await page.route("**/api/tags", (route) =>
+    route.request().method() === "POST" ? route.abort("connectionfailed") : route.fallback(),
+  );
+  await door.click();
+  await field.fill(words);
+  await field.press("Enter");
+  await expect(sheet.getByRole("button", { name: words })).toHaveAttribute("aria-pressed", "true");
+  // The app is closed before anything gets through, and opened again.
+  await page.reload();
+  const shown = page.getByRole("list", { name: "Tags" }).getByText(words);
+  await expect(shown).toBeVisible();
+  await expect(page.locator("[data-sonner-toast]").filter({ hasText: /that tag|gone through/ })).toHaveCount(0);
+  const inJournal = page.getByRole("main").getByText(words).filter({ visible: true }).first();
+  await page.goto("/journal");
+  await expect(inJournal).toBeVisible();
+  await page.goto(`/builds/${id}`);
+  expect(await kept(page)).not.toContain(words);
+
+  await page.unroute("**/api/tags");
+  await expect.poll(() => kept(page), { timeout: 30_000 }).toContain(words);
+  await page.reload();
+  await expect(shown).toBeVisible();
+});
