@@ -48,7 +48,7 @@ interface ChipProps {
  * bare words by itself; one with more than words in it (a suffix, a word for screen readers) wraps them in this.
  */
 export const Words = ({ children, long }: { children: ReactNode; long?: boolean }) => (
-  <span className={`max-w-[34ch] min-w-0 wrap-anywhere${long ? "font-medium text-pretty" : ""}`}>{children}</span>
+  <span className={cn("max-w-[34ch] min-w-0 wrap-anywhere", long && "font-medium text-pretty")}>{children}</span>
 );
 const words = (children: ReactNode) =>
   typeof children === "string" ? <Words long={children.length > 30}>{children}</Words> : children;

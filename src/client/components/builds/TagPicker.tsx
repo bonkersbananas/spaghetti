@@ -145,8 +145,10 @@ export function TagPicker({
     if (early.current) onChange(unsaved(value));
     close();
   }
+  // What counts as picked while its words are in the field: as before an early save made "Something else" make way.
+  const has = (slug: string) => (adding ? unsaved(value) : value).includes(slug);
   function toggle(slug: string) {
-    const on = !value.includes(slug);
+    const on = !has(slug);
     const picked = adding ? withDraft(value) : value;
     onChange(on ? [...new Set([...picked, slug])] : picked.filter((other) => other !== slug));
     if (adding) close();
@@ -159,7 +161,7 @@ export function TagPicker({
   }
   function openDoor() {
     // Picked already (suggested, or left empty before): a tap opens the field, and the next takes it off.
-    if (value.includes("other")) return adding ? toggle("other") : setAdding(true);
+    if (has("other")) return adding ? toggle("other") : setAdding(true);
     onChange([...withDraft(value), "other"]);
     early.current = null;
     setDraft("");
@@ -281,11 +283,11 @@ export function TagPicker({
         {hidden > 0 && <MoreChip hidden={hidden} onClick={() => setExpanded(true)} onPointerDown={keepFocus} />}
         {door ? (
           <ToggleChip
-            selected={value.includes("other")}
+            selected={has("other")}
             tone={tone}
             suggested={suggestions.includes("other")}
-            appearance={value.includes("other") || suggestions.includes("other") ? "chip" : "add"}
-            icon={value.includes("other") ? undefined : PlusIcon}
+            appearance={has("other") || suggestions.includes("other") ? "chip" : "add"}
+            icon={has("other") ? undefined : PlusIcon}
             onMouseDown={keepFocus}
             onClick={openDoor}
           >

@@ -75,6 +75,8 @@ test("a reason said in a sentence is kept whole and found by a word in its middl
     }),
   ).toBe(true);
 
+  await expect(shown).toHaveCSS("font-weight", "500");
+
   await page.goto("/search?q=plattan");
   await expect(page.getByText(words).filter({ visible: true }).first()).toBeVisible();
 });
@@ -209,6 +211,21 @@ for (const [name, drop] of [
     await expect.poll(async () => (await tagsOf(page, id))[0]).toEqual(["other"]);
   });
 }
+
+test("after a lock, a tap on Something else saves the words and closes, as without one", { tag: "@phone" }, async ({
+  page,
+}) => {
+  const words = own("The nozzle caught");
+  const { id, door, field } = await saved(page, ["other"]);
+  await door.click();
+  await field.fill(words);
+  await lock(page);
+  await expect.poll(async () => (await tagsOf(page, id))[0]).toEqual([slugOf(words)]);
+  await expect(door).toHaveAttribute("aria-pressed", "true");
+  await door.click();
+  await expect(field).toHaveCount(0);
+  await expect.poll(async () => (await tagsOf(page, id))[0]).toEqual([slugOf(words)]);
+});
 
 test("Something else already picked opens its field, and the next tap takes it off", { tag: "@phone" }, async ({
   page,

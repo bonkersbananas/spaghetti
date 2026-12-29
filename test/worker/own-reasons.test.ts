@@ -1,6 +1,8 @@
+import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { SearchResponse, TagResponse, TagsResponse } from "../../src/shared/api.ts";
 import { TAG_LABEL_MAX } from "../../src/shared/attempts.ts";
+import { guestRoute } from "../../src/worker/guest/index.tsx";
 import { addUser, request, resetDb, signIn } from "./helpers.ts";
 
 let cookie: string;
@@ -63,5 +65,19 @@ describe("reasons in someone's own words", () => {
     expect(await search("tag=surface-holes")).toHaveLength(1);
     // The problem's words in other words.
     expect(await search("q=hole")).toHaveLength(1);
+  });
+
+  it("marks a sentence on the shared page, in the colour of its kind", async () => {
+    const label = "Corner lifted after the first hour of printing";
+    const { tag } = await (await add(label)).json<TagResponse>();
+    await printed([tag.slug, "warping"]);
+    const [itemId] = (await (await request("/api/items", { cookie })).json<{ items: { id: string }[] }>()).items.map(
+      (item) => item.id,
+    );
+    const made = await request(`/api/shares/items/${itemId}`, { method: "PUT", cookie });
+    const { share } = await made.json<{ share: { token: string } }>();
+    const page = await (await guestRoute(new Request(`https://spaghetti.test/s/${share.token}`), env)).text();
+    expect(page).toContain('class="gp-chip gp-chip--tomato gp-chip--long"');
+    expect(page).toContain('class="gp-chip gp-chip--tomato">Warping');
   });
 });
