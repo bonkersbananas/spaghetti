@@ -12,6 +12,7 @@ import { bundleReport } from "./scripts/vite-bundle-report.ts";
 import { guestPage } from "./scripts/vite-guest.ts";
 import { landingPage } from "./scripts/vite-landing.ts";
 import { phosphorWeights } from "./scripts/vite-phosphor-weights.ts";
+import { preloadLists } from "./scripts/vite-preload.ts";
 import { serviceWorker } from "./scripts/vite-service-worker.ts";
 import { slicerEngine } from "./scripts/vite-slicer.ts";
 
@@ -54,9 +55,12 @@ function localSecrets() {
 // the container (Vite plugin 2 has no preview id of its own), so they all see one database and old state stays put.
 const LOCAL_DB = bindings.d1({ name: "spaghetti", id: "00000000-0000-4000-8000-000000000000" });
 
+const preload = preloadLists();
+
 export default defineConfig(({ command }) => ({
-  build: { modulePreload: { polyfill: false } },
+  build: { modulePreload: { polyfill: false, resolveDependencies: preload.resolveDependencies } },
   plugins: [
+    preload.plugin,
     tanstackRouter({
       target: "react",
       autoCodeSplitting: true,
