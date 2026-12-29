@@ -25,7 +25,7 @@ const shape = "inline-flex shrink-0 items-center gap-1.5 font-semibold";
  * `rounded-chip` is half a one-line chip's height or more, so one line is a pill and two read as a soft box. `h-fit`
  * keeps a short neighbour from stretching to a long one's height.
  */
-const wraps = "h-fit max-w-[min(100%,34ch)] rounded-chip text-left whitespace-normal";
+const wraps = "h-fit max-w-full rounded-chip text-left whitespace-normal";
 const base = `${shape} ${wraps} min-h-7 px-2.5 py-0.5 text-small md:min-h-6`;
 const small = `${shape} rounded-pill h-5 px-1.5 text-caption md:h-6 md:px-2.5 md:text-small`;
 
@@ -44,7 +44,11 @@ interface ChipProps {
 
 /** Bare words get a box of their own, so they can wrap; anything else is laid out by the chip as before. */
 const words = (children: ReactNode) =>
-  typeof children === "string" ? <span className="min-w-0 text-pretty wrap-anywhere">{children}</span> : children;
+  typeof children === "string" ? (
+    <span className="max-w-[34ch] min-w-0 text-pretty wrap-anywhere">{children}</span>
+  ) : (
+    children
+  );
 
 /** A label: status, material, tag. Static; for filters use ToggleChip. */
 export function Chip({

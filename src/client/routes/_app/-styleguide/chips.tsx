@@ -196,6 +196,14 @@ export function ChipSection() {
             Nice surface<span className="font-normal"> · suggested</span>
           </ToggleChip>
         </div>
+        <Label>Someone's own sentence: it wraps, a soft box on two lines, never wider than its row</Label>
+        <div className="flex flex-wrap gap-2">
+          <Chip tone="tomato">The corner nearest the door lifted a little after the first hour</Chip>
+          <Chip tone="tomato">Warping</Chip>
+          <ToggleChip tone="tomato" selected>
+            Tiny gaps across the lid where the two colours meet, only on the left side
+          </ToggleChip>
+        </div>
         <Label>More: a control after a cut-short row, not one more chip</Label>
         <div className="flex flex-wrap gap-2">
           <ToggleChip tone="tomato" selected={false}>

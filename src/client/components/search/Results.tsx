@@ -358,15 +358,19 @@ function TagRow({ children }: { children: ReactNode[] }) {
   const [fit, setFit] = useState(list.length);
   // The row's width when chips are left out: just the ones shown, so the "+2" sits right after the last of them.
   const [shown, setShown] = useState<number>();
+  // A sentence among the tags (someone's own reason): every chip is shown, whole, on as many lines as it takes.
+  const [wrap, setWrap] = useState(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: measured again when the number of tags changes.
   useLayoutEffect(() => {
     const measure = () => {
       const kids = Array.from(inner.current?.children ?? []) as HTMLElement[];
       const room = outer.current?.clientWidth ?? 0;
       const right = (i: number) => (kids[i]?.offsetLeft ?? 0) + (kids[i]?.offsetWidth ?? 0);
+      const sentence = kids.some((kid) => kid.offsetHeight > 32) || (kids[0]?.offsetWidth ?? 0) > room - 40;
+      setWrap(sentence);
       let n = kids.length;
       // Everything fits, or leave room for the "+N" (about 2.5rem).
-      if (right(n - 1) > room) for (n = kids.length; n > 1 && right(n - 1) > room - 40; n--);
+      if (!sentence && right(n - 1) > room) for (n = kids.length; n > 1 && right(n - 1) > room - 40; n--);
       setFit(n);
       setShown(n < kids.length ? right(n - 1) : undefined);
     };
@@ -377,18 +381,19 @@ function TagRow({ children }: { children: ReactNode[] }) {
     for (const kid of Array.from(inner.current?.children ?? [])) watch.observe(kid);
     return () => watch.disconnect();
   }, [list.length]);
-  const hidden = desktop ? 0 : list.length - fit;
+  const oneLine = !desktop && !wrap;
+  const hidden = oneLine ? list.length - fit : 0;
   return (
     <span ref={outer} className="flex items-center gap-1.5">
       <span
         ref={inner}
-        style={desktop ? undefined : { maxWidth: shown }}
-        className="relative flex min-w-0 gap-1.5 overflow-hidden md:flex-wrap"
+        style={oneLine ? { maxWidth: shown } : undefined}
+        className={cn("relative flex min-w-0 gap-1.5 overflow-hidden", !oneLine && "flex-wrap")}
       >
         {list.map((chip, i) => (
           <span
             key={(chip as { key?: string }).key ?? i}
-            className={cn("shrink-0", !desktop && i >= fit && "invisible")}
+            className={cn(oneLine ? "shrink-0" : "max-w-full min-w-0", oneLine && i >= fit && "invisible")}
           >
             {chip}
           </span>

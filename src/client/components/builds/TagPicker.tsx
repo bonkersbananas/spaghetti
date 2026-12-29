@@ -175,6 +175,11 @@ export function TagPicker({
         draft,
       )
     : [];
+  // Offers arrive under the field: bring them above the keyboard and a sheet's foot.
+  const offersRef = useRef<HTMLFieldSetElement>(null);
+  useEffect(() => {
+    if (offers.length) offersRef.current?.scrollIntoView({ block: "nearest" });
+  }, [offers.length]);
   const door = kind === "failure" && (!hide.includes("other") || value.includes("other"));
 
   return (
@@ -265,7 +270,11 @@ export function TagPicker({
           />
         )}
         {offers.length > 0 && (
-          <fieldset className="m-0 flex min-w-0 basis-full flex-wrap gap-2 border-0 p-0" aria-label="Already there">
+          <fieldset
+            ref={offersRef}
+            className="m-0 flex min-w-0 basis-full scroll-mb-3 flex-wrap gap-2 border-0 p-0"
+            aria-label="Already there"
+          >
             {offers.map((option) => (
               <ToggleChip key={option.slug} tone={tone} onMouseDown={keepFocus} onClick={() => take(option.slug)}>
                 {option.label}
