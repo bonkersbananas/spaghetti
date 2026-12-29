@@ -28,14 +28,6 @@ export function samePrintKey(
 ): string | null {
   if (!print.fromPrinter || !job?.name || print.outcome !== "success" || photographed) return null;
   if (print.note.trim() || print.failureTags.length || print.successNotes.length || print.parts?.length) return null;
-  return printKey(print, { name: job.name, plate: job.plate });
-}
-
-/** The thing that was printed: the build, the file and plate, who started it and what was chosen. */
-export function printKey(
-  print: Pick<MaybeSamePrint, "itemId" | "settings" | "startedBy">,
-  job: { name: string; plate?: number | null },
-): string {
   // What the print measured is left out: how long it took and which slot fed it. What the slicer said stays, to the
   // digit: a model scaled under the same name takes another time and weight, and identical prints say the same.
   const { actualMinutes: _took, filaments = [], ...chosen } = print.settings;

@@ -1,5 +1,5 @@
 import type { Part } from "@shared/api";
-import { type AttemptSettings, describeChanges, OUTCOMES, type Outcome } from "@shared/attempts";
+import { type AttemptSettings, describeChanges, type Outcome } from "@shared/attempts";
 import { showsNotEnoughNote } from "@shared/not-enough-rule";
 import type { AttemptPart } from "@shared/parts";
 import { printerHints } from "@shared/spools";
@@ -13,7 +13,7 @@ import type { AttemptView } from "@/lib/items";
 import { usePrinterSetup } from "@/lib/pantry-queries";
 import { useIsDesktop } from "@/lib/use-media-query";
 import { NotEnoughNote } from "../NotEnoughNote";
-import { OutcomePicker } from "../Outcome";
+import { answerByKey, OutcomePicker } from "../Outcome";
 import { SettingsEditor } from "../SettingsEditor";
 import { summarizeSettings } from "../settings";
 import { TagPicker } from "../TagPicker";
@@ -404,19 +404,7 @@ export function AttemptFields(props: FieldsProps) {
       className="flex flex-col gap-5 max-md:pb-2"
       data-capture
       onKeyDown={(event) => {
-        // 1, 2, 3 answer "How did it go?" when focus isn't in a field (a note's digits are the note's).
-        if (props.readOnly === "all" || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey)
-          return;
-        const target = event.target as HTMLElement;
-        if (target.closest("input, textarea, select, [contenteditable]")) return;
-        const index = Number(event.key) - 1;
-        if (!OUTCOMES[index]) return;
-        // Through the button itself, as a tap: the outcome's own moment plays and focus moves to the picked one.
-        const button = event.currentTarget.querySelectorAll<HTMLElement>('[role="radiogroup"] [role="radio"]')[index];
-        if (!button) return;
-        event.preventDefault();
-        button.focus();
-        button.click();
+        if (props.readOnly !== "all") answerByKey(event);
       }}
     >
       {blocks}

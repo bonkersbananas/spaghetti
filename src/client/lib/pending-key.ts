@@ -25,8 +25,9 @@ export function pendingKey(name?: string) {
     },
     /** The server answered the change: the next one is new. */
     done() {
+      // Only its own: another instance of the same name may have a change waiting under its key.
+      if (stored && current && unsent<{ key: string }>(stored)?.key === current.key) keepUnsent(stored, undefined);
       current = undefined;
-      if (stored) keepUnsent(stored, undefined);
     },
   };
 }

@@ -7,7 +7,7 @@ import type { AttemptPrint } from "./api.ts";
 import type { AttemptSettings } from "./attempts.ts";
 import type { PhotoRead } from "./photo-read.ts";
 import { isOffTheBed } from "./print-progress.ts";
-import { printKey } from "./same-print.ts";
+import { samePrintKey } from "./same-print.ts";
 
 interface WaitingPrint {
   itemId: string;
@@ -33,9 +33,7 @@ export function seenWrong({ suggestedFailureTag, photoRead }: Pick<WaitingPrint,
 
 /** `ownWords`: a person added something here (a photo of their own, or words not yet sent). */
 export function waitingAlikeKey(print: WaitingPrint, ownWords: boolean): string | null {
-  const job = print.print;
-  if (!print.fromPrinter || !job?.name || !isOffTheBed(print) || ownWords) return null;
-  if (print.note.trim() || print.failureTags.length || print.successNotes.length || print.parts?.length) return null;
-  if (seenWrong(print)) return null;
-  return printKey(print, { name: job.name, plate: job.plate });
+  if (!isOffTheBed(print) || seenWrong(print)) return null;
+  // Otherwise what makes two finished prints the same: as it would be, had it worked.
+  return samePrintKey({ ...print, outcome: "success" }, print.print, ownWords);
 }

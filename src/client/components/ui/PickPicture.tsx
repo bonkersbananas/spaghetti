@@ -1,52 +1,60 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
-import { CheckIcon } from "./icons";
+import { CheckIcon, type Icon } from "./icons";
 
 /**
- * A picture that is in unless a tap takes it out (the prints answered together): in, it carries a check; out, it dims
- * and says what happens to it instead. The whole tile is the button.
+ * A picture that is in unless a tap takes it out (prints answered together). In, it carries a mark: a plain check in
+ * ink, or what was said of it. Out, or no longer to be picked, it dims and says why. The whole tile is the button.
  */
 export function PickPicture({
   picture,
   label,
   caption,
   outWords,
-  out,
+  mark,
+  disabled,
   onToggle,
+  className,
 }: {
   picture: ReactNode;
   /** What it is, for a screen reader: "Attempt 2". */
   label: string;
-  /** Under the picture while it is in. */
+  /** Under the picture: what tells it from the ones beside it. */
   caption: string;
-  /** Under it, and on it, once taken out: "On its own". */
-  outWords: string;
-  out: boolean;
+  /** Set once it is not in: "On its own". */
+  outWords?: string;
+  /** The mark's colour and icon once something is said of it. */
+  mark?: { icon: Icon; className: string };
+  /** Nothing left to pick. */
+  disabled?: boolean;
   onToggle: () => void;
+  className?: string;
 }) {
+  const Mark = mark?.icon ?? CheckIcon;
   return (
     <button
       type="button"
-      aria-pressed={!out}
-      aria-label={out ? `${label}, ${outWords.toLowerCase()}` : label}
+      aria-pressed={!outWords}
+      aria-label={[label, outWords?.toLowerCase(), caption].filter(Boolean).join(", ")}
+      disabled={disabled}
       onClick={onToggle}
-      className="pressable focus-ring group flex min-w-0 flex-col gap-1.5 rounded-lg text-left"
+      className={cn("pressable focus-ring flex min-w-0 flex-col gap-1.5 rounded-lg text-left", className)}
     >
       <span className="bg-tile shadow-soft relative block aspect-4/3 w-full overflow-hidden rounded-lg">
-        <span className={cn("block size-full transition-opacity [&>*]:size-full", out && "opacity-55")}>{picture}</span>
+        <span className={cn("block size-full transition-opacity [&>*]:size-full", outWords && "opacity-55")}>
+          {picture}
+        </span>
         <span
           aria-hidden
           className={cn(
-            "absolute top-2 right-2 flex size-6 items-center justify-center rounded-full transition-transform",
-            out ? "bg-veil ring-on-veil ring-2 ring-inset" : "bg-basil text-on-accent shadow-soft",
+            "absolute top-2 right-2 flex size-6 items-center justify-center rounded-full",
+            outWords ? "bg-veil ring-on-veil ring-2 ring-inset" : (mark?.className ?? "bg-select text-on-select"),
           )}
         >
-          {!out && <CheckIcon size={14} weight="bold" />}
+          {!outWords && <Mark size={14} weight="bold" />}
         </span>
       </span>
-      <span className="text-caption text-ink-soft px-0.5 font-medium" aria-hidden>
-        {out ? outWords : caption}
-      </span>
+      <span className="text-caption text-ink-soft px-0.5 font-medium">{outWords ?? caption}</span>
     </button>
   );
 }

@@ -254,7 +254,9 @@ export function useLiveFields<T extends Record<string, unknown>>(
     setValue((current) => ({ ...current, ...(typeof next === "function" ? next(current) : next) }));
   }, []);
 
-  // Only the fields changed here are kept, never the ones beside them (the other person may have edited those).
+  // Only the fields changed here are kept, never the ones beside them (the other person may have edited those). And
+  // only what this instance kept is cleared: another field of the same name may be keeping words there.
+  const kept = useRef(left !== undefined);
   const remember = () => {
     // Held text is kept too: a page killed while offline (before the finish button, before the connection is back)
     // would lose it. A finish that carries it away clears it itself (EditAttempt).
@@ -263,7 +265,9 @@ export function useLiveFields<T extends Record<string, unknown>>(
     for (const key of Object.keys(latest.current) as Array<keyof T>) {
       if (!same(latest.current[key], known.current[key])) changed[key] = latest.current[key];
     }
-    keepUnsent(keepAs, Object.keys(changed).length ? changed : undefined);
+    const any = Object.keys(changed).length > 0;
+    if (any || kept.current) keepUnsent(keepAs, any ? changed : undefined);
+    kept.current = any;
   };
   // biome-ignore lint/correctness/useExhaustiveDependencies: value is the trigger; the rest lives in refs.
   useEffect(remember, [value]);

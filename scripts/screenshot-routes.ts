@@ -12860,7 +12860,24 @@ const oneOut = async (sheet: Locator) => {
 shots.push(
   togetherShot("together", 3),
   togetherShot("together-answered", 3, oneOut),
-  togetherShot("together-six", 6),
+  togetherShot("together-two", 2),
+  togetherShot("together-four", 4),
+  togetherShot("together-five", 5),
+  togetherShot("together-seven", 7),
+  togetherShot("together-gone", 3, async (sheet) => {
+    const page = sheet.page();
+    const { item } = (await (await page.request.get(`/api/items/${modelItems.at(-1)}`)).json()) as {
+      item: { attempts: Array<{ id: string; outcome: string | null }> };
+    };
+    const second = item.attempts.filter((attempt) => attempt.outcome === null)[1];
+    await page.request.patch(`/api/attempts/${second?.id}`, {
+      headers: { Origin: new URL(page.url()).origin },
+      data: { outcome: "failed" },
+    });
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await sheet.getByText("Answered already").waitFor({ timeout: 20_000 });
+    await page.waitForTimeout(600);
+  }),
   // The build still asks which build it is: its one question, above the outcomes.
   togetherShot("together-asking", 3, async (sheet) => {
     const page = sheet.page();

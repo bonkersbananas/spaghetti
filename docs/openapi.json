@@ -9172,6 +9172,18 @@
                       "maxLength": 8
                     }
                   },
+                  "over": {
+                    "maxItems": 3,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "success",
+                        "partial",
+                        "failed"
+                      ]
+                    }
+                  },
                   "settingsMerge": {
                     "type": "object",
                     "properties": {

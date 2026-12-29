@@ -142,6 +142,8 @@ const updateAttempt = z.object({
   parts: attemptParts.optional(),
   /** The printer bridge's: the trays that fed the print (from the first report while it ran; more as it changes tray). */
   trays: z.array(z.string().max(8)).max(16).optional(),
+  /** Write the outcome only over no answer, or over one of these (what this screen said): anyone else's stays. */
+  over: z.array(z.enum(OUTCOMES)).max(3).optional(),
   /** Change some settings and leave the rest as the server has them (the sheet, which follows the other person's edits). */
   settingsMerge: z
     .object({ set: settings.optional(), unset: z.array(z.enum(SETTING_KEYS)).max(40).optional() })
@@ -358,8 +360,13 @@ export const attemptRoutes = new Hono<AppEnv>()
       settingsMerge,
       parts: nextParts,
       trays: nextTrays,
+      over,
       ...changes
     } = parsed.data;
+    // Someone else's answer since: nothing is written, and the attempt as it is says so (decision 0110).
+    const theirs = current.outcome !== null && current.outcome !== nextOutcome && !over?.includes(current.outcome);
+    if (over && theirs) return c.json<AttemptResponse>({ attempt: await loadAttempt(db, current) });
+    const asRead = current.outcome === null ? isNull(attempts.outcome) : eq(attempts.outcome, current.outcome);
     // Counts the person sent stand; a print that comes out as spaghetti counts none unless they say otherwise.
     const partsValue =
       nextParts ?? (nextOutcome === "failed" && current.outcome !== "failed" ? zeroCounts(current.parts) : undefined);
@@ -403,7 +410,7 @@ export const attemptRoutes = new Hono<AppEnv>()
           finishedVia,
           updatedAt: now,
         })
-        .where(and(eq(attempts.id, current.id), isNull(attempts.deletedAt)))
+        .where(and(eq(attempts.id, current.id), isNull(attempts.deletedAt), over ? asRead : undefined))
         .returning(),
       recordChange(db, {
         entity: "attempt",
@@ -420,7 +427,12 @@ export const attemptRoutes = new Hono<AppEnv>()
       // Withdrawing the answer (clearing the outcome) undoes the settle that answer made, and only that one.
       ...(nextOutcome === null && current.outcome ? [unsettleByAnswer(db, current.id, current.itemId)] : []),
     ]);
-    if (!attempt) return apiError(c, 404, "not_found", notFound);
+    if (!attempt) {
+      // With `over`, an answer that landed between the read and the write: theirs stands too.
+      const now = over && (await findLive(db, current.id));
+      if (now) return c.json<AttemptResponse>({ attempt: await loadAttempt(db, now.attempt) });
+      return apiError(c, 404, "not_found", notFound);
+    }
     // The printer bridge saying which trays fed the print: the app keeps their spools with it and fills the attempt.
     let shown = attempt;
     if (nextTrays && c.var.via && (await isBridgeAgent(db, c.var.via))) {

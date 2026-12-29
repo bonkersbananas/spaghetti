@@ -263,9 +263,8 @@ function PickPictures() {
         <PickPicture
           key={number}
           label={`Attempt ${number}`}
-          caption={`Attempt ${number}`}
-          outWords="On its own"
-          out={out.includes(number)}
+          caption={number === 1 ? "9:45 AM" : "10:49 AM"}
+          outWords={out.includes(number) ? "On its own" : undefined}
           onToggle={() => setOut(out.includes(number) ? [] : [number])}
           picture={
             <span className="text-ink-faint flex items-center justify-center">

@@ -1,4 +1,5 @@
-import { asksWhichBuild, OUTCOME_LABELS, OUTCOMES, type Outcome } from "@shared/attempts";
+import { asksWhichBuild, OUTCOME_LABELS, type Outcome } from "@shared/attempts";
+import { clockTime } from "@shared/time";
 import { lazy, Suspense, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/Button";
@@ -10,7 +11,7 @@ import { cn } from "@/lib/cn";
 import type { AttemptView, ItemView } from "@/lib/items";
 import { printCoverOf } from "@/lib/previews";
 import { RunFooter } from "./attempt-sheet/RunFooter";
-import { OutcomePicker } from "./Outcome";
+import { answerByKey, fromElsewhere, OutcomePicker, outcomeIcons, selectedStyles } from "./Outcome";
 
 const PrintPlace = lazy(() => import("./print-place-lazy").then((entry) => entry.loadPrintPlace()));
 
@@ -19,10 +20,35 @@ export interface TogetherPrint {
   attempt: AttemptView;
   /** Taken out: answered on its own, later in the run. */
   out: boolean;
+  /** Answered elsewhere since the step began: it keeps its place, and says so. */
+  gone: boolean;
 }
 
 /** "these 3", or "this one" once the others are taken out. */
 const these = (count: number) => (count === 1 ? "this one" : `these ${count}`);
+
+/** When each came off the bed, which tells boxes on a table apart; with the day when they are not one day's. */
+function offTimes(prints: TogetherPrint[]): string[] {
+  const at = prints.map(({ attempt }) => new Date(attempt.endedAt ?? attempt.printedAt));
+  const days = new Set(at.map((time) => time.toDateString()));
+  return at.map((time) => {
+    const clock = clockTime(time.getTime());
+    if (days.size === 1 || time.toDateString() === new Date().toDateString()) return clock;
+    return `${time.toLocaleDateString("en-US", { weekday: "short" })} ${clock}`;
+  });
+}
+
+/**
+ * How many columns of twelve each picture takes: rows of two, three or (from seven on) four, so no row has a hole and
+ * the pictures are as large as leaves the question in view.
+ */
+function spans(count: number): string[] {
+  const rows = Math.ceil(count / (count === 4 ? 2 : count <= 6 ? 3 : 4));
+  return Array.from({ length: rows }, (_, row) => {
+    const inRow = Math.floor(count / rows) + (row < count % rows ? 1 : 0);
+    return Array<string>(inRow).fill(inRow === 2 ? "col-span-6" : inRow === 3 ? "col-span-4" : "col-span-3");
+  }).flat();
+}
 
 /**
  * The step of a run for prints that are the same print (decision 0110): their frames, and one tap on an outcome
@@ -59,8 +85,13 @@ export function AnswerTogether({
   onDone: () => void;
   footerHost: HTMLElement | null;
 }) {
-  const included = prints.filter((print) => !print.out).length;
-  const asking = prints.find((print) => !print.out && asksWhichBuild(print.item, print.attempt));
+  const included = prints.filter((print) => !print.out && !print.gone).length;
+  const asking = prints.find((print) => !print.out && !print.gone && asksWhichBuild(print.item, print.attempt));
+  const times = offTimes(prints);
+  const widths = spans(prints.length);
+  const mark = picked
+    ? { icon: outcomeIcons[picked], className: cn(selectedStyles[picked], "ring-2 ring-inset") }
+    : undefined;
   // A tap or key meant for the step before must not answer this one, or leave it.
   const arrivedAt = useRef(performance.now());
   const tooSoon = () => stepped && performance.now() - arrivedAt.current < 300;
@@ -100,28 +131,23 @@ export function AnswerTogether({
         ref={host}
         className="flex min-h-full flex-col gap-5 max-md:pb-2"
         onKeyDown={(event) => {
-          if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-            event.preventDefault();
-            if (!event.repeat) done();
-            return;
-          }
-          if (event.metaKey || event.ctrlKey || event.altKey || !OUTCOMES[Number(event.key) - 1]) return;
-          const radios = event.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]');
+          if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey)) return answerByKey(event);
+          if (fromElsewhere(event)) return;
           event.preventDefault();
-          radios[Number(event.key) - 1]?.focus();
-          radios[Number(event.key) - 1]?.click();
+          if (!event.repeat) done();
         }}
       >
         <fieldset disabled={locked} className="flex flex-col gap-2.5">
-          {/* Large, two across; from five prints on three, so the question stays in view. */}
-          <div className={cn("grid gap-2.5", prints.length > 4 ? "grid-cols-3" : "grid-cols-2")}>
-            {prints.map(({ item, attempt, out }) => (
+          <div className="grid grid-cols-12 gap-2.5">
+            {prints.map(({ item, attempt, out, gone }, index) => (
               <PickPicture
                 key={attempt.id}
+                className={widths[index]}
                 label={`Attempt ${attempt.number}`}
-                caption={`Attempt ${attempt.number}`}
-                outWords="On its own"
-                out={out}
+                caption={times[index] ?? ""}
+                outWords={gone ? "Answered already" : out ? "On its own" : undefined}
+                disabled={gone}
+                mark={mark}
                 onToggle={() => onToggle(attempt.id)}
                 picture={
                   <CoverPicture
@@ -133,7 +159,7 @@ export function AnswerTogether({
               />
             ))}
           </div>
-          <p className="text-small text-ink-faint px-0.5">One went differently? Tap its picture.</p>
+          <p className="text-small text-ink-faint px-0.5">One went differently, or needs a word? Tap its picture.</p>
         </fieldset>
         {/* On a phone at the foot of the sheet, under the thumb, wherever the pictures end. */}
         <div className="flex flex-col gap-3 max-md:mt-auto">
@@ -143,7 +169,11 @@ export function AnswerTogether({
             </Suspense>
           )}
           <p className="text-body text-ink px-0.5 font-semibold">
-            {included ? `How did ${these(included)} go?` : "Each on its own, then."}
+            {included
+              ? `How did ${these(included)} go?`
+              : prints.every((print) => print.gone)
+                ? "Answered already."
+                : "Each on its own, then."}
           </p>
           <fieldset disabled={locked} className="contents">
             <OutcomePicker

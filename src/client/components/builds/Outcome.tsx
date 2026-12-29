@@ -1,6 +1,6 @@
 import { isOutcome, OUTCOME_LABELS, OUTCOMES, type Outcome } from "@shared/attempts";
 import { m } from "motion/react";
-import { type CSSProperties, useRef, useState } from "react";
+import { type CSSProperties, type KeyboardEvent, useRef, useState } from "react";
 import { AutoHeight } from "@/components/ui/AutoHeight";
 import { Chip, type ChipTone } from "@/components/ui/Chip";
 import {
@@ -29,7 +29,7 @@ export const outcomeTones: Record<Outcome, Exclude<ChipTone, "neutral">> = {
   failed: "tomato",
 };
 
-const selectedStyles: Record<Outcome, string> = {
+export const selectedStyles: Record<Outcome, string> = {
   success: "bg-basil-soft text-basil-ink ring-basil",
   partial: "bg-semolina-soft text-semolina-ink ring-semolina",
   failed: "bg-tomato-soft text-tomato-ink ring-tomato",
@@ -69,6 +69,23 @@ export const outcomeDots: Record<Outcome | "printing" | "offBed", string> = {
 export type Step = Outcome | "printing" | "offBed";
 export const stepOf = (attempt: { outcome?: unknown; offBed?: boolean | null }): Step =>
   isOutcome(attempt.outcome) ? attempt.outcome : attempt.offBed ? "offBed" : "printing";
+
+/** A key from a sheet opened from inside the element that hears it: React sends a portal's keys up there too. */
+export const fromElsewhere = (event: KeyboardEvent<HTMLElement>) => !event.currentTarget.contains(event.target as Node);
+
+/** 1, 2 and 3 answer "How did it go?" from anywhere inside, but a field (a note's digits are the note's). */
+export function answerByKey(event: KeyboardEvent<HTMLElement>) {
+  if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || fromElsewhere(event)) return;
+  if ((event.target as HTMLElement).closest("input, textarea, select, [contenteditable]")) return;
+  // Through the button itself, as a tap: the outcome's own moment plays and focus moves to the picked one.
+  const button = event.currentTarget.querySelectorAll<HTMLElement>('[role="radiogroup"] [role="radio"]')[
+    Number(event.key) - 1
+  ];
+  if (!button) return;
+  event.preventDefault();
+  button.focus();
+  button.click();
+}
 
 interface OutcomePickerProps {
   value: Outcome | null;

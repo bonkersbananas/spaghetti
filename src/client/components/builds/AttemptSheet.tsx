@@ -32,10 +32,10 @@ interface AttemptSheetProps {
    */
   run?: { more: number; stepped: boolean; onDone: (answered: boolean) => void };
   /**
-   * In a run, this step is several prints that are the same (components/builds/AnswerTogether.tsx): how many, when the
-   * first came off the bed, and what is drawn in place of the one print's fields.
+   * In a run, this step is several prints that are the same (components/builds/AnswerTogether.tsx): how many, and what
+   * is drawn in place of the one print's fields.
    */
-  together?: { count: number; since: number | null; body: (footerHost: HTMLElement | null) => React.ReactNode };
+  together?: { count: number; body: (footerHost: HTMLElement | null) => React.ReactNode };
 }
 
 // The printer's "which build is this?" (decision 0076): its code comes only with such a print.
@@ -124,12 +124,7 @@ export function AttemptSheet({
         // The build's name, as the new attempt's sheet says it: when it printed is the when line's to say.
         description={
           together
-            ? [
-                `${together.count} of the same`,
-                together.since ? `first ${lowerFirst(offTheBedLabel(together.since))}` : "",
-              ]
-                .filter(Boolean)
-                .join(" · ")
+            ? `${together.count} of the same`
             : away
               ? [
                   `Attempt ${attempt.number}`,

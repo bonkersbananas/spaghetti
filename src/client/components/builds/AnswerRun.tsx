@@ -24,14 +24,10 @@ interface Group {
   step: string;
   ids: string[];
   picked: Outcome | null;
-  out: string[];
-  /**
-   * Said something about here, and not yet so on the print (its save waits for the one before it): it stays on the
-   * step meanwhile. Once it is so, an answer from elsewhere takes it off like any other.
-   */
+  /** Taken out (true) or put back (false) by a tap. */
+  put: Record<string, boolean>;
+  /** Said here and not yet so on the print (its save waits its turn): not "answered already" meanwhile. */
   behind: string[];
-  /** Taken out by the step itself, once: a tap can put it back. */
-  doubted: string[];
 }
 
 const alikeKey = (item: ItemView, attempt: AttemptView) =>
@@ -100,32 +96,24 @@ export function AnswerRun() {
             return other && !alone.current.ids.has(id) && alikeKey(other.item, other.attempt) === key;
           });
     const ids = others.length ? [run.attemptId, ...others] : [];
-    setGroup({ step, ids, picked: null, out: [], behind: [], doubted: [] });
+    setGroup({ step, ids, picked: null, put: {}, behind: [] });
   }
   const here = group?.step === step ? group : null;
-  // Its prints as they are now: one answered elsewhere, or deleted, is gone from the step in plain sight.
+  // Its prints as they are now. One answered elsewhere keeps its place, so nothing moves under a finger; one not
+  // answered yet that Claude or the printer saw go wrong is out until a tap puts it back.
   const prints = (here?.ids ?? []).flatMap((id) => {
     const one = find(id);
-    return one && (isOffTheBed(one.attempt) || one.attempt.outcome === said[id]?.outcome || here?.behind.includes(id))
-      ? [{ ...one, out: !!here?.out.includes(id) }]
-      : [];
+    if (!one) return [];
+    const gone = !isOffTheBed(one.attempt) && one.attempt.outcome !== said[id]?.outcome && !here?.behind.includes(id);
+    const out = !gone && (here?.put[id] ?? (seenWrong(one.attempt) && !said[id]?.outcome));
+    return [{ ...one, out, gone }];
   });
-  // A frame Claude reads as gone wrong after the step arrived, and before it was answered: taken out in plain sight.
-  const late = prints
-    .filter(({ attempt }) => seenWrong(attempt) && !said[attempt.id]?.outcome && !here?.doubted.includes(attempt.id))
-    .map(({ attempt }) => attempt.id);
   const caughtUp = (here?.behind ?? []).filter((id) => said[id] && find(id)?.attempt.outcome === said[id].outcome);
-  if (run && here && (late.length || caughtUp.length))
-    setGroup({
-      ...here,
-      out: [...here.out, ...late],
-      doubted: [...here.doubted, ...late],
-      behind: here.behind.filter((id) => !caughtUp.includes(id)),
-    });
+  if (run && here && caughtUp.length) setGroup({ ...here, behind: here.behind.filter((id) => !caughtUp.includes(id)) });
   const together = prints.length > 0;
-  const included = prints.filter((print) => !print.out).map((print) => print.attempt.id);
+  const included = prints.filter((print) => !print.out && !print.gone).map((print) => print.attempt.id);
   // As in one print's sheet: with no connection, an answer already saved is only for reading.
-  const locked = offline && prints.some((print) => print.attempt.outcome !== null);
+  const locked = offline && prints.some((print) => !print.gone && print.attempt.outcome !== null);
 
   // What is still to come, live: the prints waiting for their answer that the run has not been on, in the order they
   // came off the printer (one that comes off mid-run joins it; one answered elsewhere leaves it).
@@ -134,8 +122,21 @@ export function AnswerRun() {
   // The pot that steams after the last answer: it outlives the run (the sheet is gone, the moment is not).
   const [moment, setMoment] = useState(false);
 
-  const say = (ids: string[], outcome: Outcome | null) =>
-    setSaid((all) => ({ ...all, ...Object.fromEntries(ids.map((id) => [id, { outcome }])) }));
+  /** What this screen has said of each print: a later answer of its own replaces these, and nothing else. */
+  const mine = useRef(new Map<string, Outcome[]>());
+  const say = (ids: string[], outcome: Outcome | null) => {
+    const next = ids.map((id) => {
+      const over = mine.current.get(id) ?? [];
+      if (outcome && !over.includes(outcome)) mine.current.set(id, [...over, outcome]);
+      return [id, { outcome, over }] as const;
+    });
+    setSaid((all) => ({ ...all, ...Object.fromEntries(next) }));
+  };
+  const onRefused = useCallback((id: string) => {
+    mine.current.delete(id);
+    setSaid(({ [id]: _, ...rest }) => rest);
+    setGroup((now) => now && { ...now, behind: now.behind.filter((one) => one !== id) });
+  }, []);
 
   /** One Undo takes the whole answer back, also after the step or the sheet is gone: the prints wait again. */
   const takeBack = (ids: string[]) => {
@@ -165,14 +166,14 @@ export function AnswerRun() {
     if (!outcome || !included.length) return [];
     if (offline) {
       // Only what still waits: a finish fills an empty answer and never replaces one.
-      const waiting = prints.filter((one) => !one.out && one.attempt.outcome === null);
+      const waiting = prints.filter((one) => !one.out && !one.gone && one.attempt.outcome === null);
       for (const print of waiting) {
         queueFinish(print.item.id, print.attempt, { outcome, note: "", failureTags: [], successNotes: [] });
         keepUnsent(`attempt:${print.attempt.id}`, undefined);
       }
       setSaid((all) => ({
         ...all,
-        ...Object.fromEntries(waiting.map((print) => [print.attempt.id, { outcome, queued: true }])),
+        ...Object.fromEntries(waiting.map((print) => [print.attempt.id, { outcome, over: [], queued: true }])),
       }));
     } else {
       const ids = included;
@@ -233,7 +234,14 @@ export function AnswerRun() {
       {Object.entries(said).map(([id, what]) => {
         const one = find(id);
         return one ? (
-          <AnswerSaver key={id} item={one.item} attempt={one.attempt} said={what} onState={onState} />
+          <AnswerSaver
+            key={id}
+            item={one.item}
+            attempt={one.attempt}
+            said={what}
+            onState={onState}
+            onRefused={onRefused}
+          />
         ) : null;
       })}
       <Moment open={moment} onDone={() => setMoment(false)} picture={<EmptyPot quick className="w-28" />}>
@@ -258,6 +266,8 @@ export function AnswerRun() {
           else if (together) {
             // A print answered before the connection went keeps its saver: what was changed since is still to send.
             const unsaid = (here?.ids ?? []).filter((id) => find(id)?.attempt.outcome === null);
+            // Taken back just now: its saver goes before it has said so to the device, so that is said here.
+            for (const id of unsaid) if (said[id] && !said[id].outcome) keepUnsent(`attempt:${id}`, undefined);
             setSaid((all) => Object.fromEntries(Object.entries(all).filter(([id]) => !unsaid.includes(id))));
           }
           setRun(null);
@@ -268,7 +278,6 @@ export function AnswerRun() {
           together
             ? {
                 count: prints.length,
-                since: Math.min(...prints.map((print) => print.attempt.endedAt ?? print.attempt.printedAt)),
                 body: (footerHost) => (
                   <AnswerTogether
                     prints={prints}
@@ -278,12 +287,12 @@ export function AnswerRun() {
                       say(included, outcome);
                     }}
                     onToggle={(id) => {
-                      const out = !here?.out.includes(id);
+                      const out = !prints.find((print) => print.attempt.id === id)?.out;
                       setGroup(
                         (now) =>
                           now && {
                             ...now,
-                            out: out ? [...now.out, id] : now.out.filter((one) => one !== id),
+                            put: { ...now.put, [id]: out },
                             behind: here?.picked ? [...now.behind, id] : now.behind,
                           },
                       );

@@ -12,6 +12,8 @@ import { elapsedIfPlausible } from "./Estimate";
 /** What was said here about a print answered together with others: an outcome, or (taken back) none. */
 export interface Said {
   outcome: Outcome | null;
+  /** What this screen said of it before: the only answers this one may replace. */
+  over: Outcome[];
   /** Its finish waits in the outbox (answered with no connection): nothing more is sent from here. */
   queued?: boolean;
 }
@@ -30,22 +32,30 @@ export function AnswerSaver({
   attempt,
   said,
   onState,
+  onRefused,
 }: {
   item: ItemView;
   attempt: AttemptView;
   said: Said;
   onState: (attemptId: string, state: SaveState) => void;
+  /** Someone else's answer stood: nothing of this one was written. */
+  onRefused: (attemptId: string) => void;
 }) {
   const queryClient = useQueryClient();
   const offline = useReadOnly(attempt.pending);
   const server = useMemo(() => toFields(attempt), [attempt]);
   const latestSettings = useRef(attempt.settings);
   latestSettings.current = attempt.settings;
+  const latestSaid = useRef(said);
+  latestSaid.current = said;
   const { change, saveState } = useLiveFields<SheetFields>(
     server,
-    (changes, { key }) => {
+    async (changes, { key }) => {
       const { changes: send, settingsMerge } = toChanges(changes, latestSettings.current);
-      return saveAttemptChanges(queryClient, item.id, attempt.id, send, settingsMerge, key);
+      const { over } = latestSaid.current;
+      const answer = await saveAttemptChanges(queryClient, item.id, attempt.id, send, settingsMerge, key, over);
+      if (answer.refused) onRefused(attempt.id);
+      return answer;
     },
     // A tap, not typing: it goes at once. Offline it is held for the finish button, as in the print's own sheet.
     { delay: 0, hold: offline || !!said.queued, keepAs: said.queued ? undefined : `attempt:${attempt.id}` },

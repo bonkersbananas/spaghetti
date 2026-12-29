@@ -25,7 +25,7 @@ import { keepUnsent } from "@/lib/unsent";
 import { useLiveFields } from "@/lib/use-autosave";
 import { useIsDesktop } from "@/lib/use-media-query";
 import { EstimateLine, elapsedIfPlausible } from "../Estimate";
-import { OutcomeChip } from "../Outcome";
+import { fromElsewhere, OutcomeChip } from "../Outcome";
 import { PhotoReadNote } from "../PhotoReadNote";
 import { SavedFileCard } from "../SlicerFile";
 import { AttemptFields } from "./AttemptFields";
@@ -240,6 +240,7 @@ export function EditAttempt({
         className="contents"
         onKeyDown={(event) => {
           if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey) || event.nativeEvent.isComposing) return;
+          if (fromElsewhere(event)) return;
           // A key held down is one press: it finishes this print, not this one and the next.
           if (event.repeat) return void event.preventDefault();
           if ((event.target as HTMLElement).closest("form")) return;
