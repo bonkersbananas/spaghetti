@@ -442,6 +442,14 @@ ol[data-sonner-toaster] {
 [data-sonner-toaster] [data-sonner-toast] {
   pointer-events: auto;
 }
+/* A desktop side panel has its buttons where toasts live (Done, Next, Skip): they stand beside the panel instead
+   (its width and margin, ui/Sheet.tsx), as far as the window has room. */
+body:has(> .sg-panel[data-state="open"]) ol[data-sonner-toaster][data-x-position="right"] {
+  right: min(29.5rem, 100vw - var(--width) - 1rem);
+}
+body:has(> .sg-panel[data-state="open"].max-w-\[44rem\]) ol[data-sonner-toaster][data-x-position="right"] {
+  right: min(45.5rem, 100vw - var(--width) - 1rem);
+}
 [data-sonner-toaster] [data-sonner-toast][data-styled="true"] {
   background: var(--sg-toast);
   color: var(--sg-toast-fg);

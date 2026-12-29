@@ -156,7 +156,7 @@ function withAttemptEdits<T extends Attempt>(server: T, sentAt: number): T {
   return Object.keys(kept).length ? { ...server, ...kept } : server;
 }
 
-const withEditedAttempts = (item: Item, sentAt: number): Item =>
+export const withEditedAttempts = (item: Item, sentAt: number): Item =>
   attemptEdits.size ? { ...item, attempts: item.attempts.map((attempt) => withAttemptEdits(attempt, sentAt)) } : item;
 
 /**
