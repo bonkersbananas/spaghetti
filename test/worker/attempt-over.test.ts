@@ -49,3 +49,16 @@ describe("an outcome said over several prints (decision 0110)", () => {
     expect((await patch(id, { outcome: "success" })).outcome).toBe("success");
   });
 });
+
+describe("the other person's answer that says the same (decision 0110)", () => {
+  it("is left as theirs: this screen can't take it back", async () => {
+    await addUser("sam", "battery staple", "Sam Lee", "basil");
+    const theirs = await signIn("sam", "battery staple");
+    const id = await waiting();
+    await request(`/api/attempts/${id}`, { method: "PATCH", json: { outcome: "success" }, cookie: theirs });
+    // This phone hasn't heard, taps Worked too, then takes it back.
+    expect((await patch(id, { outcome: "success", over: [] })).outcome).toBe("success");
+    expect((await patch(id, { outcome: null, over: ["success"] })).outcome).toBe("success");
+    expect((await patch(id, { outcome: "failed", over: ["success"] })).outcome).toBe("success");
+  });
+});

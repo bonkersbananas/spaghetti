@@ -142,7 +142,7 @@ const updateAttempt = z.object({
   parts: attemptParts.optional(),
   /** The printer bridge's: the trays that fed the print (from the first report while it ran; more as it changes tray). */
   trays: z.array(z.string().max(8)).max(16).optional(),
-  /** Write the outcome only over no answer, or over one of these (what this screen said): anyone else's stays. */
+  /** Write the outcome only over no answer, or one of these that this person gave: anyone else's stays. */
   over: z.array(z.enum(OUTCOMES)).max(3).optional(),
   /** Change some settings and leave the rest as the server has them (the sheet, which follows the other person's edits). */
   settingsMerge: z
@@ -364,7 +364,10 @@ export const attemptRoutes = new Hono<AppEnv>()
       ...changes
     } = parsed.data;
     // Someone else's answer since: nothing is written, and the attempt as it is says so (decision 0110).
-    const theirs = current.outcome !== null && current.outcome !== nextOutcome && !over?.includes(current.outcome);
+    const theirs =
+      current.outcome !== null &&
+      current.outcome !== nextOutcome &&
+      (!over?.includes(current.outcome) || current.finishedBy !== c.var.user.id);
     if (over && theirs) return c.json<AttemptResponse>({ attempt: await loadAttempt(db, current) });
     const asRead = current.outcome === null ? isNull(attempts.outcome) : eq(attempts.outcome, current.outcome);
     // Counts the person sent stand; a print that comes out as spaghetti counts none unless they say otherwise.

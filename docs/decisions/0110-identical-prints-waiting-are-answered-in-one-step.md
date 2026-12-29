@@ -8,7 +8,7 @@ Status: Accepted (Dec 29, 2026: the same print, three times over, was three shee
 
 **Nothing is judged unseen.** The step's prints are fixed as it arrives, so one that comes off the bed meanwhile does not join it. A tap on a bed card's outcome tile is for that card's print alone, which opens on its own sheet as before; the rest of the run is grouped after it. "N more waiting" counts prints, never steps.
 
-**Only over nothing, or over itself.** The step's answers are sent with `over`, the outcomes this screen has said of that print: the server writes only over no answer or one of these (`PATCH /api/attempts/:id`). So an answer this phone hasn't been told of, or one given on the print's own sheet after it was taken out, is never replaced or cleared by the step, however late its save lands. A print answered elsewhere keeps its place, "Answered already". Offline, an answer already saved is only for reading.
+**Only over nothing, or over itself.** The step's answers are sent with `over`, the outcomes this screen has said of that print: the server writes only over no answer, or one of these that the same person gave (so the other person's Worked is not taken back by an Undo here, though it says what this phone said) (`PATCH /api/attempts/:id`). So an answer this phone hasn't been told of, or one given on the print's own sheet after it was taken out, is never replaced or cleared by the step, however late its save lands. A print answered elsewhere keeps its place, "Answered already". Offline, an answer already saved is only for reading.
 
 **No words on this step.** It has no note, reason or photo, so none can land on a print the person didn't mean: to say something about one, take it out.
 

@@ -597,7 +597,7 @@ export interface UpdateAttemptRequest {
   parts?: AttemptPart[];
   /** The printer bridge's: the trays that fed the print ("A2", "Ext"); the app puts the pantry's spools on the attempt. */
   trays?: string[];
-  /** Change the outcome only if the attempt has none, or one of these; otherwise nothing is written. */
+  /** Change the outcome only if the attempt has none, or one of these that you gave; otherwise nothing is written. */
   over?: Outcome[];
   /** Change some settings and leave the rest as the server has them. */
   settingsMerge?: { set?: AttemptSettings; unset?: Array<keyof AttemptSettings> };
