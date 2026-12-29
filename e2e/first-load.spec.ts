@@ -17,7 +17,16 @@ import { SEED_PASSWORD, SEED_USERS } from "../scripts/lib/local-app.ts";
  * Over a ceiling: move what the first view doesn't show out of the first load (a dynamic import, a lazy sheet, a file
  * of its own: see AGENTS.md and the notes on illustrations, Chip, sonner and lib/pantry-queries), or, when it belongs
  * there, raise that screen's ceiling and say why in the pull request. PERF_FILES=1 prints each screen's files with
- * their gzip sizes: diff them against a main worktree to see what grew.
+ * their gzip sizes: diff them against a main worktree to see what grew (build both with SPAGHETTI_CHUNK_NAMES=1 and
+ * run with E2E_SKIP_BUILD=1 to see the files by name; the sizes are a few kB bigger then).
+ */
+
+/**
+ * 2026-12-29: ceilings lowered by what the build config took off every signed-in screen, 6.7 to 7.9 kB gzip (scripts/vite-preload.ts;
+ * nothing people see changed). The lists of files to preload, and the file names in them and in the imports between chunks, were 21 to
+ * 24 kB of each of those screens (15 kB of lists, 6 to 9.5 kB of names; /sign-in 12): chunks are now named by their hash alone, and a
+ * list leaves out what is loaded already. Now /sign-in 174.2 /today 270.8 /ideas 246.2 /builds 241.5 /journal 255.0 /search 255.7
+ * /pantry 233.5 /printer 230.3: each ceiling is that plus 1.5 to 2 kB.
  */
 
 /**
@@ -107,19 +116,16 @@ import { SEED_PASSWORD, SEED_USERS } from "../scripts/lib/local-app.ts";
  * the previous attempt's settings (`before`) and the build page's rows work the chips out (lib/attempt-diff.ts); the small
  * order/merge helpers moved to shared/attempt-order.ts. useVia moved from lib/agents (tokens, revoking) to lib/agents-query,
  * about 1 kB gzip off every screen that says "via". /ideas 262.6 -> 259.8, /builds 258 -> 255.2 (ceilings /ideas 262, /builds 259).
- * 2026-12-29: /builds, /search and /pantry +0.25, all three within 0.2 kB of their ceilings on main already. Answering
- * prints together (decision 0110) puts about 0.2 kB on every screen, in the lists of files to preload for the answer
- * sheet's chunks (/search and /pantry were 0.06 kB over, /builds exactly at its ceiling).
  */
 const CEILING_KB = {
-  "/sign-in": 179.5,
-  "/today": 279.5,
-  "/ideas": 253.5,
-  "/builds": 248.75,
-  "/journal": 262.5,
-  "/search": 263.75,
-  "/pantry": 240.75,
-  "/printer": 243.5,
+  "/sign-in": 176,
+  "/today": 272.5,
+  "/ideas": 248,
+  "/builds": 243,
+  "/journal": 257,
+  "/search": 257.5,
+  "/pantry": 235.5,
+  "/printer": 232,
 } as const;
 
 /** Changes smaller than this don't make a screen heavier: a renamed chunk moves a few bytes in every screen. */
@@ -194,6 +200,11 @@ test("no screen's first load grows past its ceiling, and none loads the rarely u
   const sizes: Record<string, number> = {};
   const rows: string[] = [];
   const over: string[] = [];
+  // Loaded only when asked for. The service worker lists every built file, so a renamed one can't pass unnoticed.
+  const rarely = ["styleguide", "/read-", "CommandPalette", "ShortcutOverlay"];
+  const later = ["/assets/push-", "/assets/passkeys-", "/assets/passkey-offer-show"];
+  const worker = await (await fetch(new URL("/sw.js", baseURL))).text();
+  for (const lazy of [...rarely, ...later]) expect(worker, `no built file is called ${lazy}`).toContain(lazy);
   for (const [path, ceiling] of Object.entries(CEILING_KB)) {
     // A fresh context per screen, with no service worker: what a first visit downloads.
     const context = await browser.newContext({ baseURL, serviceWorkers: "block" });
@@ -227,7 +238,7 @@ test("no screen's first load grows past its ceiling, and none loads the rarely u
     rows.push(`${path.padEnd(10)} ${raw.toFixed(0).padStart(5)} kB  ${gzip.toFixed(1).padStart(6)} kB gzip${change}`);
     // The styleguide, the .3mf reader, the command palette and the shortcut list wait until they are needed
     // (nothing loads them until asked, except the palette's idle prefetch, switched off here).
-    for (const lazy of ["styleguide", "/read-", "CommandPalette", "ShortcutOverlay"]) {
+    for (const lazy of rarely) {
       expect(
         files.filter((file) => file.includes(lazy) && !file.includes("read-only")),
         `${path} loads ${lazy}`,
@@ -235,7 +246,7 @@ test("no screen's first load grows past its ceiling, and none loads the rarely u
     }
     // Push, the passkey offer and the sign-out's push step wait for their moment (the idle resync, a password sign-in, Sign out).
     if (path !== "/sign-in") {
-      for (const lazy of ["/assets/push-", "/assets/passkeys-", "/assets/passkey-offer-show"]) {
+      for (const lazy of later) {
         expect(
           files.filter((file) => file.includes(lazy)),
           `${path} loads ${lazy}`,

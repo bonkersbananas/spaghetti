@@ -389,7 +389,7 @@ What keeps each screen's first load small (the check, its ceilings and how to me
 - Anything a first view doesn't show (sheets, menus, rare components, new feature code) goes behind a dynamic import, started from the idle or press handler.
 - Imports in `main.tsx`, the shell, `lib/previews` and a route's `beforeLoad`/`validateSearch` land in every first load: keep them tiny leaf modules.
 - Toasts go through `ui/Toast`, never a direct `sonner` import. Use `@shared/time` for durations, not `formatDuration` from `ui/Field`.
-- Every `lazy()` import adds its dependency list to the importing chunk: put a big lazy module behind a tiny loader (`ui/large-photos-load.ts`), and import that loader dynamically, not statically.
+- Don't move code around for the sake of Vite's preload lists. `scripts/vite-preload.ts` keeps them small (hashed chunk names, and no already-loaded chunk in a list), so a new dynamic import, or a new static import inside a lazy chunk, costs little. Behind a dynamic import, only the code counts: check it when a screen goes over, not before. A new spec that routes a chunk by name adds the name to `NAMED` there.
 - Another Phosphor icon costs every screen: draw small glyphs as inline SVG. New `Chip` variants go in their own file.
 - A shared component imported by several first-load chunks becomes its own chunk in each: check `pnpm build:report` before sharing one.
 - A module shared by a first-load chunk and by lazy chunks becomes its own chunk (moving `tagKey` out of the outbox cost `/ideas` 0.2 kB): keep what the shell needs in a module the lazy chunks don't import.
