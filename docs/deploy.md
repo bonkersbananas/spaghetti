@@ -36,7 +36,7 @@ Why `--force`: with `CI=1` (which `pnpm ship` sets) `cf deploy` is stricter than
 
 ### What browsers keep
 
-The built files under `/assets/` are kept for a year (`public, max-age=31536000, immutable`, `public/_headers`), and so is the slicing engine under `/slicer/`: their names change when their content does. Anything missing there is a 404 with `no-store`, so an app left open across a deploy never keeps a miss. The pages (`index.html`), `sw.js`, `whats-new.json` and the files in `public/` without a hash in their name are asked about again each visit (`og.jpg` is kept for a day). A new file under `/assets/` must have a hash of its content in its name (`e2e/asset-caching.spec.ts`).
+The built files under `/assets/` are kept for a year (`public, max-age=31536000, immutable`, `public/_headers`), and so is the slicing engine under `/slicer/`: their names change when their content does. Anything missing there is a 404 with `no-store`, so an app left open across a deploy never keeps a miss. The pages (`index.html`), `sw.js`, `whats-new.json` and the files in `public/` without a hash in their name are asked about again each visit (`og.jpg` is kept for a day). A new file under `/assets/` must have a hash of its content in its name (`e2e/asset-caching.spec.ts`). `pnpm ship` also compares every built file under `/assets/` with the live one of the same name, after the build and before the migrations: other content where the live file is kept (`immutable`) stops the ship, as a browser that has the old one would never ask again. A site that doesn't answer is reported and doesn't stop it.
 
 ### The note: what changed for the two people
 
