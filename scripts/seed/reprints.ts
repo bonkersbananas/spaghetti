@@ -2,7 +2,7 @@
  * A build that holds many identical reprints (decision 0107): an idea with a cover and four more photos, one print of
  * it on Monday, then the same file six more times on the seed's "now" day. Every print is the printer's own, worked,
  * says nothing and has one dim frame from the printer's camera. With `asking`, the third print still asks which build
- * it is and the last one is printing now. Not part of the seed itself (it would bury every other screen's data under
+ * it is and the last one is printing now; with `waiting`, that many of the last are off the bed and unanswered. Not part of the seed itself (it would bury every other screen's data under
  * seven prints of one thing): the shots named `reprints-…` add it and take it out again.
  */
 import type { APIRequestContext, Browser } from "@playwright/test";
@@ -54,6 +54,7 @@ export async function seedReprints({
   stateDir,
   now,
   asking = false,
+  waiting = 0,
 }: {
   browser: Browser;
   request: APIRequestContext;
@@ -61,6 +62,7 @@ export async function seedReprints({
   stateDir: string;
   now: number;
   asking?: boolean;
+  waiting?: number;
 }): Promise<string> {
   const headers = { Origin: origin };
   const id = crypto.randomUUID();
@@ -118,12 +120,13 @@ export async function seedReprints({
   for (const [index, printedAt] of prints.entries()) {
     const attempt = crypto.randomUUID();
     const printing = asking && index === prints.length - 1;
+    const unanswered = index >= prints.length - waiting;
     ok(
       await request.post(`/api/items/${id}/attempts`, {
         headers,
         data: {
           id: attempt,
-          outcome: printing ? null : "success",
+          outcome: printing || unanswered ? null : "success",
           printedAt,
           settings: printing ? settings : { ...settings, actualMinutes: 51 + (index % 3) },
         },
@@ -149,7 +152,7 @@ export async function seedReprints({
             [{ kind: "printed", name: REPRINTS.file, attempt: 3, exact: true, own: true }]
           : [{ kind: "printed", name: REPRINTS.file, attempt: 1, exact: true }];
     sql.push(
-      `UPDATE attempts SET created_at = ${printedAt}, finished_at = ${printing ? "NULL" : ended}, created_via = '${SEED_PRINTER_AGENT}', started_by = NULL WHERE id = '${attempt}';`,
+      `UPDATE attempts SET created_at = ${printedAt}, finished_at = ${printing || unanswered ? "NULL" : ended}, ended_at = ${unanswered ? ended : "NULL"}, created_via = '${SEED_PRINTER_AGENT}', started_by = NULL WHERE id = '${attempt}';`,
       `INSERT INTO print_jobs (attempt_id, name, gcode_file, plate, estimate_minutes, placed, reasons, item_id, own_item_id, asking, created_at) VALUES ('${attempt}', '${REPRINTS.file}', 'Metadata/plate_1.gcode', 1, 52, '${asks ? "new" : "matched"}', '${JSON.stringify(reasons)}', '${id}', ${asks ? "NULL" : `'${crypto.randomUUID()}'`}, ${asks ? 1 : 0}, ${printedAt});`,
     );
   }

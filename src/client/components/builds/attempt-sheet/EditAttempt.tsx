@@ -8,17 +8,14 @@ import { useEffect, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
 import { SaveAsRecipe } from "@/components/recipes/SaveAsRecipe";
 import { ActionMenuItem, MoreMenu } from "@/components/ui/ActionMenu";
-import { Button } from "@/components/ui/Button";
 import { CameraIcon, ImageIcon, PlusIcon, TrashIcon } from "@/components/ui/icons";
 import { openLarge } from "@/components/ui/OpenLarge";
 import { PhotoAddPair } from "@/components/ui/PhotoAddPair";
 import { AddPhotoTile, PhotoThumb, useFilePicker } from "@/components/ui/PhotoTiles";
-import { type SaveState, SaveStatus } from "@/components/ui/SaveStatus";
+import type { SaveState } from "@/components/ui/SaveStatus";
 import { queueFinish, saveAttemptChanges } from "@/lib/attempt-saves";
 import { deleteAttempt } from "@/lib/builds";
-import { cn } from "@/lib/cn";
 import { useHasCamera } from "@/lib/has-camera";
-import { isMac } from "@/lib/hotkeys";
 import { type AttemptView, addPhotosToItem, type ItemView, removePhoto } from "@/lib/items";
 import { photoSrc } from "@/lib/previews";
 import { useReadOnly } from "@/lib/read-only";
@@ -33,6 +30,7 @@ import { PhotoReadNote } from "../PhotoReadNote";
 import { SavedFileCard } from "../SlicerFile";
 import { AttemptFields } from "./AttemptFields";
 import { useOutcomeCounts } from "./PlateParts";
+import { RunFooter } from "./RunFooter";
 import { SlicerFileSection, useSlicerFile } from "./SheetSlicerFile";
 import { WhenField } from "./WhenField";
 
@@ -195,39 +193,16 @@ export function EditAttempt({
     if (run) run.onDone(!!value.outcome);
     else onOpenChange(false);
   };
-  // In a run, the button says what it does: leave this one waiting and go on, go on, or finish the run.
-  const goesOn = !!run && run.more > 0;
-  const doneLabel = goesOn ? (value.outcome ? "Next" : "Skip for now") : "Done";
   const footer = (
-    <>
-      {/* On a phone the save status is a line of its own above Done, in the footer's normal flow, so it never covers
-          what the sheet shows; on desktop it sits beside the button. */}
-      <div className="flex min-w-0 flex-1 flex-col gap-1.5 md:flex-row md:items-center md:justify-end md:gap-3">
-        <SaveStatus
-          state={status}
-          labels={statusLabels}
-          className={cn("max-md:justify-center max-md:self-stretch", !goesOn && "md:ml-auto")}
-        />
-        {/* On a phone the run's count (quiet) and the button share one row, as the build page's action bar does, so the
-            footer is as tall as ever; on desktop they are items of the footer's own row. */}
-        <div className="max-md:flex max-md:items-center max-md:gap-3 md:contents">
-          {goesOn && (
-            <p className="text-small text-ink-soft tabular shrink-0 md:mr-auto" aria-live="polite">
-              {run.more} more waiting
-            </p>
-          )}
-          <Button
-            variant={printing && !value.outcome ? "secondary" : "primary"}
-            size={isDesktop ? "md" : "lg"}
-            className="max-md:min-w-0 max-md:flex-1"
-            onClick={done}
-            shortcut={[isMac ? "⌘" : "Ctrl", "Enter"]}
-          >
-            {readOnly === "finish" && value.outcome ? "Finish attempt" : doneLabel}
-          </Button>
-        </div>
-      </div>
-    </>
+    <RunFooter
+      more={run?.more ?? 0}
+      answered={!!value.outcome}
+      quiet={printing && !value.outcome}
+      label={readOnly === "finish" && value.outcome ? "Finish attempt" : undefined}
+      status={status}
+      statusLabels={statusLabels}
+      onDone={done}
+    />
   );
 
   return (

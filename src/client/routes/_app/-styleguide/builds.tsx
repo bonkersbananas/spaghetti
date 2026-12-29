@@ -27,8 +27,10 @@ import { ACTION_ROOM, ActionCard } from "@/components/ui/ActionCard";
 import { Button } from "@/components/ui/Button";
 import { CutName } from "@/components/ui/CutName";
 import * as Icons from "@/components/ui/icons";
+import { BuildsIcon } from "@/components/ui/icons";
 import { NameFacts } from "@/components/ui/NameFacts";
 import { PhotoRow } from "@/components/ui/PhotoRow";
+import { PickPicture } from "@/components/ui/PickPicture";
 import { PrintProgress, PrintProgressView } from "@/components/ui/PrintProgress";
 import { Stepper } from "@/components/ui/Stepper";
 import { toast } from "@/components/ui/Toast";
@@ -253,6 +255,29 @@ function SampleFiles() {
   );
 }
 
+function PickPictures() {
+  const [out, setOut] = useState<number[]>([2]);
+  return (
+    <div className="grid grid-cols-2 gap-2.5">
+      {[1, 2].map((number) => (
+        <PickPicture
+          key={number}
+          label={`Attempt ${number}`}
+          caption={`Attempt ${number}`}
+          outWords="On its own"
+          out={out.includes(number)}
+          onToggle={() => setOut(out.includes(number) ? [] : [number])}
+          picture={
+            <span className="text-ink-faint flex items-center justify-center">
+              <BuildsIcon size={22} aria-hidden />
+            </span>
+          }
+        />
+      ))}
+    </div>
+  );
+}
+
 export function BuildsSection() {
   const [outcome, setOutcome] = useState<Outcome | null>("failed");
   const [failureTags, setFailureTags] = useState(["spaghetti"]);
@@ -279,6 +304,8 @@ export function BuildsSection() {
         <Panel className="flex min-w-0 flex-col gap-5">
           <Label>Outcome picker</Label>
           <OutcomePicker value={outcome} onChange={setOutcome} />
+          <Label>Pick pictures: in until a tap takes one out (identical prints answered together)</Label>
+          <PickPictures />
           <Label>Outcome picker with Claude's suggestion from the photo: dashed ring, no fill, never picked</Label>
           <OutcomePicker value={null} onChange={(picked) => toast.message(`Picked ${picked}`)} suggested="failed" />
           <Label>The same, with the suggestion taken: the normal picked style</Label>
