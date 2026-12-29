@@ -1142,6 +1142,43 @@ test("closed with no connection and no finish button, nothing is sent once it is
   expect(await outcomes(page, prints)).toEqual([null, null]);
 });
 
+test("offline, an answer already saved is only for reading, as in one print's sheet", {
+  tag: "@phone",
+}, async ({ page, context }) => {
+  const prints = await offTheBed(page, ["desk-hook-small", "desk-hook-small"]);
+  const sheet = await openRun(page, 2);
+  await sheet.getByRole("radio", { name: "Worked" }).click();
+  await expect.poll(() => outcomes(page, prints)).toEqual(["success", "success"]);
+  await context.setOffline(true);
+  await expect(sheet.getByRole("radio", { name: "Spaghetti" })).toBeDisabled();
+  await expect(sheet.getByRole("button", { name: "Undo" })).toBeDisabled();
+  await expect(sheet.getByRole("button", { name: "Attempt 1" })).toBeDisabled();
+  await expect(sheet.getByText("Read-only while offline")).toBeVisible();
+  await expect(sheet.getByRole("button", { name: /^Finish/ })).toHaveCount(0);
+  await sheet.getByRole("button", { name: /^Done/ }).click();
+  await context.setOffline(false);
+  expect(await outcomes(page, prints)).toEqual(["success", "success"]);
+});
+
+test("after an Undo, a print the other person then answers leaves the step, and their answer stands", {
+  tag: "@phone",
+}, async ({ page }) => {
+  const prints = await offTheBed(page, ["desk-hook-small", "desk-hook-small", "desk-hook-small"]);
+  const sheet = await openRun(page, 3);
+  await sheet.getByRole("radio", { name: "Worked" }).click();
+  await expect.poll(() => outcomes(page, prints)).toEqual(["success", "success", "success"]);
+  await sheet.getByRole("button", { name: "Undo" }).click();
+  await expect.poll(() => outcomes(page, prints)).toEqual([null, null, null]);
+  await page.request.patch(`/api/attempts/${prints[1]?.attemptId}`, {
+    headers: { Origin: origin(page) },
+    data: { outcome: "failed" },
+  });
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(sheet.getByText("How did these 2 go?")).toBeVisible({ timeout: 20_000 });
+  await sheet.getByRole("radio", { name: "Partly" }).click();
+  await expect.poll(() => outcomes(page, prints)).toEqual(["partial", "failed", "partial"]);
+});
+
 test("a frame read as failed after the step arrived takes that print out before any tap", {
   tag: "@phone",
 }, async ({ page }) => {

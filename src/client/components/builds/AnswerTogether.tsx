@@ -37,6 +37,7 @@ export function AnswerTogether({
   onUndo,
   more,
   offline,
+  locked,
   status,
   stepped,
   onDone,
@@ -51,6 +52,8 @@ export function AnswerTogether({
   more: number;
   /** No connection: the answers go with the button, to be sent later. */
   offline: boolean;
+  /** No connection, and the answer is saved already: only for reading until it is back. */
+  locked: boolean;
   status: SaveState;
   stepped: boolean;
   onDone: () => void;
@@ -74,8 +77,18 @@ export function AnswerTogether({
       more={more}
       answered={!!picked && included > 0}
       quiet={!picked || !included}
-      label={offline && picked && included ? `Finish ${included} ${included === 1 ? "print" : "prints"}` : undefined}
-      status={status}
+      label={
+        offline && !locked && picked && included
+          ? `Finish ${included} ${included === 1 ? "print" : "prints"}`
+          : undefined
+      }
+      // Locked, it says why the controls are dim, rather than "Saved".
+      status={locked ? "waiting" : status}
+      statusLabels={
+        locked
+          ? { waiting: status === "waiting" ? "Your last change saves when online" : "Read-only while offline" }
+          : undefined
+      }
       onDone={done}
     />
   );
@@ -99,7 +112,7 @@ export function AnswerTogether({
           radios[Number(event.key) - 1]?.click();
         }}
       >
-        <div className="flex flex-col gap-2.5">
+        <fieldset disabled={locked} className="flex flex-col gap-2.5">
           {/* Large, two across; from five prints on three, so the question stays in view. */}
           <div className={cn("grid gap-2.5", prints.length > 4 ? "grid-cols-3" : "grid-cols-2")}>
             {prints.map(({ item, attempt, out }) => (
@@ -121,7 +134,7 @@ export function AnswerTogether({
             ))}
           </div>
           <p className="text-small text-ink-faint px-0.5">One went differently? Tap its picture.</p>
-        </div>
+        </fieldset>
         {/* On a phone at the foot of the sheet, under the thumb, wherever the pictures end. */}
         <div className="flex flex-col gap-3 max-md:mt-auto">
           {asking && (
@@ -132,12 +145,14 @@ export function AnswerTogether({
           <p className="text-body text-ink px-0.5 font-semibold">
             {included ? `How did ${these(included)} go?` : "Each on its own, then."}
           </p>
-          <OutcomePicker
-            value={included ? picked : null}
-            onChange={(outcome) => {
-              if (included && !tooSoon()) onPick(outcome);
-            }}
-          />
+          <fieldset disabled={locked} className="contents">
+            <OutcomePicker
+              value={included ? picked : null}
+              onChange={(outcome) => {
+                if (included && !tooSoon()) onPick(outcome);
+              }}
+            />
+          </fieldset>
           {/* Its room is kept, so nothing moves as the answer lands. */}
           <div className="flex min-h-8 items-center justify-between gap-3 px-0.5">
             {picked && included > 0 && (
@@ -145,7 +160,7 @@ export function AnswerTogether({
                 <p className="text-small text-ink-soft" role="status">
                   {included} marked {OUTCOME_LABELS[picked]}
                 </p>
-                <Button variant="quiet" size="sm" onClick={onUndo}>
+                <Button variant="quiet" size="sm" disabled={locked} onClick={onUndo}>
                   Undo
                 </Button>
               </>

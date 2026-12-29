@@ -25,8 +25,11 @@ interface Group {
   ids: string[];
   picked: Outcome | null;
   out: string[];
-  /** Answered on this step: it stays on it while its saver catches up with what was said since (an Undo, taken out). */
-  answered: string[];
+  /**
+   * Said something about here, and not yet so on the print (its save waits for the one before it): it stays on the
+   * step meanwhile. Once it is so, an answer from elsewhere takes it off like any other.
+   */
+  behind: string[];
   /** Taken out by the step itself, once: a tap can put it back. */
   doubted: string[];
 }
@@ -97,26 +100,32 @@ export function AnswerRun() {
             return other && !alone.current.ids.has(id) && alikeKey(other.item, other.attempt) === key;
           });
     const ids = others.length ? [run.attemptId, ...others] : [];
-    setGroup({ step, ids, picked: null, out: [], answered: [], doubted: [] });
+    setGroup({ step, ids, picked: null, out: [], behind: [], doubted: [] });
   }
   const here = group?.step === step ? group : null;
   // Its prints as they are now: one answered elsewhere, or deleted, is gone from the step in plain sight.
   const prints = (here?.ids ?? []).flatMap((id) => {
     const one = find(id);
-    return one && (isOffTheBed(one.attempt) || here?.answered.includes(id))
+    return one && (isOffTheBed(one.attempt) || one.attempt.outcome === said[id]?.outcome || here?.behind.includes(id))
       ? [{ ...one, out: !!here?.out.includes(id) }]
       : [];
   });
   // A frame Claude reads as gone wrong after the step arrived, and before it was answered: taken out in plain sight.
-  const late = prints.filter(
-    ({ attempt }) => seenWrong(attempt) && !here?.answered.includes(attempt.id) && !here?.doubted.includes(attempt.id),
-  );
-  if (run && here && late.length) {
-    const ids = late.map((print) => print.attempt.id);
-    setGroup({ ...here, out: [...here.out, ...ids], doubted: [...here.doubted, ...ids] });
-  }
+  const late = prints
+    .filter(({ attempt }) => seenWrong(attempt) && !said[attempt.id]?.outcome && !here?.doubted.includes(attempt.id))
+    .map(({ attempt }) => attempt.id);
+  const caughtUp = (here?.behind ?? []).filter((id) => said[id] && find(id)?.attempt.outcome === said[id].outcome);
+  if (run && here && (late.length || caughtUp.length))
+    setGroup({
+      ...here,
+      out: [...here.out, ...late],
+      doubted: [...here.doubted, ...late],
+      behind: here.behind.filter((id) => !caughtUp.includes(id)),
+    });
   const together = prints.length > 0;
   const included = prints.filter((print) => !print.out).map((print) => print.attempt.id);
+  // As in one print's sheet: with no connection, an answer already saved is only for reading.
+  const locked = offline && prints.some((print) => print.attempt.outcome !== null);
 
   // What is still to come, live: the prints waiting for their answer that the run has not been on, in the order they
   // came off the printer (one that comes off mid-run joins it; one answered elsewhere leaves it).
@@ -131,7 +140,14 @@ export function AnswerRun() {
   /** One Undo takes the whole answer back, also after the step or the sheet is gone: the prints wait again. */
   const takeBack = (ids: string[]) => {
     say(ids, null);
-    setGroup((now) => (now?.picked && ids.some((id) => now.ids.includes(id)) ? { ...now, picked: null } : now));
+    setGroup(
+      (now) =>
+        now && {
+          ...now,
+          picked: ids.some((id) => now.ids.includes(id)) ? null : now.picked,
+          behind: [...now.behind, ...ids.filter((id) => now.ids.includes(id))],
+        },
+    );
     const now = runNow.current;
     if (!now) return;
     const again = ids.filter((id) => id !== now.attemptId && now.visited.includes(id));
@@ -148,11 +164,16 @@ export function AnswerRun() {
     const outcome = here?.picked;
     if (!outcome || !included.length) return [];
     if (offline) {
-      for (const print of prints.filter((one) => !one.out)) {
+      // Only what still waits: a finish fills an empty answer and never replaces one.
+      const waiting = prints.filter((one) => !one.out && one.attempt.outcome === null);
+      for (const print of waiting) {
         queueFinish(print.item.id, print.attempt, { outcome, note: "", failureTags: [], successNotes: [] });
         keepUnsent(`attempt:${print.attempt.id}`, undefined);
       }
-      setSaid((all) => ({ ...all, ...Object.fromEntries(included.map((id) => [id, { outcome, queued: true }])) }));
+      setSaid((all) => ({
+        ...all,
+        ...Object.fromEntries(waiting.map((print) => [print.attempt.id, { outcome, queued: true }])),
+      }));
     } else {
       const ids = included;
       toast.undo(`${ids.length} ${ids.length === 1 ? "print" : "prints"} marked ${OUTCOME_LABELS[outcome]}`, {
@@ -234,8 +255,11 @@ export function AnswerRun() {
           // button pressed nothing is sent later from here: as in one print's sheet, the pick is kept on the device
           // and is there when the print is opened again.
           if (together && !offline) leaveTogether();
-          else if (together)
-            setSaid((all) => Object.fromEntries(Object.entries(all).filter(([id]) => !here?.ids.includes(id))));
+          else if (together) {
+            // A print answered before the connection went keeps its saver: what was changed since is still to send.
+            const unsaid = (here?.ids ?? []).filter((id) => find(id)?.attempt.outcome === null);
+            setSaid((all) => Object.fromEntries(Object.entries(all).filter(([id]) => !unsaid.includes(id))));
+          }
           setRun(null);
         }}
         initialOutcome={current.outcome}
@@ -250,7 +274,7 @@ export function AnswerRun() {
                     prints={prints}
                     picked={here?.picked ?? null}
                     onPick={(outcome) => {
-                      setGroup((now) => now && { ...now, picked: outcome, answered: [...now.answered, ...included] });
+                      setGroup((now) => now && { ...now, picked: outcome, behind: [...now.behind, ...included] });
                       say(included, outcome);
                     }}
                     onToggle={(id) => {
@@ -260,7 +284,7 @@ export function AnswerRun() {
                           now && {
                             ...now,
                             out: out ? [...now.out, id] : now.out.filter((one) => one !== id),
-                            answered: here?.picked && !out ? [...now.answered, id] : now.answered,
+                            behind: here?.picked ? [...now.behind, id] : now.behind,
                           },
                       );
                       // Out after the answer takes it back from this one; back in gives it the others'.
@@ -269,6 +293,7 @@ export function AnswerRun() {
                     onUndo={() => takeBack(included)}
                     more={more}
                     offline={offline}
+                    locked={locked}
                     status={STATES.find((state) => included.some((id) => states[id] === state)) ?? "idle"}
                     stepped={current.steps > 0}
                     onDone={() => onDone(leaveTogether())}
