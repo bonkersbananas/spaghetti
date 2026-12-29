@@ -914,3 +914,58 @@ test("the offline strip is one line on a phone, with its detail a tap away", asy
     .poll(async () => (await notice.locator("> div > div").first().boundingBox())?.height ?? 0)
     .toBeGreaterThan((box?.height ?? 0) + 10);
 });
+
+test("a reason written with no connection keeps its own words, and they reach the server when it's back", async ({
+  page,
+  context,
+}) => {
+  await signIn(page);
+  await waitForServiceWorker(page);
+  // Words of this run's own: reasons are kept, and the worker's database is shared.
+  const words = `Föremålet lossnade från plattan ${Math.random().toString(36).slice(2, 6)}`;
+  const origin = new URL(page.url()).origin;
+  const id = crypto.randomUUID();
+  await page.request.post("/api/items", {
+    headers: { Origin: origin },
+    data: { id, title: "Tugboat", stage: "building" },
+  });
+  // The tags the server has, as it answers them (page.request isn't offline).
+  const serverWords = async () =>
+    (await (await page.request.get("/api/tags")).json()).tags.map((tag: { label: string }) => tag.label);
+  await page.goto("/journal");
+  await expect(page.getByRole("heading", { level: 1, name: "Journal" })).toBeVisible();
+  await page.goto(`/builds/${id}`);
+  await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("Tugboat");
+  await expect.poll(() => cacheHolds(page, "Tugboat")).toBe(true);
+
+  await context.setOffline(true);
+  await page
+    .getByRole("button", { name: /^(Log an attempt|Log attempt|Log the first attempt)/ })
+    .first()
+    .click();
+  const sheet = page.getByRole("dialog", { name: "Attempt 1" });
+  await sheet.getByRole("radio", { name: "Spaghetti" }).click();
+  await sheet.getByRole("button", { name: "Something else" }).click();
+  await sheet.getByRole("textbox", { name: "New failure tag" }).fill(words);
+  await sheet.getByRole("button", { name: /^Log attempt/ }).click();
+  await expect(sheet).toBeHidden();
+
+  const onBuild = page.getByRole("list", { name: "Tags" }).getByText(words);
+  await expect(onBuild).toBeVisible();
+  await expect(page.locator("[data-sonner-toast]").filter({ hasText: "that tag" })).toHaveCount(0);
+
+  // Closed and opened again, still with no signal.
+  await page.reload();
+  await expect(onBuild).toBeVisible();
+  expect(await serverWords()).not.toContain(words);
+
+  await context.setOffline(false);
+  await expect.poll(serverWords, { timeout: 30_000 }).toContain(words);
+  await page.reload();
+  await expect(onBuild).toBeVisible();
+  // The Journal lists the print once the server has it.
+  await page.goto("/journal");
+  await expect(page.getByRole("main").getByText(words).filter({ visible: true }).first()).toBeVisible();
+  await page.goto(`/builds/${id}`);
+  await expect(onBuild).toBeVisible();
+});

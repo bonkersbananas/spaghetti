@@ -52,6 +52,8 @@ From the server outwards.
 - `api()` sizes every keepalive, an explicit `keepalive: true` too: Chromium refuses a keepalive body over 64 KiB outright ("Failed to fetch", which reads as offline and is retried for ever), so a big body goes as a normal fetch.
 - The outbox never answers "failed" to a lost answer: it retries, and what it sends again is the same request under the same ids and keys.
 
+A print's own reason or success note is only a slug on the print, so its words are kept apart (`client/lib/unsent-words.ts`, localStorage, kind + slug → label) from before `POST /tags` until the server answers, laid over the list of tags meanwhile (`useTagOptions`). They aren't an outbox entry: adding a tag that exists returns it, so `unsent-words-send.ts` just sends what is left at start, when the connection returns, when the app is looked at again and when the outbox drains; only a 400 drops them. Each is its writer's: kept through a sign-out, never shown or sent for another person.
+
 ### 6. Stores for pending files (a reload must not lose a pick)
 
 - A file picked on an idea or build page: `client/lib/item-file-store.ts` (IndexedDB `spaghetti-item-files`) keeps it **before** the upload starts. `useReplayItemFiles` sends what a closed page left, after asking the server (`GET /items/:id/files/:fileId/known`) whether it is there. It skips what another tab is sending (a Web Lock named for the file, `whileSending`), stops after 2 tries and forgets entries older than a day.
