@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type ChunkGraph, loadedWith } from "../../scripts/vite-preload.ts";
+import { type ChunkGraph, listsOf, loadedWith } from "../../scripts/vite-preload.ts";
 
 const chunk = (imports: string[] = [], dynamicImports: string[] = [], isEntry = false) => ({
   isEntry,
@@ -31,5 +31,21 @@ describe("loadedWith", () => {
     expect(of("sheet")).toEqual(["button", "entry", "react", "sheet"]);
     // `button` comes with the shell or the sheet, so it is certain of nothing but what both have.
     expect(of("button")).toEqual(["button", "entry", "react"]);
+  });
+});
+
+describe("listsOf", () => {
+  const graph: ChunkGraph = {
+    entry: chunk([], ["screen"], true),
+    screen: chunk([], ["sheet"]),
+    sheet: chunk(["field"]),
+    field: chunk(),
+  };
+  const lists = (g: ChunkGraph) => listsOf(g, loadedWith(g), "screen", (name) => name);
+
+  it("changes when a list does, though the chunk's own code doesn't", () => {
+    expect(lists(graph)).toBe("field,sheet");
+    // The screen's entry now brings the field: it leaves the sheet's list, so the screen needs a new name.
+    expect(lists({ ...graph, entry: chunk(["field"], ["screen"], true) })).toBe("sheet");
   });
 });

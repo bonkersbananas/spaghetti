@@ -34,6 +34,10 @@ pnpm ship
 
 Why `--force`: with `CI=1` (which `pnpm ship` sets) `cf deploy` is stricter than `wrangler deploy` was. It stops when the Worker was last changed from the dashboard or the API, and when a var shares a secret's name, where wrangler warned and went on. The migrations have already been applied by then, so a stop would leave a migrated database under the old Worker. `--force` restores wrangler's behaviour (it also replaces an active traffic split without asking, which a deploy did anyway). `cf` has no narrower option that skips only the "last deployed from" check.
 
+### What browsers keep
+
+The built files under `/assets/` are kept for a year (`public, max-age=31536000, immutable`, `public/_headers`), and so is the slicing engine under `/slicer/`: their names change when their content does. Anything missing there is a 404 with `no-store`, so an app left open across a deploy never keeps a miss. The pages (`index.html`), `sw.js`, `whats-new.json` and the files in `public/` without a hash in their name are asked about again each visit (`og.jpg` is kept for a day). A new file under `/assets/` must have a hash of its content in its name (`e2e/asset-caching.spec.ts`).
+
 ### The note: what changed for the two people
 
 The update toast ("A new version is ready") says in one sentence what is new. The sentence is written when you ship, with `--note`, not per pull request:
