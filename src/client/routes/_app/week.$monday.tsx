@@ -17,6 +17,7 @@ import { useCapture } from "@/lib/capture";
 import { useHotkeys } from "@/lib/hotkeys";
 import { peopleQuery } from "@/lib/queries";
 import { useScoutEnabled } from "@/lib/scout";
+import { useDay } from "@/lib/use-now";
 import { prefetchNeighbours, weekQuery } from "@/lib/week";
 
 const ScoutSection = lazy(() => import("@/components/scout/ScoutSection"));
@@ -46,6 +47,8 @@ function WeekPage({ monday }: { monday: string }) {
   const people = useMemo(() => new Map<string, Person>((peopleList ?? []).map((p) => [p.id, p])), [peopleList]);
   const { setOpen: openCapture } = useCapture();
   const scoutOn = useScoutEnabled();
+  // "This week" is last week come Monday, also on a page left open.
+  useDay(mondayOf);
 
   const previous = addWeeks(monday, -1);
   const next = monday < mondayOf(Date.now()) ? addWeeks(monday, 1) : null;

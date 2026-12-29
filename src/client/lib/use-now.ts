@@ -82,3 +82,16 @@ export function useNow(intervalMs = 30_000): number {
   }, [intervalMs]);
   return useSyncExternalStore(subscribeTo, read);
 }
+
+const localDay = (now: number) => new Date(now).toDateString();
+const everyMinute = (listener: () => void) => subscribe(60_000, listener);
+
+/**
+ * The calendar day it is, for what says "Today", "This week" or "so far": a new value, and so a redraw, only when it
+ * changes, within a minute of midnight and the moment an app left open is shown again. `dayOf` says whose calendar (and
+ * may say weeks); it is this device's days unless given.
+ */
+export function useDay(dayOf: (now: number) => string = localDay): string {
+  const read = () => dayOf(Date.now());
+  return useSyncExternalStore(everyMinute, read, read);
+}

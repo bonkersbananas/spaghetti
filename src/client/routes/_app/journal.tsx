@@ -36,6 +36,7 @@ import { type Filters as FilterValues, filterParams, hasFilters, journalQuery, s
 import { scrollBehavior } from "@/lib/motion";
 import { peopleQuery } from "@/lib/queries";
 import { useAfterPaint, useIsDesktop } from "@/lib/use-media-query";
+import { useDay } from "@/lib/use-now";
 import { useWarmAttemptParts } from "@/lib/warm-attempt-parts";
 
 // A brand-new notebook's drawing: drawn once, so it loads only then (its size is held meanwhile).
@@ -169,7 +170,10 @@ function Journal() {
       return !(item?.stage === "building" && item.attempts.some((a) => a.id === entry.attemptId && a.outcome === null));
     });
   }, [showNow, entries, items, builds.items, builds.isPending]);
-  const months = useMemo(() => groupJournal(shown), [shown]);
+  // Left open overnight, "Today" must not stay over yesterday's prints.
+  const today = useDay();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new day groups (and names) the same entries anew.
+  const months = useMemo(() => groupJournal(shown), [shown, today]);
 
   const nothingAtAll = !query.isPending && !entries.length && !filtered;
   // On a phone the notebook also waits for the builds, which Now draws the prints on the bed from (not offline, where

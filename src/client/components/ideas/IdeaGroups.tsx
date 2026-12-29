@@ -11,6 +11,7 @@ import { cn } from "@/lib/cn";
 import type { ItemView } from "@/lib/items";
 import { unreadQuery } from "@/lib/unread-comments";
 import { useIsDesktop, useMediaQuery } from "@/lib/use-media-query";
+import { useDay } from "@/lib/use-now";
 
 /**
  * A group of this many tiles or fewer is small: from md, small groups that follow one another share rows of the
@@ -80,18 +81,19 @@ export function IdeaGroups({ items, person, via, menuFor, landed, section, filte
     });
   const most = isDesktop ? MOST_TILES.desktop : MOST_TILES.phone;
 
-  // The groups are worked out from ids and times only, again when one of them or the Stockholm day changes, not on every
+  // The groups are worked out from ids and times only, again when one of them or the Stockholm day changes (also with the page left open), not on every
   // tick of an upload's progress; the items themselves are looked up fresh.
-  const day = ideaDay(now ?? Date.now());
+  const clockDay = useDay(ideaDay);
+  const today = now === undefined ? clockDay : ideaDay(now);
   const stamp = items.map((item) => `${item.id}:${item.createdAt}`).join();
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `stamp` stands for `items`, `day` for `now`.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `stamp` stands for `items`, `today` for `now`.
   const grouped = useMemo(
     () =>
       groupIdeas(
         items.map(({ id, createdAt }) => ({ id, createdAt })),
         now ?? Date.now(),
       ),
-    [stamp, day],
+    [stamp, today],
   );
   const byId = new Map(items.map((item) => [item.id, item]));
   const cards = grouped.cards.flatMap(({ id }) => byId.get(id) ?? []);
@@ -99,7 +101,6 @@ export function IdeaGroups({ items, person, via, menuFor, landed, section, filte
   // each day's name over its cards, in the overline the older groups use. A quiet week needs none: each card's time
   // already says when.
   const days = grouped.days.length > 1 && cards.length >= BUSY_WEEK ? grouped.days : [];
-  const today = ideaDay(now ?? Date.now());
 
   // A card's menu put an idea back in the inbox (U on an Up next card): if it lands in a fold, the fold opens for it.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only a new `reveal` asks.
