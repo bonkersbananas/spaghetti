@@ -1,7 +1,7 @@
 import { OUTCOME_LABELS, type Outcome } from "@shared/attempts";
 import { isOffTheBed } from "@shared/print-progress";
 import { isPhotographed } from "@shared/same-print";
-import { waitingAlikeKey } from "@shared/waiting-alike";
+import { seenWrong, waitingAlikeKey } from "@shared/waiting-alike";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { EmptyPot } from "@/components/illustrations/EmptyPot";
 import { Moment } from "@/components/ui/Moment";
@@ -25,6 +25,10 @@ interface Group {
   ids: string[];
   picked: Outcome | null;
   out: string[];
+  /** Answered on this step: it stays on it while its saver catches up with what was said since (an Undo, taken out). */
+  answered: string[];
+  /** Taken out by the step itself, once: a tap can put it back. */
+  doubted: string[];
 }
 
 const alikeKey = (item: ItemView, attempt: AttemptView) =>
@@ -92,14 +96,25 @@ export function AnswerRun() {
             const other = find(id);
             return other && !alone.current.ids.has(id) && alikeKey(other.item, other.attempt) === key;
           });
-    setGroup({ step, ids: others.length ? [run.attemptId, ...others] : [], picked: null, out: [] });
+    const ids = others.length ? [run.attemptId, ...others] : [];
+    setGroup({ step, ids, picked: null, out: [], answered: [], doubted: [] });
   }
   const here = group?.step === step ? group : null;
   // Its prints as they are now: one answered elsewhere, or deleted, is gone from the step in plain sight.
   const prints = (here?.ids ?? []).flatMap((id) => {
     const one = find(id);
-    return one && (isOffTheBed(one.attempt) || said[id]?.outcome) ? [{ ...one, out: !!here?.out.includes(id) }] : [];
+    return one && (isOffTheBed(one.attempt) || here?.answered.includes(id))
+      ? [{ ...one, out: !!here?.out.includes(id) }]
+      : [];
   });
+  // A frame Claude reads as gone wrong after the step arrived, and before it was answered: taken out in plain sight.
+  const late = prints.filter(
+    ({ attempt }) => seenWrong(attempt) && !here?.answered.includes(attempt.id) && !here?.doubted.includes(attempt.id),
+  );
+  if (run && here && late.length) {
+    const ids = late.map((print) => print.attempt.id);
+    setGroup({ ...here, out: [...here.out, ...ids], doubted: [...here.doubted, ...ids] });
+  }
   const together = prints.length > 0;
   const included = prints.filter((print) => !print.out).map((print) => print.attempt.id);
 
@@ -215,8 +230,12 @@ export function AnswerRun() {
         open={!!run}
         onOpenChange={(open) => {
           if (open) return;
-          // Closed with the answer given: it stays, and can still be taken back.
+          // Closed with the answer given: it stays, and can still be taken back. With no connection and no finish
+          // button pressed nothing is sent later from here: as in one print's sheet, the pick is kept on the device
+          // and is there when the print is opened again.
           if (together && !offline) leaveTogether();
+          else if (together)
+            setSaid((all) => Object.fromEntries(Object.entries(all).filter(([id]) => !here?.ids.includes(id))));
           setRun(null);
         }}
         initialOutcome={current.outcome}
@@ -231,13 +250,18 @@ export function AnswerRun() {
                     prints={prints}
                     picked={here?.picked ?? null}
                     onPick={(outcome) => {
-                      setGroup((now) => now && { ...now, picked: outcome });
+                      setGroup((now) => now && { ...now, picked: outcome, answered: [...now.answered, ...included] });
                       say(included, outcome);
                     }}
                     onToggle={(id) => {
                       const out = !here?.out.includes(id);
                       setGroup(
-                        (now) => now && { ...now, out: out ? [...now.out, id] : now.out.filter((one) => one !== id) },
+                        (now) =>
+                          now && {
+                            ...now,
+                            out: out ? [...now.out, id] : now.out.filter((one) => one !== id),
+                            answered: here?.picked && !out ? [...now.answered, id] : now.answered,
+                          },
                       );
                       // Out after the answer takes it back from this one; back in gives it the others'.
                       if (here?.picked) say([id], out ? null : here.picked);

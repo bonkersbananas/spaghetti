@@ -25,14 +25,17 @@ interface WaitingPrint {
   photoRead?: Pick<PhotoRead, "status" | "outcome"> | null;
 }
 
+/** The printer, or Claude from its frame, saw something go wrong: that one is looked at on its own. */
+export function seenWrong({ suggestedFailureTag, photoRead }: Pick<WaitingPrint, "suggestedFailureTag" | "photoRead">) {
+  if (suggestedFailureTag) return true;
+  return photoRead?.status === "read" && !!photoRead.outcome && photoRead.outcome !== "success";
+}
+
 /** `ownWords`: a person added something here (a photo of their own, or words not yet sent). */
 export function waitingAlikeKey(print: WaitingPrint, ownWords: boolean): string | null {
   const job = print.print;
   if (!print.fromPrinter || !job?.name || !isOffTheBed(print) || ownWords) return null;
   if (print.note.trim() || print.failureTags.length || print.successNotes.length || print.parts?.length) return null;
-  // The printer, or Claude from its frame, saw something go wrong: that one is looked at on its own.
-  if (print.suggestedFailureTag) return null;
-  const read = print.photoRead;
-  if (read?.status === "read" && read.outcome && read.outcome !== "success") return null;
+  if (seenWrong(print)) return null;
   return printKey(print, { name: job.name, plate: job.plate });
 }
