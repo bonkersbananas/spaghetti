@@ -1,5 +1,5 @@
 import { readdirSync } from "node:fs";
-import { join } from "node:path";
+import { join, parse } from "node:path";
 import { expect, test } from "@playwright/test";
 
 /**
@@ -10,11 +10,19 @@ import { expect, test } from "@playwright/test";
 
 const KEPT = "public, max-age=31536000, immutable";
 const assets = join(import.meta.dirname, "../.cloudflare/output/v1/workers/default/assets/assets");
-const built = readdirSync(assets, { recursive: true, encoding: "utf8" }).filter((name) => /\.\w+$/.test(name));
+const filesIn = (dir: string) =>
+  readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((name) => /\.\w+$/.test(name));
+const built = filesIn(assets);
+// A file kept under its own name is called what its source is: a hashed one never is.
+const sources = new Set(
+  ["../src", "../public"].flatMap((dir) => filesIn(join(import.meta.dirname, dir)).map((file) => parse(file).name)),
+);
+/** `<hash>.js` or `<name>-<hash>.js`, the hash eight characters. */
+const hashed = (file: string) => /^(?:.*-)?[\w-]{8}$/.test(parse(file).name) && !sources.has(parse(file).name);
 
 test("a built file is kept for a year, under a name made from its content", async ({ request }) => {
   // Every file there falls under the rule, so none may be there under a name of its own.
-  expect(built.filter((name) => !/-?[\w-]{8}\.\w+$/.test(name))).toEqual([]);
+  expect(built.filter((name) => !hashed(name))).toEqual([]);
   const samples = [
     built.find((name) => /^index-.*\.js$/.test(name)),
     built.find((name) => name.endsWith(".css")),
