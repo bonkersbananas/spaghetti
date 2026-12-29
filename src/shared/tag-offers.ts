@@ -2,7 +2,7 @@
  * While someone types their own reason: the reasons there already are that say the same, so the same trouble keeps
  * the same name.
  */
-import type { TagDefinition } from "./attempts.ts";
+import { BUILT_IN_TAGS, slugify, type TagDefinition, type TagKind } from "./attempts.ts";
 import { words } from "./search.ts";
 
 /** Words too common to say anything about which reason is meant. */
@@ -33,3 +33,8 @@ export function tagOffers<T extends TagDefinition>(options: readonly T[], typed:
     .slice(0, MAX_OFFERS)
     .map(({ option }) => option);
 }
+
+/** The built-in tag some words name, by its slug or by its label typed out ("Scruffy top layer"). */
+export const builtInTag = (kind: TagKind, slug: string): TagDefinition | undefined =>
+  BUILT_IN_TAGS[kind].find((tag) => tag.slug === slug) ??
+  BUILT_IN_TAGS[kind].find((tag) => slugify(tag.label) === slug);

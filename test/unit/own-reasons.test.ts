@@ -1,14 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   BUILT_IN_TAGS,
-  builtInTag,
   FAILURE_TAGS,
   slugify,
   TAG_LABEL_MAX,
   TAG_SLUG_MAX,
   tagLabel,
 } from "../../src/shared/attempts.ts";
-import { MAX_OFFERS, tagOffers } from "../../src/shared/tag-offers.ts";
+import { builtInTag, MAX_OFFERS, tagOffers } from "../../src/shared/tag-offers.ts";
 
 const long = "The corner nearest the door lifted a little after the first hour of";
 

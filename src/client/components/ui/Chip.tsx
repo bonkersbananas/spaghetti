@@ -26,7 +26,7 @@ const shape = "inline-flex shrink-0 items-center gap-1.5 font-semibold";
  * keeps a short neighbour from stretching to a long one's height.
  */
 const wraps = "h-fit max-w-full rounded-chip text-left whitespace-normal";
-const base = `${shape} ${wraps} min-h-7 px-2.5 py-0.5 text-small md:min-h-6`;
+const base = `${shape} ${wraps} min-h-7 px-2.5 py-1 text-small md:min-h-6 md:py-0.75`;
 const small = `${shape} rounded-pill h-5 px-1.5 text-caption md:h-6 md:px-2.5 md:text-small`;
 
 interface ChipProps {
@@ -44,11 +44,7 @@ interface ChipProps {
 
 /** Bare words get a box of their own, so they can wrap; anything else is laid out by the chip as before. */
 const words = (children: ReactNode) =>
-  typeof children === "string" ? (
-    <span className="max-w-[34ch] min-w-0 text-pretty wrap-anywhere">{children}</span>
-  ) : (
-    children
-  );
+  typeof children === "string" ? <span className="max-w-[34ch] min-w-0 wrap-anywhere">{children}</span> : children;
 
 /** A label: status, material, tag. Static; for filters use ToggleChip. */
 export function Chip({
@@ -72,7 +68,7 @@ export function Chip({
         className,
       )}
     >
-      {IconComponent && <IconComponent size={14} weight="bold" aria-hidden />}
+      {IconComponent && <IconComponent size={14} weight="bold" className="shrink-0" aria-hidden />}
       {words(children)}
     </span>
   );
@@ -153,7 +149,10 @@ export function ToggleChip({
         // exactly as wide as when it is picked: a tap never moves the chips after it.
         quiet
           ? "h-7 px-2.5"
-          : cn("min-h-9 py-1 md:min-h-8", lead ? "gap-2 pr-3.5 pl-2" : suggested && !selected ? "px-3" : "px-3.5"),
+          : cn(
+              "min-h-9 py-1.5 md:min-h-8 md:py-1",
+              lead ? "gap-2 pr-3.5 pl-2" : suggested && !selected ? "px-3" : "px-3.5",
+            ),
         selected
           ? quiet && tone !== "neutral"
             ? quietSelectedTones[tone]
@@ -169,7 +168,9 @@ export function ToggleChip({
       )}
       {...props}
     >
-      {IconComponent && <IconComponent size={16} weight={selected ? "fill" : "regular"} aria-hidden />}
+      {IconComponent && (
+        <IconComponent size={16} weight={selected ? "fill" : "regular"} className="shrink-0" aria-hidden />
+      )}
       {words(children)}
       {count !== undefined && (
         <span className={cn("tabular font-medium", selected ? "opacity-70" : "text-ink-faint")}>{count}</span>

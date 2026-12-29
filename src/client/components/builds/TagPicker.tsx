@@ -1,6 +1,6 @@
-import { builtInTag, slugify, TAG_LABEL_MAX, type TagKind, tagLabel } from "@shared/attempts";
+import { slugify, TAG_LABEL_MAX, type TagKind, tagLabel } from "@shared/attempts";
 import { fold } from "@shared/search";
-import { tagOffers } from "@shared/tag-offers";
+import { builtInTag, tagOffers } from "@shared/tag-offers";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type MouseEvent, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
@@ -91,8 +91,11 @@ export function TagPicker({
 
   // Picked tags someone else added, before the list of tags has them.
   const unknown = value.filter((slug) => !isDoor(slug) && !options.some((option) => option.slug === slug));
+  // In one row's worth, a sentence takes the room of two words, so the way to write one's own stays in sight.
+  let room = 4;
+  const fitting = options.findIndex((option) => (room -= option.label.length > 30 ? 2 : 1) < 0);
   const { shown, hidden } = collapseChips(options, {
-    visible: compact ? Math.max(4, suggestions.length) : visible,
+    visible: compact ? Math.max(fitting < 0 ? options.length : fitting, suggestions.length) : visible,
     picked: (option) => value.includes(option.slug),
     expanded,
   });
@@ -101,7 +104,7 @@ export function TagPicker({
   const early = useRef<string | null>(null);
   /** The picked tags with what is typed among them, as its own reason. */
   function withDraft(picked: readonly string[]) {
-    const typed = draft.trim();
+    const typed = draft.replace(/\s+/g, " ").trim();
     if (!typed) return [...picked];
     // A label typed out is that tag, whatever its slug ("Scruffy top layer").
     const same = allOptions.find((option) => fold(option.label) === fold(typed));

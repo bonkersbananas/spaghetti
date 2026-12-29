@@ -237,11 +237,6 @@ export const TAG_LABEL_MAX = 80;
  */
 export const TAG_SLUG_MAX = 96;
 
-/** The built-in tag some words name, by its slug or by its label typed out ("Scruffy top layer"). */
-export const builtInTag = (kind: TagKind, slug: string): TagDefinition | undefined =>
-  BUILT_IN_TAGS[kind].find((tag) => tag.slug === slug) ??
-  BUILT_IN_TAGS[kind].find((tag) => slugify(tag.label) === slug);
-
 /** "Nozzle hit the part!" → "nozzle-hit-the-part". Empty when nothing usable is left. */
 export function slugify(label: string): string {
   return label

@@ -19,7 +19,10 @@ async function spaghetti(page: Page) {
   const headers = { Origin: origin(page) };
   await page.request.post("/api/items", { headers, data: { id, title: "Tugboat", stage: "building" } });
   await page.goto(`/builds/${id}`);
-  await page.getByRole("button", { name: /^(Log an attempt|Log attempt|Log the first attempt)/ }).first().click();
+  await page
+    .getByRole("button", { name: /^(Log an attempt|Log attempt|Log the first attempt)/ })
+    .first()
+    .click();
   const sheet = page.getByRole("dialog", { name: "Attempt 1" });
   await sheet.getByRole("radio", { name: "Spaghetti" }).click();
   return { id, sheet };
@@ -47,9 +50,9 @@ test("a reason said in a sentence is kept whole and found by a word in its middl
   await expect(field).toBeFocused();
   await field.fill(words);
   // The field holds all of it at once, on more than one line, with nothing scrolled away.
-  expect(
-    await field.evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight + 1),
-  ).toBe(true);
+  expect(await field.evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight + 1)).toBe(
+    true,
+  );
   await expect(sheet.getByText("10 characters left")).toBeVisible();
   await field.press("Enter");
   const chip = sheet.getByRole("button", { name: words });
@@ -66,7 +69,9 @@ test("a reason said in a sentence is kept whole and found by a word in its middl
     await shown.evaluate((el) => {
       const chip = el.parentElement as HTMLElement;
       const list = chip.closest("ul") as HTMLElement;
-      return el.scrollWidth <= el.clientWidth && chip.getBoundingClientRect().right <= list.getBoundingClientRect().right + 1;
+      return (
+        el.scrollWidth <= el.clientWidth && chip.getBoundingClientRect().right <= list.getBoundingClientRect().right + 1
+      );
     }),
   ).toBe(true);
 
