@@ -4,7 +4,7 @@ import { builtInTag, tagOffers } from "@shared/tag-offers";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type MouseEvent, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { collapseChips, MoreChip, ToggleChip } from "@/components/ui/Chip";
+import { collapseChips, MoreChip, ToggleChip, Words } from "@/components/ui/Chip";
 import { ClaudeLine } from "@/components/ui/ClaudeLine";
 import { PlusIcon } from "@/components/ui/icons";
 import { OwnWords } from "@/components/ui/OwnWords";
@@ -93,7 +93,10 @@ export function TagPicker({
   const unknown = value.filter((slug) => !isDoor(slug) && !options.some((option) => option.slug === slug));
   // In one row's worth, a sentence takes the room of two words, so the way to write one's own stays in sight.
   let room = 4;
-  const fitting = options.findIndex((option) => (room -= option.label.length > 30 ? 2 : 1) < 0);
+  const fitting = options.findIndex((option) => {
+    room -= option.label.length > 30 ? 2 : 1;
+    return room < 0;
+  });
   const { shown, hidden } = collapseChips(options, {
     visible: compact ? Math.max(fitting < 0 ? options.length : fitting, suggestions.length) : visible,
     picked: (option) => value.includes(option.slug),
@@ -164,10 +167,14 @@ export function TagPicker({
     const leaving = () => latest.current.early();
     // Captured, so it runs before an autosave's own listener sends what there is.
     document.addEventListener("visibilitychange", hidden, true);
+    // Back (a button, a swipe) takes the sheet away with the field in it: by the time it unmounts, its autosave has
+    // sent what there was.
+    window.addEventListener("popstate", leaving, true);
     window.addEventListener("pagehide", leaving, true);
     return () => {
       document.removeEventListener("visibilitychange", hidden, true);
       window.removeEventListener("pagehide", leaving, true);
+      window.removeEventListener("popstate", leaving, true);
       latest.current.commit();
     };
   }, []);
@@ -211,11 +218,13 @@ export function TagPicker({
               onMouseDown={keepFocus}
               onClick={() => toggle(slug)}
             >
-              {tagLabel(kind, slug, options)}
-              {/* The source, once and quietly: Claude's line above speaks for its marks; the printer's says so here. */}
-              {suggestions.includes(slug) && (
-                <span className="font-normal"> · {isPrinters(slug) ? "printer" : "suggested"}</span>
-              )}
+              <Words>
+                {tagLabel(kind, slug, options)}
+                {/* The source, once and quietly: Claude's line above speaks for its marks; the printer's says so here. */}
+                {suggestions.includes(slug) && (
+                  <span className="font-normal"> · {isPrinters(slug) ? "printer" : "suggested"}</span>
+                )}
+              </Words>
             </ToggleChip>
           );
         })}

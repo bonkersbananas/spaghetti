@@ -42,9 +42,14 @@ interface ChipProps {
   className?: string;
 }
 
-/** Bare words get a box of their own, so they can wrap; anything else is laid out by the chip as before. */
-const words = (children: ReactNode) =>
-  typeof children === "string" ? <span className="max-w-[34ch] min-w-0 wrap-anywhere">{children}</span> : children;
+/**
+ * A chip's words in a box of their own, so a sentence wraps at about 34 characters. A chip does this to bare words by
+ * itself; one with more than words in it (a suffix, a word for screen readers) wraps them in this.
+ */
+export const Words = ({ children }: { children: ReactNode }) => (
+  <span className="max-w-[34ch] min-w-0 wrap-anywhere">{children}</span>
+);
+const words = (children: ReactNode) => (typeof children === "string" ? <Words>{children}</Words> : children);
 
 /** A label: status, material, tag. Static; for filters use ToggleChip. */
 export function Chip({

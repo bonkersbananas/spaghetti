@@ -13,7 +13,7 @@ import { OutcomeChip } from "@/components/builds/Outcome";
 import { SettingsLine } from "@/components/builds/SettingsLine";
 import { filamentNames, summarizeSettings } from "@/components/builds/settings";
 import { ACTION_ROOM, ActionCard } from "@/components/ui/ActionCard";
-import { Chip } from "@/components/ui/Chip";
+import { Chip, Words } from "@/components/ui/Chip";
 import { Hash } from "@/components/ui/Hash";
 import { Highlight } from "@/components/ui/Highlight";
 import {
@@ -417,7 +417,7 @@ function TagChip({ kind, label, terms }: { kind: TagKind; label: string; terms: 
       )}
     >
       {matched && <span className="sr-only">Matched: </span>}
-      {label}
+      <Words>{label}</Words>
     </Chip>
   );
 }

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { readFilters } from "../../src/client/lib/filters.ts";
 import {
   BUILT_IN_TAGS,
   FAILURE_TAGS,
@@ -17,6 +18,11 @@ describe("reasons in someone's own words", () => {
     expect(a.length).toBeLessThanOrEqual(TAG_LABEL_MAX);
     expect(slugify(a)).not.toBe(slugify(b));
     expect(slugify("x".repeat(200))).toHaveLength(TAG_SLUG_MAX);
+  });
+
+  it("keeps a long reason's filter in a link", () => {
+    const tag = "x".repeat(TAG_SLUG_MAX);
+    expect(readFilters({ tag }).tag).toBe(tag);
   });
 
   it("leaves the slugs of short words as they were", () => {

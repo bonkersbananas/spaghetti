@@ -136,3 +136,47 @@ test("an open field's words are saved when the page is hidden", { tag: "@phone" 
   await field.press("Enter");
   await expect.poll(async () => (await tagsOf(page, id))[0]).toEqual(["the-spool-jumped-off-its-holder"]);
 });
+
+test("words still in the field are saved when the person goes Back", { tag: "@phone" }, async ({ page }) => {
+  const id = crypto.randomUUID();
+  await page.goto("/ideas");
+  const headers = { Origin: origin(page) };
+  await page.request.post("/api/items", { headers, data: { id, title: "Tugboat", stage: "building" } });
+  await page.request.post(`/api/items/${id}/attempts`, {
+    headers,
+    data: { id: crypto.randomUUID(), outcome: "failed" },
+  });
+  await page.goto("/builds");
+  await page
+    .getByRole("link", { name: /Tugboat/ })
+    .first()
+    .click();
+  await page.getByRole("button", { name: /^Attempt 1: failed. Open/ }).click();
+  const sheet = page.getByRole("dialog", { name: "Attempt 1" });
+  await sheet.getByRole("button", { name: "Something else" }).click();
+  await sheet.getByRole("textbox", { name: "New failure tag" }).fill("The door was left open");
+  await page.goBack();
+  await expect(page.getByRole("heading", { level: 1, name: "Builds" })).toBeVisible();
+  await expect.poll(async () => (await tagsOf(page, id))[0]).toEqual(["the-door-was-left-open"]);
+});
+
+test("a long reason's own link keeps its filter, and shows whole behind another tag", { tag: "@phone" }, async ({
+  page,
+}) => {
+  const words = sentence();
+  await page.goto("/ideas");
+  const headers = { Origin: origin(page) };
+  const made = await page.request.post("/api/tags", { headers, data: { kind: "failure", label: words } });
+  const { slug } = (await made.json()).tag;
+  expect(slug.length).toBeGreaterThan(48);
+  const id = crypto.randomUUID();
+  await page.request.post("/api/items", { headers, data: { id, title: "Tugboat", stage: "building" } });
+  await page.request.post(`/api/items/${id}/attempts`, {
+    headers,
+    data: { id: crypto.randomUUID(), outcome: "failed", failureTags: ["warping", slug] },
+  });
+  await page.goto(`/search?tag=${slug}`);
+  await expect(page).toHaveURL(new RegExp(`tag=${slug}`));
+  const shown = page.getByRole("main").getByText(words, { exact: true }).filter({ visible: true });
+  await expect(shown.first()).toBeInViewport({ ratio: 1 });
+});
