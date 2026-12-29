@@ -11,7 +11,14 @@ import { useNavigate } from "@tanstack/react-router";
 import { toast } from "@/components/ui/Toast";
 import { couldnt } from "@/lib/couldnt";
 import { ApiError, api, wasAnswered } from "./api";
-import { type AttemptView, cachedItem, type ItemView, insertCachedItem, patchCachedItem } from "./items";
+import {
+  type AttemptView,
+  cachedItem,
+  type ItemView,
+  insertCachedItem,
+  patchCachedItem,
+  withEditedAttempts,
+} from "./items";
 import { keptId, sentId } from "./kept-ids";
 import { canEdit } from "./read-only";
 import { itemName } from "./recent";
@@ -220,9 +227,13 @@ export function moveAttempt(
       });
     }
   };
+  // The builds as the move's answer (or the copies from before it) have them, but never over what was said about a
+  // print since it was sent: "How did it go?" is answered while the move is still on its way.
+  const sentAt = Date.now();
+  const keep = (item: Item, since = sentAt) => insertCachedItem(queryClient, withEditedAttempts(item, since));
   const putBack = () => {
-    insertCachedItem(queryClient, fromBefore);
-    if (toBefore) insertCachedItem(queryClient, toBefore);
+    keep(fromBefore);
+    if (toBefore) keep(toBefore);
     else patchCachedItem(queryClient, targetId, () => null);
   };
   // Undone, or moved again since: a late "it's gone" (the GET below) must change nothing and say nothing.
@@ -235,9 +246,10 @@ export function moveAttempt(
     leftId: string,
     goneExpected = true,
     undoing = false,
+    since = sentAt,
   ) => {
-    insertCachedItem(queryClient, there);
-    if (left) insertCachedItem(queryClient, left);
+    keep(there, since);
+    if (left) keep(left, since);
     // No build left behind: it went with the print, or (a move sent again after its answer was lost) the print was
     // there already and nothing moved. A build the guess expected to go is taken out; otherwise (the server's rule is
     // wider than the guess: a printer's build goes with the last print that leaves it) the build is asked for, and
@@ -291,12 +303,14 @@ export function moveAttempt(
     undone = true;
     if (!(await sent)) return;
     putBack();
+    const undoneAt = Date.now();
     try {
       settle(
         await api<MoveAttemptResponse>(`/attempts/${attempt.id}/unmove`, { method: "POST" }),
         targetId,
         true,
         true,
+        undoneAt,
       );
     } catch (error) {
       couldnt(error, "Couldn't move it back", "Try again in a moment.");

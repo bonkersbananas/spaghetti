@@ -915,3 +915,68 @@ test("prints alike in Search are said by the newest one, though an older one's n
   await expect(worked.getByRole("listitem")).toHaveCount(2);
   await expect(worked.locator(`a[href*="${first.attemptId}"]`).first()).toBeFocused();
 });
+
+test("in a run, what is said while the move is still on its way stays said, and the move's toast leaves Next free", {
+  tag: "@phone",
+}, async ({ page, isMobile }) => {
+  // Two builds keep the file, so each print asks which; both are off the bed, waiting to be judged.
+  const planter = await buildKeeping(page, "Herb planter", "planter-v2.gcode.3mf");
+  await buildKeeping(page, "Balcony planters", "planter-v2.gcode.3mf", { startedAgo: 3 * DAYS });
+  const prints: Awaited<ReturnType<typeof bridgeFiles>>[] = [];
+  for (const ago of [60, 30]) {
+    const filed = await bridgeFiles(page, "planter-v2(2)");
+    const ended = await page.request.patch(`/api/attempts/${filed.attemptId}`, {
+      headers: { Origin: origin(page), Authorization: `Bearer ${await bridgeToken(page)}` },
+      data: { endedAt: Date.now() - ago * 60_000 },
+    });
+    expect(ended.ok()).toBe(true);
+    prints.push(filed);
+  }
+  const [first] = prints as [(typeof prints)[number]];
+  const saved = async () => {
+    const { item } = await (await page.request.get(`/api/items/${planter}`)).json();
+    const attempt = item.attempts.find((one: { id: string }) => one.id === first.attemptId);
+    return [attempt?.outcome, attempt?.note];
+  };
+
+  await page.goto("/printer");
+  await page.getByRole("button", { name: "2 to answer" }).click();
+  const sheet = page.getByRole("dialog");
+  // The server does the move at once; its answer, made before anything was said about the print, comes late.
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  await page.route(`**/api/attempts/${first.attemptId}/move`, async (route) => {
+    const response = await route.fetch();
+    await held;
+    await route.fulfill({ response });
+  });
+  await sheet.getByRole("button", { name: "Herb planter" }).click();
+  await sheet.getByRole("radio", { name: "Partly" }).click();
+  await sheet.getByRole("textbox", { name: "Note" }).fill("One hook warped");
+  await expect.poll(saved).toEqual(["partial", "One hook warped"]);
+  const moved = page.waitForResponse(`**/api/attempts/${first.attemptId}/move`);
+  answer();
+  await moved;
+  await page.waitForTimeout(300);
+  // Looked at once, not waited for: the next read of the build would put it right again and hide the slip.
+  expect(await sheet.getByRole("radio", { name: "Partly" }).getAttribute("aria-checked")).toBe("true");
+  expect(await sheet.getByRole("textbox", { name: "Note" }).inputValue()).toBe("One hook warped");
+
+  // The move's toast is up, and the run's button is still the thing under a press.
+  await expect(page.getByText("Moved to Herb planter")).toBeVisible();
+  const next = sheet.getByRole("button", { name: /^Next/ });
+  if (!isMobile) {
+    const panel = await sheet.boundingBox();
+    await expect
+      .poll(async () => {
+        const now = await page.locator("[data-sonner-toast]").first().boundingBox();
+        return now && panel ? now.x + now.width <= panel.x : false;
+      })
+      .toBe(true);
+  }
+  await next.click();
+  await expect(sheet.getByRole("button", { name: "Herb planter" })).toBeVisible();
+  expect(await saved()).toEqual(["partial", "One hook warped"]);
+});
