@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 import { SEED_USERS } from "../scripts/lib/local-app.ts";
 import { middayZone } from "./clock.ts";
-import { loseAnswer } from "./fixtures/answer-lost.ts";
+import { hangPosts, killAndReopen, loseAnswer } from "./fixtures/answer-lost.ts";
 import { slicerFile } from "./fixtures/slicer-file.ts";
 import { clearIdeas, signIn } from "./helpers.ts";
 
@@ -1027,168 +1027,212 @@ async function openRun(page: Page, count: number) {
   return sheet;
 }
 
-test("three identical prints are answered with one tap, one is taken out, and Undo takes the answer back", {
+/** Every outcome the app sends from here on, to see that a step sends none before it is left. */
+function sendsOf(page: Page) {
+  const sends: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() !== "GET" && /\/api\/attempts\/[^/]+(\/finish)?$/.test(new URL(request.url()).pathname))
+      sends.push(`${request.method()} ${new URL(request.url()).pathname}`);
+  });
+  return sends;
+}
+
+test("three identical prints are answered with one tap, one is taken out, and nothing is sent until the step is left", {
   tag: "@phone",
 }, async ({ page }) => {
   const prints = await offTheBed(page, ["desk-hook-small", "desk-hook-small(2)", "desk-hook-small"]);
   const sheet = await openRun(page, 3);
+  const sends = sendsOf(page);
   await expect(sheet.getByText("3 of the same")).toBeVisible();
   await expect(sheet.getByText("How did these 3 go?")).toBeVisible();
-  // The build's one question is asked here too.
+  // The build's one question is asked here too. Nothing comes after them, so the button ends the run.
   await expect(sheet.getByRole("button", { name: "Keep it as its own" })).toBeVisible();
-  // Nothing comes after them, so the button ends the run.
   await expect(sheet.getByRole("button", { name: /^Done/ })).toBeVisible();
 
   await sheet.getByRole("radio", { name: "Worked" }).click();
-  await expect.poll(() => outcomes(page, prints)).toEqual(["success", "success", "success"]);
   await expect(sheet.getByText("3 marked Worked")).toBeVisible();
   await sheet.getByRole("button", { name: "Undo" }).click();
-  await expect.poll(() => outcomes(page, prints)).toEqual([null, null, null]);
-
-  // Taken out before the tap: it is not judged, and the count says so.
+  await expect(sheet.getByRole("radio", { name: "Worked" })).toHaveAttribute("aria-checked", "false");
   await sheet.getByRole("button", { name: "Attempt 2" }).click();
   await expect(sheet.getByText("How did these 2 go?")).toBeVisible();
   await expect(sheet.getByText("1 more waiting")).toBeVisible();
+  await sheet.getByRole("radio", { name: "Worked" }).click();
   await sheet.getByRole("radio", { name: "Partly" }).click();
-  await expect.poll(() => outcomes(page, prints)).toEqual(["partial", null, "partial"]);
-  // Put back in after the tap it takes the others' answer; taken out again it gives it up.
   await sheet.getByRole("button", { name: "Attempt 2, on its own" }).click();
-  await expect.poll(() => outcomes(page, prints)).toEqual(["partial", "partial", "partial"]);
   await sheet.getByRole("button", { name: "Attempt 2" }).click();
-  await expect.poll(() => outcomes(page, prints)).toEqual(["partial", null, "partial"]);
+  await page.waitForTimeout(1000);
+  expect(sends).toEqual([]);
 
   await sheet.getByRole("button", { name: /^Next/ }).click();
-  // Its own step, the sheet as for any one print; the two before can still be taken back.
+  await expect.poll(() => outcomes(page, prints)).toEqual(["partial", null, "partial"]);
+  // Its own step, the sheet as for any one print, with nothing picked.
   await expect(sheet.getByText(/^Attempt 2 · off the bed/)).toBeVisible();
   await expect(sheet.getByRole("textbox", { name: "Note" })).toBeVisible();
-  await expect(page.getByText("2 prints marked Partly")).toBeVisible();
-  await page.locator("[data-sonner-toast]").getByRole("button", { name: "Undo" }).click();
-  await expect.poll(() => outcomes(page, prints)).toEqual([null, null, null]);
-  // They wait again, and the run comes back to them: together, after this one.
-  await expect(sheet.getByText("2 more waiting")).toBeVisible();
+  await expect(sheet.getByRole("radio", { name: "Partly" })).toHaveAttribute("aria-checked", "false");
+  await page.waitForTimeout(400);
   await sheet.getByRole("radio", { name: "Spaghetti" }).click();
-  await page.waitForTimeout(400);
-  await sheet.getByRole("button", { name: /^Next/ }).click();
-  await expect(sheet.getByText("How did these 2 go?")).toBeVisible();
-  await page.waitForTimeout(400);
-  await sheet.getByRole("radio", { name: "Worked" }).click();
   await sheet.getByRole("button", { name: /^Done/ }).click();
   await expect(sheet).toBeHidden();
-  await expect.poll(() => outcomes(page, prints)).toEqual(["success", "failed", "success"]);
+  await expect.poll(() => outcomes(page, prints)).toEqual(["partial", "failed", "partial"]);
+  expect(sends.filter((send) => send.includes("/finish"))).toHaveLength(2);
 });
 
-test("a lost answer among prints answered together is sent again, and never to the one taken out", {
-  tag: "@phone",
-}, async ({ page }) => {
-  const prints = await offTheBed(page, ["desk-hook-small", "desk-hook-small", "desk-hook-small"]);
-  const [first, second] = prints as [(typeof prints)[number], (typeof prints)[number]];
-  const sheet = await openRun(page, 3);
-  await expect(sheet.getByText("3 of the same")).toBeVisible();
-  const firstLost = await loseAnswer(page, `**/api/attempts/${first.attemptId}`, { method: "PATCH", times: 2 });
-  const secondLost = await loseAnswer(page, `**/api/attempts/${second.attemptId}`, { method: "PATCH", times: 2 });
-  await sheet.getByRole("radio", { name: "Worked" }).click();
-  await firstLost.landed(2);
-  await secondLost.landed(2);
-  // The second went differently: said while its answer is still unheard.
-  await sheet.getByRole("button", { name: "Attempt 2" }).click();
-  await firstLost.stop();
-  await secondLost.stop();
-  await expect.poll(() => outcomes(page, prints), { timeout: 30_000 }).toEqual(["success", null, "success"]);
-  // And it stays so: no retry brings the answer back to it.
-  await page.waitForTimeout(6000);
-  expect(await outcomes(page, prints)).toEqual(["success", null, "success"]);
-});
-
-test("with no connection, the finish button keeps each print's answer and sends it later", {
-  tag: "@phone",
-}, async ({ page, context }) => {
+test("closed with nothing picked sends nothing; closed with a pick, it is said", { tag: "@phone" }, async ({
+  page,
+}) => {
   const prints = await offTheBed(page, ["desk-hook-small", "desk-hook-small"]);
   const sheet = await openRun(page, 2);
-  await expect(sheet.getByText("2 of the same")).toBeVisible();
+  const sends = sendsOf(page);
+  await sheet.getByRole("radio", { name: "Worked" }).click();
+  await sheet.getByRole("button", { name: "Undo" }).click();
+  await page.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
+  await page.waitForTimeout(1000);
+  expect(sends).toEqual([]);
+  expect(await outcomes(page, prints)).toEqual([null, null]);
+  await page.getByRole("button", { name: "2 to answer" }).click();
+  await sheet.getByRole("radio", { name: "Partly" }).click();
+  await page.keyboard.press("Escape");
+  await expect.poll(() => outcomes(page, prints)).toEqual(["partial", "partial"]);
+});
+
+// The step's answers still on a slow line while the print taken out is answered on its own sheet.
+for (const [what, own] of [
+  ["with another outcome", "Spaghetti"],
+  ["with the same outcome", "Worked"],
+  ["with a note only", null],
+] as const)
+  test(`on a slow line, a print taken out and then answered on its own sheet keeps that: ${what}`, {
+    tag: "@phone",
+  }, async ({ page }) => {
+    const prints = await offTheBed(page, ["desk-hook-small", "desk-hook-small", "desk-hook-small"]);
+    const second = prints[1]?.attemptId;
+    const sheet = await openRun(page, 3);
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/api/attempts/*/finish", async (route) => {
+      await held;
+      await route.fallback();
+    });
+    await sheet.getByRole("radio", { name: "Worked" }).click();
+    await sheet.getByRole("button", { name: "Attempt 2" }).click();
+    await sheet.getByRole("button", { name: /^Next/ }).click();
+    const note = sheet.getByRole("textbox", { name: "Note" });
+    await expect(note).toBeVisible();
+    await expect(sheet.getByRole("radio", { checked: true })).toHaveCount(0);
+    await page.waitForTimeout(400);
+    if (own) await sheet.getByRole("radio", { name: own }).click();
+    else await note.fill("Stringy at the back");
+    await sheet.getByRole("button", { name: /^Done/ }).click();
+    release();
+    const expected = own === "Spaghetti" ? "failed" : own === "Worked" ? "success" : null;
+    await expect.poll(() => outcomes(page, prints)).toEqual(["success", expected, "success"]);
+    await page.waitForTimeout(1500);
+    const { item } = await (await page.request.get(`/api/items/${prints[0]?.ownId}`)).json();
+    const after = item.attempts.find((attempt: { id: string }) => attempt.id === second);
+    expect([after.outcome, after.note]).toEqual([expected, own ? "" : "Stringy at the back"]);
+  });
+
+/** The phone is locked, or the app put away: the page says it is hidden. */
+const hide = (page: Page) =>
+  page.evaluate(() => {
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+
+test("the page hidden with an outcome picked says it, and the run goes on from there", { tag: "@phone" }, async ({
+  page,
+}) => {
+  const prints = await offTheBed(page, ["desk-hook-small", "desk-hook-small", "desk-hook-small"]);
+  const sheet = await openRun(page, 3);
+  await sheet.getByRole("button", { name: "Attempt 2" }).click();
+  await hide(page);
+  // Nothing picked: nothing to say.
+  await page.waitForTimeout(500);
+  await expect(sheet.getByText("How did these 2 go?")).toBeVisible();
+  expect(await outcomes(page, prints)).toEqual([null, null, null]);
+  await sheet.getByRole("radio", { name: "Worked" }).click();
+  await hide(page);
+  await expect.poll(() => outcomes(page, prints)).toEqual(["success", null, "success"]);
+  await expect(sheet.getByText(/^Attempt 2 · off the bed/)).toBeVisible();
+});
+
+test("swiped away before the reply, the answer goes on the next visit and leaves the other person's", {
+  tag: "@phone",
+}, async ({ page }) => {
+  const prints = await offTheBed(page, ["desk-hook-small", "desk-hook-small"]);
+  const sheet = await openRun(page, 2);
+  const hung = await hangPosts(page, "**/api/attempts/*/finish");
+  await sheet.getByRole("radio", { name: "Worked" }).click();
+  await hide(page);
+  await expect.poll(() => hung.reached()).toBe(true);
+  await elsewhere(page, prints[1]?.attemptId, { outcome: "failed", failureTags: ["warping"] });
+  const next = await killAndReopen(page, "/printer");
+  hung.drop();
+  await expect.poll(() => outcomes(next.page, prints), { timeout: 20_000 }).toEqual(["success", "failed"]);
+  expect(
+    await next.page.evaluate(() => Object.keys(localStorage).filter((key) => key.includes("unsent:attempt:"))),
+  ).toEqual([]);
+  await next.context.close();
+});
+
+test("a lost answer to the step's finish is sent again, once each", { tag: "@phone" }, async ({ page }) => {
+  const prints = await offTheBed(page, ["desk-hook-small", "desk-hook-small"]);
+  const sheet = await openRun(page, 2);
+  const lost = await loseAnswer(page, `**/api/attempts/${prints[0]?.attemptId}/finish`, { method: "POST", times: 2 });
+  await sheet.getByRole("radio", { name: "Worked" }).click();
+  await sheet.getByRole("button", { name: /^Done/ }).click();
+  await lost.landed(2);
+  await lost.stop();
+  await expect.poll(() => outcomes(page, prints), { timeout: 30_000 }).toEqual(["success", "success"]);
+});
+
+test("with no connection the step's answer waits on the device and is sent later", { tag: "@phone" }, async ({
+  page,
+  context,
+}) => {
+  const prints = await offTheBed(page, ["desk-hook-small", "desk-hook-small"]);
+  const sheet = await openRun(page, 2);
+  await expect(sheet.getByRole("button", { name: "Which build?" })).toBeVisible();
   await context.setOffline(true);
   await sheet.getByRole("radio", { name: "Worked" }).click();
-  await sheet.getByRole("button", { name: /^Finish 2 prints/ }).click();
+  await expect(sheet.getByText("Saves when online")).toBeVisible();
+  await sheet.getByRole("button", { name: /^Done/ }).click();
   await expect(sheet).toBeHidden();
   await context.setOffline(false);
   await expect.poll(() => outcomes(page, prints), { timeout: 30_000 }).toEqual(["success", "success"]);
 });
 
-test("an Undo keeps every picture on the step while the first save is still on its way", {
-  tag: "@phone",
-}, async ({ page }) => {
+test("the other person's answer this phone hasn't heard of stays through Next", { tag: "@phone" }, async ({ page }) => {
   const prints = await offTheBed(page, ["desk-hook-small", "desk-hook-small"]);
   const sheet = await openRun(page, 2);
-  let release = () => {};
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  await page.route("**/api/attempts/*", async (route) => {
-    if (route.request().method() !== "PATCH") return route.fallback();
-    const response = await route.fetch();
-    await held;
-    await route.fulfill({ response });
-  });
+  await expect(sheet.getByText("How did these 2 go?")).toBeVisible();
+  await deaf(page);
   await sheet.getByRole("radio", { name: "Worked" }).click();
-  await expect.poll(() => outcomes(page, prints)).toEqual(["success", "success"]);
-  await sheet.getByRole("button", { name: "Undo" }).click();
-  // Looked at once: the save catching up would bring a dropped picture back.
-  await page.waitForTimeout(300);
-  expect(await sheet.getByRole("button", { name: /^Attempt [12]\b/ }).count()).toBe(2);
-  release();
-  await expect.poll(() => outcomes(page, prints)).toEqual([null, null]);
-});
-
-test("closed with no connection and no finish button, nothing is sent once it is back", {
-  tag: "@phone",
-}, async ({ page, context }) => {
-  const prints = await offTheBed(page, ["desk-hook-small", "desk-hook-small"]);
-  const sheet = await openRun(page, 2);
-  await expect(sheet.getByText("2 of the same")).toBeVisible();
-  await context.setOffline(true);
-  await sheet.getByRole("radio", { name: "Worked" }).click();
-  await expect(sheet.getByRole("button", { name: /^Finish 2 prints/ })).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(sheet).toBeHidden();
-  await context.setOffline(false);
-  await page.waitForTimeout(4000);
-  expect(await outcomes(page, prints)).toEqual([null, null]);
-});
-
-test("offline, an answer already saved is only for reading, as in one print's sheet", {
-  tag: "@phone",
-}, async ({ page, context }) => {
-  const prints = await offTheBed(page, ["desk-hook-small", "desk-hook-small"]);
-  const sheet = await openRun(page, 2);
-  await sheet.getByRole("radio", { name: "Worked" }).click();
-  await expect.poll(() => outcomes(page, prints)).toEqual(["success", "success"]);
-  await context.setOffline(true);
-  await expect(sheet.getByRole("radio", { name: "Spaghetti" })).toBeDisabled();
-  await expect(sheet.getByRole("button", { name: "Undo" })).toBeDisabled();
-  await expect(sheet.getByRole("button", { name: "Attempt 1" })).toBeDisabled();
-  await expect(sheet.getByText("Read-only while offline")).toBeVisible();
-  await expect(sheet.getByRole("button", { name: /^Finish/ })).toHaveCount(0);
+  await elsewhere(page, prints[1]?.attemptId, { outcome: "failed", failureTags: ["warping"] });
   await sheet.getByRole("button", { name: /^Done/ }).click();
-  await context.setOffline(false);
-  expect(await outcomes(page, prints)).toEqual(["success", "success"]);
+  await expect.poll(() => outcomes(page, prints)).toEqual(["success", "failed"]);
+  await page.waitForTimeout(1000);
+  expect(await outcomes(page, prints)).toEqual(["success", "failed"]);
 });
 
-test("after an Undo, a print the other person then answers leaves the step, and their answer stands", {
-  tag: "@phone",
-}, async ({ page }) => {
+test("a print answered elsewhere keeps its place on the step, and the others don't move", { tag: "@phone" }, async ({
+  page,
+}) => {
   const prints = await offTheBed(page, ["desk-hook-small", "desk-hook-small", "desk-hook-small"]);
   const sheet = await openRun(page, 3);
-  await sheet.getByRole("radio", { name: "Worked" }).click();
-  await expect.poll(() => outcomes(page, prints)).toEqual(["success", "success", "success"]);
-  await sheet.getByRole("button", { name: "Undo" }).click();
-  await expect.poll(() => outcomes(page, prints)).toEqual([null, null, null]);
-  await page.request.patch(`/api/attempts/${prints[1]?.attemptId}`, {
-    headers: { Origin: origin(page) },
-    data: { outcome: "failed" },
-  });
+  const third = sheet.getByRole("button", { name: "Attempt 3" });
+  await expect(third).toBeVisible();
+  await page.waitForTimeout(700);
+  const before = await third.boundingBox();
+  await elsewhere(page, prints[1]?.attemptId, { outcome: "failed" });
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await expect(sheet.getByText("How did these 2 go?")).toBeVisible({ timeout: 20_000 });
-  await sheet.getByRole("radio", { name: "Partly" }).click();
-  await expect.poll(() => outcomes(page, prints)).toEqual(["partial", "failed", "partial"]);
+  await expect(sheet.getByText("Answered already")).toBeVisible({ timeout: 20_000 });
+  await expect(sheet.getByText("How did these 2 go?")).toBeVisible();
+  await expect(sheet.getByRole("button", { name: "Attempt 2" })).toBeDisabled();
+  expect(await third.boundingBox()).toEqual(before);
 });
 
 test("a frame read as failed after the step arrived takes that print out before any tap", {
@@ -1217,6 +1261,7 @@ test("a frame read as failed after the step arrived takes that print out before 
   await expect(sheet.getByRole("button", { name: "Attempt 2, on its own" })).toBeVisible({ timeout: 20_000 });
   await expect(sheet.getByText("How did this one go?")).toBeVisible();
   await sheet.getByRole("radio", { name: "Worked" }).click();
+  await sheet.getByRole("button", { name: /^Next/ }).click();
   await expect.poll(() => outcomes(page, prints)).toEqual(["success", null]);
 });
 
@@ -1271,126 +1316,4 @@ test("keys typed in the sheet the build question opens answer nothing on the ste
   await page.waitForTimeout(1500);
   await expect(which).toBeVisible();
   expect(await outcomes(page, prints)).toEqual([null, null]);
-});
-
-test("a print's saver from an earlier step leaves alone what its own sheet keeps on the device", {
-  tag: "@phone",
-}, async ({ page }) => {
-  const prints = await offTheBed(page, ["desk-hook-small", "desk-hook-small"]);
-  const second = prints[1]?.attemptId;
-  const sheet = await openRun(page, 2);
-  await sheet.getByRole("radio", { name: "Worked" }).click();
-  await expect.poll(() => outcomes(page, prints)).toEqual(["success", "success"]);
-  await sheet.getByRole("button", { name: "Attempt 2" }).click();
-  await expect.poll(() => outcomes(page, prints)).toEqual(["success", null]);
-  await sheet.getByRole("button", { name: /^Next/ }).click();
-  const note = sheet.getByRole("textbox", { name: "Note" });
-  await expect(note).toBeVisible();
-  // The note's save never gets there.
-  await page.route(`**/api/attempts/${second}`, (route) =>
-    route.request().method() === "PATCH" ? undefined : route.fallback(),
-  );
-  await note.fill("Stringy at the back");
-  await page.waitForTimeout(2000);
-  expect(await page.evaluate((id) => localStorage.getItem(`spaghetti:unsent:attempt:${id}`), second)).toContain(
-    "Stringy at the back",
-  );
-});
-
-test("a slow line's late save and take-back leave the answer given on the print's own sheet", {
-  tag: "@phone",
-}, async ({ page }) => {
-  const prints = await offTheBed(page, ["desk-hook-small", "desk-hook-small"]);
-  const second = prints[1]?.attemptId;
-  const sheet = await openRun(page, 2);
-  let release = () => {};
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  let first = true;
-  await page.route(`**/api/attempts/${second}`, async (route) => {
-    if (route.request().method() !== "PATCH" || !first) return route.fallback();
-    first = false;
-    await held;
-    await route.fallback();
-  });
-  await sheet.getByRole("radio", { name: "Worked" }).click();
-  await sheet.getByRole("button", { name: "Attempt 2" }).click();
-  await sheet.getByRole("button", { name: /^Next/ }).click();
-  await expect(sheet.getByRole("textbox", { name: "Note" })).toBeVisible();
-  await page.waitForTimeout(400);
-  await sheet.getByRole("radio", { name: "Spaghetti" }).click();
-  await expect.poll(() => outcomes(page, prints)).toEqual(["success", "failed"]);
-  release();
-  await page.waitForTimeout(3000);
-  expect(await outcomes(page, prints)).toEqual(["success", "failed"]);
-});
-
-test("Undo, and taking a print out, leave an answer the other person has changed since", {
-  tag: "@phone",
-}, async ({ page }) => {
-  const prints = await offTheBed(page, ["desk-hook-small", "desk-hook-small", "desk-hook-small"]);
-  const sheet = await openRun(page, 3);
-  await sheet.getByRole("radio", { name: "Worked" }).click();
-  await expect.poll(() => outcomes(page, prints)).toEqual(["success", "success", "success"]);
-  await deaf(page);
-  await elsewhere(page, prints[1]?.attemptId, { outcome: "partial" });
-  await elsewhere(page, prints[2]?.attemptId, { outcome: "failed" });
-  await sheet.getByRole("button", { name: "Attempt 3" }).click();
-  await sheet.getByRole("button", { name: "Undo" }).click();
-  await page.waitForTimeout(1500);
-  expect(await outcomes(page, prints)).toEqual([null, "partial", "failed"]);
-});
-
-test("the step's answer only fills what nobody has answered yet, heard of or not", { tag: "@phone" }, async ({
-  page,
-}) => {
-  const prints = await offTheBed(page, ["desk-hook-small", "desk-hook-small"]);
-  const sheet = await openRun(page, 2);
-  await expect(sheet.getByText("How did these 2 go?")).toBeVisible();
-  await deaf(page);
-  await elsewhere(page, prints[1]?.attemptId, { outcome: "failed", failureTags: ["warping"] });
-  await sheet.getByRole("radio", { name: "Worked" }).click();
-  await expect.poll(() => outcomes(page, prints)).toEqual(["success", "failed"]);
-  await page.waitForTimeout(1000);
-  expect(await outcomes(page, prints)).toEqual(["success", "failed"]);
-  // And the step says so once it has heard.
-  await expect(sheet.getByText("Answered already")).toBeVisible();
-});
-
-test("a print answered elsewhere keeps its place on the step, and the others don't move", { tag: "@phone" }, async ({
-  page,
-}) => {
-  const prints = await offTheBed(page, ["desk-hook-small", "desk-hook-small", "desk-hook-small"]);
-  const sheet = await openRun(page, 3);
-  const third = sheet.getByRole("button", { name: "Attempt 3" });
-  await expect(third).toBeVisible();
-  await page.waitForTimeout(700);
-  const before = await third.boundingBox();
-  await elsewhere(page, prints[1]?.attemptId, { outcome: "failed" });
-  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await expect(sheet.getByText("Answered already")).toBeVisible({ timeout: 20_000 });
-  await expect(sheet.getByText("How did these 2 go?")).toBeVisible();
-  await expect(sheet.getByRole("button", { name: "Attempt 2" })).toBeDisabled();
-  expect(await third.boundingBox()).toEqual(before);
-});
-
-test("offline, an Undo and a close leave nothing on the device to un-answer the print later", {
-  tag: "@phone",
-}, async ({ page, context }) => {
-  await offTheBed(page, ["desk-hook-small", "desk-hook-small"]);
-  const sheet = await openRun(page, 2);
-  // The step and its parts are in before the line goes.
-  await expect(sheet.getByRole("button", { name: "Which build?" })).toBeVisible();
-  await context.setOffline(true);
-  await sheet.getByRole("radio", { name: "Worked" }).click();
-  await sheet.getByRole("button", { name: "Undo" }).click();
-  await page.keyboard.press("Escape");
-  await expect(sheet).toBeHidden();
-  const kept = await page.evaluate(() =>
-    Object.keys(localStorage)
-      .filter((key) => key.startsWith("spaghetti:unsent:attempt:"))
-      .map((key) => localStorage.getItem(key)),
-  );
-  expect(kept).toEqual([]);
 });

@@ -25,7 +25,7 @@ export function PickPicture({
   outWords?: string;
   /** The mark's colour and icon once something is said of it. */
   mark?: { icon: Icon; className: string };
-  /** Nothing left to pick. */
+  /** Nothing left to pick: no mark, ticked or to tick. */
   disabled?: boolean;
   onToggle: () => void;
   className?: string;
@@ -44,15 +44,17 @@ export function PickPicture({
         <span className={cn("block size-full transition-opacity [&>*]:size-full", outWords && "opacity-55")}>
           {picture}
         </span>
-        <span
-          aria-hidden
-          className={cn(
-            "absolute top-2 right-2 flex size-6 items-center justify-center rounded-full",
-            outWords ? "bg-veil ring-on-veil ring-2 ring-inset" : (mark?.className ?? "bg-select text-on-select"),
-          )}
-        >
-          {!outWords && <Mark size={14} weight="bold" />}
-        </span>
+        {!disabled && (
+          <span
+            aria-hidden
+            className={cn(
+              "absolute top-2 right-2 flex size-6 items-center justify-center rounded-full",
+              outWords ? "bg-veil ring-on-veil ring-2 ring-inset" : (mark?.className ?? "bg-select text-on-select"),
+            )}
+          >
+            {!outWords && <Mark size={14} weight="bold" />}
+          </span>
+        )}
       </span>
       <span className="text-caption text-ink-soft px-0.5 font-medium">{outWords ?? caption}</span>
     </button>

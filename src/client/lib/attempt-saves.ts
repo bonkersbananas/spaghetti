@@ -60,8 +60,6 @@ export async function saveAttemptChanges(
   settingsMerge?: SettingsMerge,
   /** The change's own key, the same on its retries (lib/pending-key.ts); a new one for each call otherwise. */
   idempotencyKey?: string,
-  /** Only over no answer or one of these (answers given to several prints at once). */
-  over?: Outcome[],
 ) {
   const now = Date.now();
   noteAttemptEdit(attemptId, changes);
@@ -88,7 +86,7 @@ export async function saveAttemptChanges(
   const { attempt: saved } = await api<AttemptResponse>(`/attempts/${attemptId}`, {
     method: "PATCH",
     // Settings go as the settings that changed (merged on the server), unless the whole object is the change.
-    json: { ...(settingsMerge ? { ...rest, settingsMerge } : changes), over },
+    json: settingsMerge ? { ...rest, settingsMerge } : changes,
     keepalive: true,
     idempotencyKey,
     onReplayed: () => {
@@ -115,5 +113,5 @@ export async function saveAttemptChanges(
         : attempt,
     ),
   }));
-  return { replayed, saved };
+  return { replayed };
 }

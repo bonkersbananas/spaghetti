@@ -6,7 +6,6 @@ import { Button } from "@/components/ui/Button";
 import { CoverPicture } from "@/components/ui/CoverPicture";
 import { BuildsIcon } from "@/components/ui/icons";
 import { PickPicture } from "@/components/ui/PickPicture";
-import type { SaveState } from "@/components/ui/SaveStatus";
 import { cn } from "@/lib/cn";
 import type { AttemptView, ItemView } from "@/lib/items";
 import { printCoverOf } from "@/lib/previews";
@@ -46,7 +45,7 @@ function offTimes(prints: TogetherPrint[]): string[] {
 function spans(count: number): string[] {
   const rows = Math.ceil(count / (count === 4 ? 2 : count <= 6 ? 3 : 4));
   return Array.from({ length: rows }, (_, row) => {
-    const inRow = Math.floor(count / rows) + (row < count % rows ? 1 : 0);
+    const inRow = Math.floor(count / rows) + (row >= rows - (count % rows) ? 1 : 0);
     return Array<string>(inRow).fill(inRow === 2 ? "col-span-6" : inRow === 3 ? "col-span-4" : "col-span-3");
   }).flat();
 }
@@ -61,27 +60,20 @@ export function AnswerTogether({
   picked,
   onPick,
   onToggle,
-  onUndo,
   more,
   offline,
-  locked,
-  status,
   stepped,
   onDone,
   footerHost,
 }: {
   prints: TogetherPrint[];
   picked: Outcome | null;
-  onPick: (outcome: Outcome) => void;
+  /** Picked, or with null undone. Nothing is sent until the step is left. */
+  onPick: (outcome: Outcome | null) => void;
   onToggle: (attemptId: string) => void;
-  onUndo: () => void;
   /** Prints still waiting after this step, the ones taken out of it among them. */
   more: number;
-  /** No connection: the answers go with the button, to be sent later. */
   offline: boolean;
-  /** No connection, and the answer is saved already: only for reading until it is back. */
-  locked: boolean;
-  status: SaveState;
   stepped: boolean;
   onDone: () => void;
   footerHost: HTMLElement | null;
@@ -109,18 +101,7 @@ export function AnswerTogether({
       more={more}
       answered={!!picked && included > 0}
       quiet={!picked || !included}
-      label={
-        offline && !locked && picked && included
-          ? `Finish ${included} ${included === 1 ? "print" : "prints"}`
-          : undefined
-      }
-      // Locked, it says why the controls are dim, rather than "Saved".
-      status={locked ? "waiting" : status}
-      statusLabels={
-        locked
-          ? { waiting: status === "waiting" ? "Your last change saves when online" : "Read-only while offline" }
-          : undefined
-      }
+      status={offline && picked && included ? "waiting" : "idle"}
       onDone={done}
     />
   );
@@ -138,7 +119,7 @@ export function AnswerTogether({
           if (!event.repeat) done();
         }}
       >
-        <fieldset disabled={locked} className="flex flex-col gap-2.5">
+        <div className="flex flex-col gap-2.5">
           <div className="grid grid-cols-12 gap-2.5">
             {prints.map(({ item, attempt, out, gone }, index) => (
               <PickPicture
@@ -161,7 +142,7 @@ export function AnswerTogether({
             ))}
           </div>
           <p className="text-small text-ink-faint px-0.5">One went differently, or needs a word? Tap its picture.</p>
-        </fieldset>
+        </div>
         {/* On a phone at the foot of the sheet, under the thumb, wherever the pictures end. */}
         <div className="flex flex-col gap-3 max-md:mt-auto">
           {asking && (
@@ -176,14 +157,12 @@ export function AnswerTogether({
                 ? "Answered already."
                 : "Each on its own, then."}
           </p>
-          <fieldset disabled={locked} className="contents">
-            <OutcomePicker
-              value={included ? picked : null}
-              onChange={(outcome) => {
-                if (included && !tooSoon()) onPick(outcome);
-              }}
-            />
-          </fieldset>
+          <OutcomePicker
+            value={included ? picked : null}
+            onChange={(outcome) => {
+              if (included && !tooSoon()) onPick(outcome);
+            }}
+          />
           {/* Its room is kept, so nothing moves as the answer lands. */}
           <div className="flex min-h-8 items-center justify-between gap-3 px-0.5">
             {picked && included > 0 && (
@@ -191,7 +170,7 @@ export function AnswerTogether({
                 <p className="text-small text-ink-soft" role="status">
                   {included} marked {OUTCOME_LABELS[picked]}
                 </p>
-                <Button variant="quiet" size="sm" disabled={locked} onClick={onUndo}>
+                <Button variant="quiet" size="sm" onClick={() => onPick(null)}>
                   Undo
                 </Button>
               </>
