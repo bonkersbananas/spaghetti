@@ -26,6 +26,7 @@ import { useHotkeys } from "@/lib/hotkeys";
 import { insightsQuery } from "@/lib/insights";
 import { buildsQuery, ideasQuery } from "@/lib/items";
 import { photoSrc } from "@/lib/previews";
+import { useDay } from "@/lib/use-now";
 import { WrappedWayIn } from "@/wrapped/WayIn";
 
 export const Route = createFileRoute("/_app/year")({
@@ -44,6 +45,8 @@ function Year() {
   const years = yearsWithPrints(items);
   // Wait for them before choosing, unless they aren't coming (offline with nothing saved).
   const choosing = builds.isLoading || ideas.isLoading;
+  // "So far", the year and its month are the clock's: a page left open is redrawn when the day changes.
+  useDay();
   const current = new Date().getFullYear();
   const year = shownYear(asked, current, years);
   // This year, or none, asked for: which year that means isn't known yet, and the title mustn't say the wrong one.

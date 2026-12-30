@@ -30,6 +30,7 @@ import { peopleQuery } from "@/lib/queries";
 import { forgetSearches, recentSearches, rememberSearch, SEARCH_BOX_ID, searchQuery } from "@/lib/search";
 import { isPrintVocabulary, tagLabelWords } from "@/lib/search-vocabulary";
 import { useTagOptions } from "@/lib/tag-options";
+import { useDay } from "@/lib/use-now";
 import { useWarmAttemptParts } from "@/lib/warm-attempt-parts";
 import { useWarmHits } from "@/lib/warm-hits";
 
@@ -91,6 +92,8 @@ const didWork = (r: Result): r is Extract<Result, { kind: "attempt" }> =>
 
 function Search() {
   useWarmAttemptParts();
+  // "Yesterday" and "4 days ago" on the answers follow the calendar, also on a page left open.
+  useDay();
   const { q = "", ...filters } = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const inputRef = useRef<HTMLInputElement>(null);

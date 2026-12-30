@@ -29,6 +29,7 @@ import { scrollBehavior } from "@/lib/motion";
 import { peopleQuery, sessionQuery } from "@/lib/queries";
 import { dropUpNext, moveUpNext, setUpNext, splitQueue } from "@/lib/up-next";
 import { useIsDesktop } from "@/lib/use-media-query";
+import { useDay } from "@/lib/use-now";
 import { useWarmSoon } from "@/lib/warm-soon";
 import { WrappedWayIn } from "@/wrapped/WayIn";
 
@@ -57,6 +58,8 @@ export const Route = createFileRoute("/_app/ideas/")({
 const gridClass = "grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-5 xl:grid-cols-4";
 
 function Ideas() {
+  // The archived list says "Archived yesterday" outside IdeaGroups: the whole page follows the day.
+  useDay();
   useListPicker();
   const { items: all, isPending, error, refetch } = useIdeas();
   const { queue, rest: inbox } = splitQueue(all);
