@@ -89,7 +89,7 @@ export function SheetSection() {
         <Panel className="flex flex-col gap-3">
           <Label>
             A “…” menu (MoreMenu, ActionMenu): the rare things on a thing, out of reach of a stray tap; a sheet on
-            phones, a popover on desktop, what removes last and in tomato
+            phones, a popover on desktop, what removes last, apart and in tomato
           </Label>
           <div className="bg-cream shadow-soft flex items-center gap-3 rounded-lg p-3 pr-1.5">
             <span className="bg-ink/5 shadow-well text-ink-faint flex size-16 items-center justify-center rounded-md">
@@ -124,6 +124,19 @@ export function SheetSection() {
             </MoreMenu>
             <IconButton icon={Icons.ShareIcon} label="Copy link" />
             <IconButton icon={Icons.TrashIcon} label="Delete build" />
+          </div>
+          <Label>What removes stands apart (menu-apart): half a row clear for a finger, half that with a mouse</Label>
+          <div className="sg-lifted-surface bg-lifted shadow-float flex w-56 flex-col rounded-lg p-1.5">
+            <ActionMenuItem icon={Icons.ArchiveIcon} onSelect={() => toast.success("Archived")}>
+              Archive
+            </ActionMenuItem>
+            <ActionMenuItem
+              icon={Icons.TrashIcon}
+              tone="danger"
+              onSelect={() => toast.undo("Idea deleted", { onUndo: () => undefined })}
+            >
+              Delete idea
+            </ActionMenuItem>
           </div>
           <Label>Offline the same rows are disabled, together: faint, and a tap does nothing</Label>
           <div className="sg-lifted-surface bg-lifted shadow-float flex w-56 flex-col rounded-lg p-1.5">

@@ -170,7 +170,7 @@ export function CardMenu({
           deleteItem(queryClient, item);
           refocus();
         }}
-        className={`${rowBase} text-tomato-ink`}
+        className={`${rowBase} menu-apart text-tomato-ink`}
         close={isDesktop ? undefined : () => setOpen(false)}
       >
         <TrashIcon size={20} aria-hidden />

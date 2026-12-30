@@ -158,8 +158,10 @@ interface ActionMenuItemProps {
   onSelect: () => void;
   /** The menu stays open after the choice (the row asks in place). */
   keepOpen?: boolean;
-  /** Removes or deletes: tomato words, and the last row. */
+  /** Removes or deletes: tomato words, the last row, and apart from the others. */
   tone?: "danger";
+  /** Apart like one that removes, in ink (`ActionMenuAskRow`'s, which asks first). */
+  apart?: boolean;
   /** Can't be done right now (offline, a saved thing is read-only): shown, faint, and does nothing. */
   disabled?: boolean;
   children: ReactNode;
@@ -173,6 +175,7 @@ export function ActionMenuItem({
   onSelect,
   keepOpen,
   tone,
+  apart,
   disabled,
   children,
 }: ActionMenuItemProps) {
@@ -188,7 +191,8 @@ export function ActionMenuItem({
       }}
       className={cn(
         "pressable focus-ring text-body hover:bg-ink/5 disabled:text-ink-ghost flex min-h-12 w-full items-center gap-3 rounded-md px-3 text-left disabled:pointer-events-none md:min-h-11",
-        tone === "danger" ? "text-tomato-ink" : "text-ink",
+        tone === "danger" ? "menu-apart text-tomato-ink" : "text-ink",
+        apart && "menu-apart",
       )}
     >
       {picture ?? (IconComponent && <IconComponent size={20} aria-hidden />)}
@@ -216,7 +220,7 @@ interface ActionMenuAskRowProps {
 }
 
 /**
- * A row that asks before it acts, in place (decision 0062's two steps). In a phone's sheet the row turns into its
+ * A row that takes something away and so asks before it acts, in place (decision 0062's two steps). In a phone's sheet the row turns into its
  * question with "Keep" and the verb, under the thumb that chose it; on desktop the popover closes and the page asks.
  */
 export function ActionMenuAskRow({
@@ -242,13 +246,14 @@ export function ActionMenuAskRow({
           else setAsking(true);
         }}
         keepOpen={!isDesktop}
+        apart
       >
         {children}
       </ActionMenuItem>
     );
   }
   return (
-    <div className="flex flex-col gap-3 px-3 py-2">
+    <div className="menu-apart flex flex-col gap-3 px-3 py-2">
       <p className="text-body text-ink font-semibold">{question}</p>
       {detail && <p className="text-small text-ink-soft -mt-2">{detail}</p>}
       <div className="flex gap-2">

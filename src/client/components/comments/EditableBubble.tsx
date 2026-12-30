@@ -130,6 +130,7 @@ export function EditableBubble({
             Edit
           </MenuRow>
           <MenuRow
+            removes
             icon={<TrashIcon size={20} aria-hidden />}
             onSelect={() => {
               close();
@@ -240,11 +241,24 @@ export function EditableBubble({
   );
 }
 
-function MenuRow({ icon, onSelect, children }: { icon: ReactNode; onSelect: () => void; children: ReactNode }) {
+function MenuRow({
+  icon,
+  removes,
+  onSelect,
+  children,
+}: {
+  icon: ReactNode;
+  removes?: boolean;
+  onSelect: () => void;
+  children: ReactNode;
+}) {
   return (
     <button
       type="button"
-      className="text-body text-ink hover:bg-ink/5 focus-visible:bg-ink/5 flex min-h-12 w-full items-center gap-3 rounded-md px-3 text-left outline-none md:min-h-11"
+      className={cn(
+        "text-body hover:bg-ink/5 focus-visible:bg-ink/5 flex min-h-12 w-full items-center gap-3 rounded-md px-3 text-left outline-none md:min-h-11",
+        removes ? "menu-apart text-tomato-ink" : "text-ink",
+      )}
       onClick={onSelect}
     >
       {icon}
