@@ -13,6 +13,7 @@ import { PantryIcon, PriceIcon } from "@/components/ui/icons";
 import { LinkChip } from "@/components/ui/LinkChip";
 import { SpoolDisc } from "@/components/ui/SpoolDisc";
 import { Thumb } from "@/components/ui/Thumb";
+import { TimeText } from "@/components/ui/TimeText";
 import { spoolsQuery } from "@/lib/pantry-queries";
 import { linkPreviewQuery } from "@/lib/queries";
 import { canEdit } from "@/lib/read-only";
@@ -178,7 +179,7 @@ export function ShoppingRow({
             {boughtBy && <Avatar person={boughtBy} size="xs" decorative />}
             <span>
               <span className="sr-only">{first ? `${first} got it ` : "Got it "}</span>
-              {item.boughtAt && inlineTime(item.boughtAt)}
+              {item.boughtAt && <TimeText time={item.boughtAt} as={inlineTime} />}
             </span>
           </>
         ) : item.prices ? (

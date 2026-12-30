@@ -10,6 +10,7 @@ import { OpenLarge, openLarge } from "@/components/ui/OpenLarge";
 import { Photo } from "@/components/ui/Photo";
 import { rowHover, rowSelected } from "@/components/ui/PhotoRow";
 import { PrinterMark } from "@/components/ui/PrinterMark";
+import { TimeText } from "@/components/ui/TimeText";
 import { useAfterFirstPaint } from "@/lib/after-paint";
 import { changesOf } from "@/lib/attempt-diff";
 import { cn } from "@/lib/cn";
@@ -72,7 +73,7 @@ export const AttemptRow = forwardRef<HTMLLIElement, AttemptRowProps>(function At
   };
   const when = (
     <time dateTime={new Date(attempt.printedAt).toISOString()} title={fullTime(attempt.printedAt)}>
-      {relativeTime(attempt.printedAt)}
+      <TimeText time={attempt.printedAt} />
     </time>
   );
 

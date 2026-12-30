@@ -11,6 +11,7 @@ import { lastActivity } from "@/lib/builds";
 import { type ItemView, useBuilds } from "@/lib/items";
 import { coverOf } from "@/lib/previews";
 import { usePrintProgress } from "@/lib/print-progress";
+import { useTimeText } from "@/lib/use-now";
 
 /** How many builds the strip shows: a phone's row scrolls, a desktop shows the first three in one row. */
 const MOST = 6;
@@ -55,10 +56,12 @@ function LatelyTile({ build }: { build: ItemView }) {
     last?.printedAt ?? 0,
     last?.settings.estimatedMinutes,
   );
+  // Answered: when that was. Not yet: when it came off the bed.
+  const at = last && ((outcomeLabel(last.outcome) ? last.finishedAt : last.endedAt) ?? last.printedAt);
+  const ago = useTimeText((now) => (at ? relativeTime(at, now) : ""));
   let sub: string | undefined;
-  if (outcomeLabel(last?.outcome))
-    sub = `${outcomeLabel(last?.outcome)} · ${relativeTime(last?.finishedAt ?? last?.printedAt ?? 0)}`;
-  else if (last && isOffTheBed(last)) sub = `Off the bed · ${relativeTime(last.endedAt ?? last.printedAt)}`;
+  if (outcomeLabel(last?.outcome)) sub = `${outcomeLabel(last?.outcome)} · ${ago}`;
+  else if (last && isOffTheBed(last)) sub = `Off the bed · ${ago}`;
   else if (last) {
     // The time left (the last part of "Layer 70 of 205 · 30 min left"), the same words the sidebar and the cards use.
     const left = progress.state === "running" ? progress.label.split(" · ").at(-1) : undefined;

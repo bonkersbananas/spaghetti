@@ -11,6 +11,7 @@ import { MetaList } from "@/components/ui/MetaList";
 import { RemainingMeter } from "@/components/ui/RemainingMeter";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { SpoolDisc } from "@/components/ui/SpoolDisc";
+import { TimeText } from "@/components/ui/TimeText";
 import { cn } from "@/lib/cn";
 import { printerQuery, spoolsQuery, waitsFor } from "@/lib/pantry-queries";
 import { loadSlot } from "@/lib/pantry-slots";
@@ -185,7 +186,7 @@ function Slot({ slot, spool, onOpen, onDropSpool, shape = "bay", readOnly, unkno
                 <span className="inline-flex items-center gap-1 whitespace-nowrap">
                   <DriedIcon size={12} aria-hidden />
                   <span className="sr-only">Dried </span>
-                  {daysAgo(spool.driedAt)}
+                  <TimeText time={spool.driedAt} as={daysAgo} />
                 </span>
               </MetaList>
             )}

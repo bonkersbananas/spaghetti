@@ -6,6 +6,7 @@ import { coverPhoto } from "@/components/ui/Card";
 import { linkLetter, NoteCardThumb } from "@/components/ui/NoteCardThumb";
 import { Photo } from "@/components/ui/Photo";
 import { Sheet } from "@/components/ui/Sheet";
+import { TimeText } from "@/components/ui/TimeText";
 import { bringBackIdea } from "@/lib/archive";
 import { cn } from "@/lib/cn";
 import { handOffFocus } from "@/lib/focus-handoff";
@@ -89,7 +90,9 @@ function Row({ item }: { item: ItemView }) {
         >
           {name.text}
         </span>
-        <span className="text-small text-ink-faint">Archived {item.archivedAt ? inlineTime(item.archivedAt) : ""}</span>
+        <span className="text-small text-ink-faint">
+          Archived {item.archivedAt ? <TimeText time={item.archivedAt} as={inlineTime} /> : ""}
+        </span>
       </span>
     </Link>
   );

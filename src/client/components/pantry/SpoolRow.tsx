@@ -6,6 +6,7 @@ import { Chip } from "@/components/ui/Chip";
 import { DriedIcon } from "@/components/ui/icons";
 import { RemainingMeter } from "@/components/ui/RemainingMeter";
 import { SpoolDisc } from "@/components/ui/SpoolDisc";
+import { TimeText } from "@/components/ui/TimeText";
 import { cn } from "@/lib/cn";
 import { justAddedProps } from "@/lib/just-added";
 import { preloaded } from "@/lib/preloaded";
@@ -84,7 +85,7 @@ export function SpoolRow({
             <span className="inline-flex items-center gap-1.5">
               <DriedIcon size={14} aria-hidden />
               <span className="sr-only">Dried </span>
-              {daysAgo(spool.driedAt)}
+              <TimeText time={spool.driedAt} as={daysAgo} />
             </span>
           )}
         </span>

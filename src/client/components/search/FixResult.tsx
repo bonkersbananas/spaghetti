@@ -9,7 +9,9 @@ import { ChangeLine } from "@/components/ui/ChangeLine";
 import { Highlight } from "@/components/ui/Highlight";
 import { BuildsIcon } from "@/components/ui/icons";
 import { NameFacts } from "@/components/ui/NameFacts";
+import { TimeText } from "@/components/ui/TimeText";
 import { useTagOptions } from "@/lib/tag-options";
+import { useTimeText } from "@/lib/use-now";
 import { afterWords, attemptLink, NOTE_MAX, ResultRow, usePlateFallback } from "./Results";
 import { StartAgain } from "./StartAgain";
 
@@ -37,6 +39,7 @@ export const FixResult = forwardRef<HTMLAnchorElement, FixResultProps>(function 
   const hits = (part: string) => highlight(part, terms).some((piece) => piece.match);
   const changes = [...fix.changes.filter(hits), ...fix.changes.filter((change) => !hits(change))];
   const tags = after.tags.map((slug) => tagLabel("failure", slug, failureOptions));
+  const afterText = useTimeText((now) => afterWords(after, tags, now));
   return (
     <ActionCard
       selected={selected}
@@ -63,7 +66,7 @@ export const FixResult = forwardRef<HTMLAnchorElement, FixResultProps>(function 
           <OutcomeChip outcome={attempt.outcome} />
           <span className="text-small text-ink-faint ml-auto shrink-0 whitespace-nowrap">
             <span className="md:hidden">attempt {fix.number} · </span>
-            {relativeTime(attempt.printedAt)}
+            <TimeText time={attempt.printedAt} />
           </span>
         </span>
         <NameFacts
@@ -74,7 +77,7 @@ export const FixResult = forwardRef<HTMLAnchorElement, FixResultProps>(function 
         >
           {fix.partsLabel}
         </NameFacts>
-        <span className="text-small text-ink-faint">{afterWords(after, tags)}</span>
+        <span className="text-small text-ink-faint">{afterText}</span>
         {fix.changes.length > 0 ? (
           <ChangeLine
             changes={changes.map((text) => ({ key: text, text }))}

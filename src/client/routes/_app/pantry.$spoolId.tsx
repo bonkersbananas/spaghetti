@@ -50,6 +50,7 @@ import { Sheet } from "@/components/ui/Sheet";
 import { RowSkeleton, Skeleton } from "@/components/ui/Skeleton";
 import { SpoolColourField } from "@/components/ui/SpoolColourField";
 import { SpoolDisc } from "@/components/ui/SpoolDisc";
+import { TimeText } from "@/components/ui/TimeText";
 import { toast } from "@/components/ui/Toast";
 import { shortcutCaps, useHotkeys } from "@/lib/hotkeys";
 import { labelReadsEnabled, pollWhileReading, requestLabelRead, useLabelReadsEnabled } from "@/lib/label-read";
@@ -542,7 +543,8 @@ function SpoolPage({ spool }: { spool: Spool }) {
                   </ToggleChip>
                 </div>
                 <span className="text-body text-ink">
-                  {value.driedAt ? `Last dried ${inlineTime(value.driedAt)}` : "Not dried yet"}
+                  {value.driedAt ? "Last dried " : "Not dried yet"}
+                  {!!value.driedAt && <TimeText time={value.driedAt} as={inlineTime} />}
                 </span>
                 <DryIt spool={{ ...spool, driedAt: value.driedAt, material: value.material }} />
               </div>

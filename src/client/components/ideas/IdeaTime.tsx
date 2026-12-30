@@ -1,6 +1,7 @@
 import { estimateLabel, estimateWords, printEstimate } from "@shared/print-estimate";
-import { clockTime, relativeTime } from "@shared/time";
+import { clockTime } from "@shared/time";
 import { ClockIcon } from "@/components/ui/icons";
+import { TimeText } from "@/components/ui/TimeText";
 import type { ItemView } from "@/lib/items";
 
 /**
@@ -10,7 +11,7 @@ import type { ItemView } from "@/lib/items";
  */
 export function IdeaTime({ item, clock }: { item: ItemView; clock?: boolean }) {
   const estimate = printEstimate(item);
-  if (!estimate) return <>{clock ? clockTime(item.createdAt) : relativeTime(item.createdAt)}</>;
+  if (!estimate) return clock ? <>{clockTime(item.createdAt)}</> : <TimeText time={item.createdAt} />;
   return (
     <span className="tabular relative top-px inline-flex items-center gap-1 whitespace-nowrap">
       <ClockIcon size={14} aria-hidden className="shrink-0" />

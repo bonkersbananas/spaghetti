@@ -14,6 +14,7 @@ import { PhotoRow } from "@/components/ui/PhotoRow";
 import { PrintTile } from "@/components/ui/PrintTile";
 import { ReactionGlance } from "@/components/ui/ReactionGlance";
 import { useReflow } from "@/components/ui/Reflow";
+import { TimeText } from "@/components/ui/TimeText";
 import { cn } from "@/lib/cn";
 import { useForLine } from "@/lib/for-whom";
 import type { ItemView } from "@/lib/items";
@@ -21,6 +22,7 @@ import { coverOf, photoAlt, plateAlt } from "@/lib/previews";
 import { usePrintProgress } from "@/lib/print-progress";
 import { useTagOptions } from "@/lib/tag-options";
 import { useUnreadCount, useUnreadThreadSearch } from "@/lib/unread-comments";
+import { useTimeText } from "@/lib/use-now";
 import { OutcomeChip } from "./Outcome";
 
 /**
@@ -34,10 +36,14 @@ function ActivityLine({ item }: { item: ItemView }) {
     last?.printedAt ?? 0,
     last?.settings.estimatedMinutes,
   );
+  const printed = useTimeText((now) => (last ? relativeTime(last.finishedAt ?? last.printedAt, now) : ""));
   if (!last) {
     return (
       <>
-        Started <span className="whitespace-nowrap">{inlineTime(item.startedAt ?? item.createdAt)}</span>
+        Started{" "}
+        <span className="whitespace-nowrap">
+          <TimeText time={item.startedAt ?? item.createdAt} as={inlineTime} />
+        </span>
       </>
     );
   }
@@ -47,7 +53,7 @@ function ActivityLine({ item }: { item: ItemView }) {
     ? lowerFirst(`${offTheBedLabel(last.endedAt as number)} · how did it go?`)
     : last.outcome === null
       ? lowerFirst(progress.label)
-      : relativeTime(last.finishedAt ?? last.printedAt);
+      : printed;
   // A half-width card on a phone has room for two short lines: the one thing that is news (time left, the
   // question, when), in sentence case, without the attempt's number (the badge says how it went, and "Off the
   // bed") or the layer count.
@@ -155,7 +161,7 @@ export function BuildRow({ item }: { item: ItemView }) {
             {title}
           </CutName>
           <span className="text-small text-ink-faint block truncate">
-            {item.stage === "done" ? "Done" : "Shelved"} {inlineTime(ended)}
+            {item.stage === "done" ? "Done" : "Shelved"} <TimeText time={ended} as={inlineTime} />
             {attempts > 0 && ` · ${attempts} ${attempts === 1 ? "attempt" : "attempts"}`}
           </span>
         </span>
@@ -180,7 +186,7 @@ export function BuildTile({ item, lead }: { item: ItemView; lead?: 0 | 1 | 2 }) 
       note={cover.kind === "note" ? cover.text : title}
       // A note card that is the title standing in already says it: the caption is only the date.
       title={cover.kind === "note" && cover.fromTitle ? undefined : title}
-      meta={inlineTime(item.finishedAt ?? item.updatedAt)}
+      meta={<TimeText time={item.finishedAt ?? item.updatedAt} as={inlineTime} />}
       lead={lead}
     />
   );

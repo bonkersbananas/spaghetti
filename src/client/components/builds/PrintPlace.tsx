@@ -11,6 +11,7 @@ import { CutName } from "@/components/ui/CutName";
 import { BuildsIcon, MoveIntoIcon, PrinterIcon, SearchIcon, SparkleIcon } from "@/components/ui/icons";
 import { KeepNames, KeptName } from "@/components/ui/KeepNames";
 import { MetaList } from "@/components/ui/MetaList";
+import { TimeText } from "@/components/ui/TimeText";
 import { WhyLine } from "@/components/ui/WhyLine";
 import { cn } from "@/lib/cn";
 import { handOffFocus } from "@/lib/focus-handoff";
@@ -124,7 +125,7 @@ function MovedLine({ moved }: { moved: AttemptMoved }) {
   return (
     <WhyLine icon={MoveIntoIcon}>
       Moved here from <KeptName>{moved.fromTitle || "another build"}</KeptName>
-      {by ? ` by ${by === "You" ? "you" : by}` : ""}, {inlineTime(moved.at)}
+      {by ? ` by ${by === "You" ? "you" : by}` : ""}, <TimeText time={moved.at} as={inlineTime} />
     </WhyLine>
   );
 }

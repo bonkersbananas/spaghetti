@@ -9,6 +9,7 @@ import { ForField } from "@/components/ui/ForField";
 import { ForOffer } from "@/components/ui/ForOffer";
 import { BuildsIcon, FinishIcon, ShelveIcon, SparkleIcon } from "@/components/ui/icons";
 import { MetaList } from "@/components/ui/MetaList";
+import { TimeText } from "@/components/ui/TimeText";
 import { useForLine, useOtherPerson } from "@/lib/for-whom";
 import type { AttemptView, ItemView } from "@/lib/items";
 import { spring } from "@/lib/motion";
@@ -70,9 +71,13 @@ export function BuildTitleLine({
         <MetaList className="text-small text-ink-faint">
           {ended ? (
             // The chip says Done or Shelved: the line says when. The attempts are counted by the story under it.
-            <span className="whitespace-nowrap">{inlineTime(ended)}</span>
+            <span className="whitespace-nowrap">
+              <TimeText time={ended} as={inlineTime} />
+            </span>
           ) : (
-            <span className="whitespace-nowrap">started {inlineTime(item.startedAt ?? item.createdAt)}</span>
+            <span className="whitespace-nowrap">
+              started <TimeText time={item.startedAt ?? item.createdAt} as={inlineTime} />
+            </span>
           )}
         </MetaList>
         {item.stage === "building" && !forWhom.trim() && !asking && !locked && (

@@ -12,6 +12,7 @@ import { ExpandIcon } from "@/components/ui/icons";
 import { OpenLarge, openLarge } from "@/components/ui/OpenLarge";
 import { Photo } from "@/components/ui/Photo";
 import { PrintProgress } from "@/components/ui/PrintProgress";
+import { TimeText } from "@/components/ui/TimeText";
 import { UploadBadge } from "@/components/ui/UploadBadge";
 import { useAfterFirstPaint } from "@/lib/after-paint";
 import { changesOf } from "@/lib/attempt-diff";
@@ -246,7 +247,7 @@ export const AttemptEntry = forwardRef<HTMLLIElement, AttemptEntryProps>(functio
                     title={fullTime(attempt.printedAt)}
                     className="hidden min-w-0 truncate xl:inline"
                   >
-                    {relativeTime(attempt.printedAt)}
+                    <TimeText time={attempt.printedAt} />
                   </time>
                   {attempt.fromPrinter ? (
                     // The printer's, not whoever paired the bridge; a tap says who started it (decision 0076).
@@ -276,7 +277,7 @@ export const AttemptEntry = forwardRef<HTMLLIElement, AttemptEntryProps>(functio
               </div>
               <p className="text-small text-ink-faint -mt-0.5 xl:hidden">
                 <time dateTime={new Date(attempt.printedAt).toISOString()} title={fullTime(attempt.printedAt)}>
-                  {relativeTime(attempt.printedAt)}
+                  <TimeText time={attempt.printedAt} />
                 </time>
               </p>
               {partsLabel && (

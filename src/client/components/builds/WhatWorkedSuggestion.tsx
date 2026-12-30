@@ -8,6 +8,7 @@ import { BuildsIcon, CheckIcon, UndoIcon, WorkedIcon } from "@/components/ui/ico
 import { MetaList } from "@/components/ui/MetaList";
 import { Overline } from "@/components/ui/Overline";
 import { Photo } from "@/components/ui/Photo";
+import { TimeText } from "@/components/ui/TimeText";
 import { duration, ease } from "@/lib/motion";
 import { photoSrc } from "@/lib/previews";
 import { whatWorkedQuery } from "@/lib/search";
@@ -93,7 +94,9 @@ export function WhatWorkedSuggestion({ itemId, settings, onUse, used, onUsed }: 
             </Overline>
             <MetaList className="text-small">
               <span className="text-ink font-semibold">{where}</span>
-              <span className="text-ink-faint font-medium whitespace-nowrap">{inlineTime(show.attempt.printedAt)}</span>
+              <span className="text-ink-faint font-medium whitespace-nowrap">
+                <TimeText time={show.attempt.printedAt} as={inlineTime} />
+              </span>
             </MetaList>
             <SettingsLine
               filaments={show.attempt.settings.filaments ?? []}

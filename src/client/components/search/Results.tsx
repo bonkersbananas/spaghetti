@@ -30,6 +30,7 @@ import {
 import { MetaList } from "@/components/ui/MetaList";
 import { NameFacts } from "@/components/ui/NameFacts";
 import { PhotoRow } from "@/components/ui/PhotoRow";
+import { TimeText } from "@/components/ui/TimeText";
 import { cn } from "@/lib/cn";
 import { flight, heroClick } from "@/lib/hero";
 import { cachedItem } from "@/lib/items";
@@ -37,6 +38,7 @@ import { coverOf, fileThumbSrc, photoSrc } from "@/lib/previews";
 import { peopleQuery, sessionQuery } from "@/lib/queries";
 import { useTagOptions } from "@/lib/tag-options";
 import { useIsDesktop } from "@/lib/use-media-query";
+import { useTimeText } from "@/lib/use-now";
 
 /** Where a result leads. */
 export function attemptLink(hit: AttemptHit): LinkProps {
@@ -52,8 +54,8 @@ export function itemLink(hit: ItemHit): LinkProps {
 }
 
 /** "After Partly on 12 Oct · Warping": the failure a fix came after, and the problem it had. */
-export function afterWords(after: FixHit["after"], tags: string[]): string {
-  const when = inlineTime(after.printedAt);
+export function afterWords(after: FixHit["after"], tags: string[], now = Date.now()): string {
+  const when = inlineTime(after.printedAt, now);
   // "yesterday", "3 days ago" read on their own; a date needs its "on".
   const on = /ago$|^yesterday$|^just now$/.test(when) ? when : `on ${when}`;
   return [`After ${outcomeLabel(after.outcome) ?? "a try"} ${on}`, tags.join(", ")].filter(Boolean).join(" · ");
@@ -245,6 +247,9 @@ export const AttemptResult = forwardRef<HTMLAnchorElement, AttemptResultProps>(f
     .sort((x, y) => Number(matches(y)) - Number(matches(x)))
     // Beside a button the line is shorter: three, so it stays one line next to it.
     .slice(0, action ? 3 : 4);
+  const ago = useTimeText((now) =>
+    alike ? `last ${inlineTime(attempt.printedAt, now)}` : relativeTime(attempt.printedAt, now),
+  );
   const printNames = hit.printName ? [hit.printName] : [];
   const shownName = printNameMatch(
     [...printNames, ...(hit.fileNames ?? [])],
@@ -293,7 +298,7 @@ export const AttemptResult = forwardRef<HTMLAnchorElement, AttemptResultProps>(f
           <OutcomeChip outcome={attempt.outcome} offTheBed={isOffTheBed(attempt)} />
           <span className="text-small text-ink-faint ml-auto shrink-0 whitespace-nowrap">
             <span className="md:hidden">attempt {hit.number} · </span>
-            {relativeTime(attempt.printedAt)}
+            <TimeText time={attempt.printedAt} />
           </span>
         </span>
       )}
@@ -305,8 +310,7 @@ export const AttemptResult = forwardRef<HTMLAnchorElement, AttemptResultProps>(f
         fromMd={action ? undefined : runWords(alike ?? [hit.number])}
         factClassName={cn("text-small text-ink-faint font-medium", !!action && "max-md:basis-full")}
       >
-        {action &&
-          `${runWords(alike ?? [hit.number])} · ${alike ? `last ${inlineTime(attempt.printedAt)}` : relativeTime(attempt.printedAt)}`}
+        {action && `${runWords(alike ?? [hit.number])} · ${ago}`}
         {hit.partsLabel}
       </NameFacts>
       {attempt.note && (
@@ -472,12 +476,13 @@ export const ItemResult = forwardRef<HTMLAnchorElement, ItemResultProps>(functio
     item.stage !== "idea" && hit.attempts
       ? `${hit.attempts}\u00a0${hit.attempts === 1 ? "attempt" : "attempts"}`
       : null;
-  const meta =
+  const meta = useTimeText((now) =>
     item.stage === "idea"
       ? item.archivedAt
-        ? `Archived ${inlineTime(item.archivedAt)}`
-        : `Captured ${inlineTime(item.createdAt)}`
-      : `Started ${inlineTime(item.startedAt ?? item.createdAt)}`;
+        ? `Archived ${inlineTime(item.archivedAt, now)}`
+        : `Captured ${inlineTime(item.createdAt, now)}`
+      : `Started ${inlineTime(item.startedAt ?? item.createdAt, now)}`,
+  );
   const shownName = printNameMatch(
     [...(hit.printNames ?? []), ...(hit.fileNames ?? [])],
     [
@@ -554,7 +559,7 @@ export const ItemResult = forwardRef<HTMLAnchorElement, ItemResultProps>(functio
                     people?.find((person) => person.id === hit.comment?.authorId),
                     "Someone",
                   )}{" "}
-              · {relativeTime(hit.comment.createdAt)}
+              · <TimeText time={hit.comment.createdAt} />
             </span>
           </span>
           <Highlight segments={snippet} className="text-body text-ink-soft line-clamp-2" />
