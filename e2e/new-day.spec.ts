@@ -33,8 +33,8 @@ async function seed(page: Page, title: string, when: string, printed = true) {
 }
 
 /** The phone is put away, and taken out again at `local`. */
-async function backAt(page: Page, local: string) {
-  await page.clock.setFixedTime(at(local));
+async function backAt(page: Page, local: string | number) {
+  await page.clock.setFixedTime(typeof local === "string" ? at(local) : local);
   await page.evaluate(() => {
     for (const state of ["hidden", "visible"]) {
       Object.defineProperty(document, "visibilityState", { value: state, configurable: true });
@@ -124,4 +124,22 @@ test("Today on a laptop, the morning after", async ({ page, isMobile }) => {
   await expect(main.getByText("Thursday, January 1")).toBeVisible();
   await expect(main.getByText(/Yesterday, 6:00/).first()).toBeVisible();
   await expect(h(page, 2, "December so far")).toHaveCount(0);
+});
+
+// Outside the groups: the archived ideas, whose time the server sets, so this one runs from the real clock.
+test("the archived ideas, days later", async ({ page, isMobile }) => {
+  test.skip(!!isMobile, "A phone opens these in a sheet, drawn by the same page");
+  await seed(page, "Cable clip", "2025-12-31T18:00", false);
+  const headers = { Origin: new URL(page.url()).origin };
+  const { items } = await (await page.request.get("/api/items")).json();
+  await page.request.patch(`/api/items/${items[0].id}`, { headers, data: { archived: true } });
+  const now = Date.now();
+  await page.clock.setFixedTime(now);
+  await page.goto("/ideas");
+  await page.getByRole("button", { name: /^Archived 1/ }).click();
+  const row = page.getByRole("main").getByRole("link", { name: /Cable clip/ });
+  await expect(row).toContainText("Archived just now");
+
+  await backAt(page, now + 3 * 86_400_000);
+  await expect(row).toContainText(/Archived [34] days ago/);
 });
