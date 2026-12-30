@@ -1,7 +1,6 @@
 import type { FixHit } from "@shared/api";
 import { tagLabel } from "@shared/attempts";
 import { excerpt, highlight, type SearchTerm } from "@shared/search";
-import { relativeTime } from "@shared/time";
 import { forwardRef } from "react";
 import { OutcomeChip } from "@/components/builds/Outcome";
 import { ActionCard } from "@/components/ui/ActionCard";

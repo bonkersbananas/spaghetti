@@ -1,5 +1,4 @@
 import { isOutcome, outcomeLabel, tagLabel } from "@shared/attempts";
-import { relativeTime } from "@shared/time";
 import { Link } from "@tanstack/react-router";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { OutcomeStrip } from "@/components/builds/OutcomeStrip";

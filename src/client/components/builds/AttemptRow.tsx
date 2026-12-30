@@ -1,6 +1,6 @@
 import type { Person } from "@shared/api";
 import { tagLabel } from "@shared/attempts";
-import { fullTime, relativeTime } from "@shared/time";
+import { fullTime } from "@shared/time";
 import { m } from "motion/react";
 import { forwardRef, type KeyboardEvent } from "react";
 import { Avatar } from "@/components/ui/Avatar";
