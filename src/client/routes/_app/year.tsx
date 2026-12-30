@@ -289,8 +289,10 @@ function Tries({ builds }: { builds: LongBuild[] }) {
                 <CutName className="text-body text-ink font-semibold">
                   {build.title?.trim() || "Untitled build"}
                 </CutName>
-                <span className="flex items-center gap-2.5">
+                <span className="flex flex-wrap items-center gap-x-2.5">
                   <OutcomeStrip
+                    // Few enough dots that "18 attempts" shares their line on a phone.
+                    most={10}
                     attempts={build.outcomes.map((outcome, index) => ({
                       id: String(index),
                       number: index + 1,
@@ -298,7 +300,7 @@ function Tries({ builds }: { builds: LongBuild[] }) {
                       offBed: build.offBed?.[index] ?? false,
                     }))}
                   />
-                  <span className="text-small text-ink-faint tabular">{build.attempts} attempts</span>
+                  <span className="text-small text-ink-faint tabular whitespace-nowrap">{build.attempts} attempts</span>
                 </span>
               </span>
             </Link>

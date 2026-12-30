@@ -1,3 +1,4 @@
+import { keepUnits } from "@shared/typography";
 import { m } from "motion/react";
 import { type ReactNode, useState } from "react";
 import { cn } from "@/lib/cn";
@@ -140,15 +141,9 @@ export function ChecklistRow({
       <div className="flex min-w-0 items-start gap-1 md:gap-2">
         {tick}
         {/* Every row keeps this slot, empty or not, unless `slot` is turned off (a list with no picture or colour in it), so
-            the names start in one place down the list: a phone's holds only a colour, from `sm` the 48 px picture too. */}
+            the names start in one place down the list: a phone's holds only a colour, from `sm` the 40 px picture too. */}
         {slot && (
-          <div
-            data-slot
-            className={cn(
-              "flex w-7 shrink-0 items-center justify-center pr-1 sm:w-13",
-              picture ? "-my-0.5 h-12" : "h-11",
-            )}
-          >
+          <div data-slot className={cn("flex w-7 shrink-0 items-center justify-center pr-1 sm:w-13", "h-11")}>
             {swatch ?? (picture && <div className="hidden sm:block">{picture}</div>)}
           </div>
         )}
@@ -191,7 +186,7 @@ export function ChecklistName({ children, onOpen, done }: ChecklistNameProps) {
       )}
     >
       {/* The clamp clips its own box only: the button's 44 px touch target is drawn outside it. */}
-      <span className="line-clamp-2 text-balance break-words">{children}</span>
+      <span className="line-clamp-2 text-balance break-words">{keepUnits(children)}</span>
     </button>
   );
 }

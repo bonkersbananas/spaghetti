@@ -109,10 +109,10 @@ function PrintsSentence({ week, parts }: { week: Week; parts: ReturnType<typeof 
     return <>1 print, and {onePrintWent(week)}.</>;
   }
   const how = [
-    prints.worked && `${prints.worked} worked`,
-    prints.partly && `${prints.partly} partly`,
-    prints.spaghetti && `${prints.spaghetti} spaghetti`,
-    prints.printing && `${prints.printing} still to answer`,
+    prints.worked && `${prints.worked}\u00A0worked`,
+    prints.partly && `${prints.partly}\u00A0partly`,
+    prints.spaghetti && `${prints.spaghetti}\u00A0spaghetti`,
+    prints.printing && `${prints.printing}\u00A0still to answer`,
   ].filter(Boolean);
   return (
     <>

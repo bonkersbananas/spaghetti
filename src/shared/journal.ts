@@ -148,15 +148,16 @@ function midSentence(title: string): string {
  */
 export function summaryLine(summary: JournalSummary): string {
   const parts: string[] = [];
-  if (summary.prints) parts.push(`${summary.prints} ${summary.prints === 1 ? "print" : "prints"}`);
-  if (summary.spaghetti) parts.push(`${summary.spaghetti} spaghetti`);
+  // A no-break space after each figure: the line wraps between its parts, never between "4" and "builds".
+  if (summary.prints) parts.push(`${summary.prints}\u00A0${summary.prints === 1 ? "print" : "prints"}`);
+  if (summary.spaghetti) parts.push(`${summary.spaghetti}\u00A0spaghetti`);
   const titled = summary.finished.map((build) => build.title?.trim()).filter((title): title is string => !!title);
   if (summary.finished.length === 1) {
-    parts.push(`${titled[0] ? midSentence(titled[0]) : "1 build"} finished`);
+    parts.push(`${titled[0] ? midSentence(titled[0]) : "1\u00A0build"} finished`);
   } else if (summary.finished.length === 2 && titled.length === 2 && titled.join("").length <= 36) {
     parts.push(`${midSentence(titled[0] ?? "")} and ${midSentence(titled[1] ?? "")} finished`);
   } else if (summary.finished.length > 1) {
-    parts.push(`${summary.finished.length} builds finished`);
+    parts.push(`${summary.finished.length}\u00A0builds finished`);
   }
   return parts.join(", ");
 }

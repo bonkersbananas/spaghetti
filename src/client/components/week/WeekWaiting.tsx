@@ -15,6 +15,10 @@ const name = (title: string | null) => title?.trim() || "Untitled";
 /** "Clean the build plate" reads on in a sentence as "clean the build plate"; "AMS dryer check" keeps its capitals. */
 const lower = (text: string) => (/^[A-Z][a-z]/.test(text) ? text.charAt(0).toLowerCase() + text.slice(1) : text);
 
+/** The sentence's chores: up to three by name, past that two and how many more (the Printer page has them all). */
+const chores = (names: string[]) =>
+  names.length > 3 ? `${names.slice(0, 2).join(", ")} and ${names.length - 2}\u00A0more` : names.join(", ");
+
 /**
  * What is waiting right now, on this week's page only, one line for each kind: the queue ("Up next", the app's own
  * name for it), builds to try again, low spools, upkeep. Several names are chips under the sentence, one is a link in
@@ -108,7 +112,7 @@ export function WeekWaiting({ waiting, covers }: { waiting: Waiting; covers: Rec
             <Link to="/printer" className={nameLink}>
               The printer
             </Link>{" "}
-            is due some care: {waiting.upkeep.map((task) => lower(task.name)).join(", ")}.
+            is due some care: {chores(waiting.upkeep.map((task) => lower(task.name)))}.
           </Line>
         )}
       </ul>

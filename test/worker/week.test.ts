@@ -314,6 +314,22 @@ describe("GET /api/weeks/:monday", () => {
     expect((await week("2026-03-02")).waiting).toBeNull();
   });
 
+  it("sends all that is waiting, so the sentences that count it are right", async () => {
+    for (let place = 1; place <= 4; place++) {
+      await item({ title: `Queued ${place}`, stage: "idea", startedAt: null, upNext: place });
+      await attempt(await item({ title: `Curled ${place}` }), Date.now() - place * 60_000, { outcome: "failed" });
+      await env.DB.prepare(
+        "INSERT INTO spools (id, material, color_name, remaining, created_by, created_at, updated_at) VALUES (?, 'PLA', ?, 'low', ?, ?, ?)",
+      )
+        .bind(uuid(), `Color ${place}`, alex, Date.now(), Date.now())
+        .run();
+    }
+    const { waiting } = await week(mondayOf(Date.now()));
+    expect(waiting?.upNext).toHaveLength(4);
+    expect(waiting?.failedLast).toHaveLength(4);
+    expect(waiting?.low).toHaveLength(4);
+  });
+
   it('names an untitled idea or build as the rest of the app does, never just "Untitled"', async () => {
     const monday = mondayOf(Date.now());
     const worded = await item({

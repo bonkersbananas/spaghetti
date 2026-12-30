@@ -31,7 +31,6 @@ import { loadUpkeep } from "../routes/upkeep.ts";
 const CAPTURED_FIRST_MS = 60_000;
 /** A claim older than this is taken to be gone (the Worker was recycled after the response). */
 export const WEEK_CLAIM_STALE_MS = 4 * 60 * 1000;
-const WAITING_SHOWN = 3;
 const OUTCOME_ORDER: Record<Outcome, number> = { success: 0, partial: 1, failed: 2 };
 
 /** What the rest of the app calls an idea or build: its title, else its words, else "Untitled idea". */
@@ -335,7 +334,10 @@ export async function loadWeek(
   return week;
 }
 
-/** What is waiting right now: the queue, builds whose last print failed, spools running low, upkeep due. */
+/**
+ * What is waiting right now: the queue, builds whose last print failed, spools running low, upkeep due. All of each:
+ * the page counts them in its sentences, and its chips fold a long row themselves.
+ */
 async function loadWaiting(env: Env, db: Db, now: number, refs: Map<string, string | null>): Promise<WeekWaiting> {
   const [upNext, failedLast, spoolRows, upkeep] = await Promise.all([
     db
@@ -348,17 +350,14 @@ async function loadWaiting(env: Env, db: Db, now: number, refs: Map<string, stri
       })
       .from(items)
       .where(and(isNull(items.deletedAt), eq(items.stage, "idea"), isNotNull(items.upNext)))
-      .orderBy(asc(items.upNext))
-      .limit(WAITING_SHOWN),
+      .orderBy(asc(items.upNext)),
     env.DB.prepare(
       `SELECT i.id AS id, i.title AS title, i.note AS note, i.stage AS stage, i.cover_photo_id AS coverPhotoId FROM items AS i
         WHERE i.deleted_at IS NULL AND i.stage = 'building'
           AND (SELECT a.outcome FROM attempts AS a WHERE a.item_id = i.id AND a.deleted_at IS NULL
                 ORDER BY a.printed_at DESC LIMIT 1) = 'failed'
-        ORDER BY i.updated_at DESC LIMIT ?`,
-    )
-      .bind(WAITING_SHOWN)
-      .all<{ id: string; title: string | null; note: string; stage: string; coverPhotoId: string | null }>(),
+        ORDER BY i.updated_at DESC`,
+    ).all<{ id: string; title: string | null; note: string; stage: string; coverPhotoId: string | null }>(),
     db.select().from(spools).where(isNull(spools.deletedAt)),
     loadUpkeep(db, now),
   ]);
@@ -369,7 +368,6 @@ async function loadWaiting(env: Env, db: Db, now: number, refs: Map<string, stri
     .map((row) => toApiSpool(row, null, ledger.get(row.id)))
     .filter((spool) => isRunningLow(spool))
     .sort((a, b) => (a.gramsLeft ?? 1e9) - (b.gramsLeft ?? 1e9))
-    .slice(0, WAITING_SHOWN)
     .map((spool) => ({
       id: spool.id,
       name: spoolName(spool).title,
@@ -380,10 +378,7 @@ async function loadWaiting(env: Env, db: Db, now: number, refs: Map<string, stri
     upNext: upNext.map((row) => ({ id: row.id, title: named(row, row.id, waitingLinked) })),
     failedLast: failedLast.results.map((row) => ({ id: row.id, title: named(row, row.id, waitingLinked) })),
     low,
-    upkeep: upkeep.tasks
-      .filter((task) => task.due)
-      .slice(0, WAITING_SHOWN)
-      .map((task) => ({ id: task.id, name: task.name })),
+    upkeep: upkeep.tasks.filter((task) => task.due).map((task) => ({ id: task.id, name: task.name })),
   };
 }
 
