@@ -1,14 +1,14 @@
 import { Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/Button";
+import { CoverPicture } from "@/components/ui/CoverPicture";
 import { ForLine } from "@/components/ui/ForField";
-import { IdeasIcon } from "@/components/ui/icons";
-import { Photo } from "@/components/ui/Photo";
+import { NoteCardThumb } from "@/components/ui/NoteCardThumb";
 import { Section } from "@/components/ui/Section";
 import { cn } from "@/lib/cn";
 import { useForLine } from "@/lib/for-whom";
 import { itemName } from "@/lib/item-name";
 import type { ItemView } from "@/lib/items";
-import { photoSrc } from "@/lib/previews";
+import { coverOf } from "@/lib/previews";
 import { splitQueue } from "@/lib/up-next";
 
 /** How many Today shows; the inbox has the whole queue. */
@@ -20,7 +20,7 @@ export function upNextIdeas(ideas: ItemView[]): ItemView[] {
 }
 
 function Row({ item }: { item: ItemView }) {
-  const photo = item.photos[0];
+  const cover = coverOf(item);
   const name = itemName(item);
   const forLine = useForLine();
   return (
@@ -29,15 +29,14 @@ function Row({ item }: { item: ItemView }) {
       params={{ ideaId: item.id }}
       className="pressable focus-ring hover:bg-ink/4 -mx-1.5 flex items-center gap-3.5 rounded-lg p-1.5"
     >
-      <span className="relative size-12 shrink-0 overflow-hidden rounded-md" aria-hidden>
-        {photo ? (
-          <Photo src={photoSrc(photo.id, "thumb")} alt="" color={photo.color || undefined} className="size-full" />
-        ) : (
-          <span className="bg-well text-ink-faint flex size-full items-center justify-center">
-            <IdeasIcon size={22} />
-          </span>
-        )}
-      </span>
+      {/* The one cover rule, as under Pick up again: the photo, else the plate's picture, else the note card. */}
+      {cover.kind === "note" ? (
+        <span className="size-12 shrink-0" aria-hidden>
+          <NoteCardThumb raised />
+        </span>
+      ) : (
+        <CoverPicture small cover={cover} inset="p-0.5" className="size-12 shrink-0 rounded-md" />
+      )}
       <span className="flex min-w-0 flex-1 flex-col">
         <span
           className={cn(

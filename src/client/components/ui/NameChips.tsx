@@ -63,6 +63,7 @@ export function NameChips({ items, visible = 4, label }: { items: NameChip[]; vi
       {fold && (
         <li className="flex">
           <MoreChip
+            small
             hidden={hidden}
             onClick={() => {
               setExpanded(true);

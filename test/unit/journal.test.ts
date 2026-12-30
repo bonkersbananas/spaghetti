@@ -56,9 +56,9 @@ describe("summaryLine", () => {
 
   it("sums up a month in one quiet line", () => {
     expect(summaryLine({ ...base, prints: 14, spaghetti: 3, finished: [{ id: "1", title: "Tugboat for Mila" }] })).toBe(
-      "14 prints, 3 spaghetti, tugboat for Mila finished",
+      "14\u00A0prints, 3\u00A0spaghetti, tugboat for Mila finished",
     );
-    expect(summaryLine({ ...base, prints: 1, worked: 1 })).toBe("1 print");
+    expect(summaryLine({ ...base, prints: 1, worked: 1 })).toBe("1\u00A0print");
     expect(
       summaryLine({
         ...base,
@@ -68,11 +68,11 @@ describe("summaryLine", () => {
           { id: "2", title: "PETG box" },
         ],
       }),
-    ).toBe("4 prints, hook and PETG box finished");
+    ).toBe("4\u00A0prints, hook and PETG box finished");
     expect(summaryLine({ ...base, prints: 9, finished: [1, 2, 3].map((n) => ({ id: `${n}`, title: null })) })).toBe(
-      "9 prints, 3 builds finished",
+      "9\u00A0prints, 3\u00A0builds finished",
     );
-    expect(summaryLine({ ...base, finished: [{ id: "1", title: null }] })).toBe("1 build finished");
+    expect(summaryLine({ ...base, finished: [{ id: "1", title: null }] })).toBe("1\u00A0build finished");
     expect(summaryLine(base)).toBe("");
   });
 });

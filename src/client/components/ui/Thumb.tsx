@@ -5,14 +5,14 @@ interface ThumbProps {
   /** The picture's address. A thing without a picture has no thumb at all: draw none rather than an empty tile. */
   src: string;
   alt: string;
-  /** "row" is a list row's picture (48 px); "sheet" is the larger one at the top of a thing's sheet. */
+  /** "row" is a list row's picture (40 px: a row is a 44 px line, so it keeps clear of the hairlines); "sheet" is the larger one at the top of a thing's sheet. */
   size?: "row" | "sheet";
   /** Steps back (a thing that's been bought). */
   faded?: boolean;
   className?: string;
 }
 
-const sizes = { row: "size-12 rounded-sm", sheet: "size-24 rounded-lg md:size-28" } as const;
+const sizes = { row: "size-10 rounded-sm", sheet: "size-24 rounded-lg md:size-28" } as const;
 
 /**
  * A product's picture, small: a rounded square that shows the whole picture (product shots sit on white, so

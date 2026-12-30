@@ -995,12 +995,21 @@ function Build({ item }: { item: ItemView }) {
                     !printing && (
                       <Button
                         // One red button at a time: while the page asks "Back to Ideas?", that answer has it.
-                        variant={finishNext || deleting || isTablet ? "secondary" : "primary"}
+                        // A build that is done or on the shelf asks for nothing: logging another try is there, quietly.
+                        variant={
+                          item.stage !== "building"
+                            ? "quiet"
+                            : finishNext || deleting || isTablet
+                              ? "secondary"
+                              : "primary"
+                        }
                         icon={PlusIcon}
                         shortcut={shortcutCaps("buildLog")}
                         onClick={primary}
                       >
-                        {finishNext ? "Log another try" : "Log attempt"}
+                        {finishNext || (item.stage !== "building" && item.attempts.length > 0)
+                          ? "Log another try"
+                          : "Log attempt"}
                       </Button>
                     )
                   }
