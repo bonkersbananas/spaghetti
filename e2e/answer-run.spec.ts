@@ -102,6 +102,32 @@ test("the Printer page's 'N to answer' opens the sheet in place, and Done walks 
   await expect.poll(() => outcomeOf(page, third.id, third.attempt)).toBe("failed");
 });
 
+test("the next print of a run opens at its top, however far down the last one was read @phone", async ({ page }) => {
+  await three(page);
+  // Short enough that a print not yet answered overflows the sheet too: one that fits can't show where it opens.
+  await page.setViewportSize({ width: page.viewportSize()?.width ?? 390, height: 420 });
+  const sheet = await openRun(page);
+  // What scrolls is the sheet's body, around the outcomes: it stays from one print to the next.
+  const scrolled = () =>
+    sheet.getByRole("radio", { name: "Worked" }).evaluate((radio) => {
+      let body = radio.parentElement;
+      while (body && !/auto|scroll/.test(getComputedStyle(body).overflowY)) body = body.parentElement;
+      return body?.scrollTop;
+    });
+  await sheet.getByRole("radio", { name: "Spaghetti" }).click();
+  await sheet.getByRole("radio", { name: "Worked" }).evaluate((radio) => {
+    let body = radio.parentElement;
+    while (body && !/auto|scroll/.test(getComputedStyle(body).overflowY)) body = body.parentElement;
+    body?.scrollTo({ top: body.scrollHeight });
+  });
+  expect(await scrolled()).toBeGreaterThan(0);
+  await page.waitForTimeout(350);
+  await sheet.getByRole("button", { name: "Next" }).click();
+  await expect(sheet.getByText("Run two", { exact: false })).toBeVisible();
+  await expect(sheet.getByText("1 more waiting")).toBeVisible();
+  await expect.poll(scrolled).toBe(0);
+});
+
 test("the keyboard does the whole run: ⌘/Ctrl+Enter finishes one and moves on, Escape closes", async ({
   page,
   isMobile,
