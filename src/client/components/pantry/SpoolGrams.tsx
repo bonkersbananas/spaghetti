@@ -8,7 +8,9 @@ import { Button } from "@/components/ui/Button";
 import { MetaList } from "@/components/ui/MetaList";
 import { RemainingMeter } from "@/components/ui/RemainingMeter";
 import { Section } from "@/components/ui/Section";
+import { TimeText } from "@/components/ui/TimeText";
 import { spoolUsageQuery } from "@/lib/pantry-queries";
+import { useTimeText } from "@/lib/use-now";
 
 /**
  * Grams left as the page's one big figure, with the two things to do about it: weigh the spool, or
@@ -26,8 +28,8 @@ export function GramsHero({
   onSetWeight: () => void;
 }) {
   const { gramsLeft, netGrams } = spool;
+  const since = useTimeText((now) => (spool.weighedAt ? `weighed ${daysAgo(spool.weighedAt, now)}` : "since new"));
   if (gramsLeft === null) return null;
-  const since = spool.weighedAt ? `weighed ${daysAgo(spool.weighedAt)}` : "since new";
   return (
     <section
       aria-labelledby="grams-left"
@@ -116,7 +118,9 @@ export function UsedBy({ spool }: { spool: Spool }) {
               </>
             ) : (
               <>
-                <span className="text-ink-soft">Weighed {daysAgo(row.weighing.at)}</span>
+                <span className="text-ink-soft">
+                  Weighed <TimeText time={row.weighing.at} as={daysAgo} />
+                </span>
                 <span className="text-ink tabular shrink-0 font-semibold">
                   {gramsText(row.weighing.gramsLeft)} left
                 </span>

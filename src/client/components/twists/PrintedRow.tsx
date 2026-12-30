@@ -7,6 +7,7 @@ import { NoteFace } from "@/components/ui/NoteFace";
 import { Photo } from "@/components/ui/Photo";
 import type { ItemView } from "@/lib/items";
 import { photoSrc } from "@/lib/previews";
+import { useTimeText } from "@/lib/use-now";
 
 /** What a picture needs: an id to fetch and a colour to hold its place. */
 interface PhotoShape {
@@ -26,7 +27,9 @@ export function PrintedRow({ build, fallback }: { build: ItemView; fallback?: Ph
     fallback ??
     undefined;
   const last = build.attempts.at(-1);
-  const when = relativeTime(last?.finishedAt ?? last?.printedAt ?? build.startedAt ?? build.createdAt);
+  const when = useTimeText((now) =>
+    relativeTime(last?.finishedAt ?? last?.printedAt ?? build.startedAt ?? build.createdAt, now),
+  );
   return (
     <li>
       <Link

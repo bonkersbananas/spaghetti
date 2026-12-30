@@ -83,15 +83,23 @@ export function useNow(intervalMs = 30_000): number {
   return useSyncExternalStore(subscribeTo, read);
 }
 
-const localDay = (now: number) => new Date(now).toDateString();
 const everyMinute = (listener: () => void) => subscribe(60_000, listener);
 
 /**
+ * A text that depends on the time ("12 min ago"), kept right on a page left open: written anew each minute and the
+ * moment the app is shown again, and drawn again only when the words change. Every caller shares one timer.
+ */
+export function useTimeText(write: (now: number) => string): string {
+  const read = () => write(Date.now());
+  return useSyncExternalStore(everyMinute, read, read);
+}
+
+const localDay = (now: number) => new Date(now).toDateString();
+
+/**
  * The calendar day it is, for what says "Today", "This week" or "so far": a new value, and so a redraw, only when it
- * changes, within a minute of midnight and the moment an app left open is shown again. `dayOf` says whose calendar (and
- * may say weeks); it is this device's days unless given.
+ * changes. `dayOf` says whose calendar (and may say weeks); it is this device's days unless given.
  */
 export function useDay(dayOf: (now: number) => string = localDay): string {
-  const read = () => dayOf(Date.now());
-  return useSyncExternalStore(everyMinute, read, read);
+  return useTimeText(dayOf);
 }

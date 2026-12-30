@@ -70,6 +70,7 @@ import { SaveStatus } from "@/components/ui/SaveStatus";
 import { Section } from "@/components/ui/Section";
 import { ShareLinkButton } from "@/components/ui/ShareLinkButton";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { TimeText } from "@/components/ui/TimeText";
 import { useVia } from "@/lib/agents-query";
 import { useAnswerHere } from "@/lib/answer-here";
 import { deleteAttempt, finishBuild, heroPhoto, reopenBuild, setCover, shelveBuild } from "@/lib/builds";
@@ -1155,7 +1156,7 @@ function Build({ item }: { item: ItemView }) {
                           "Started "
                         )}
                         <time dateTime={new Date(started).toISOString()} title={fullTime(started)}>
-                          {inlineTime(started)}
+                          <TimeText time={started} as={inlineTime} />
                         </time>
                         {!fromIdea && !item.fromPrinter && madeVia && (
                           <>

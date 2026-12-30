@@ -1,7 +1,8 @@
 import type { Person } from "@shared/api";
 import { type Reaction, reactedBy, summarizeReactions } from "@shared/reactions";
-import { fullTime, relativeTime } from "@shared/time";
+import { fullTime } from "@shared/time";
 import { type ComponentPropsWithRef, lazy, type ReactNode, Suspense, useEffect } from "react";
+import { TimeText } from "@/components/ui/TimeText";
 import { cn } from "@/lib/cn";
 import { Avatar } from "./Avatar";
 import { PlusIcon, ReactIcon } from "./icons";
@@ -38,7 +39,7 @@ export function MessageGroup({ person, name, via, mine = false, time, children, 
           {!mine && <span className="text-ink-soft font-semibold">{name} · </span>}
           {via && <span>via {via} · </span>}
           <time dateTime={new Date(time).toISOString()} title={fullTime(time)}>
-            {relativeTime(time)}
+            <TimeText time={time} />
           </time>
         </p>
         {children}

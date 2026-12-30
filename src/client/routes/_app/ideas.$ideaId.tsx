@@ -44,6 +44,7 @@ import { PullToGo } from "@/components/ui/PullToGo";
 import { SaveStatus } from "@/components/ui/SaveStatus";
 import { ShareLinkButton } from "@/components/ui/ShareLinkButton";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { TimeText } from "@/components/ui/TimeText";
 import { toast } from "@/components/ui/Toast";
 import { WhyLine } from "@/components/ui/WhyLine";
 import { useVia } from "@/lib/agents-query";
@@ -587,7 +588,7 @@ const Idea = memo(function Idea({ item }: { item: ItemView }) {
               <p>
                 {person ? `${who(person)} captured this` : "Captured"}{" "}
                 <time dateTime={new Date(item.createdAt).toISOString()} title={fullTime(item.createdAt)}>
-                  {inlineTime(item.createdAt)}
+                  <TimeText time={item.createdAt} as={inlineTime} />
                 </time>
                 {via && (
                   <>

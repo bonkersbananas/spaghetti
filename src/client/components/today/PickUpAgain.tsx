@@ -1,5 +1,4 @@
 import { isOutcome, outcomeLabel, tagLabel } from "@shared/attempts";
-import { relativeTime } from "@shared/time";
 import { Link } from "@tanstack/react-router";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { OutcomeStrip } from "@/components/builds/OutcomeStrip";
@@ -8,6 +7,7 @@ import { CoverPicture } from "@/components/ui/CoverPicture";
 import { BuildsIcon } from "@/components/ui/icons";
 import { MetaList } from "@/components/ui/MetaList";
 import { Section } from "@/components/ui/Section";
+import { TimeText } from "@/components/ui/TimeText";
 import { lastActivity } from "@/lib/builds";
 import { cn } from "@/lib/cn";
 import { itemName } from "@/lib/item-name";
@@ -61,7 +61,11 @@ function Row({ item }: { item: ItemView }) {
             <span>No attempts yet</span>
           )}
           {last && tag && <span>{tagLabel("failure", tag, failureOptions)}</span>}
-          {last && <span className="whitespace-nowrap">{relativeTime(last.finishedAt ?? last.printedAt)}</span>}
+          {last && (
+            <span className="whitespace-nowrap">
+              <TimeText time={last.finishedAt ?? last.printedAt} />
+            </span>
+          )}
         </MetaList>
       </span>
       {item.attempts.length > 0 && (
