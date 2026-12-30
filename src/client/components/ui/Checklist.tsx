@@ -1,4 +1,4 @@
-import { keepUnits } from "@shared/typography";
+import { keepSizes } from "@shared/typography";
 import { m } from "motion/react";
 import { type ReactNode, useState } from "react";
 import { cn } from "@/lib/cn";
@@ -186,7 +186,7 @@ export function ChecklistName({ children, onOpen, done }: ChecklistNameProps) {
       )}
     >
       {/* The clamp clips its own box only: the button's 44 px touch target is drawn outside it. */}
-      <span className="line-clamp-2 text-balance break-words">{keepUnits(children)}</span>
+      <span className="line-clamp-2 text-balance break-words">{keepSizes(children)}</span>
     </button>
   );
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { keepUnits } from "../../src/shared/typography.ts";
+import { keepSizes, keepUnits } from "../../src/shared/typography.ts";
 
 describe("keepUnits", () => {
   it("keeps a number on the line of its unit", () => {
@@ -13,5 +13,5 @@ describe("keepUnits", () => {
 });
 
 it("a size stays in one piece, so a cut never leaves half of it", () => {
-  expect(keepUnits("Plate sticker, 256 × 256 mm")).toBe("Plate sticker, 256\u00A0×\u00A0256\u00A0mm");
+  expect(keepSizes("Plate sticker, 256 × 256 mm")).toBe("Plate sticker, 256\u00A0×\u00A0256\u00A0mm");
 });

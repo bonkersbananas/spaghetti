@@ -1003,7 +1003,9 @@ function Build({ item }: { item: ItemView }) {
                         shortcut={shortcutCaps("buildLog")}
                         onClick={primary}
                       >
-                        {finishNext || item.stage !== "building" ? "Log another try" : "Log attempt"}
+                        {finishNext || (item.stage !== "building" && item.attempts.length > 0)
+                          ? "Log another try"
+                          : "Log attempt"}
                       </Button>
                     )
                   }
