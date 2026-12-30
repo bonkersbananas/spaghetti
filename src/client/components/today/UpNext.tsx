@@ -1,9 +1,8 @@
-import { modelOf } from "@shared/model-mark";
 import { Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/Button";
 import { CoverPicture } from "@/components/ui/CoverPicture";
 import { ForLine } from "@/components/ui/ForField";
-import { linkLetter, NoteCardThumb } from "@/components/ui/NoteCardThumb";
+import { NoteCardThumb } from "@/components/ui/NoteCardThumb";
 import { Section } from "@/components/ui/Section";
 import { cn } from "@/lib/cn";
 import { useForLine } from "@/lib/for-whom";
@@ -33,7 +32,7 @@ function Row({ item }: { item: ItemView }) {
       {/* The one cover rule, as under Pick up again: the photo, else the plate's picture, else the note card. */}
       {cover.kind === "note" ? (
         <span className="size-12 shrink-0" aria-hidden>
-          <NoteCardThumb raised letter={linkLetter(item.note, modelOf(item))} />
+          <NoteCardThumb raised />
         </span>
       ) : (
         <CoverPicture small cover={cover} inset="p-0.5" className="size-12 shrink-0 rounded-md" />
