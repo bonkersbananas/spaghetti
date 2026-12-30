@@ -250,9 +250,9 @@
   --sg-render-shadow: drop-shadow(0 0 0.75px rgb(255 236 214 / 0.42)) drop-shadow(0 1px 2px rgb(0 0 0 / 0.4));
   --sg-render-tile: #4a4139;
   --sg-render-shadow-tile: drop-shadow(0 0 0.6px rgb(255 236 214 / 0.55)) drop-shadow(0 1px 1px rgb(0 0 0 / 0.45));
-  --sg-plate: #4f4536;
-  --sg-plate-edge: #382f25;
-  --sg-plate-grid: #8a7860;
+  --sg-plate: #3b3129;
+  --sg-plate-edge: #2a231d;
+  --sg-plate-grid: #6e5c48;
   --sg-stage: #2b2520;
   --sg-ink: #ece4d9;
   --sg-ink-soft: #c6bab0;

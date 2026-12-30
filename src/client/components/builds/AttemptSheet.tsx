@@ -36,11 +36,20 @@ interface AttemptSheetProps {
 // The printer's "which build is this?" (decision 0076): its code comes only with such a print.
 const PrintPlace = lazy(() => import("./print-place-lazy").then((entry) => entry.loadPrintPlace()));
 
+/**
+ * The sheet's body scrolls, and stays from one attempt to the next: each arrives at its top, not where the last was
+ * read to. Run as the new step is put in, after the old one has faded out; focus stays where it is.
+ */
+const toTop = (step: HTMLDivElement | null) => {
+  if (step?.parentElement) step.parentElement.scrollTop = 0;
+};
+
 /** One attempt's fields, crossfading in and out; while it leaves it is inert, so a key pressed then never reaches it. */
 function Step({ children, reduce }: { children: React.ReactNode; reduce: boolean }) {
   const present = useIsPresent();
   return (
     <m.div
+      ref={toTop}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
