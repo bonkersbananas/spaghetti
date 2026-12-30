@@ -105,7 +105,8 @@ function RecipeBody({ recipe, onClose }: { recipe: Recipe; onClose: () => void }
           The settings stay as that print had them. To change them, save a newer attempt as a recipe.
         </p>
       </section>
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      {/* Delete wraps under the link on a phone: apart from it, as a row that removes is. */}
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-6 pointer-fine:gap-y-3">
         {recipe.source ? (
           <Link
             to="/builds/$buildId"

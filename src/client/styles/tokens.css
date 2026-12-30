@@ -566,6 +566,16 @@
 @utility pb-page {
   padding-bottom: calc(var(--sg-tabbar-height) + 1.5rem);
 }
+/* The row that deletes, scraps or clears in a menu or a sheet's list: last, with clear space above it (docs/design.md,
+   "What removes stands apart"). A finger gets half a row, a mouse half of that. Alone in its menu it needs none. */
+@utility menu-apart {
+  &:not(:first-child) {
+    margin-top: calc(var(--spacing) * 6);
+    @media (pointer: fine) {
+      margin-top: calc(var(--spacing) * 3);
+    }
+  }
+}
 @utility tabular {
   font-variant-numeric: tabular-nums;
 }

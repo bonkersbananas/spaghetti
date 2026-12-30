@@ -54,6 +54,24 @@ test("archives from the card menu with an undo, and the foot says how many are p
   await expect(page.getByRole("button", { name: /^Archived \d/ })).toHaveCount(0);
 });
 
+test("Delete stands apart from Archive in the card menu @phone", async ({ page, isMobile }) => {
+  await makeIdea(page, "Hose clip");
+  await page.goto("/ideas");
+  await page.getByRole("button", { name: "Options for Hose clip" }).click();
+  const archive = page.getByRole("button", { name: "Archive", exact: true });
+  const remove = page.getByRole("button", { name: "Delete idea" });
+  // Both boxes are read in one go: the sheet may still be sliding up.
+  const gap = () =>
+    remove.evaluate(
+      (el, above) => el.getBoundingClientRect().top - (above as Element).getBoundingClientRect().bottom,
+      above,
+    );
+  await expect(remove).toBeVisible();
+  const above = await archive.elementHandle();
+  // Half a row for a finger, half that for a mouse. Polled: a popover scales in, and reads a little small until it has.
+  await expect.poll(gap).toBeGreaterThanOrEqual(isMobile ? 24 : 12);
+});
+
 test("an archived idea is found by search, says so, and is brought back from its page", async ({ page }) => {
   const id = await makeIdea(page, "Tangerine peeler");
   await page.request.patch(`/api/items/${id}`, { headers: { Origin: origin(page) }, data: { archived: true } });
