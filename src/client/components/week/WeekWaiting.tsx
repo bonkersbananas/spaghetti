@@ -17,7 +17,8 @@ const lower = (text: string) => (/^[A-Z][a-z]/.test(text) ? text.charAt(0).toLow
 
 /** The sentence's chores: up to three by name, past that two and how many more (the Printer page has them all). */
 const chores = (names: string[]) =>
-  names.length > 3 ? `${names.slice(0, 2).join(", ")} and ${names.length - 2}\u00A0more` : names.join(", ");
+  // The comma before "and": a chore may hold an "and" of its own ("clean the nozzle and wiper").
+  names.length > 3 ? `${names.slice(0, 2).join(", ")}, and ${names.length - 2}\u00A0more` : names.join(", ");
 
 /**
  * What is waiting right now, on this week's page only, one line for each kind: the queue ("Up next", the app's own

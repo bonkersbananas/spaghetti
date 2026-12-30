@@ -997,7 +997,11 @@ function Build({ item }: { item: ItemView }) {
                         // One red button at a time: while the page asks "Back to Ideas?", that answer has it.
                         // A build that is done or on the shelf asks for nothing: logging another try is there, quietly.
                         variant={
-                          finishNext || deleting || isTablet || item.stage !== "building" ? "secondary" : "primary"
+                          item.stage !== "building"
+                            ? "quiet"
+                            : finishNext || deleting || isTablet
+                              ? "secondary"
+                              : "primary"
                         }
                         icon={PlusIcon}
                         shortcut={shortcutCaps("buildLog")}

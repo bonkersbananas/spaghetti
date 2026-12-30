@@ -208,8 +208,11 @@ export function MoreChip({
   hidden,
   onClick,
   onPointerDown,
+  small,
 }: {
   hidden: number;
+  /** As tall as the small pills of names (`NameChips`), so its row keeps their rhythm; the hit area stays 44 px. */
+  small?: boolean;
   onClick: () => void;
   /** A field's line that it belongs to keeps the focus (`TagField`'s offers). */
   onPointerDown?: (event: PointerEvent<HTMLButtonElement>) => void;
@@ -219,7 +222,10 @@ export function MoreChip({
       type="button"
       onClick={onClick}
       onPointerDown={onPointerDown}
-      className="pressable focus-ring touch-target text-small text-ink-soft hover:text-ink rounded-pill relative inline-flex h-9 shrink-0 items-center gap-1 px-2 font-semibold md:h-8"
+      className={cn(
+        "pressable focus-ring touch-target text-small text-ink-soft hover:text-ink rounded-pill relative inline-flex shrink-0 items-center gap-1 px-2 font-semibold",
+        small ? "h-7 md:h-6" : "h-9 md:h-8",
+      )}
     >
       {hidden} more
       {/* A small caret drawn here: an icon component would add to every screen's first load. */}
