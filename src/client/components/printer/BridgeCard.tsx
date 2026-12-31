@@ -1,4 +1,4 @@
-import { bridgeLine, macNaps } from "@shared/bridge";
+import { bridgeLine, macNaps, platformName } from "@shared/bridge";
 import { inlineTime } from "@shared/time";
 import { useQuery } from "@tanstack/react-query";
 import { lazy, Suspense, useState } from "react";
@@ -28,7 +28,9 @@ export function BridgeCard({ className }: { className?: string }) {
   const bridge = printer.data.bridge;
   const { state, text } = bridgeLine(bridge, now, (time) => inlineTime(time, now));
   const details = bridge
-    ? [bridge.version && `Version ${bridge.version}`, bridge.platform].filter(Boolean).join(" · ")
+    ? [bridge.version && `Version ${bridge.version}`, bridge.platform && platformName(bridge.platform)]
+        .filter(Boolean)
+        .join(" · ")
     : "";
   const show = () => {
     setAsked(true);

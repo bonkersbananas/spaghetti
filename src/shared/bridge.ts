@@ -92,6 +92,11 @@ const NAPS_ARE_NEWS_MS = 7 * 24 * 60 * 60_000;
 export const macNaps = (status: BridgeStatus | null | undefined, now: number) =>
   !!status?.nappedAt && !!status.platform?.startsWith("darwin") && now - status.nappedAt < NAPS_ARE_NEWS_MS;
 
+const SYSTEMS: Record<string, string> = { darwin: "Mac", linux: "Linux", win32: "Windows" };
+
+/** The bridge's system in people's words ("darwin-arm64" is a Mac); one we don't know, as it came. */
+export const platformName = (platform: string) => SYSTEMS[platform.split("-")[0] ?? ""] ?? platform;
+
 export type BridgeLineState = "none" | "connected" | "no-printer" | "quiet" | "problem";
 
 /**
