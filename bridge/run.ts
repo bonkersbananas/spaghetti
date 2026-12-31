@@ -6,6 +6,7 @@ import { Bridge } from "./bridge.ts";
 import { ffmpegCamera, firstFrame, jpegStreamCamera } from "./camera.ts";
 import { type Config, loadConfig } from "./config.ts";
 import { discoverPrinters } from "./discover.ts";
+import { caffeinate } from "./keep-awake.ts";
 import { readSettings } from "./mac/settings.ts";
 import { CertPin } from "./pin.ts";
 import { ftpFiles } from "./printer-files.ts";
@@ -67,6 +68,7 @@ export function run(argv: readonly string[] = process.argv.slice(2)): void {
     version: VERSION,
     platform: PLATFORM,
     problems: () => health.list(),
+    awake: caffeinate({ log }),
     log,
   });
   log(`Spaghetti printer bridge ${VERSION} (${PLATFORM}): listening to ${printer.host}, telling ${config.appUrl}.`);
