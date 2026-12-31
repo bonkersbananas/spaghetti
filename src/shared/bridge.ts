@@ -65,6 +65,10 @@ export interface BridgeStatusData {
   lastPrint?: LastWord;
   /** The server's: when the bridge was last first heard after a silence. */
   wokeAt?: number;
+  /** The server's: the silences while the print being followed ran (worker/naps.ts). */
+  naps?: { attemptId: string; since: number; gaps: number; over?: boolean };
+  /** When the bridge's computer was last found to nap while it printed; gone once a print is followed without. */
+  nappedAt?: number;
 }
 
 export interface BridgeStatus extends BridgeStatusData {
@@ -80,6 +84,18 @@ export const PROGRESS_FRESH_MS = 3 * 60_000;
 export const BRIDGE_CONNECTED_MS = 3 * 60_000;
 
 export const isFresh = (at: number, now: number, within = PROGRESS_FRESH_MS) => now - at <= within;
+
+/** A nap longer ago than this is nothing to bring up: nobody has printed since. */
+const NAPS_ARE_NEWS_MS = 7 * 24 * 60 * 60_000;
+
+/** Whether to say that the bridge's Mac naps while it prints. */
+export const macNaps = (status: BridgeStatus | null | undefined, now: number) =>
+  !!status?.nappedAt && !!status.platform?.startsWith("darwin") && now - status.nappedAt < NAPS_ARE_NEWS_MS;
+
+const SYSTEMS: Record<string, string> = { darwin: "Mac", linux: "Linux", win32: "Windows" };
+
+/** The bridge's system in people's words ("darwin-arm64" is a Mac); one we don't know, as it came. */
+export const platformName = (platform: string) => SYSTEMS[platform.split("-")[0] ?? ""] ?? platform;
 
 export type BridgeLineState = "none" | "connected" | "no-printer" | "quiet" | "problem";
 

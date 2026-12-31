@@ -1,4 +1,4 @@
-import { bridgeLine } from "@shared/bridge";
+import { bridgeLine, macNaps, platformName } from "@shared/bridge";
 import { inlineTime } from "@shared/time";
 import { useQuery } from "@tanstack/react-query";
 import { lazy, Suspense, useState } from "react";
@@ -8,6 +8,7 @@ import { cn } from "@/lib/cn";
 import { printerQuery } from "@/lib/pantry-queries";
 import { useReadOnly } from "@/lib/read-only";
 import { useNow } from "@/lib/use-now";
+import { NapNote } from "./NapNote";
 
 // Only after a tap: the guide is its own chunk, not part of the first load.
 const ConnectBridge = lazy(() => import("./ConnectBridge").then((m) => ({ default: m.ConnectBridge })));
@@ -27,7 +28,9 @@ export function BridgeCard({ className }: { className?: string }) {
   const bridge = printer.data.bridge;
   const { state, text } = bridgeLine(bridge, now, (time) => inlineTime(time, now));
   const details = bridge
-    ? [bridge.version && `Version ${bridge.version}`, bridge.platform].filter(Boolean).join(" · ")
+    ? [bridge.version && `Version ${bridge.version}`, bridge.platform && platformName(bridge.platform)]
+        .filter(Boolean)
+        .join(" · ")
     : "";
   const show = () => {
     setAsked(true);
@@ -57,6 +60,7 @@ export function BridgeCard({ className }: { className?: string }) {
           </p>
         </div>
       </div>
+      {macNaps(bridge, now) && <NapNote className="pl-5" />}
       {!readOnly && (
         // Disconnect is a quiet word at the far end of the line, away from the main button, so one slip can't hit it.
         <div className="flex items-center justify-between gap-3 pl-5">

@@ -38,7 +38,7 @@ test("connect the bridge: a code, the command, waiting, connected, disconnect", 
   await dialog.getByRole("button", { name: "Done" }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByText("Printer bridge connected.")).toBeVisible();
-  await expect(page.getByText("Version 1.0.0 · darwin-arm64")).toBeVisible();
+  await expect(page.getByText("Version 1.0.0 · Mac")).toBeVisible();
 
   // Setting it up again makes a new code, and the bridge that is already running doesn't count as the new one.
   await page.getByRole("button", { name: "Set it up again" }).click();

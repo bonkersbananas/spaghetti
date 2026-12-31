@@ -217,3 +217,23 @@ describe("a print swept off the bed by the next one", () => {
     expect(bridge).not.toHaveProperty("wokeAt");
   });
 });
+
+describe("what the Printer page is told", () => {
+  it("that the Mac naps, after two silences in one print", async () => {
+    const print = await startPrint("vase", 200);
+    await report(print, 200);
+    at(16);
+    await report(print, 184);
+    at(32);
+    const { bridge } = await report(print, 168);
+    expect(bridge?.nappedAt).toBe(T + 32 * MIN);
+    expect(bridge).not.toHaveProperty("naps");
+  });
+
+  it("no newer a progress than the word a waking bridge repeats", async () => {
+    const print = await napping();
+    at(20);
+    const { bridge } = await report(print, 15);
+    expect(bridge?.progress?.at).toBe(T + 4 * MIN);
+  });
+});

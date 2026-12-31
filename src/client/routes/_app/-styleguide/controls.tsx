@@ -15,6 +15,7 @@ export function ControlSection() {
   const [color, setColor] = useState<string | undefined>(SAMPLE_COLOR);
   const [open, setOpen] = useState(false);
   const [plainOpen, setPlainOpen] = useState(false);
+  const [quietOpen, setQuietOpen] = useState(false);
   return (
     <Section
       id="controls"
@@ -96,6 +97,13 @@ export function ControlSection() {
               <p className="text-body text-ink-soft">
                 Its rows sit in the sheet's own column, with no panel of their own.
               </p>
+            </Disclosure>
+          </div>
+          <Label>Disclosure, quiet: a few steps under a line of small text (the Printer page's napping Mac)</Label>
+          <div>
+            <p className="text-small text-ink-soft">The Mac with the bridge naps during prints.</p>
+            <Disclosure appearance="quiet" open={quietOpen} onOpenChange={setQuietOpen} title="How to keep it awake">
+              <p className="text-small text-ink-soft">The steps sit under it, with no box of their own.</p>
             </Disclosure>
           </div>
           <Label>Action bar (phones)</Label>

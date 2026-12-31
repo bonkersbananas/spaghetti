@@ -54,7 +54,7 @@ A Mac that sleeps hears nothing. While a print runs it still wakes for a moment 
 - A Mac mini, iMac or Studio: System Settings → Energy → turn on *Prevent automatic sleeping when the display is off*.
 - A MacBook: keep it on its charger with the lid open, and turn on *Prevent automatic sleeping on power adapter when the display is off* (System Settings → Battery → Options, or Displays → Advanced, depending on the macOS version).
 
-The display may still turn off.
+The display may still turn off. When two silences or more fall within one print, the Printer page says the Mac naps and shows these steps; the line goes once a print is followed without one, or after a week.
 
 **What the bridge does itself** (the next release after 0.2.1): while a print runs it holds macOS's `caffeinate -i -s`, until the end, the camera frame and anything queued have gone out (at most 30 minutes after the end, and not for a printer silent for 30 minutes). `-w` ties it to the bridge, so it lets go if the bridge stops or crashes. `pmset -g assertions` shows it.
 
