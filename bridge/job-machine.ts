@@ -3,7 +3,7 @@
  * ended. Pure: feed it states and the clock, it says what happened. It remembers one job (and is given the stored
  * one after a restart, so a print the bridge already knows about is never started twice).
  */
-import { endAfterSilence, type LastWord } from "../src/shared/print-end.ts";
+import { endAfterSilence, type LastWord, lastWord } from "../src/shared/print-end.ts";
 import { activeTraysOf } from "./ams.ts";
 import type { PrinterState, PrintState } from "./printer-state.ts";
 
@@ -187,12 +187,14 @@ export class JobMachine {
       if (seesSpaghetti(print)) tracked.spaghetti = true;
       if (ACTIVE.has(gcodeState)) {
         const left = print.mc_remaining_time;
-        tracked.word = {
+        const word = {
           attemptId: tracked.key,
           heardAt: now,
           remainingMinutes: typeof left === "number" && left >= 0 ? left : null,
           paused: gcodeState === "PAUSE",
         };
+        // Only the printer's own reports come here, so there is no waking repeat to look out for.
+        tracked.word = lastWord(tracked.word, word, undefined);
       }
       const finished = ENDED[gcodeState];
       // A cancelled print goes back to idle on some firmware, without passing through FINISH.

@@ -50,6 +50,10 @@ describe("a print whose end is heard after a nap", () => {
     expect(follow(printing, later, [33, report("FINISH", 100, 0)]).end).toBe(19);
   });
 
+  it("isn't taken to be done at once from a preparing printer's 0 minutes", () => {
+    expect(follow([0, report("PREPARE", 100, 0)], [33, report("FINISH", 100, 0)]).end).toBe(33);
+  });
+
   it("is as heard when it was heard promptly, or it failed, was cancelled or had paused", () => {
     expect(follow(printing, later, [8, report("FINISH", 100, 0)]).end).toBe(8);
     expect(follow(printing, later, [33, report("FAILED", 40, 9)]).end).toBe(33);
