@@ -32,6 +32,19 @@ describe("the printer's last word", () => {
   });
 });
 
+describe("no minutes left", () => {
+  it("says nothing by itself, as while the printer prepares", () => {
+    expect(lastWord(undefined, word(0, 0), undefined).remainingMinutes).toBeNull();
+    expect(lastWord({ ...word(0, 9), attemptId: "b" }, word(1, 0), undefined).remainingMinutes).toBeNull();
+    expect(lastWord(word(0, null), word(1, 0), undefined).remainingMinutes).toBeNull();
+  });
+
+  it("counts down what the print said before", () => {
+    expect(lastWord(word(0, 1), word(1, 0), undefined)).toEqual(word(1, 0));
+    expect(lastWord(word(0, 20), word(1, 0), undefined)).toEqual(word(1, 19));
+  });
+});
+
 describe("when a print ended", () => {
   it("leaves an end heard promptly as it was said", () => {
     expect(endAfterSilence(word(0, 30), "a", T + 2 * MIN)).toBeNull();

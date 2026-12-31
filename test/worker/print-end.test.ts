@@ -98,6 +98,12 @@ describe("the end of a print the bridge hears of late", () => {
     expect(took(await end(print, 20.5))).toEqual({ ended: 20.5, minutes: 21 });
   });
 
+  it("doesn't take a preparing printer's 0 minutes for a finished print", async () => {
+    const print = await startPrint("clip", null);
+    await report(print, 0);
+    expect(took(await end(print, 29))).toEqual({ ended: 29, minutes: 29 });
+  });
+
   it("goes back to when the printer expected to be done", async () => {
     const print = await napping();
     expect(took(await end(print, 29))).toEqual({ ended: 19, minutes: 19 });
@@ -143,6 +149,17 @@ describe("the end of a print the bridge hears of late", () => {
     const paused = await startPrint("lid", 50);
     await report(paused, 40, "paused");
     expect(took(await end(paused, 90))).toEqual({ ended: 90, minutes: 60 });
+  });
+
+  it("replaces the minutes the sheet guessed as it was answered", async () => {
+    const print = await napping();
+    at(40);
+    await request(`/api/attempts/${print.attemptId}`, {
+      method: "PATCH",
+      json: { outcome: "success", settingsMerge: { set: { actualMinutes: 40 } } },
+      cookie,
+    });
+    expect(took(await end(print, 41))).toEqual({ ended: 19, minutes: 19 });
   });
 
   it("never writes over a person's own minutes", async () => {
