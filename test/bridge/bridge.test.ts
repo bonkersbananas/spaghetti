@@ -482,6 +482,32 @@ describe("keeping the computer awake", () => {
   });
 });
 
+describe("the printer's last word", () => {
+  it("is on disk as it changes, so a restart tells the end by it", async () => {
+    let time = Date.now();
+    const bridge = new Bridge({
+      api: app.api,
+      store: new Store(join(dir, "state.json")),
+      queue: new Queue(join(dir, "queue")),
+      files,
+      camera: null,
+      printerId: printer.serial,
+      now: () => time,
+    });
+    bridges.push(bridge);
+    const onDisk = () => new Store(join(dir, "state.json")).data.current?.word;
+    const say = (state: string, remaining: number) =>
+      bridge.onReport(JSON.stringify(fullReport({ state, job: "1", name: "clip", remaining })));
+    say("RUNNING", 600);
+    time += 2 * 60_000;
+    say("RUNNING", 598);
+    expect(onDisk()).toMatchObject({ remainingMinutes: 598, paused: false });
+    time += 1_000;
+    say("PAUSE", 598);
+    expect(onDisk()).toMatchObject({ paused: true });
+  });
+});
+
 describe("a camera that isn't reached at once", () => {
   it("is asked again, and the frame still goes to the print", async () => {
     let asked = 0;

@@ -6,6 +6,7 @@
  */
 import type { UpdateBridgeRequest } from "../src/shared/api.ts";
 import type { BridgePrinterState, BridgeProblem } from "../src/shared/bridge.ts";
+import type { LastWord } from "../src/shared/print-end.ts";
 import { remainingFrom, traysOf } from "./ams.ts";
 import { type Api, HttpError } from "./api.ts";
 import type { Camera } from "./camera.ts";
@@ -80,6 +81,8 @@ export class Bridge {
   private endSeenAt = Number.NEGATIVE_INFINITY;
   /** Prints that ended and whose end or camera frame isn't queued yet. */
   private wrapping = 0;
+  /** The printer's last word as it is on disk. */
+  private savedWord: LastWord | undefined;
   /** Ends each wait for the camera, when the bridge stops. */
   private waits = new Set<() => void>();
   private chain: Promise<void> = Promise.resolve();
@@ -143,7 +146,14 @@ export class Bridge {
     this.state = next;
     const events = this.machine.feed(this.state, this.deps.now());
     this.deps.store.data.current = this.machine.current;
-    if (events.length) this.deps.store.save();
+    // The last word tells an end by after a restart too: on disk within a minute, a pause or its end at once.
+    const word = this.machine.current?.word;
+    const saved = this.savedWord;
+    const stale = !!word && (!saved || word.paused !== saved.paused || word.heardAt - saved.heardAt >= 60_000);
+    if (events.length || stale) {
+      this.deps.store.save();
+      this.savedWord = word;
+    }
     // From the moment an end is heard, not once it is queued: the computer isn't let go in between.
     for (const event of events) {
       if (event.type !== "ended") continue;
