@@ -342,6 +342,15 @@ export const itemAttemptRoutes = new Hono<AppEnv>().post("/:id/attempts", async 
 });
 
 /**
+ * Minutes the app filled in itself: answering a print it still showed as printing, the sheet saves the time since it
+ * started. Those end just when the answer was given, and the printer's say replaces them.
+ */
+function isSheetsGuess({ finishedAt, printedAt, settings }: Attempt): boolean {
+  if (!finishedAt || settings.actualMinutes === undefined) return false;
+  return Math.abs(finishedAt.getTime() - printedAt.getTime() - settings.actualMinutes * 60_000) <= 2 * 60_000;
+}
+
+/**
  * What the printer bridge says about a print's end, made honest (decision 0111). A second word on an end that is
  * already there changes neither it nor the length, and minutes that are there are never written over. A print the
  * printer finished, told of after a silence, ended when the printer last expected it to; one it says failed or was
@@ -357,7 +366,7 @@ async function honestEnd(
   const { actualMinutes, ...set } = body.settingsMerge?.set ?? {};
   const merge = { ...body.settingsMerge, set };
   if (current.endedAt) return { ...body, endedAt: undefined, settingsMerge: merge };
-  const theirs = current.settings.actualMinutes !== undefined;
+  const theirs = current.settings.actualMinutes !== undefined && !isSheetsGuess(current);
   const status = await c.var.db.select({ status: bridge.status }).from(bridge).get();
   const ended = body.suggestedFailureTag === null ? endAfterSilence(status?.status.lastPrint, current.id, said) : null;
   const minutes =

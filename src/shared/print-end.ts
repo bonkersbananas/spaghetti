@@ -27,14 +27,23 @@ export interface LastWord {
 /**
  * The last word once `report` has arrived. A bridge that just woke says again what it last knew, before it has heard
  * the printer: minutes left that didn't count down over the silence are that, and don't replace the word from before.
+ *
+ * No minutes left isn't believed by itself: while it prepares, the printer can still be saying the last print's 0.
+ * It counts down what this print said before, and says nothing when it never said.
  */
 export function lastWord(before: LastWord | undefined, report: LastWord, wokeAt: number | undefined): LastWord {
+  const same = before?.attemptId === report.attemptId ? before : undefined;
+  const passed = same ? report.heardAt - same.heardAt : 0;
+  let word = report;
+  if (report.remainingMinutes === 0) {
+    const left = same?.remainingMinutes ?? null;
+    word = { ...report, remainingMinutes: left === null ? null : Math.max(0, left - passed / MINUTE) };
+  }
   const waking = wokeAt !== undefined && report.heardAt - wokeAt < WAKING_MS;
-  if (!waking || before?.attemptId !== report.attemptId || before.paused || report.paused) return report;
-  if (before.remainingMinutes === null || report.remainingMinutes === null) return report;
-  const passed = report.heardAt - before.heardAt;
-  const counted = (before.remainingMinutes - report.remainingMinutes) * MINUTE;
-  return passed - counted > NAP_GAP_MS ? before : report;
+  if (!waking || !same || same.paused || word.paused) return word;
+  if (same.remainingMinutes === null || word.remainingMinutes === null) return word;
+  const counted = (same.remainingMinutes - word.remainingMinutes) * MINUTE;
+  return passed - counted > NAP_GAP_MS ? same : word;
 }
 
 /**

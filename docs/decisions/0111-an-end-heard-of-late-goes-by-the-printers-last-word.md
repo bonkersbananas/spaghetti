@@ -11,6 +11,7 @@ Status: Accepted (Dec 31, 2026)
 - **Failed, cancelled and paused stay as said.** They can have stopped at any time, so an estimate is only an upper bound.
 - **A waking bridge repeats itself.** It can send what it knew before the nap before it hears the printer. Just after a silence, minutes left that haven't counted down don't replace the word from before.
 - **A print swept off the bed** by the next one ends when the printer expected (the last word, else what was left as the print was first seen) and gets that length. If the next print began before then, or it was paused at the last word, it ends when the next one began, with no length.
-- **A person's minutes are never written over**, and a second word on an end changes neither the end nor the length.
+- **No minutes left isn't believed by itself.** While it prepares, the printer can still be saying the last print's 0.
+- **A person's minutes are never written over.** Minutes that end just when the print was answered are the sheet's own guess (the time since it started), and are replaced. And a second word on an end changes neither the end nor the length.
 
 **What it can't see:** a print paused during the nap and finished before the Mac woke gets an end that is too early, and one stopped during a nap with another started after it was due gets its full length.
