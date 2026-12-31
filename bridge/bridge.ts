@@ -6,11 +6,13 @@
  */
 import type { UpdateBridgeRequest } from "../src/shared/api.ts";
 import type { BridgePrinterState, BridgeProblem } from "../src/shared/bridge.ts";
+import type { LastWord } from "../src/shared/print-end.ts";
 import { remainingFrom, traysOf } from "./ams.ts";
 import { type Api, HttpError } from "./api.ts";
 import type { Camera } from "./camera.ts";
 import { type EndResult, type Job, type JobEvent, JobMachine, progressOf } from "./job-machine.ts";
 import { amsJob, endJob, type JobContext, type JobPayload, photoJob, startJob, traysJob } from "./jobs.ts";
+import type { Awake } from "./keep-awake.ts";
 import type { PrinterFiles } from "./printer-files.ts";
 import { emptyState, foldReport, type PrinterState, parseReport } from "./printer-state.ts";
 import type { Queue, QueuedJob } from "./queue.ts";
@@ -32,6 +34,10 @@ export interface BridgeDeps {
   problems?: () => BridgeProblem[];
   log?: (message: string) => void;
   now?: () => number;
+  /** Holds the computer awake while a print is running and being sent; null: it isn't asked. */
+  awake?: Awake | null;
+  /** Waits before the camera is asked again when it gave no frame. */
+  frameRetriesMs?: number[];
   /** How often progress and "still here" go to the app. */
   statusEveryMs?: number;
   /** Wait before the AMS is synced, so a flurry of changes is one sync. */
@@ -56,6 +62,13 @@ export function suggestTag(result: EndResult, spaghetti: boolean): string | null
   return result === "finished" ? null : "other";
 }
 
+/** A printer silent this long is off or gone, and no reason to keep the computer awake. */
+const PRINTER_GONE_MS = 30 * 60_000;
+/** A printer heard from this lately is known to be doing what it last said. */
+const HEARD_NOW_MS = 60_000;
+/** How long after a print ended the computer is held for what is still to be sent. */
+const SEND_WITHIN_MS = 30 * 60_000;
+
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export class Bridge {
@@ -64,8 +77,16 @@ export class Bridge {
   connected = false;
   /** Whether the printer refused `pushall`, so the bridge only listens. */
   listening = false;
-  private deps: Required<Omit<BridgeDeps, "camera" | "log" | "version" | "platform" | "problems">> &
-    Pick<BridgeDeps, "camera" | "log" | "version" | "platform" | "problems">;
+  private deps: Required<Omit<BridgeDeps, "camera" | "log" | "version" | "platform" | "problems" | "awake">> &
+    Pick<BridgeDeps, "camera" | "log" | "version" | "platform" | "problems" | "awake">;
+  private heardPrinterAt = Number.NEGATIVE_INFINITY;
+  private endSeenAt = Number.NEGATIVE_INFINITY;
+  /** Prints that ended and whose end or camera frame isn't queued yet. */
+  private wrapping = 0;
+  /** The printer's last word as it is on disk. */
+  private savedWord: LastWord | undefined;
+  /** Ends each wait for the camera, when the bridge stops. */
+  private waits = new Set<() => void>();
   private chain: Promise<void> = Promise.resolve();
   private draining = false;
   private stopped = false;
@@ -79,6 +100,7 @@ export class Bridge {
       statusEveryMs: 60_000,
       amsDelayMs: 3_000,
       backoffMs: 2_000,
+      frameRetriesMs: [15_000, 60_000, 5 * 60_000],
       maxBackoffMs: 5 * 60_000,
       ...deps,
     };
@@ -95,7 +117,10 @@ export class Bridge {
 
   /** Starts the once-a-minute status and works through whatever the last run left in the queue. */
   start() {
-    this.timer = setInterval(() => void this.sendStatus(), this.deps.statusEveryMs);
+    this.timer = setInterval(() => {
+      this.holdAwake();
+      void this.sendStatus();
+    }, this.deps.statusEveryMs);
     void this.sendStatus();
     this.kick();
   }
@@ -104,6 +129,8 @@ export class Bridge {
     this.stopped = true;
     clearInterval(this.timer);
     clearTimeout(this.amsTimer);
+    for (const end of this.waits) end();
+    this.deps.awake?.set(false);
     await this.chain;
   }
 
@@ -115,14 +142,40 @@ export class Bridge {
   /** The link calls this with every message from the printer. */
   onReport(payload: Uint8Array | string) {
     const report = parseReport(payload);
+    if (report) this.heardPrinterAt = this.deps.now();
     const next = foldReport(this.state, report, { listening: this.listening });
-    if (next === this.state) return;
+    if (next === this.state) return this.holdAwake();
     this.state = next;
     const events = this.machine.feed(this.state, this.deps.now());
     this.deps.store.data.current = this.machine.current;
-    if (events.length) this.deps.store.save();
+    // The last word tells an end by after a restart too: on disk within a minute, a pause or its end at once.
+    const word = this.machine.current?.word;
+    const saved = this.savedWord;
+    const stale = !!word && (!saved || word.paused !== saved.paused || word.heardAt - saved.heardAt >= 60_000);
+    if (events.length || stale) {
+      this.deps.store.save();
+      this.savedWord = word;
+    }
+    // From the moment an end is heard, not once it is queued: the computer isn't let go in between.
+    for (const event of events) {
+      if (event.type !== "ended") continue;
+      this.endSeenAt = this.deps.now();
+      this.wrapping++;
+    }
     for (const event of events) this.later(() => this.handle(event));
+    this.holdAwake();
     this.scheduleAms();
+  }
+
+  /** Awake while a print runs, and then until its end, camera frame and whatever else is queued have gone out. */
+  private holdAwake() {
+    const { awake, queue } = this.deps;
+    if (!awake || this.stopped) return;
+    const now = this.deps.now();
+    const job = this.machine.current;
+    const printing = !!job && !job.ended && now - this.heardPrinterAt < PRINTER_GONE_MS;
+    const sending = now - this.endSeenAt < SEND_WITHIN_MS && (this.wrapping > 0 || queue.size > 0);
+    awake.set(printing || sending);
   }
 
   /**
@@ -197,24 +250,69 @@ export class Bridge {
     this.deps.queue.add(payload as unknown as QueuedJob);
     this.kick();
     void this.sendStatus();
-    if (!this.deps.camera) return;
-    const frame = await this.deps.camera.grab().catch((error) => {
-      this.log(`The camera failed: ${error instanceof Error ? error.message : String(error)}`);
-      return null;
-    });
-    if (frame) {
-      const recovered = this.cameraMisses >= 2;
-      this.cameraMisses = 0;
-      if (recovered) void this.sendStatus();
-      this.log(`Took a camera frame (${Math.round(frame.length / 1024)} kB) for "${job.name}".`);
-      const photo: JobPayload = { type: "photo", job, takenAt: this.deps.now() };
-      this.deps.queue.add(photo as unknown as QueuedJob, frame);
-      this.kick();
-    } else {
-      this.cameraMisses += 1;
-      this.log(`No camera photo for "${job.name}" (${this.cameraMisses} in a row; the lines above say why).`);
-      if (this.cameraMisses >= 2) void this.sendStatus();
+    if (!this.deps.camera) return this.wrapped();
+    // Not waited for: a next print's start never queues behind the camera.
+    void this.takeFrame(job, this.deps.camera)
+      .catch((error) => this.log(`Something went wrong: ${message(error)}`))
+      .finally(() => this.wrapped());
+  }
+
+  private wrapped() {
+    this.wrapping--;
+    this.holdAwake();
+  }
+
+  /**
+   * The bed as the print left it. A camera that gives nothing is asked again a few times: a computer that just woke
+   * may not reach it at once. Not once a newer print began, when the bed holds that one.
+   */
+  private async takeFrame(job: Job, camera: Camera) {
+    const stillOnTheBed = () => {
+      const current = this.machine.current;
+      return !this.stopped && current?.key === job.key && current.startedAt === job.startedAt && current.ended;
+    };
+    for (let tries = 0; ; tries++) {
+      const frame = await camera.grab().catch((error) => {
+        this.log(`The camera failed: ${message(error)}`);
+        return null;
+      });
+      if (this.stopped) return;
+      // The first frame is taken as the end is heard of. A later one only while the bed is still this print's, which
+      // takes having heard the printer just now: after a sleep a newer print can be on it, not yet heard of.
+      const heard = this.state.complete && this.deps.now() - this.heardPrinterAt < HEARD_NOW_MS;
+      if (frame && (tries === 0 || (stillOnTheBed() && heard))) {
+        const recovered = this.cameraMisses >= 2;
+        this.cameraMisses = 0;
+        if (recovered) void this.sendStatus();
+        this.log(`Took a camera frame (${Math.round(frame.length / 1024)} kB) for "${job.name}".`);
+        const photo: JobPayload = { type: "photo", job, takenAt: this.deps.now() };
+        this.deps.queue.add(photo as unknown as QueuedJob, frame);
+        this.kick();
+        return;
+      }
+      const wait = this.deps.frameRetriesMs[tries];
+      if (wait === undefined || !stillOnTheBed()) break;
+      await this.wait(wait);
+      if (this.stopped) return;
+      // A newer print: this one's photo was missed, and counts.
+      if (!stillOnTheBed()) break;
     }
+    this.cameraMisses += 1;
+    this.log(`No camera photo for "${job.name}" (${this.cameraMisses} in a row; the lines above say why).`);
+    if (this.cameraMisses >= 2) void this.sendStatus();
+  }
+
+  /** A wait that stopping the bridge cuts short. */
+  private wait(ms: number) {
+    return new Promise<void>((resolve) => {
+      const end = () => {
+        clearTimeout(timer);
+        this.waits.delete(end);
+        resolve();
+      };
+      const timer = setTimeout(end, ms);
+      this.waits.add(end);
+    });
   }
 
   /** How many prints in a row ended without a camera frame; two make a problem the Printer page shows. */
@@ -306,6 +404,7 @@ export class Bridge {
         await this.run(entry.job, this.deps.queue.bytes(entry));
         this.deps.queue.done(entry);
         wait = this.deps.backoffMs;
+        this.holdAwake();
       } catch (error) {
         if (error instanceof HttpError && !error.retryable) {
           this.log(`The app refused ${entry.job.type} for good (${error.message}); set aside in failed/.`);

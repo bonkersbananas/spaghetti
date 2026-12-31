@@ -3,6 +3,7 @@
  * ended. Pure: feed it states and the clock, it says what happened. It remembers one job (and is given the stored
  * one after a restart, so a print the bridge already knows about is never started twice).
  */
+import { endAfterSilence, type LastWord, lastWord } from "../src/shared/print-end.ts";
 import { activeTraysOf } from "./ams.ts";
 import type { PrinterState, PrintState } from "./printer-state.ts";
 
@@ -29,6 +30,10 @@ export interface Job {
 export interface TrackedJob extends Job {
   /** The id the printer reports now, when it firmed up after the start; `key` stays what the app knows the print by. */
   seenKey?: string;
+  /** When the bridge first saw it, when that was part-way and `startedAt` was worked out. */
+  seenAt?: number;
+  /** The printer's last word while it ran, to tell an end heard of late by (decision 0111). */
+  word?: LastWord;
   /** The printer reported the end and the bridge has said so. */
   ended: boolean;
   /** The printer's HMS or AI detection reported spaghetti while it printed. */
@@ -104,6 +109,21 @@ export const plateOf = (gcodeFile: string | null | undefined): number => {
   return match?.[1] ? Number(match[1]) : 1;
 };
 
+/** Less than this gone by when a print is first seen is a print seen from its start. */
+const PART_WAY_MINUTES = 5;
+
+/**
+ * How many minutes a print has already run when the bridge first sees it part-way (a Mac that slept), from the
+ * percent done and the minutes left. 0 when they don't say: while it prepares they can still be the last print's.
+ */
+export function minutesAlreadyRun(print: PrintState): number {
+  const { gcode_state: state, mc_percent: percent = 0, mc_remaining_time: left = 0 } = print;
+  if ((state !== "RUNNING" && state !== "PAUSE") || (print.layer_num ?? 0) < 1) return 0;
+  if (percent <= 0 || percent >= 100 || left <= 0) return 0;
+  const run = (left * percent) / (100 - percent);
+  return run >= PART_WAY_MINUTES ? run : 0;
+}
+
 export class JobMachine {
   current: TrackedJob | null;
 
@@ -127,20 +147,23 @@ export class JobMachine {
         !current.ended &&
         seen !== key &&
         current.name === print.subtask_name &&
-        now - current.startedAt < 120_000
+        now - (current.seenAt ?? current.startedAt) < 120_000
       ) {
         // The id firmed up between PREPARE and RUNNING: the same print, still known by the key it started with.
         current.seenKey = key;
       } else if (!current || current.ended || seen !== key) {
         if (current && !current.ended) events.push({ type: "lost", job: toJob(current) });
+        const run = minutesAlreadyRun(print);
+        const left = typeof print.mc_remaining_time === "number" ? print.mc_remaining_time : 0;
         this.current = {
           key,
           name: print.subtask_name ?? "",
           gcodeFile: print.gcode_file ?? null,
           plate: plateOf(print.gcode_file),
-          startedAt: now,
-          estimateMinutes:
-            typeof print.mc_remaining_time === "number" && print.mc_remaining_time > 0 ? print.mc_remaining_time : null,
+          startedAt: now - Math.round(run * 60_000),
+          ...(run ? { seenAt: now } : {}),
+          // The whole print as the printer has it: what is left, and what had already run.
+          estimateMinutes: left > 0 ? Math.round(run + left) : null,
           trays: [],
           ended: false,
           spaghetti: false,
@@ -162,6 +185,17 @@ export class JobMachine {
         }
       }
       if (seesSpaghetti(print)) tracked.spaghetti = true;
+      if (ACTIVE.has(gcodeState)) {
+        const left = print.mc_remaining_time;
+        const word = {
+          attemptId: tracked.key,
+          heardAt: now,
+          remainingMinutes: typeof left === "number" && left >= 0 ? left : null,
+          paused: gcodeState === "PAUSE",
+        };
+        // Only the printer's own reports come here, so there is no waking repeat to look out for.
+        tracked.word = lastWord(tracked.word, word, undefined);
+      }
       const finished = ENDED[gcodeState];
       // A cancelled print goes back to idle on some firmware, without passing through FINISH.
       const cancelledToIdle = gcodeState === "IDLE";
@@ -173,7 +207,10 @@ export class JobMachine {
             : cancelledToIdle || print.print_error === CANCELLED_ERROR
               ? "cancelled"
               : "failed";
-        events.push({ type: "ended", job: toJob(tracked), result, endedAt: now, spaghetti: tracked.spaghetti });
+        // Heard of after a silence, a finished print ended when the printer expected to; others can have stopped
+        // at any time.
+        const endedAt = (result === "finished" ? endAfterSilence(tracked.word, tracked.key, now) : null) ?? now;
+        events.push({ type: "ended", job: toJob(tracked), result, endedAt, spaghetti: tracked.spaghetti });
       }
     }
     return events;

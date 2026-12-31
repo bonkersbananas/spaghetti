@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Bridge } from "../../bridge/bridge.ts";
 import type { Camera } from "../../bridge/camera.ts";
+import type { Awake } from "../../bridge/keep-awake.ts";
 import type { PrinterFiles } from "../../bridge/printer-files.ts";
 import { connectToPrinter, type PrinterLink, PUSHALL } from "../../bridge/printer-link.ts";
 import { Queue } from "../../bridge/queue.ts";
@@ -88,7 +89,7 @@ const camera: Camera = { grab: async () => JPEG };
 
 /** A bridge listening to the fake printer, as `pnpm bridge` wires it. */
 const logged: string[] = [];
-function runBridge(options: { camera?: Camera | null } = {}) {
+function runBridge(options: { camera?: Camera | null; awake?: Awake; now?: () => number } = {}) {
   const bridge = new Bridge({
     api: app.api,
     store: new Store(join(dir, "state.json")),
@@ -100,6 +101,9 @@ function runBridge(options: { camera?: Camera | null } = {}) {
     maxBackoffMs: 20,
     amsDelayMs: 10,
     statusEveryMs: 60_000,
+    frameRetriesMs: [5, 5],
+    awake: options.awake,
+    ...(options.now ? { now: options.now } : {}),
     log: (line) => logged.push(line),
   });
   bridges.push(bridge);
@@ -441,5 +445,120 @@ describe("a cancelled print", () => {
     await printer.replay(cancelledPrint);
     await until(() => [...app.items.values()][0]?.attempts[0]?.endedAt != null, "the end");
     expect([...app.items.values()][0]?.attempts[0]).toMatchObject({ outcome: null, suggestedFailureTag: "other" });
+  });
+});
+
+describe("keeping the computer awake", () => {
+  function awake() {
+    const said: boolean[] = [];
+    return { said, set: (on: boolean) => void ((said.at(-1) ?? false) !== on && said.push(on)) };
+  }
+
+  it("holds it while a print runs and until its end and frame have gone out, then lets go", async () => {
+    const held = awake();
+    const bridge = runBridge({ awake: held });
+    await until(() => printer.published.length > 0, "the status request");
+    await printer.replay(fullPrint.slice(0, 5));
+    await until(() => held.said.at(-1) === true, "the hold");
+    await settle(bridge);
+    expect(held.said).toEqual([true]);
+    app.down = true;
+    await printer.replay(fullPrint.slice(5));
+    await until(() => logged.some((line) => /Took a camera frame/.test(line)), "the frame");
+    await settle(bridge);
+    // The app can't be reached: the end and the frame still wait.
+    expect(held.said).toEqual([true]);
+    app.down = false;
+    await until(() => app.photos.length === 1 && held.said.at(-1) === false, "letting go");
+  });
+
+  it("lets go when the bridge stops", async () => {
+    const held = awake();
+    const bridge = runBridge({ awake: held });
+    await until(() => printer.published.length > 0, "the status request");
+    await printer.replay(fullPrint.slice(0, 5));
+    await until(() => held.said.at(-1) === true, "the hold");
+    await bridge.stop();
+    expect(held.said.at(-1)).toBe(false);
+  });
+});
+
+describe("the printer's last word", () => {
+  it("is on disk as it changes, so a restart tells the end by it", async () => {
+    let time = Date.now();
+    const bridge = new Bridge({
+      api: app.api,
+      store: new Store(join(dir, "state.json")),
+      queue: new Queue(join(dir, "queue")),
+      files,
+      camera: null,
+      printerId: printer.serial,
+      now: () => time,
+    });
+    bridges.push(bridge);
+    const onDisk = () => new Store(join(dir, "state.json")).data.current?.word;
+    const say = (state: string, remaining: number) =>
+      bridge.onReport(JSON.stringify(fullReport({ state, job: "1", name: "clip", remaining })));
+    say("RUNNING", 600);
+    time += 2 * 60_000;
+    say("RUNNING", 598);
+    expect(onDisk()).toMatchObject({ remainingMinutes: 598, paused: false });
+    time += 1_000;
+    say("PAUSE", 598);
+    expect(onDisk()).toMatchObject({ paused: true });
+  });
+});
+
+describe("a camera that isn't reached at once", () => {
+  it("is asked again, and the frame still goes to the print", async () => {
+    let asked = 0;
+    runBridge({ camera: { grab: async () => (++asked < 3 ? null : JPEG) } });
+    await until(() => printer.published.length > 0, "the status request");
+    await printer.replay(fullPrint);
+    await until(() => app.photos.length === 1, "the photo");
+    expect(asked).toBe(3);
+  });
+
+  it("gives no frame to the print when the printer hasn't been heard since before a sleep", async () => {
+    let time = Date.now();
+    let asked = 0;
+    const grab = async () => {
+      if (++asked === 1) {
+        time += 20 * 60_000;
+        return null;
+      }
+      return JPEG;
+    };
+    const from = logged.length;
+    const bridge = runBridge({ camera: { grab }, now: () => time });
+    await until(() => printer.published.length > 0, "the status request");
+    await printer.replay(fullPrint);
+    await until(() => logged.slice(from).some((line) => /No camera photo/.test(line)), "giving up");
+    await settle(bridge);
+    expect(app.photos).toHaveLength(0);
+  });
+
+  it("isn't asked again once a newer print has begun", async () => {
+    let asked = 0;
+    let release = () => {};
+    const bridge = runBridge({
+      camera: {
+        grab: () => {
+          asked++;
+          return new Promise((resolve) => {
+            release = () => resolve(null);
+          });
+        },
+      },
+    });
+    await until(() => printer.published.length > 0, "the status request");
+    await printer.replay(fullPrint);
+    await until(() => asked === 1, "the camera asked");
+    await printer.replay([fullReport({ state: "PREPARE", job: "9002", name: "Lid", percent: 0 })]);
+    await until(() => bridge.machine.current?.name === "Lid", "the next print");
+    release();
+    await settle(bridge);
+    expect(asked).toBe(1);
+    expect(app.photos).toHaveLength(0);
   });
 });
