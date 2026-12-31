@@ -1,13 +1,15 @@
-import { and, desc, eq, gt, isNotNull, isNull, lt, ne } from "drizzle-orm";
+import { and, desc, eq, gt, isNotNull, isNull, lt, ne, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { PrinterResponse } from "../../shared/api.ts";
+import type { AttemptSettings } from "../../shared/attempts.ts";
 import { BRIDGE_PROBLEM_CODES, type BridgeStatusData } from "../../shared/bridge.ts";
+import { expectedEnd, type LastWord, lastWord, NAP_GAP_MS } from "../../shared/print-end.ts";
 import { DEFAULT_PRINTER, type PrinterSetup, SLOT_PATTERN, X2D } from "../../shared/spools.ts";
 import { recordChange } from "../changes.ts";
 import type { Db } from "../db/index.ts";
-import { agents, amsSlots, attempts, bridge, bridgePairings, items, printer, spools } from "../db/schema.ts";
+import { agents, amsSlots, attempts, bridge, bridgePairings, items, printer, printJobs, spools } from "../db/schema.ts";
 import type { AppEnv } from "../env.ts";
 import { apiError } from "../http.ts";
 import { slicingDefaults } from "../slicing-schema.ts";
@@ -102,7 +104,7 @@ async function loadPrinter(db: Db): Promise<PrinterResponse> {
     slots: Object.fromEntries(slots.map((slot) => [slot.slot, slot.spoolId])),
     bridge: bridgeRow
       ? {
-          ...withoutSwept(bridgeRow.status),
+          ...shownStatus(bridgeRow.status),
           lastSeenAt: bridgeRow.lastSeenAt.getTime(),
           pairedAt: paired?.usedAt?.getTime() ?? null,
         }
@@ -110,7 +112,39 @@ async function loadPrinter(db: Db): Promise<PrinterResponse> {
   };
 }
 
-const withoutSwept = ({ sweptAttemptId: _swept, ...status }: BridgeStatusData) => status;
+const shownStatus = ({ sweptAttemptId: _swept, lastPrint: _last, wokeAt: _woke, ...status }: BridgeStatusData) =>
+  status;
+
+/**
+ * When a print still marked printing came off the bed, now that a later one has begun, and how long it took if that
+ * is known (decision 0111). Only a print the printer was followed on gets minutes: the printer's last word on it, or
+ * what it said was left as it was first seen. Had it not been done by the time the next one began, it was stopped, and
+ * how long it ran isn't known.
+ */
+function sweptEnd(
+  one: {
+    id: string;
+    printedAt: Date;
+    settings: AttemptSettings;
+    filedBy: string | null;
+    leftAtStart: number | null;
+  },
+  word: LastWord | undefined,
+  next: Date,
+): { endedAt: Date; minutes: number | null } {
+  const started = one.printedAt.getTime();
+  const after = (minutes: number | null | undefined) => (minutes && minutes > 0 ? started + minutes * 60_000 : null);
+  const about = word?.attemptId === one.id;
+  const followed = about || one.filedBy !== null;
+  // Paused at its last word: it can have stood for any length of time.
+  const known = about && word.paused ? null : (expectedEnd(word, one.id) ?? after(one.leftAtStart));
+  if (followed && known !== null && known <= next.getTime()) {
+    return { endedAt: new Date(known), minutes: Math.max(1, Math.round((known - started) / 60_000)) };
+  }
+  // Off the bed when the next print began, or when its own estimate ran out if that came first.
+  const own = after(one.settings.estimatedMinutes);
+  return { endedAt: new Date(Math.min(next.getTime(), own ?? next.getTime())), minutes: null };
+}
 
 /** How long before a live print another still-printing one can have been on the same plate. */
 const SAME_PLATE_MS = 12 * 60 * 60_000;
@@ -165,6 +199,9 @@ export const printerRoutes = new Hono<AppEnv>()
     const offTheBed: BatchItem<"sqlite">[] = [];
     let progress = before.progress;
     let sweptAttemptId = before.sweptAttemptId;
+    let lastPrint = before.lastPrint;
+    // The first word after a silence: the computer slept (decision 0111).
+    const wokeAt = row && now.getTime() - row.lastSeenAt.getTime() > NAP_GAP_MS ? now.getTime() : before.wokeAt;
     if (body.progress === null) progress = null;
     else if (body.progress) {
       // Only for a print that is there: an attempt that was deleted meanwhile has nothing to show.
@@ -186,9 +223,13 @@ export const printerRoutes = new Hono<AppEnv>()
             itemId: attempts.itemId,
             settings: attempts.settings,
             printedAt: attempts.printedAt,
+            // Set when the printer filed the print.
+            filedBy: printJobs.attemptId,
+            leftAtStart: printJobs.estimateMinutes,
           })
           .from(attempts)
           .innerJoin(items, eq(items.id, attempts.itemId))
+          .leftJoin(printJobs, eq(printJobs.attemptId, attempts.id))
           .where(
             and(
               isNull(attempts.outcome),
@@ -201,16 +242,20 @@ export const printerRoutes = new Hono<AppEnv>()
             ),
           );
         for (const one of earlier) {
-          // Off the bed when the next print began, or when its own estimate ran out if that came first.
-          const estimate = one.settings.estimatedMinutes;
-          const endedAt =
-            estimate && estimate > 0
-              ? new Date(Math.min(attempt.printedAt.getTime(), one.printedAt.getTime() + estimate * 60_000))
-              : attempt.printedAt;
+          const { endedAt, minutes } = sweptEnd(one, before.lastPrint, attempt.printedAt);
           offTheBed.push(
             db
               .update(attempts)
-              .set({ endedAt, updatedAt: now })
+              .set({
+                endedAt,
+                // Never over a person's own minutes.
+                ...(minutes === null
+                  ? {}
+                  : {
+                      settings: sql`CASE WHEN json_extract(${attempts.settings}, '$.actualMinutes') IS NULL THEN json_set(${attempts.settings}, '$.actualMinutes', ${minutes}) ELSE ${attempts.settings} END`,
+                    }),
+                updatedAt: now,
+              })
               .where(and(eq(attempts.id, one.id), isNull(attempts.outcome), isNull(attempts.endedAt))),
             recordChange(db, {
               entity: "attempt",
@@ -221,6 +266,15 @@ export const printerRoutes = new Hono<AppEnv>()
             }),
           );
         }
+      }
+      if (attempt) {
+        const word = {
+          attemptId: attempt.id,
+          heardAt: now.getTime(),
+          remainingMinutes: body.progress.remainingMinutes ?? null,
+          paused: (body.printerState ?? before.printerState) === "paused",
+        };
+        lastPrint = lastWord(before.lastPrint, word, wokeAt);
       }
       progress = attempt
         ? {
@@ -241,11 +295,12 @@ export const printerRoutes = new Hono<AppEnv>()
       platform: body.platform === undefined ? before.platform : body.platform,
       problems: body.problems ?? before.problems ?? [],
       sweptAttemptId,
+      lastPrint,
+      wokeAt,
     };
     // Progress is stamped at each message; what counts as a change is the printer's own numbers.
-    const same = (a: BridgeStatusData, b: BridgeStatusData) =>
-      JSON.stringify({ ...a, progress: a.progress && { ...a.progress, at: 0 } }) ===
-      JSON.stringify({ ...b, progress: b.progress && { ...b.progress, at: 0 } });
+    const said = ({ lastPrint: _last, wokeAt: _woke, progress: of, ...rest }: BridgeStatusData) =>
+      JSON.stringify({ ...rest, progress: of && { ...of, at: 0 } });
     const via = c.var.via;
     const statements: [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]] = [
       db
@@ -265,7 +320,7 @@ export const printerRoutes = new Hono<AppEnv>()
           .where(and(eq(agents.id, via), eq(agents.printer, false))),
       );
     }
-    if (!row || !same(before, status)) {
+    if (!row || said(before) !== said(status)) {
       statements.push(recordChange(db, { entity: "printer", id: BRIDGE_ID, action: "updated", actor: c.var.actor }));
     }
     await db.batch([...statements, ...offTheBed] as typeof statements);

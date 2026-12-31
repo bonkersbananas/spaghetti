@@ -1,6 +1,6 @@
 import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { z } from "zod";
 import type { AttemptResponse, FinishAttemptResponse } from "../../shared/api.ts";
 import {
@@ -17,10 +17,11 @@ import {
 } from "../../shared/attempts.ts";
 import { clipText, MAX_KEPT_NOTE, noteFits } from "../../shared/item-words.ts";
 import { type AttemptPart, MAX_PART_QUANTITY, MAX_PARTS, zeroCounts } from "../../shared/parts.ts";
+import { endAfterSilence } from "../../shared/print-end.ts";
 import { afterChange, itemOfAttempt, recordChange } from "../changes.ts";
 import { coachAfterAnswer, coachesByAttempt } from "../coach/run.ts";
 import type { Db } from "../db/index.ts";
-import { type Attempt, attemptFiles, attempts, coachRuns, items, printJobs } from "../db/schema.ts";
+import { type Attempt, attemptFiles, attempts, bridge, coachRuns, items, printJobs } from "../db/schema.ts";
 import type { AppEnv } from "../env.ts";
 import { apiError, toApiAttempts } from "../http.ts";
 import { ideaHome } from "../idea-moves.ts";
@@ -340,6 +341,36 @@ export const itemAttemptRoutes = new Hono<AppEnv>().post("/:id/attempts", async 
   return c.json<AttemptResponse>({ attempt: await loadAttempt(db, placed) }, 201);
 });
 
+/**
+ * What the printer bridge says about a print's end, made honest (decision 0111). A second word on an end that is
+ * already there changes neither it nor the length, and minutes that are there are never written over. A print the
+ * printer finished, told of after a silence, ended when the printer last expected it to; one it says failed or was
+ * cancelled could have stopped at any time, so its words stand.
+ */
+async function honestEnd(
+  c: Context<AppEnv>,
+  current: Attempt,
+  body: z.infer<typeof updateAttempt>,
+): Promise<z.infer<typeof updateAttempt>> {
+  const said = body.endedAt;
+  if (!said || !c.var.via || !(await isBridgeAgent(c.var.db, c.var.via))) return body;
+  const { actualMinutes, ...set } = body.settingsMerge?.set ?? {};
+  const merge = { ...body.settingsMerge, set };
+  if (current.endedAt) return { ...body, endedAt: undefined, settingsMerge: merge };
+  const theirs = current.settings.actualMinutes !== undefined;
+  const status = await c.var.db.select({ status: bridge.status }).from(bridge).get();
+  const ended = body.suggestedFailureTag === null ? endAfterSilence(status?.status.lastPrint, current.id, said) : null;
+  const minutes =
+    actualMinutes === undefined || ended === null
+      ? actualMinutes
+      : Math.max(1, Math.round(actualMinutes - (said - ended) / 60_000));
+  return {
+    ...body,
+    endedAt: ended ?? said,
+    settingsMerge: { ...merge, set: { ...set, ...(theirs ? {} : { actualMinutes: minutes }) } },
+  };
+}
+
 /** /api/attempts/:id: change, delete (soft) and restore an attempt. */
 export const attemptRoutes = new Hono<AppEnv>()
   .patch("/:id", async (c) => {
@@ -352,6 +383,8 @@ export const attemptRoutes = new Hono<AppEnv>()
     if (parsed.data.note !== undefined && !noteFits(parsed.data.note, current.note)) {
       return apiError(c, 400, "too_long", "That note is too long.");
     }
+    // The printer bridge telling of an end it may have heard of late (decision 0111).
+    const body = await honestEnd(c, current, parsed.data);
     const {
       printedAt: printedTime,
       endedAt: endedTime,
@@ -360,7 +393,7 @@ export const attemptRoutes = new Hono<AppEnv>()
       parts: nextParts,
       trays: nextTrays,
       ...changes
-    } = parsed.data;
+    } = body;
     // Counts the person sent stand; a print that comes out as spaghetti counts none unless they say otherwise.
     const partsValue =
       nextParts ?? (nextOutcome === "failed" && current.outcome !== "failed" ? zeroCounts(current.parts) : undefined);
