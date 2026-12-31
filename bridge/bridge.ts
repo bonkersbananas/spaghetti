@@ -78,8 +78,8 @@ export class Bridge {
     Pick<BridgeDeps, "camera" | "log" | "version" | "platform" | "problems" | "awake">;
   private heardPrinterAt = Number.NEGATIVE_INFINITY;
   private endSeenAt = Number.NEGATIVE_INFINITY;
-  /** Prints whose camera frame is still being taken. */
-  private framing = 0;
+  /** Prints that ended and whose end or camera frame isn't queued yet. */
+  private wrapping = 0;
   /** Ends each wait for the camera, when the bridge stops. */
   private waits = new Set<() => void>();
   private chain: Promise<void> = Promise.resolve();
@@ -144,7 +144,12 @@ export class Bridge {
     const events = this.machine.feed(this.state, this.deps.now());
     this.deps.store.data.current = this.machine.current;
     if (events.length) this.deps.store.save();
-    if (events.some((event) => event.type === "ended")) this.endSeenAt = this.deps.now();
+    // From the moment an end is heard, not once it is queued: the computer isn't let go in between.
+    for (const event of events) {
+      if (event.type !== "ended") continue;
+      this.endSeenAt = this.deps.now();
+      this.wrapping++;
+    }
     for (const event of events) this.later(() => this.handle(event));
     this.holdAwake();
     this.scheduleAms();
@@ -157,7 +162,7 @@ export class Bridge {
     const now = this.deps.now();
     const job = this.machine.current;
     const printing = !!job && !job.ended && now - this.heardPrinterAt < PRINTER_GONE_MS;
-    const sending = now - this.endSeenAt < SEND_WITHIN_MS && (this.framing > 0 || queue.size > 0);
+    const sending = now - this.endSeenAt < SEND_WITHIN_MS && (this.wrapping > 0 || queue.size > 0);
     awake.set(printing || sending);
   }
 
@@ -233,15 +238,16 @@ export class Bridge {
     this.deps.queue.add(payload as unknown as QueuedJob);
     this.kick();
     void this.sendStatus();
-    if (!this.deps.camera) return;
-    this.framing++;
+    if (!this.deps.camera) return this.wrapped();
     // Not waited for: a next print's start never queues behind the camera.
     void this.takeFrame(job, this.deps.camera)
       .catch((error) => this.log(`Something went wrong: ${message(error)}`))
-      .finally(() => {
-        this.framing--;
-        this.holdAwake();
-      });
+      .finally(() => this.wrapped());
+  }
+
+  private wrapped() {
+    this.wrapping--;
+    this.holdAwake();
   }
 
   /**
