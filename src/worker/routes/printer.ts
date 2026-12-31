@@ -12,6 +12,7 @@ import type { Db } from "../db/index.ts";
 import { agents, amsSlots, attempts, bridge, bridgePairings, items, printer, printJobs, spools } from "../db/schema.ts";
 import type { AppEnv } from "../env.ts";
 import { apiError } from "../http.ts";
+import { watchNaps } from "../naps.ts";
 import { slicingDefaults } from "../slicing-schema.ts";
 import { disconnectBridge } from "./bridge.ts";
 import { upkeepRoutes } from "./upkeep.ts";
@@ -112,8 +113,13 @@ async function loadPrinter(db: Db): Promise<PrinterResponse> {
   };
 }
 
-const shownStatus = ({ sweptAttemptId: _swept, lastPrint: _last, wokeAt: _woke, ...status }: BridgeStatusData) =>
-  status;
+const shownStatus = ({
+  sweptAttemptId: _swept,
+  lastPrint: _last,
+  wokeAt: _woke,
+  naps: _naps,
+  ...status
+}: BridgeStatusData) => status;
 
 /**
  * When a print still marked printing came off the bed, now that a later one has begun, and how long it took if that
@@ -276,6 +282,8 @@ export const printerRoutes = new Hono<AppEnv>()
         };
         lastPrint = lastWord(before.lastPrint, word, wokeAt);
       }
+      // A waking bridge repeating itself isn't news: what it says stays as old as the word it repeats.
+      const saidAt = attempt && lastPrint ? lastPrint.heardAt : now.getTime();
       progress = attempt
         ? {
             attemptId: body.progress.attemptId,
@@ -283,7 +291,7 @@ export const printerRoutes = new Hono<AppEnv>()
             remainingMinutes: body.progress.remainingMinutes ?? null,
             layer: body.progress.layer ?? null,
             totalLayers: body.progress.totalLayers ?? null,
-            at: now.getTime(),
+            at: saidAt,
           }
         : null;
     }
@@ -297,9 +305,15 @@ export const printerRoutes = new Hono<AppEnv>()
       sweptAttemptId,
       lastPrint,
       wokeAt,
+      ...watchNaps(before, {
+        now: now.getTime(),
+        lastSeenAt: row?.lastSeenAt.getTime(),
+        attemptId: body.progress ? progress?.attemptId : undefined,
+        state: body.printerState ?? null,
+      }),
     };
     // Progress is stamped at each message; what counts as a change is the printer's own numbers.
-    const said = ({ lastPrint: _last, wokeAt: _woke, progress: of, ...rest }: BridgeStatusData) =>
+    const said = ({ lastPrint: _last, wokeAt: _woke, naps: _naps, progress: of, ...rest }: BridgeStatusData) =>
       JSON.stringify({ ...rest, progress: of && { ...of, at: 0 } });
     const via = c.var.via;
     const statements: [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]] = [

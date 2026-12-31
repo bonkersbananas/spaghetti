@@ -15,6 +15,7 @@ import { SpoolCard } from "@/components/pantry/SpoolCard";
 import { GramsHero } from "@/components/pantry/SpoolGrams";
 import { SpoolRow } from "@/components/pantry/SpoolRow";
 import { WeightPicker } from "@/components/pantry/WeightPicker";
+import { NapNote } from "@/components/printer/NapNote";
 import { Caution, FromFileMark } from "@/components/ui/Caution";
 import { Fact, FactList } from "@/components/ui/FactList";
 import { NumberField, TextField } from "@/components/ui/Field";
@@ -320,6 +321,8 @@ export function PantrySection() {
       <AmsLoadout readOnly slots={firstLoaded} className="md:max-w-3xl" />
       <Label>Nothing loaded: the unit with four quiet slots (live, with one pasta line under them)</Label>
       <AmsLoadout readOnly slots={NOTHING_LOADED} className="md:max-w-3xl" />
+      <Label>Under the Printer page's bridge line, when its Mac naps while it prints: the steps folded</Label>
+      <NapNote className="max-w-md" />
       <Label>The printer bridge, in one quiet line: connected, no printer, last heard, not set up</Label>
       <div className="flex flex-col gap-2">
         {[

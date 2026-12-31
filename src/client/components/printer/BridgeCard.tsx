@@ -1,4 +1,4 @@
-import { bridgeLine } from "@shared/bridge";
+import { bridgeLine, macNaps } from "@shared/bridge";
 import { inlineTime } from "@shared/time";
 import { useQuery } from "@tanstack/react-query";
 import { lazy, Suspense, useState } from "react";
@@ -8,6 +8,9 @@ import { cn } from "@/lib/cn";
 import { printerQuery } from "@/lib/pantry-queries";
 import { useReadOnly } from "@/lib/read-only";
 import { useNow } from "@/lib/use-now";
+
+// Only when the Mac has been napping.
+const NapNote = lazy(() => import("./NapNote").then((m) => ({ default: m.NapNote })));
 
 // Only after a tap: the guide is its own chunk, not part of the first load.
 const ConnectBridge = lazy(() => import("./ConnectBridge").then((m) => ({ default: m.ConnectBridge })));
@@ -57,6 +60,11 @@ export function BridgeCard({ className }: { className?: string }) {
           </p>
         </div>
       </div>
+      {macNaps(bridge, now) && (
+        <Suspense fallback={null}>
+          <NapNote className="pl-5" />
+        </Suspense>
+      )}
       {!readOnly && (
         // Disconnect is a quiet word at the far end of the line, away from the main button, so one slip can't hit it.
         <div className="flex items-center justify-between gap-3 pl-5">
