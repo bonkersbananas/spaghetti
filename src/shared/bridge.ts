@@ -1,3 +1,5 @@
+import type { LastWord } from "./print-end.ts";
+
 /**
  * What the printer bridge (bridge/, a program on a home computer) tells the app about the printer. The bridge
  * sends it with `PUT /api/printer/bridge`; the Printer page and the printing attempts read it back.
@@ -59,6 +61,10 @@ export interface BridgeStatusData {
   problems?: BridgeProblem[];
   /** The last live print whose arrival ended earlier prints (the server's own; never sent to the app). */
   sweptAttemptId?: string;
+  /** The server's: the printer's last word on the print it was on (decision 0111), kept when the progress goes. */
+  lastPrint?: LastWord;
+  /** The server's: when the bridge was last first heard after a silence. */
+  wokeAt?: number;
 }
 
 export interface BridgeStatus extends BridgeStatusData {
