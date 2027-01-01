@@ -37,6 +37,7 @@ vi.mock("@/lib/couldnt", () => ({ couldnt: () => undefined }));
 /** A server 400 ms away (there and back): one build, and what was sent to it. */
 const gone = new Set<string>();
 const has = new Set<string>();
+let slow = 0;
 let fail: (method: string, path: string) => number | undefined = () => undefined;
 async function server(method: string, path: string, json?: { id?: string }) {
   await new Promise((resolve) => setTimeout(resolve, 200));
@@ -63,6 +64,8 @@ async function server(method: string, path: string, json?: { id?: string }) {
   };
   const status = handle();
   await new Promise((resolve) => setTimeout(resolve, 200));
+  // An answer long on its way back, of a restore only.
+  if (path.endsWith("/restore") && slow) await new Promise((resolve) => setTimeout(resolve, slow));
   return status;
 }
 vi.mock("../../src/client/lib/api.ts", () => {
@@ -150,6 +153,7 @@ beforeEach(() => {
   vi.stubGlobal("XMLHttpRequest", FakeXhr);
   vi.spyOn(console, "error").mockImplementation(() => undefined);
   stored.clear();
+  slow = 0;
   gone.clear();
   has.clear();
   has.add("/items/build");
@@ -190,7 +194,7 @@ describe("a build deleted with a print waiting to be sent", () => {
     await undoneAfter(0);
     await wait(10);
     expect(gone.has("/items/build")).toBe(false);
-    expect(stored.get("build")).toMatchObject({ back: true, attempts: [{ note: print.note }] });
+    expect(stored.get("build")).toMatchObject({ back: expect.any(Number), attempts: [{ note: print.note }] });
     await wait(60_000);
     expect(stored.size).toBe(0);
 
@@ -252,6 +256,23 @@ describe("a build deleted with a print waiting to be sent", () => {
     await wait(60_000);
     expect(live("/attempts/print")).toBe(true);
   });
+
+  // The first Undo is sent 400 ms in and answered at 800: the second delete's answer comes after that, or before it.
+  it.each([0, 1000])(
+    "keeps it when it is deleted and undone again before the first Undo is answered (%i ms late)",
+    async (ms) => {
+      await undoneAfter(0);
+      await wait(450);
+      // The first Undo's answer takes long enough for a second delete to be over before it.
+      slow = ms;
+      deleteItem(new QueryClient(), { ...build, pending: false });
+      await wait(10);
+      void undo.tap?.();
+      await wait(60_000);
+      expect(live("/items/build")).toBe(true);
+      expect(live("/attempts/print")).toBe(true);
+    },
+  );
 
   it("stays deleted when it is deleted again while the Undo is on its way", async () => {
     await undoneAfter(0);
