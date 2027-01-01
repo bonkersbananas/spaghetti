@@ -22,10 +22,14 @@ function endOfQueue(queryClient: QueryClient): number {
 /** Queue changes still on their way: a reorder waits for them, or the server would order places it doesn't have yet. */
 const sending = new Set<Promise<unknown>>();
 
+/** Each idea's newest change of place made here, to tell one made since from an older read that put the old place back. */
+const newest = new Map<string, object>();
+
 /**
  * Sends a place in the queue (true: the end, null: off it, a number: that place) and keeps the server's answer,
  * unless the place was moved again meanwhile (`shown` is what this change put in the cache): a late answer must not
- * undo a reorder.
+ * undo a reorder. A place put back by an idea's read that was asked before the tap (the page had just opened) is no
+ * such move: the answer puts the tap back on screen.
  */
 function sendUpNext(
   queryClient: QueryClient,
@@ -34,12 +38,17 @@ function sendUpNext(
   before: number | null,
   shown: number | null,
 ) {
+  const change = {};
+  newest.set(id, change);
   const job = (async () => {
     try {
       const { item } = await api<ItemResponse>(`/items/${id}`, { method: "PATCH", json: { upNext } });
       patchCachedItem(queryClient, id, (cached) => ({
         ...cached,
-        upNext: cached.upNext === shown ? item.upNext : cached.upNext,
+        upNext:
+          cached.upNext === shown || (newest.get(id) === change && cached.stage === "idea" && !cached.archivedAt)
+            ? item.upNext
+            : cached.upNext,
         updatedAt: item.updatedAt,
       }));
     } catch (error) {
@@ -112,8 +121,10 @@ export function setUpNext(queryClient: QueryClient, item: Pick<ItemView, "id" | 
 export async function reorderUpNext(queryClient: QueryClient, ids: string[]) {
   if (!canEdit()) return;
   const before = queryClient.getQueryData<Item[]>(itemKeys.list("ideas"));
-  for (const [index, id] of ids.entries())
+  for (const [index, id] of ids.entries()) {
+    newest.delete(id);
     patchCachedItem(queryClient, id, (cached) => ({ ...cached, upNext: index + 1 }));
+  }
   try {
     await Promise.all(sending);
     await api<ItemsResponse>("/items/up-next/order", { method: "PUT", json: { ids } });

@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
-import { clearIdeas, signIn } from "./helpers";
+import { holdAnswer } from "./fixtures/answer-lost";
+import { cacheHolds, clearIdeas, signIn } from "./helpers";
 
 const origin = (page: Page) => new URL(page.url()).origin;
 
@@ -57,6 +58,35 @@ test("marks an idea Up next from its page, with an undo, and takes it off again"
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(upNext(page).getByRole("heading", { name: "Hose clip" })).toBeVisible();
   await expect.poll(() => serverQueue(page)).toEqual(["Hose clip"]);
+});
+
+test("a tap made as the page opens stays when the page's own reads answer after it", { tag: "@phone" }, async ({
+  page,
+}) => {
+  const id = await makeIdea(page, "Badge holder");
+  await page.goto(`/ideas/${id}`);
+  const upNext = page.getByRole("button", { name: "Up next", exact: true });
+  await expect(upNext).toHaveAttribute("aria-pressed", "false");
+  await expect.poll(() => cacheHolds(page, "Badge holder")).toBe(true);
+  await page.goto("about:blank");
+
+  // Opened again it draws from the saved copy. Its reads are answered by the server before the tap and land after it;
+  // no later one may put the chip right.
+  const reads = [`**/api/items/${id}`, "**/api/items?stage=idea*"];
+  for (const url of reads)
+    await page.route(url, (route) => (route.request().method() === "GET" ? route.abort() : route.fallback()));
+  const held = await Promise.all(reads.map((url) => holdAnswer(page, url, { method: "GET" })));
+  const write = await holdAnswer(page, `**/api/items/${id}`, { method: "PATCH" });
+  await page.goto(`/ideas/${id}`);
+  await Promise.all(held.map((read) => read.landed));
+  await upNext.click();
+  await expect(upNext).toHaveAttribute("aria-pressed", "true");
+  await write.landed;
+  for (const read of held) await read.release();
+  // The reads have landed: the old answer is on screen for as long as the write takes (decision 0109).
+  await expect(upNext).toHaveAttribute("aria-pressed", "false");
+  await write.release();
+  await expect(upNext).toHaveAttribute("aria-pressed", "true");
 });
 
 test("reorders the queue from the card menu: Move up and Move down", { tag: "@phone" }, async ({ page }) => {
