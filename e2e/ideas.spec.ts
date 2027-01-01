@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
-import { signIn as signInThroughApi } from "./helpers";
+import { holdAnswer } from "./fixtures/answer-lost";
+import { restOnToast, signIn as signInThroughApi } from "./helpers";
 
 const signIn = (page: Page) => signInThroughApi(page);
 
@@ -256,6 +257,41 @@ test("undoing a delete while the first save was still on its way brings the idea
   await expect(ideas(page).getByRole("link", { name: /Cable chain/ })).toBeVisible();
   releaseDelete();
   await expect.poll(async () => (await (await page.request.get("/api/items")).json()).items.length).toBe(1);
+});
+
+test("undoing a delete after that first save was deleted again brings the idea back with its photo", async ({
+  page,
+  isMobile,
+}) => {
+  const sheet = await openCapture(page, isMobile);
+  await sheet.getByRole("textbox", { name: "Note" }).fill("Cable chain");
+  await sheet.getByTestId("photo-input").setInputFiles("e2e/fixtures/tugboat.jpg");
+  await expect(sheet.getByRole("img")).toHaveCount(1);
+  // The server has the idea, but the page doesn't know it yet: what it deletes is still a capture on its way.
+  const create = await holdAnswer(page, "**/api/items", { method: "POST" });
+  await sheet.getByRole("button", { name: "Save idea" }).click();
+  await ideas(page)
+    .getByRole("link", { name: /Cable chain/ })
+    .click();
+  await create.landed;
+  await page.getByRole("button", { name: "Delete idea" }).click();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(page).toHaveURL(/\/ideas$/);
+
+  // The answer comes, the idea is deleted on the server too, and only then is it undone.
+  const deleted = page.waitForResponse((response) => response.request().method() === "DELETE");
+  await create.release();
+  expect((await deleted).status()).toBe(204);
+  await restOnToast(page, "Idea deleted");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect
+    .poll(async () =>
+      (await (await page.request.get("/api/items")).json()).items.map(
+        (item: { photos: unknown[] }) => item.photos.length,
+      ),
+    )
+    .toEqual([1]);
+  await expect(ideas(page).getByRole("link", { name: /Cable chain/ })).toBeVisible();
 });
 
 test("holding the capture button opens the camera, and the photo lands in the sheet", { tag: "@phone" }, async ({
