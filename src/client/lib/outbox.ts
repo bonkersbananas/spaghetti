@@ -51,7 +51,7 @@ export interface PendingAttempt {
   parts?: AttemptPart[];
   /** What its first send carried (see `createAttempt`). */
   sent?: Omit<PendingAttempt, "sent">;
-  /** Deleted and brought back with Undo: if its first send landed, the server may have it as deleted (see `createAttempt`). */
+  /** Deleted here, on the server too, and brought back with Undo: a try that finds it deleted restores it (see `createAttempt`). */
   undone?: boolean;
   createdBy: string;
   createdAt: number;
@@ -121,7 +121,7 @@ export interface OutboxEntry {
      * then the server ignores the try's words: edits made here since the first send are sent after it as a PATCH.
      */
     sent?: { title: string | null; note: string; stage: "idea" | "building"; tags?: string[] };
-    /** Deleted and brought back with Undo: if its first send landed, the server may have it as deleted (see `createItem`). */
+    /** Deleted here, on the server too, and brought back with Undo: a try that finds it deleted restores it (see `createItem`). */
     undone?: boolean;
   };
   /** Attempts to log, sent after the item and before the photos. */
@@ -283,6 +283,8 @@ class Outbox {
   private resumed = false;
   /** Removed while their request was in flight: undone on the server when it lands. */
   private cancelledItems = new Set<string>();
+  /** Items and attempts this device deleted on the server as their first send landed: only these does an Undo restore there. */
+  private deletedThere = new Set<string>();
   private cancelledPhotos = new Set<string>();
   private cancelledAttempts = new Set<string>();
   private cancelledFiles = new Set<string>();
@@ -453,8 +455,10 @@ class Outbox {
     for (const file of entry.files ?? []) this.cancelledFiles.delete(file.id);
     void this.add({
       ...entry,
-      ...(entry.create ? { create: { ...entry.create, undone: true } } : {}),
-      ...(entry.attempts ? { attempts: entry.attempts.map((attempt) => ({ ...attempt, undone: true })) } : {}),
+      ...(entry.create ? { create: { ...entry.create, undone: this.deletedThere.has(entry.itemId) } } : {}),
+      ...(entry.attempts
+        ? { attempts: entry.attempts.map((attempt) => ({ ...attempt, undone: this.deletedThere.has(attempt.id) })) }
+        : {}),
       photos: freshKeys(entry.photos),
     });
   }
@@ -544,7 +548,7 @@ class Outbox {
     for (const file of removed.files) this.cancelledFiles.delete(file.id);
     void this.add({
       itemId: removed.itemId,
-      attempts: [{ ...removed.attempt, undone: true }],
+      attempts: [{ ...removed.attempt, undone: this.deletedThere.has(removed.attempt.id) }],
       files: removed.files,
       photos: freshKeys(removed.photos),
       queuedAt: Date.now(),
@@ -855,6 +859,7 @@ class Outbox {
     if (this.cancelledItems.has(entry.itemId)) {
       // Deleted while its request was in flight: delete it on the server too. Undone while that delete was on its way,
       // it is back in the queue, and its next try brings it back.
+      this.deletedThere.add(entry.itemId);
       await api(`/items/${entry.itemId}`, { method: "DELETE" }).catch(() => undefined);
       return;
     }
@@ -979,6 +984,7 @@ class Outbox {
       // here was this build's copy of it (the build itself, or the attempt as it showed in it), so it stays. Deleting
       // it would take it from the other build, and an Undo here could never bring it back (its retry meets "deleted").
       if (attempt.itemId === entry.itemId) {
+        this.deletedThere.add(pending.id);
         await api(`/attempts/${pending.id}`, { method: "DELETE" }).catch(() => undefined);
         // Undone while that delete was on its way: it is back in the queue, and its next try brings it back.
         if (!this.cancelledAttempts.has(pending.id)) return;

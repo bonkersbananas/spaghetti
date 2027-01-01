@@ -180,6 +180,20 @@ describe("a capture deleted while its first send is on its way", () => {
     expect(outbox.getSnapshot().entries).toEqual([]);
   });
 
+  it("stays deleted when the other person deleted it after an Undo here of what had never been sent", async () => {
+    const well = answer;
+    answer = () => ({ status: 500 });
+    await outbox.add(capture(id));
+    outbox.restore(outbox.remove(id) as Entry);
+    // A later try lands, its answer is lost, and the other person deletes the idea.
+    await settled();
+    rows.set(`/items/${id}`, "deleted");
+    answer = well;
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(rows.get(`/items/${id}`)).toBe("deleted");
+    expect(outbox.getSnapshot().entries).toEqual([]);
+  });
+
   it("stays deleted when the other person deleted it and nobody here undid that", async () => {
     rows.set(`/items/${id}`, "deleted");
     await outbox.add(capture(id));
