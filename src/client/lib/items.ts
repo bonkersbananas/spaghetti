@@ -537,15 +537,25 @@ function followedPhotos(item: Item, state: OutboxState): PhotoView[] {
 
 function withOutbox(item: Item, state: OutboxState): ItemView {
   const entry = state.entries.find((e) => e.itemId === item.id);
+  // Deleted here, its delete still on its way: an answer that has it doesn't draw it again.
+  const gone = (path: string) => entry?.settle?.some((one) => !one.back && one.path === path);
   const followed = followedPhotos(item, state);
-  const photos = [...item.photos, ...pendingPhotos(entry, state, item.photos), ...followed];
+  const photos = [
+    ...item.photos.filter((photo) => !gone(`/photos/${photo.id}`)),
+    ...pendingPhotos(entry, state, item.photos),
+    ...followed,
+  ];
   return {
     ...item,
     // A pending attempt on an idea makes it a build straight away, as the server will.
     stage: item.stage === "idea" && entry?.attempts?.length ? "building" : item.stage,
     photos: entry || followed.length ? sortPhotos(photos) : photos,
     parts: item.parts ?? [],
-    attempts: withAttempts(item.id, item.attempts, entry),
+    attempts: withAttempts(
+      item.id,
+      item.attempts.filter((attempt) => !gone(`/attempts/${attempt.id}`)),
+      entry,
+    ),
     pending: false,
   };
 }
@@ -588,7 +598,10 @@ function useList(list: ItemList, archived = false) {
       .filter((entry) => !onServer.has(entry.itemId))
       .map((entry) => fromEntry(entry, state))
       .filter((item): item is ItemView => item !== null && listOf(item.stage) === list);
+    const deleted = new Set(state.entries.flatMap((entry) => entry.settle ?? []).map((one) => !one.back && one.path));
     const fromServer = server
+      // Deleted here, its delete still on its way.
+      .filter((item) => !deleted.has(`/items/${item.id}`))
       // Archived is an idea's state: a started one (the trigger clears it on the server) is never "archived".
       .filter((item) => (item.stage === "idea" && !!item.archivedAt) === archived)
       .map((item) => withOutbox(item, state))
@@ -868,7 +881,8 @@ export function deleteItem(queryClient: QueryClient, item: ItemView, { silent = 
           if (silent) return;
           couldnt(error, `Couldn't delete that ${noun}`, "It's back where it was.");
           if (cached) insertCachedItem(queryClient, cached);
-          if (pendingEntry) outbox.restore(pendingEntry);
+          // With no answer it may be deleted there: the outbox brings it back before it sends what waited.
+          if (pendingEntry) outbox.restore(pendingEntry, !wasAnswered(error));
           throw error;
         })
     : Promise.resolve();
@@ -877,16 +891,19 @@ export function deleteItem(queryClient: QueryClient, item: ItemView, { silent = 
   toast.undo(noun === "idea" ? "Idea deleted" : "Build deleted", {
     description: item.title || undefined,
     onUndo: async () => {
-      if (pendingEntry) outbox.restore(pendingEntry);
-      if (!onServer) return;
+      if (pendingEntry && !onServer) return outbox.restore(pendingEntry);
       try {
         await deleted;
       } catch (error) {
-        // Refused: it was never deleted. With no answer it may have been: bring it back on the server all the same.
-        if (wasAnswered(error)) return;
+        // Refused: it was never deleted. With no answer it may have been: bring it back on the server all the same
+        // (what waited in the outbox is back there already, and does).
+        if (wasAnswered(error) || pendingEntry) return;
       }
       deletedHere.delete(item.id);
       if (cached) insertCachedItem(queryClient, cached);
+      // Prints, photos or files of it still wait on this device: sent while it is deleted, they would be refused and
+      // gone. The outbox brings it back first, and keeps trying.
+      if (pendingEntry) return outbox.restore(pendingEntry, true);
       try {
         const { item: restored } = await api<ItemResponse>(`/items/${item.id}/restore`, { method: "POST" });
         insertCachedItem(queryClient, restored);

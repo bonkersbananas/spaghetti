@@ -196,9 +196,8 @@ describe("a capture deleted while its first send is on its way", () => {
 
   it("comes back when it is deleted and undone once more after a reload, which forgets what was deleted there", async () => {
     rows.set(`/items/${id}`, "deleted");
-    const entry = capture(id);
     // As the last visit saved it: undone, and not restored on the server yet.
-    outbox.restore({ ...entry, create: { ...(entry.create as object), undone: true } });
+    await outbox.add({ ...capture(id), settle: [{ path: `/items/${id}`, back: true }] });
     outbox.restore(outbox.remove(id) as Entry);
     await settled();
     expect(rows.get(`/items/${id}`)).toBe("live");
@@ -210,6 +209,65 @@ describe("a capture deleted while its first send is on its way", () => {
     await settled();
     expect(rows.get(`/items/${id}`)).toBe("deleted");
     expect(outbox.getSnapshot().entries).toEqual([]);
+  });
+});
+
+describe("one rule: what may have reached the server gets its delete or its Undo, in order", () => {
+  const lostFirst = () => {
+    let lost = false;
+    const well = answer;
+    answer = (call) => {
+      const result = well(call);
+      if (call.method === "POST" && !call.path.endsWith("/restore") && !lost) {
+        lost = true;
+        return { status: 500 };
+      }
+      return result;
+    };
+  };
+
+  it("deletes an idea there when its save landed but the answer was lost", async () => {
+    lostFirst();
+    await outbox.add(capture(id));
+    await vi.advanceTimersByTimeAsync(10);
+    expect(rows.get(`/items/${id}`)).toBe("live");
+    outbox.remove(id);
+    await settled();
+    expect(rows.get(`/items/${id}`)).toBe("deleted");
+    expect(outbox.getSnapshot().entries).toEqual([]);
+  });
+
+  it("deletes a print there when its save landed but the answer was lost", async () => {
+    lostFirst();
+    await outbox.add(logged(id));
+    await vi.advanceTimersByTimeAsync(10);
+    outbox.removeAttempt(id);
+    await settled();
+    expect(rows.get(`/attempts/${id}`)).toBe("deleted");
+  });
+
+  it("stays deleted when it is deleted again while its Undo's answer is lost", async () => {
+    let removed: Entry | undefined;
+    let again = false;
+    const well = answer;
+    answer = (call) => {
+      const result = well(call);
+      if (call.path.endsWith("/restore") && !again) {
+        again = true;
+        outbox.remove(id);
+        return { status: 500 };
+      }
+      return result;
+    };
+    during = (call) => {
+      if (call.method === "POST" && !removed) removed = outbox.remove(id);
+    };
+    await outbox.add(capture(id));
+    await settled();
+    outbox.restore(removed as Entry);
+    await settled();
+    expect(again).toBe(true);
+    expect(rows.get(`/items/${id}`)).toBe("deleted");
   });
 });
 
