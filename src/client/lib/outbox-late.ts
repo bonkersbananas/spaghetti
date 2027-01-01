@@ -10,6 +10,7 @@ import {
   type Ask,
   type BeforeAsks,
   carried,
+  freshKeys,
   isGlobalFailure,
   isRefusedHere,
   type Outbox,
@@ -35,6 +36,9 @@ export async function preparePhoto(file: Blob = new Blob()): Promise<ProcessedPh
   }
 }
 
+/** Whether an edit was refused for good. Signed out, slowed down or gone (404) is not: its words are sent again. */
+const isFinal = (error: unknown) => isRefusedHere(error) && (error as ApiError).status !== 404;
+
 type Create = NonNullable<OutboxEntry["create"]>;
 
 /**
@@ -56,14 +60,23 @@ export async function sendEdits(
       // Words too long for the build's note become an idea of their own, made once (its id comes from this one's).
       const keep = async (words: { title: string | null; note: string }) => {
         const now = Date.now();
+        const id = await moving.keptWordsId(itemId);
+        // Typed on since it was made.
+        if (outbox.updatePending(id, words)) return;
         await outbox.add({
-          itemId: await moving.keptWordsId(itemId),
+          itemId: id,
           create: { ...words, createdAt: now, createdBy: current?.createdBy ?? item.createdBy },
           photos: [],
           queuedAt: now,
         });
       };
-      return await moving.followIdea(itemId, item, current, first, keep);
+      // Again until nothing changed: the server puts later words in the place of the ones it added before.
+      for (;;) {
+        item = await moving.followIdea(itemId, item, current, first, keep);
+        const next = latest();
+        if (!next || (next.title === current?.title && next.note === current?.note)) return item;
+        current = next;
+      }
     } catch (error) {
       throw new RetryLater(error);
     }
@@ -85,7 +98,7 @@ export async function sendEdits(
       // Refused (the words can't be saved): nothing to retry. Otherwise the create is tried again, and with it this.
       // Gone (404): the other person may have moved the idea since the create answered. Its create is sent again to find
       // out where it is: the build (the words go to its note), or "deleted" (nothing left to send).
-      if (!(error instanceof ApiError && error.status < 500 && error.status !== 404)) throw new RetryLater(error);
+      if (!isFinal(error)) throw new RetryLater(error);
     }
     // Tags added or taken off here after the first send: each is its own idempotent write (rare: loaded then).
     if (tags.join("\n") !== sent.tags.join("\n")) {
@@ -93,7 +106,7 @@ export async function sendEdits(
         const saved = await (await import("./outbox-tags")).sendTagEdits(itemId, sent.tags, tags);
         if (saved) item = { ...item, tags: saved };
       } catch (error) {
-        if (!(error instanceof ApiError && error.status < 500 && error.status !== 404)) throw new RetryLater(error);
+        if (!isFinal(error)) throw new RetryLater(error);
       }
     }
     sent = next;
@@ -132,8 +145,9 @@ export async function sendAttemptEdits(
     try {
       ({ attempt } = await api<AttemptResponse>(`/attempts/${pending.id}`, { method: "PATCH", json: edits }));
     } catch (error) {
-      // Refused: nothing to retry. Otherwise the attempt is tried again, its edits measured from the first send.
-      if (!(error instanceof ApiError && error.status < 500) || crossed()) throw new RetryLater(error);
+      // Refused: nothing to retry. Otherwise the attempt is tried again, its edits measured from the first send. Gone
+      // (404) too: that try is answered "deleted", and what was typed isn't dropped without a word.
+      if (!isFinal(error) || crossed()) throw new RetryLater(error);
     }
   }
 }
@@ -162,9 +176,10 @@ export async function sendAsk(
       // Too long ago: the other person may have gone on with it. An Undo since says it all; else it stays if it is there.
       const name = outbox.asked(path) ? null : await nameIfThere(entry.itemId, path);
       await settle();
-      if (name === null) return;
-      if (kept)
-        await outbox.add({ queuedAt: entry.queuedAt, ...kept, itemId: entry.itemId, photos: kept.photos ?? [] });
+      if (name === null) return outbox.handlers.settled?.(path, false);
+      // The photos under new keys: the old ones may hold a "not found" of when the delete had landed.
+      const photos = freshKeys(kept?.photos ?? []);
+      if (kept) await outbox.add({ queuedAt: entry.queuedAt, ...kept, itemId: entry.itemId, photos });
       return outbox.handlers.stayed?.(path, name);
     }
     await keep((asks) => asks.map((one) => (one.key === key ? { ...one, tried: true } : one)));

@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
  * while answers are slow, lost or errors (also after the write has landed), the signal goes, the page is reloaded or
  * closed for three days, another build uploads, and the other person deletes things too. However a run went: the server
  * holds what the person last asked for, nothing typed is gone without a word, and a delete from hours ago is not
- * carried out. OUTBOX_RUNS=20000 tries more of them; a failing run is named by its seed.
+ * carried out. OUTBOX_RUNS=7000 tries more of them (OUTBOX_FIRST=7001 goes on); a failing run is named by its seed.
  */
 const RUNS = Number(process.env.OUTBOX_RUNS) || 400;
 const FIRST = Number(process.env.OUTBOX_FIRST) || 1;
@@ -27,7 +27,8 @@ const upTo = (n: number) => Math.floor(chance() * n);
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 // --- the server: what it holds, and by whom it was deleted ---
-type Row = { deletedBy?: "me" | "other" };
+type Row = { deletedBy?: "me" | "other"; note?: string };
+type Body = { id?: string; note?: string };
 type Answer = { status: number; replayed?: boolean };
 const rows = new Map<string, Row>();
 const answers = new Map<string, number>();
@@ -39,7 +40,7 @@ let confirmedDeleteAt: number | undefined;
 let taps = 0;
 let restored = 0;
 const live = (path: string) => rows.has(path) && !rows.get(path)?.deletedBy;
-function handle(method: string, full: string, id?: string): number {
+function handle(method: string, full: string, json: Body = {}): number {
   const path = full.split("?")[0] as string;
   if (path.endsWith("/restore")) {
     const row = rows.get(path.replace("/restore", ""));
@@ -59,17 +60,22 @@ function handle(method: string, full: string, id?: string): number {
   }
   const [, item] = /^\/items\/([^/]+)/.exec(path) ?? [];
   if (item && !live(`/items/${item}`)) return 404;
+  if (method === "PATCH") {
+    const row = rows.get(path);
+    if (!row || !live(path) || !live("/items/home")) return 404;
+    row.note = json.note ?? row.note;
+  }
   if (method === "GET" || method === "PATCH") return 200;
   const made = path.endsWith("/file")
     ? path
     : method === "PUT"
       ? `/photos/${path.split("/").pop()}`
       : path.endsWith("/attempts")
-        ? `/attempts/${id}`
-        : `/items/${id}`;
+        ? `/attempts/${json.id}`
+        : `/items/${json.id}`;
   if (made.endsWith("/file") && !(live("/attempts/print") && live("/items/home"))) return 404;
   const row = rows.get(made);
-  if (!row) rows.set(made, {});
+  if (!row) rows.set(made, { note: json.note });
   // A photo or a file sent again comes back; an item or an attempt doesn't.
   else if (row.deletedBy && method === "PUT") row.deletedBy = undefined;
   else if (row.deletedBy) return 409;
@@ -102,7 +108,7 @@ async function request(
   method: string,
   path: string,
   key: string | undefined,
-  id?: string,
+  json?: Body,
 ): Promise<Answer | "lost"> {
   if (from !== page) return never;
   if (!signal) {
@@ -124,7 +130,7 @@ async function request(
   if (typeof fate === "number") answer = { status: fate };
   else if (fate !== "lost there") {
     const known = key === undefined ? undefined : answers.get(key);
-    const status = known ?? handle(method, path, id);
+    const status = known ?? handle(method, path, json);
     if (method !== "GET" && !big)
       log.push(`${method} ${path} ${status}${known ? " again" : ""}${fate ? ` (${fate})` : ""}`);
     // An error after the write landed isn't remembered (worker/idempotency.ts): sent again, it is done again.
@@ -185,9 +191,9 @@ const api = (mine: number) => {
     ApiError,
     notifyReplay: () => undefined,
     wasAnswered: (error: unknown) => error instanceof ApiError && error.status < 500,
-    api: async (path: string, init: { method?: string; json?: { id?: string }; idempotencyKey?: string } = {}) => {
+    api: async (path: string, init: { method?: string; json?: Body; idempotencyKey?: string } = {}) => {
       const key = init.idempotencyKey ?? crypto.randomUUID();
-      const send = () => request(mine, init.method ?? "GET", path, key, init.json?.id);
+      const send = () => request(mine, init.method ?? "GET", path, key, init.json);
       let answer = await send();
       // lib/api.ts asks once more, under the same key.
       if (answer === "lost" && online) {
@@ -269,6 +275,8 @@ type Outbox = {
   add(entry: Entry): Promise<void>;
   pickUp(): Promise<void>;
   getSnapshot(): { entries: Entry[] };
+  updatePending(id: string, changes: Body): boolean;
+  updatePendingAttempt(id: string, changes: Body): boolean;
 };
 type Act = (client: QueryClient, ...rest: unknown[]) => void;
 let outbox: Outbox;
@@ -293,6 +301,10 @@ async function open(daysLater = 0) {
   online = true;
   if (!signal) unreachable();
   listeners.clear();
+  // Nothing holds on to the page before (thousands of runs would fill the memory).
+  vi.stubGlobal("document", new EventTarget());
+  vi.stubGlobal("window", new EventTarget());
+  vi.mocked(console.error).mockClear();
   vi.resetModules();
   // Each page has its own, so that what the last one still had on its way stays with it.
   const mine = page;
@@ -435,6 +447,10 @@ async function run(seed: number): Promise<string[]> {
   let want: "here" | "gone" = "here";
   /** The other person deleted it, or the build it is in, with nothing asked here since. */
   let others = false;
+  /** The other person brought back what was deleted here. */
+  let broughtBack = false;
+  /** The last words typed into it while it waited, and how much had been said by then. */
+  let words: { note: string; path: string; said: number } | undefined;
   /** What was said since the last delete. */
   let since = 0;
   const stayed = () =>
@@ -451,10 +467,10 @@ async function run(seed: number): Promise<string[]> {
   await outbox.add({ itemId: "home", queuedAt: 1, ...structuredClone(entry) } as unknown as Entry);
   const steps = 2 + upTo(6);
   for (let i = 0; i < steps; i++) {
-    const words = said.length;
+    const before = said.length;
     const nothing = log.length;
     await vi.advanceTimersByTimeAsync(chance() < 0.2 ? 9000 : upTo(1500));
-    const late = said.slice(words).filter((one) => one.startsWith("Couldn't bring it back"));
+    const late = said.slice(before).filter((one) => one.startsWith("Couldn't bring it back"));
     if (late.length > 1) broken.push("a late Undo was said twice");
     if (late.length && !signal && log.length === nothing) broken.push("a late Undo was said with no signal");
     if (want === "gone" && stayed()) want = "here";
@@ -482,6 +498,22 @@ async function run(seed: number): Promise<string[]> {
         row.deletedBy = "other";
         others = true;
         log.push(`the other person deletes ${what}`);
+      }
+    } else if (dice < 0.38) {
+      const row = rows.get(path);
+      if (row?.deletedBy) {
+        row.deletedBy = undefined;
+        broughtBack = true;
+        log.push("the other person brings it back");
+      }
+    } else if (want === "here" && dice < 0.6) {
+      const note = `Typed at step ${i}`;
+      const into = name === "an idea" ? "/items/home" : "/attempts/print";
+      const waits =
+        name === "an idea" ? outbox.updatePending("home", { note }) : outbox.updatePendingAttempt("print", { note });
+      if (waits) {
+        words = { note, path: into, said: said.length };
+        log.push(`types "${note}"`);
       }
     } else if (want === "here") {
       // Saved and settled, its delete isn't the outbox's any more.
@@ -514,13 +546,22 @@ async function run(seed: number): Promise<string[]> {
   signal = true;
   await vi.advanceTimersByTimeAsync(12 * 60_000);
   if (want === "gone" && stayed()) want = "here";
-  if (want === "gone" && saved() && live("/items/home")) broken.push("deleted here, and live on the server");
+  if (want === "gone" && saved() && live("/items/home") && !broughtBack)
+    broken.push("deleted here, and live on the server");
   const word = said.some((words) => words.startsWith("Couldn't add that") || words === "Photo not saved");
   if (want === "here") {
     if (!others && !saved()) broken.push("asked for, and not on the server");
     for (const one of typed)
       if (!rows.has(one) && !(others && word)) broken.push(`typed, and gone${others ? " without a word" : ""}: ${one}`);
   }
+  const typedOn = words && rows.get(words.path);
+  if (
+    want === "here" &&
+    words &&
+    typedOn?.note !== words.note &&
+    !said.slice(words.said).some((one) => one.startsWith("Couldn't add"))
+  )
+    broken.push("words typed while it was sent are gone without a word");
   if (outbox.getSnapshot().entries.length) broken.push("still in the queue");
   const listed = client.fetchQuery({ ...ideas, staleTime: 0 });
   await vi.advanceTimersByTimeAsync(1000);
@@ -531,8 +572,6 @@ async function run(seed: number): Promise<string[]> {
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal("XMLHttpRequest", FakeXhr);
-  vi.stubGlobal("document", new EventTarget());
-  vi.stubGlobal("window", new EventTarget());
   vi.spyOn(console, "error").mockImplementation(() => undefined);
 });
 afterEach(() => {

@@ -24,7 +24,7 @@ vi.mock("../../src/client/lib/previews.ts", () => ({ setPreview: () => undefined
 vi.mock("../../src/client/lib/read-only.ts", () => ({ canEdit: () => true }));
 vi.mock("../../src/client/lib/recent.ts", () => ({
   forgetItem: () => undefined,
-  itemName: (item: { title: string | null }) => item.title ?? "Untitled",
+  itemName: (item: { title: string | null; note: string }) => item.title ?? item.note,
 }));
 /** An import takes real time, which the tests' clock doesn't wait for. */
 const realTimeout = setTimeout;
@@ -40,6 +40,7 @@ vi.mock("@/components/ui/Toast", () => ({
       undo.tap = options.onUndo;
     },
     error: (words: string) => void said.push(words),
+    message: () => undefined,
   },
 }));
 vi.mock("@/lib/couldnt", () => ({ couldnt: () => undefined }));
@@ -48,6 +49,8 @@ vi.mock("@/lib/couldnt", () => ({ couldnt: () => undefined }));
 const gone = new Set<string>();
 const has = new Set<string>();
 let slow = 0;
+/** The build an idea was moved into by the other person. */
+let movedTo: string | undefined;
 let patched: (json: unknown) => void = () => undefined;
 /** What the server's list answers. */
 let listing: unknown[] = [];
@@ -96,17 +99,19 @@ vi.mock("../../src/client/lib/api.ts", () => {
     notifyReplay: () => undefined,
     wasAnswered: (error: unknown) => error instanceof ApiError && error.status < 500,
     api: async (path: string, init: { method?: string; json?: { id?: string } } = {}) => {
-      if (init.method === "PATCH") patched(init.json);
+      if (init.method === "PATCH" || path.endsWith("/moved-words")) patched(init.json);
       const status = await server(init.method ?? "GET", path, init.json);
       if (status >= 400) throw new ApiError(status);
       return {
         items: listing,
-        item: { ...build, id: init.json?.id ?? path.split("/")[2] },
+        item: { ...build, id: movedTo ?? init.json?.id ?? path.split("/")[2] },
         attempt: { id: init.json?.id, itemId: path.split("/")[2] },
       };
     },
   };
 });
+/** The keys the uploads went under. */
+const keys: string[] = [];
 class FakeXhr {
   status = 0;
   responseText = "";
@@ -116,7 +121,9 @@ class FakeXhr {
   open(_method: string, url: string) {
     this.url = url;
   }
-  setRequestHeader() {}
+  setRequestHeader(name: string, value: string) {
+    if (name === "Idempotency-Key") keys.push(value);
+  }
   getResponseHeader() {
     return null;
   }
@@ -153,6 +160,7 @@ const { outbox } = (await import(outboxPath)) as {
     removePhoto(id: string): unknown;
     removeAttempt(id: string): unknown;
     updatePending(id: string, changes: object): boolean;
+    updatePendingAttempt(id: string, changes: object): boolean;
     removeFile(attemptId: string): unknown;
     getSnapshot(): { entries: Entry[] };
     handlers: Record<string, (...args: never[]) => void>;
@@ -195,6 +203,8 @@ beforeEach(() => {
   stored.clear();
   said.length = 0;
   slow = 0;
+  movedTo = undefined;
+  keys.length = 0;
   patched = () => undefined;
   online = true;
   listing = [];
@@ -730,6 +740,129 @@ describe("words typed while a new idea's edits are on their way", () => {
     await wait(5000);
     expect(sent).toEqual([{ note: "Cable chain" }, { note: "Cable chain for the desk" }]);
     expect(outbox.getSnapshot().entries).toEqual([]);
+  });
+});
+
+describe("words typed on while a save is on its way, for something the other person then deletes", () => {
+  const capture = { title: null, note: "Cable", createdAt: 1, createdBy: "u" };
+
+  it("an idea: says that they couldn't be added", async () => {
+    page();
+    fail = (method) => (method === "POST" ? 500 : undefined);
+    await outbox.add({ itemId: "capture", create: capture, photos: [], queuedAt: 1 });
+    await wait(100);
+    outbox.updatePending("capture", { note: "Cable chain for the desk" });
+    // It had landed, and is deleted before the next try.
+    has.add("/items/capture");
+    gone.add("/items/capture");
+    fail = () => undefined;
+    await wait(60_000);
+    expect(outbox.getSnapshot().entries).toEqual([]);
+    expect(said).toEqual(["Couldn't add that to Cable chain for the desk"]);
+  });
+
+  it("an idea nothing was typed into since: says nothing, as its words are in Deleted", async () => {
+    page();
+    has.add("/items/capture");
+    gone.add("/items/capture");
+    await outbox.add({ itemId: "capture", create: capture, photos: [], queuedAt: 1 });
+    await wait(60_000);
+    expect(outbox.getSnapshot().entries).toEqual([]);
+    expect(said).toEqual([]);
+  });
+
+  it("a print: says that they couldn't be added", async () => {
+    page();
+    await outbox.add({ itemId: "build", attempts: [print], photos: [], queuedAt: 1 });
+    await wait(100);
+    outbox.updatePendingAttempt("print", { note: "Let go at layer 40, the plate was cold" });
+    fail = (method, path) => {
+      if (method !== "PATCH") return undefined;
+      gone.add(path);
+      return 404;
+    };
+    await wait(60_000);
+    expect(outbox.getSnapshot().entries).toEqual([]);
+    expect(said).toEqual(["Couldn't add that to Tugboat"]);
+  });
+});
+
+describe("words typed while the edits before them are on their way", () => {
+  const capture = { title: null, note: "Cable", createdAt: 1, createdBy: "u" };
+
+  it("go to the build too when the idea was moved into one", async () => {
+    const sent: { note?: string }[] = [];
+    patched = (json) => void sent.push(json as { note?: string });
+    movedTo = "build";
+    await outbox.add({ itemId: "capture", create: capture, photos: [], queuedAt: 1 });
+    await wait(100);
+    outbox.updatePending("capture", { note: "Cable chain" });
+    for (let i = 0; i < 20 && !sent.length; i++) {
+      await wait(50);
+      await imported();
+    }
+    outbox.updatePending("capture", { note: "Cable chain for the desk" });
+    await wait(5000);
+    expect(sent.map(({ note }) => note)).toEqual(["Cable chain", "Cable chain for the desk"]);
+    expect(outbox.getSnapshot().entries).toEqual([]);
+  });
+
+  it.each([401, 429])("are sent again when the server answers %i", async (status) => {
+    const sent: unknown[] = [];
+    patched = (json) => void sent.push(json);
+    fail = (method) => (method === "PATCH" && sent.length === 1 ? status : undefined);
+    await outbox.add({ itemId: "capture", create: capture, photos: [], queuedAt: 1 });
+    await wait(100);
+    outbox.updatePending("capture", { note: "Cable chain" });
+    await wait(60_000);
+    expect(sent).toEqual([{ note: "Cable chain" }, { note: "Cable chain" }]);
+  });
+});
+
+describe("a second thing dropped for the same build, later", () => {
+  it("is said too", async () => {
+    page();
+    gone.add("/items/build");
+    await outbox.add({ itemId: "build", photos: [photo], queuedAt: 1 });
+    await wait(60_000);
+    await outbox.add({ itemId: "build", attempts: [print], photos: [], queuedAt: 1 });
+    await wait(60_000);
+    expect(said).toEqual(["Couldn't add that to Tugboat", "Couldn't add that to Tugboat"]);
+  });
+});
+
+describe("a delete asked for hours ago that had landed, its answer lost", () => {
+  const landed = async (client: QueryClient) => {
+    await outbox.add({ itemId: "build", photos: [photo], queuedAt: 1 });
+    await wait(50);
+    fail = () => 503;
+    deleteItem(client, { ...build, stage: "idea", pending: false });
+    gone.add("/items/build");
+    await wait(3 * HOUR);
+  };
+
+  it("sends what waited under a new key once the other person has brought the build back", async () => {
+    await landed(page());
+    const before = new Set(keys);
+    gone.delete("/items/build");
+    fail = () => undefined;
+    await wait(5 * 60_000);
+    expect(said).toEqual(["Tugboat is still here"]);
+    expect(before.size).toBeGreaterThan(0);
+    expect(keys.filter((key) => !before.has(key))).toHaveLength(1);
+    expect(live("/photos/photo")).toBe(true);
+  });
+
+  it("lists it again when it is brought back after that", async () => {
+    const client = page({ ...build, stage: "idea" });
+    await landed(client);
+    fail = () => undefined;
+    await wait(5 * 60_000);
+    gone.delete("/items/build");
+    listing = [{ ...build, stage: "idea" }];
+    const read = client.fetchQuery({ ...ideasQuery, staleTime: 0 });
+    await wait(1000);
+    expect(await read).toHaveLength(1);
   });
 });
 

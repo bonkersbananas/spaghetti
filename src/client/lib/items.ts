@@ -389,9 +389,10 @@ export function connectOutbox(queryClient: QueryClient) {
       void queryClient.invalidateQueries({ queryKey: itemKeys.all });
     },
     dropped: (id) => {
-      // Once for everything that waited for it.
+      // Once for everything that waited for it, which is dropped one after another.
       if (toldDropped.has(id)) return;
       toldDropped.add(id);
+      setTimeout(() => toldDropped.delete(id), 10_000);
       toast.error(`Couldn't add that to ${names.get(id) ?? "its build"}`, "It was deleted before this got there.");
     },
     itemSaved: (item, { sharedTitle }) => {
@@ -469,10 +470,10 @@ export function connectOutbox(queryClient: QueryClient) {
   };
   // What they are called, while they can still be read: the other person may delete one that something waits for.
   outbox.subscribe(() => {
-    for (const { itemId } of outbox.getSnapshot().entries) {
-      if (names.has(itemId)) continue;
-      const item = cachedItem(queryClient, itemId);
-      if (item) names.set(itemId, itemName(item, item.stage === "idea" ? "idea" : "build"));
+    for (const { itemId, create } of outbox.getSnapshot().entries) {
+      if (names.has(itemId) && !create) continue;
+      const item = cachedItem(queryClient, itemId) ?? create;
+      if (item) names.set(itemId, itemName(item, (item.stage ?? "idea") === "idea" ? "idea" : "build"));
     }
   });
   void outbox.resume();

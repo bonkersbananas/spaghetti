@@ -955,8 +955,10 @@ export class Outbox {
       if (!this.entry(entry.itemId)?.create) return;
       // Deleted elsewhere before it got here: nothing left to send.
       if (error instanceof ApiError && error.status === 409 && !this.crossed(entry)) {
-        // Its words landed before, and are in Deleted; what waited behind them goes.
-        if (entry.photos.length || entry.attempts?.length) this.handlers.dropped?.(entry.itemId);
+        // Its first words landed before, and are in Deleted; what was typed since, or waited behind them, goes.
+        const now = this.entry(entry.itemId) ?? entry;
+        const typed = now.create && JSON.stringify(carried(now.create)) !== JSON.stringify(first);
+        if (typed || now.photos.length || now.attempts?.length) this.handlers.dropped?.(entry.itemId);
         return this.finish(entry.itemId);
       }
       // Refused (the server keeps what it can, so this shouldn't happen): never dropped, since nothing could put it
@@ -1239,7 +1241,7 @@ export class Outbox {
  * upload before the Undo ("not found", its attempt or build deleted first), which would be replayed and drop them.
  * One without a key was never sent, and stays so: a key says that the server may have the photo (`removePhoto`).
  */
-const freshKeys = (photos: PendingPhoto[]) =>
+export const freshKeys = (photos: PendingPhoto[]) =>
   photos.map((photo) => ({ ...photo, sendKey: photo.sendKey && crypto.randomUUID() }));
 
 /** Two lists of things with ids, the later one's where both have it. */
