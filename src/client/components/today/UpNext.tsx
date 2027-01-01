@@ -9,7 +9,7 @@ import { useForLine } from "@/lib/for-whom";
 import { itemName } from "@/lib/item-name";
 import type { ItemView } from "@/lib/items";
 import { coverOf } from "@/lib/previews";
-import { splitQueue } from "@/lib/up-next";
+import { splitQueue } from "@/lib/up-next-queue";
 
 /** How many Today shows; the inbox has the whole queue. */
 const FIRST = 3;
