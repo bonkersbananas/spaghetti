@@ -22,6 +22,9 @@ import { SEED_PASSWORD, SEED_USERS } from "../scripts/lib/local-app.ts";
  */
 
 /**
+ * 2027-01-01: /search up 0.5 kB. It was 0.26 kB under its ceiling, and the outbox, which every screen needs at once to
+ * send what waits, grew 0.25 kB to keep a print whose build is deleted and brought back.
+ *
  * 2026-12-29: ceilings lowered by what the build config took off every signed-in screen, 6.7 to 7.9 kB gzip (scripts/vite-preload.ts;
  * nothing people see changed). The lists of files to preload, and the file names in them and in the imports between chunks, were 21 to
  * 24 kB of each of those screens (15 kB of lists, 6 to 9.5 kB of names; /sign-in 12): chunks are now named by their hash alone, and a
@@ -123,7 +126,7 @@ const CEILING_KB = {
   "/ideas": 248,
   "/builds": 243,
   "/journal": 257,
-  "/search": 257.5,
+  "/search": 258,
   "/pantry": 235.5,
   "/printer": 232,
 } as const;

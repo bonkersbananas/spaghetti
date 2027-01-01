@@ -1,0 +1,425 @@
+import { QueryClient } from "@tanstack/react-query";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+/**
+ * lib/outbox.ts and lib/items.ts: an Undo tapped while the delete it undoes is still on its way. What waited in the
+ * outbox (a print with its note, a photo, a slicer file) must reach the server all the same, and never go without a word.
+ */
+vi.mock("../../src/client/lib/idb.ts", () => ({
+  openStore: () => ({
+    all: async () => [...stored.values()],
+    put: async (entry: Entry) => void stored.set(entry.itemId, structuredClone(entry)),
+    delete: async (key: string) => void stored.delete(key),
+  }),
+}));
+vi.mock("../../src/client/lib/connection.ts", () => ({
+  isOnline: () => true,
+  reportReachable: () => undefined,
+  reportUnreachable: () => undefined,
+  isFlapping: () => false,
+  subscribeConnection: () => () => undefined,
+}));
+vi.mock("../../src/client/lib/previews.ts", () => ({ setPreview: () => undefined }));
+vi.mock("../../src/client/lib/read-only.ts", () => ({ canEdit: () => true }));
+vi.mock("../../src/client/lib/recent.ts", () => ({ forgetItem: () => undefined }));
+/** What a page opened after this one would find. */
+const stored = new Map<string, Entry>();
+/** What the page said. */
+const said: string[] = [];
+const undo: { tap?: () => unknown } = {};
+vi.mock("@/components/ui/Toast", () => ({
+  toast: {
+    undo: (_words: string, options: { onUndo: () => unknown }) => {
+      undo.tap = options.onUndo;
+    },
+    error: (words: string) => void said.push(words),
+  },
+}));
+vi.mock("@/lib/couldnt", () => ({ couldnt: () => undefined }));
+
+/** A server 400 ms away (there and back): one build, and what was sent to it. */
+const gone = new Set<string>();
+const has = new Set<string>();
+let slow = 0;
+let fail: (method: string, path: string) => number | undefined = () => undefined;
+async function server(method: string, path: string, json?: { id?: string }) {
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  const failed = fail(method, path);
+  const handle = () => {
+    if (failed) return failed;
+    if (path.endsWith("/restore")) {
+      // Harmless for something that isn't deleted, as the Worker has it.
+      gone.delete(path.replace("/restore", ""));
+      return has.has(path.replace("/restore", "")) ? 200 : 404;
+    }
+    if (method === "DELETE") {
+      if (!has.has(path)) return 404;
+      gone.add(path);
+      return 204;
+    }
+    if (method === "GET") return 200;
+    if (path.includes("/items/build") && gone.has("/items/build")) return 404;
+    const made = path === "/items" ? "/items" : "/attempts";
+    const what = method === "POST" ? `${made}/${json?.id}` : path.replace("/api/items/build", "").replace("/api", "");
+    // Sent again, something deleted comes back (routes/items.ts and files.ts), except a print.
+    if (method === "POST" && gone.has(what)) return 409;
+    gone.delete(what);
+    has.add(what);
+    return 201;
+  };
+  const status = handle();
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  // An answer long on its way back, of a restore only.
+  if (path.endsWith("/restore") && slow) await new Promise((resolve) => setTimeout(resolve, slow));
+  return status;
+}
+vi.mock("../../src/client/lib/api.ts", () => {
+  class ApiError extends Error {
+    status: number;
+    constructor(status: number) {
+      super("boom");
+      this.status = status;
+    }
+  }
+  return {
+    ApiError,
+    notifyReplay: () => undefined,
+    wasAnswered: (error: unknown) => error instanceof ApiError && error.status < 500,
+    api: async (path: string, init: { method?: string; json?: { id?: string } } = {}) => {
+      const status = await server(init.method ?? "GET", path, init.json);
+      if (status >= 400) throw new ApiError(status);
+      return {
+        items: [],
+        item: { ...build, id: init.json?.id ?? path.split("/")[2] },
+        attempt: { id: init.json?.id, itemId: path.split("/")[2] },
+      };
+    },
+  };
+});
+class FakeXhr {
+  status = 0;
+  responseText = "";
+  upload = {};
+  onload: (() => void) | null = null;
+  private url = "";
+  open(_method: string, url: string) {
+    this.url = url;
+  }
+  setRequestHeader() {}
+  getResponseHeader() {
+    return null;
+  }
+  send() {
+    void server("PUT", this.url).then((status) => {
+      this.status = status;
+      this.responseText = JSON.stringify({ photo: { id: "photo", itemId: "build" }, attempt: { id: "print" } });
+      this.onload?.();
+    });
+  }
+}
+
+const build = { id: "build", stage: "building", title: "Tugboat", note: "", photos: [], attempts: [], createdAt: 1 };
+type Entry = { itemId: string; photos: unknown[]; queuedAt: number; [key: string]: unknown };
+const outboxPath = "../../src/client/lib/outbox.ts";
+const { outbox } = (await import(outboxPath)) as {
+  outbox: {
+    add(entry: Entry): Promise<void>;
+    remove(itemId: string): unknown;
+    pickUp(): Promise<void>;
+    removePhoto(id: string): { itemId: string; photo: unknown };
+    restorePhoto(itemId: string, photo: unknown): void;
+    removeFile(attemptId: string): { itemId: string; file: unknown };
+    restoreFile(itemId: string, file: unknown): void;
+    getSnapshot(): { entries: Entry[] };
+    handlers: Record<string, (...args: never[]) => void>;
+  };
+};
+// Loaded with the first file: here before, as an import takes real time, which the tests' clock doesn't wait for.
+const filePath = "../../src/client/lib/outbox-file.ts";
+await import(filePath);
+const itemsPath = "../../src/client/lib/items.ts";
+const { deleteItem, ideasQuery } = (await import(itemsPath)) as {
+  deleteItem: (client: QueryClient, item: unknown) => void;
+  ideasQuery: { queryKey: string[]; queryFn: () => Promise<unknown[]> };
+};
+
+const print = {
+  id: "print",
+  outcome: "failed",
+  printedAt: 1,
+  note: "Let go of the plate at layer 40",
+  failureTags: [],
+  successNotes: [],
+  settings: {},
+  createdBy: "u",
+  createdAt: 1,
+};
+const photo = {
+  id: "photo",
+  processed: { large: new Blob(["l"]), thumb: new Blob(["t"]), width: 1, height: 1, color: "#000000", takenAt: null },
+};
+const file = { id: "file", attemptId: "print", name: "hull.3mf", size: 1, plate: 1, plateCount: 1, prefill: {} };
+const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+const live = (path: string) => has.has(path) && !gone.has(path);
+const refused = vi.fn();
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.stubGlobal("XMLHttpRequest", FakeXhr);
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+  stored.clear();
+  said.length = 0;
+  slow = 0;
+  gone.clear();
+  has.clear();
+  has.add("/items/build");
+  fail = () => undefined;
+  refused.mockClear();
+  outbox.handlers = { writeRefused: refused as never };
+});
+afterEach(async () => {
+  outbox.remove("build");
+  fail = () => undefined;
+  await wait(5 * 60_000);
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe("a build deleted with a print waiting to be sent", () => {
+  /** The print's first try is answered 500, so it waits; the build is deleted, and undone `ms` later. */
+  const undoneAfter = async (ms: number) => {
+    fail = (method) => (method === "POST" ? 500 : undefined);
+    await outbox.add({ itemId: "build", attempts: [print], photos: [], queuedAt: 1 });
+    await wait(500);
+    fail = () => undefined;
+    deleteItem(new QueryClient(), { ...build, pending: false });
+    await wait(ms);
+    void undo.tap?.();
+  };
+
+  it.each([0, 150, 300, 1000])("keeps it with an Undo %i ms after the delete", async (ms) => {
+    await undoneAfter(ms);
+    await wait(60_000);
+    expect(live("/items/build")).toBe(true);
+    expect(live("/attempts/print")).toBe(true);
+    expect(outbox.getSnapshot().entries).toEqual([]);
+  });
+
+  it("has it on the device from the tap on", async () => {
+    await undoneAfter(0);
+    await wait(10);
+    expect(gone.has("/items/build")).toBe(false);
+    expect(stored.get("build")).toMatchObject({ attempts: [{ note: print.note }] });
+    await wait(60_000);
+    expect(stored.size).toBe(0);
+  });
+
+  it("lets other builds' prints go while the server fails its delete", async () => {
+    await outbox.add({ itemId: "build", attempts: [print], photos: [], queuedAt: 1 });
+    fail = (method) => (method === "DELETE" ? 500 : undefined);
+    deleteItem(new QueryClient(), { ...build, pending: false });
+    await outbox.add({ itemId: "other", attempts: [{ ...print, id: "elsewhere" }], photos: [], queuedAt: 2 });
+    await wait(10_000);
+    expect(live("/attempts/elsewhere")).toBe(true);
+    fail = () => undefined;
+    await wait(60_000);
+    expect(live("/items/build")).toBe(false);
+  });
+
+  it("keeps it on the device, and says so, while the server won't bring the build back", async () => {
+    await undoneAfter(150);
+    fail = (_method, path) => (path.endsWith("/restore") ? 404 : undefined);
+    await wait(60_000);
+    expect(outbox.getSnapshot().entries[0]?.attempts).toHaveLength(1);
+    expect(refused).toHaveBeenCalledTimes(1);
+    fail = () => undefined;
+    await wait(5 * 60_000);
+    expect(live("/attempts/print")).toBe(true);
+  });
+
+  it("keeps it when the delete's answer is lost", async () => {
+    fail = (method) => (method === "POST" ? 500 : undefined);
+    await outbox.add({ itemId: "build", attempts: [print], photos: [], queuedAt: 1 });
+    await wait(500);
+    // It lands, and the answer is an error.
+    fail = (method, path) => {
+      if (method !== "DELETE" || gone.has(path)) return undefined;
+      gone.add(path);
+      return 503;
+    };
+    deleteItem(new QueryClient(), { ...build, pending: false });
+    await wait(150);
+    void undo.tap?.();
+    await wait(60_000);
+    expect(live("/attempts/print")).toBe(true);
+  });
+
+  // The first Undo is sent 400 ms in and answered at 800: the second delete's answer comes after that, or before it.
+  it.each([0, 1000])(
+    "keeps it when it is deleted and undone again before the first Undo is answered (%i ms late)",
+    async (ms) => {
+      await undoneAfter(0);
+      await wait(450);
+      // The first Undo's answer takes long enough for a second delete to be over before it.
+      slow = ms;
+      deleteItem(new QueryClient(), { ...build, pending: false });
+      await wait(10);
+      void undo.tap?.();
+      await wait(60_000);
+      expect(live("/items/build")).toBe(true);
+      expect(live("/attempts/print")).toBe(true);
+    },
+  );
+
+  it("stays deleted when it is deleted again while the Undo is on its way", async () => {
+    await undoneAfter(0);
+    await wait(500);
+    deleteItem(new QueryClient(), { ...build, pending: false });
+    await wait(60_000);
+    expect(live("/items/build")).toBe(false);
+  });
+});
+
+describe("an Undo while the outbox's own delete is on its way", () => {
+  // Removed while its upload is on its way: the outbox deletes it there as that lands, 400 ms on.
+  it("keeps a photo", async () => {
+    await outbox.add({ itemId: "build", photos: [photo], queuedAt: 1 });
+    await wait(100);
+    const removed = outbox.removePhoto("photo");
+    await wait(500);
+    outbox.restorePhoto(removed.itemId, removed.photo);
+    await wait(60_000);
+    expect(live("/photos/photo")).toBe(true);
+    expect(outbox.getSnapshot().entries).toEqual([]);
+  });
+
+  it("keeps a slicer file", async () => {
+    has.add("/attempts/print");
+    await outbox.add({ itemId: "build", files: [file], photos: [], queuedAt: 1 });
+    await wait(100);
+    const removed = outbox.removeFile("print");
+    await wait(500);
+    outbox.restoreFile(removed.itemId, removed.file);
+    await wait(60_000);
+    expect(live("/attempts/print/file")).toBe(true);
+    expect(outbox.getSnapshot().entries).toEqual([]);
+  });
+});
+
+describe("an Undo the server can't take yet", () => {
+  const saved = { ...build, stage: "idea", title: "Cable chain" };
+  const listed = (client: QueryClient) =>
+    (client.getQueryData(["items", "list", "ideas"]) as unknown[] | undefined)?.length;
+  const failing = async (client: QueryClient) => {
+    // In the list only, as on the Ideas page: its own page was never opened.
+    client.setQueryData(ideasQuery.queryKey, [saved]);
+    await outbox.add({ itemId: "build", photos: [photo], queuedAt: 1 });
+    deleteItem(client, { ...saved, pending: false });
+    await wait(1500);
+    fail = (_method, path) => (path.endsWith("/restore") ? 500 : undefined);
+    void undo.tap?.();
+  };
+
+  it("has the idea back on screen at once, and keeps it there through a read that doesn't have it", async () => {
+    const client = new QueryClient();
+    await failing(client);
+    expect(listed(client)).toBe(1);
+    // The server still has it as deleted.
+    await vi.waitFor(async () => expect(await client.fetchQuery({ ...ideasQuery, staleTime: 0 })).toHaveLength(1));
+  });
+
+  it("says so once, a few seconds on, and not when it got through", async () => {
+    await failing(new QueryClient());
+    await wait(4000);
+    expect(said).toEqual([]);
+    await wait(60_000);
+    expect(said).toEqual(["Couldn't bring it back yet"]);
+    fail = () => undefined;
+    await wait(5 * 60_000);
+    expect(live("/photos/photo")).toBe(true);
+    expect(live("/items/build")).toBe(true);
+
+    await outbox.add({ itemId: "build", photos: [{ ...photo, id: "next" }], queuedAt: 1 });
+    deleteItem(new QueryClient(), { ...saved, pending: false });
+    await wait(1500);
+    void undo.tap?.();
+    await wait(60_000);
+    expect(said).toHaveLength(1);
+  });
+});
+
+describe("a delete with something waiting", () => {
+  it("is tried again when it is refused or gets no answer, and brings nothing back by itself", async () => {
+    const tried: string[] = [];
+    await outbox.add({ itemId: "build", photos: [photo], queuedAt: 1 });
+    fail = (method, path) => {
+      tried.push(`${method} ${path}`);
+      return method === "DELETE" && tried.length < 5 ? 429 : undefined;
+    };
+    deleteItem(new QueryClient(), { ...build, pending: false });
+    await wait(5 * 60_000);
+    expect(live("/items/build")).toBe(false);
+    expect(tried.filter((one) => one.includes("restore"))).toEqual([]);
+  });
+});
+
+describe("what an older version saved on the device", () => {
+  const opened = async (entry: Entry) => {
+    stored.set(entry.itemId, entry);
+    await outbox.pickUp();
+    await wait(60_000);
+    expect(outbox.getSnapshot().entries).toEqual([]);
+    expect(stored.size).toBe(0);
+  };
+  const create = { title: "Cable chain", note: "", createdAt: 1, createdBy: "u" };
+  const sent = { title: "Cable chain", note: "", stage: "idea", tags: [] };
+  const { id: _id, ...carried } = print;
+
+  it("loads and goes out from the version of December 31 (d4234257)", async () => {
+    await opened({
+      itemId: "build",
+      attempts: [{ ...print, sent: { id: "print", ...carried } }],
+      files: [{ ...file, queuedAt: 1 }],
+      photos: [{ ...photo, sendKey: "11111111-1111" }],
+      queuedAt: 1,
+    });
+    for (const path of ["/attempts/print", "/attempts/print/file", "/photos/photo"])
+      expect(live(path), path).toBe(true);
+    await opened({ itemId: "capture", create: { ...create, sent }, photos: [], queuedAt: 2 });
+    expect(live("/items/capture")).toBe(true);
+  });
+
+  it("loads, comes back and goes out from the version with `undone` and `back` (1258745a)", async () => {
+    gone.add("/items/build");
+    await opened({
+      itemId: "build",
+      back: 1767250000001,
+      attempts: [{ ...print, undone: false }],
+      photos: [],
+      queuedAt: 1,
+    });
+    expect(live("/items/build")).toBe(true);
+    expect(live("/attempts/print")).toBe(true);
+
+    gone.add("/attempts/print");
+    await opened({ itemId: "build", attempts: [{ ...print, sent: carried, undone: true }], photos: [], queuedAt: 1 });
+    expect(live("/attempts/print")).toBe(true);
+
+    has.add("/items/capture");
+    gone.add("/items/capture");
+    await opened({ itemId: "capture", create: { ...create, sent, undone: true }, photos: [], queuedAt: 2 });
+    expect(live("/items/capture")).toBe(true);
+  });
+
+  it("isn't brought back once more by the next page when it was already", async () => {
+    gone.add("/items/build");
+    fail = (_method, path) => (path.endsWith("/attempts") ? 500 : undefined);
+    stored.set("build", { itemId: "build", back: 1, attempts: [print], photos: [], queuedAt: 1 });
+    await outbox.pickUp();
+    await wait(3000);
+    expect(live("/items/build")).toBe(true);
+    expect(stored.get("build")).not.toHaveProperty("back");
+    expect(stored.get("build")?.asks).toEqual([]);
+  });
+});

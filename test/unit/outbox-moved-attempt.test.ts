@@ -220,7 +220,7 @@ describe("an attempt that landed, lost its answer and was moved before the retry
     await outbox.add(logged(ids.from, ids.attemptId, ids.photoId));
     await vi.advanceTimersByTimeAsync(30_000);
     expect(removed).toBeDefined();
-    expect(calls.filter((call) => call.method === "DELETE")).toEqual([]);
+    expect(calls.filter((call) => call.method === "DELETE" && call.path.startsWith("/attempts/"))).toEqual([]);
     expect(calls.filter((call) => call.method === "PUT")).toEqual([]);
     // In the build it was moved to, on this phone's screens too.
     expect(saved).toEqual([{ attempt: { id: ids.attemptId, itemId: ids.to }, sentTo: ids.from }]);
