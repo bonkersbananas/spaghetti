@@ -852,6 +852,12 @@ export function deleteItem(queryClient: QueryClient, item: ItemView, { silent = 
   const cached = queryClient.getQueryData<Item | null>(itemKeys.detail(item.id));
   const pendingEntry = outbox.remove(item.id);
   const onServer = !pendingEntry?.create;
+  /** What waited in the outbox goes back into it once: as Undo is tapped (so a closed page keeps it), or the delete fails. */
+  let waits = pendingEntry;
+  const putBack = (back: boolean, after?: Promise<unknown>) => {
+    if (waits) outbox.restore(waits, back, after);
+    waits = undefined;
+  };
   patchCachedItem(queryClient, item.id, () => null);
   // Gone from the palette's Recent too (it comes back when the item is next opened).
   forgetItem(item.id);
@@ -868,7 +874,8 @@ export function deleteItem(queryClient: QueryClient, item: ItemView, { silent = 
           if (silent) return;
           couldnt(error, `Couldn't delete that ${noun}`, "It's back where it was.");
           if (cached) insertCachedItem(queryClient, cached);
-          if (pendingEntry) outbox.restore(pendingEntry);
+          // With no answer it may be deleted there: the outbox brings it back before it sends what waited.
+          putBack(!wasAnswered(error));
           throw error;
         })
     : Promise.resolve();
@@ -877,16 +884,19 @@ export function deleteItem(queryClient: QueryClient, item: ItemView, { silent = 
   toast.undo(noun === "idea" ? "Idea deleted" : "Build deleted", {
     description: item.title || undefined,
     onUndo: async () => {
-      if (pendingEntry) outbox.restore(pendingEntry);
-      if (!onServer) return;
+      // The outbox brings the item back before it sends the rest, once the delete is settled.
+      if (!onServer) return putBack(false);
+      putBack(true, deleted);
       try {
         await deleted;
       } catch (error) {
-        // Refused: it was never deleted. With no answer it may have been: bring it back on the server all the same.
-        if (wasAnswered(error)) return;
+        // Refused: it was never deleted. With no answer it may have been: bring it back on the server all the same
+        // (with something waiting, the outbox does).
+        if (wasAnswered(error) || pendingEntry) return;
       }
       deletedHere.delete(item.id);
       if (cached) insertCachedItem(queryClient, cached);
+      if (pendingEntry) return;
       try {
         const { item: restored } = await api<ItemResponse>(`/items/${item.id}/restore`, { method: "POST" });
         insertCachedItem(queryClient, restored);
