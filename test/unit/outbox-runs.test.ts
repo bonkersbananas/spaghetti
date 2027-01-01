@@ -2,7 +2,8 @@ import { QueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 /**
- * Made-up runs of the outbox: an idea, a build with a print waiting, a print or a photo is saved, deleted, undone and
+ * Made-up runs of the outbox: an idea, a build with a print waiting, a print, a photo or a slicer
+ * file is saved, deleted, undone and
  * deleted again in any order, while requests are slow, lost on the way there or back, or answered 500, 401 or 429, the
  * page is reloaded and the other person deletes it too. Then the connection heals. Whatever happened, the server must
  * hold what was asked for last, nothing typed may be gone, an Undo may not bring back the other person's delete, and an
@@ -49,8 +50,9 @@ function handle(method: string, path: string, id?: string): number {
   if (method === "PATCH") return rows.has(path) ? 200 : 404;
   const [, item] = /^\/items\/([^/]+)/.exec(path) ?? [];
   if (item && (!rows.has(`/items/${item}`) || rows.get(`/items/${item}`)?.deletedBy)) return 404;
-  const made =
-    method === "PUT"
+  const made = path.endsWith("/file")
+    ? path
+    : method === "PUT"
       ? `/photos/${path.split("/").pop()}`
       : path.endsWith("/attempts")
         ? `/attempts/${id}`
@@ -166,6 +168,14 @@ const api = (mine: number) => {
     },
   };
 };
+// Resizing takes its time too.
+vi.mock("../../src/client/lib/images.ts", () => ({
+  processPhoto: async () => {
+    await sleep(upTo(3000));
+    return pixels;
+  },
+  UnreadablePhotoError: class extends Error {},
+}));
 vi.mock("../../src/client/lib/previews.ts", () => ({ setPreview: () => undefined }));
 vi.mock("../../src/client/lib/read-only.ts", () => ({ canEdit: () => true }));
 vi.mock("../../src/client/lib/recent.ts", () => ({ forgetItem: () => undefined }));
@@ -207,7 +217,7 @@ class FakeXhr {
       }
       this.status = answer.status;
       this.replayed = !!answer.replayed;
-      this.responseText = JSON.stringify({ photo: { id: this.path.split("/").pop() } });
+      this.responseText = JSON.stringify({ photo: { id: this.path.split("/").pop() }, attempt: { id: "print" } });
       this.onload?.();
     });
   }
@@ -220,6 +230,8 @@ type Outbox = {
   remove(itemId: string): unknown;
   removeAttempt(id: string): unknown;
   restoreAttempt(removed: unknown): void;
+  removeFile(attemptId: string): { itemId: string; file: unknown } | undefined;
+  restoreFile(itemId: string, file: unknown): void;
   removePhoto(id: string): { itemId: string; photo: unknown } | undefined;
   restorePhoto(itemId: string, photo: unknown): void;
   getSnapshot(): { entries: Entry[] };
@@ -245,6 +257,8 @@ async function open() {
   vi.doMock("../../src/client/lib/api.ts", () => api(mine));
   ({ outbox } = (await import(paths.outbox)) as { outbox: Outbox });
   ({ deleteItem } = (await import(paths.items)) as { deleteItem: typeof deleteItem });
+  // What the outbox loads as it needs it, here before: an import takes real time, which the runs' clock doesn't wait for.
+  for (const late of ["images", "outbox-late"]) await import(`../../src/client/lib/${late}.ts`);
   outbox.handlers = { writeRefused: (() => said.push("refused")) as never };
   await outbox.pickUp();
 }
@@ -273,7 +287,26 @@ const scenes = {
     stage: "building",
   },
   print: { path: "/attempts/print", typed: ["/attempts/print"], entry: { attempts: [print], photos: [] } },
-  photo: { path: "/photos/photo", typed: ["/photos/photo"], entry: { photos: [{ id: "photo", processed: pixels }] } },
+  photo: { path: "/photos/photo", typed: ["/photos/photo"], entry: { photos: [{ id: "photo", file: pixels.large }] } },
+  "a slicer file": {
+    path: "/attempts/print/file",
+    typed: ["/attempts/print/file"],
+    entry: {
+      files: [
+        {
+          id: "file",
+          attemptId: "print",
+          name: "hull.3mf",
+          size: 1,
+          plate: 1,
+          plateCount: 1,
+          prefill: {},
+          queuedAt: 1,
+        },
+      ],
+      photos: [],
+    },
+  },
 };
 type Scene = keyof typeof scenes;
 const names = Object.keys(scenes) as Scene[];
@@ -305,6 +338,10 @@ async function run(seed: number): Promise<string[]> {
       const removed = outbox.removeAttempt("print");
       if (!removed) return false;
       tap = () => outbox.restoreAttempt(removed);
+    } else if (name === "a slicer file") {
+      const removed = outbox.removeFile("print");
+      if (!removed) return false;
+      tap = () => outbox.restoreFile(removed.itemId, removed.file);
     } else {
       const removed = outbox.removePhoto("photo");
       if (!removed) return false;
@@ -338,7 +375,8 @@ async function run(seed: number): Promise<string[]> {
       await open();
     } else if (dice < 0.25) {
       const row = rows.get(path);
-      if (row && !row.deletedBy) {
+      // Not a file: sent again it comes back whoever deleted it, which is the server's rule for files.
+      if (row && !row.deletedBy && name !== "a slicer file") {
         row.deletedBy = "other";
         others = true;
         log.push("the other person deletes it");

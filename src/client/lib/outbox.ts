@@ -146,6 +146,13 @@ export interface OutboxEntry {
   queuedAt: number;
 }
 
+/** What the version before `asks` (January 1, 2027) marked: what an Undo had yet to bring back (lib/outbox-late.ts). */
+export type BeforeAsks = {
+  back?: number;
+  create?: { undone?: boolean };
+  attempts?: { id: string; undone?: boolean }[];
+};
+
 export type UploadStatus = "processing" | "uploading" | "waiting";
 export interface UploadProgress {
   status: UploadStatus;
@@ -354,14 +361,7 @@ class Outbox {
    */
   async pickUp() {
     // A finish stored in a shape this version doesn't know (an outcome it has no word for) is dropped, not shown.
-    const all = await this.store.all().catch(() => [] as OutboxEntry[]);
-    // Marked by the version before `asks`: read by code that is only loaded for it (if it can't, it stays for next time).
-    const before = all.some(
-      (raw) => "back" in raw || [raw.create, ...(raw.attempts ?? [])].some((a) => a && "undone" in a),
-    );
-    const { withAsks } = before ? await import("./outbox-before-asks") : { withAsks: (raw: OutboxEntry) => raw };
-    const stored = all.map((raw) => {
-      raw = withAsks(raw);
+    const stored = (await this.store.all().catch(() => [] as OutboxEntry[])).map((raw) => {
       // A pending attempt with an outcome it has no word for goes back to having none.
       const entry = raw.attempts?.some((a) => a.outcome != null && !isOutcome(a.outcome))
         ? {
@@ -647,6 +647,8 @@ class Outbox {
    * refused steps held until later and what waits on them. `due`: nothing else can go, and the earliest held step is due then.
    */
   private step(entry: OutboxEntry): { run?: () => Promise<void>; due?: number } {
+    const { back, create, attempts } = entry as BeforeAsks;
+    if (back || create?.undone || attempts?.some((a) => a.undone)) return { run: () => this.readOld(entry) };
     const now = Date.now();
     let due: number | undefined;
     const waits = (key: string) => {
@@ -825,6 +827,12 @@ class Outbox {
     this.forgive(itemId);
     this.setEntries(this.state.entries.filter((e) => e.itemId !== itemId));
     void this.store.delete(itemId).catch(() => undefined);
+  }
+
+  private async readOld(entry: OutboxEntry) {
+    const { withAsks } = await import("./outbox-late");
+    const latest = this.entry(entry.itemId);
+    if (latest) await this.save(withAsks(latest));
   }
 
   private async sendAsk(entry: OutboxEntry, { path, back, key }: Ask) {
@@ -1115,7 +1123,7 @@ class Outbox {
       await this.save({ ...entry, files });
     }
     // Its code isn't in the first load: it comes with the first file.
-    const { sendFile } = await import("./outbox-file");
+    const { sendFile } = await import("./outbox-late");
     const answer = await sendFile(pending, () => this.retryNow());
     if (answer === "refused") {
       this.handlers.photoDropped?.("The slicer file was refused by the server and couldn't be kept.");
@@ -1135,18 +1143,15 @@ class Outbox {
     let processed = pending.processed;
     if (!processed) {
       this.setProgress(pending.id, { status: "processing", progress: 0 });
-      // The resizer loads here, not with every screen. Outside the try below: a chunk that can't load (offline, a new
-      // build) is no unreadable photo, it must not drop it; the entry is tried again, as with big-upload's parts.
-      const images = await import("./images");
-      try {
-        processed = await images.processPhoto(pending.file ?? new Blob());
-      } catch (error) {
+      // The resizer loads here, not with every screen. If it can't (offline, a new build), the entry is tried again.
+      const { preparePhoto } = await import("./outbox-late");
+      const prepared = await preparePhoto(pending.file);
+      if (typeof prepared === "string") {
         this.dropPhoto(entry.itemId, pending.id);
-        this.handlers.photoDropped?.(
-          error instanceof images.UnreadablePhotoError ? error.message : "A photo couldn't be prepared for upload.",
-        );
+        this.handlers.photoDropped?.(prepared);
         return;
       }
+      processed = prepared;
       registerPreview({ ...pending, processed });
       const latest = this.entry(entry.itemId);
       if (latest) {
@@ -1161,6 +1166,9 @@ class Outbox {
       }
     }
 
+    // Removed while it was prepared: nothing was sent, so nothing will delete it there.
+    const waiting = this.entry(entry.itemId)?.photos.find((p) => p.id === pending.id);
+    if (!waiting) return this.setProgress(pending.id, null);
     const form = new FormData();
     form.set("width", String(processed.width));
     form.set("height", String(processed.height));
@@ -1172,7 +1180,7 @@ class Outbox {
     form.set("thumb", processed.thumb, "thumb");
 
     // One key for every try of this upload, kept with it (a reload, a killed tab).
-    let key = this.entry(entry.itemId)?.photos.find((p) => p.id === pending.id)?.sendKey;
+    let key = waiting.sendKey;
     if (!key) {
       const made = crypto.randomUUID();
       key = made;

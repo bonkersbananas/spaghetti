@@ -22,6 +22,9 @@ vi.mock("../../src/client/lib/connection.ts", () => ({
 vi.mock("../../src/client/lib/previews.ts", () => ({ setPreview: () => undefined }));
 vi.mock("../../src/client/lib/read-only.ts", () => ({ canEdit: () => true }));
 vi.mock("../../src/client/lib/recent.ts", () => ({ forgetItem: () => undefined }));
+/** An import takes real time, which the tests' clock doesn't wait for. */
+const realTimeout = setTimeout;
+const imported = () => new Promise((resolve) => realTimeout(resolve, 20));
 /** What a page opened after this one would find. */
 const stored = new Map<string, Entry>();
 /** What the page said. */
@@ -134,9 +137,9 @@ const { outbox } = (await import(outboxPath)) as {
     handlers: Record<string, (...args: never[]) => void>;
   };
 };
-// Loaded with the first file: here before, as an import takes real time, which the tests' clock doesn't wait for.
-const filePath = "../../src/client/lib/outbox-file.ts";
-await import(filePath);
+// Loaded as it is needed: here before, as an import takes real time, which the tests' clock doesn't wait for.
+const latePath = "../../src/client/lib/outbox-late.ts";
+await import(latePath);
 const itemsPath = "../../src/client/lib/items.ts";
 const { deleteItem, ideasQuery } = (await import(itemsPath)) as {
   deleteItem: (client: QueryClient, item: unknown) => void;
@@ -421,5 +424,53 @@ describe("what an older version saved on the device", () => {
     expect(live("/items/build")).toBe(true);
     expect(stored.get("build")).not.toHaveProperty("back");
     expect(stored.get("build")?.asks).toEqual([]);
+  });
+
+  it("waits by itself while the code that reads it can't be loaded: the rest goes, and it goes later", async () => {
+    vi.resetModules();
+    vi.doMock("../../src/client/lib/outbox-late.ts", () => {
+      throw new Error("Failed to fetch dynamically imported module");
+    });
+    const { outbox: reloaded } = (await import(outboxPath)) as { outbox: typeof outbox };
+    gone.add("/items/build");
+    stored.set("build", { itemId: "build", back: 1, attempts: [print], photos: [], queuedAt: 1 });
+    stored.set("other", { itemId: "other", attempts: [{ ...print, id: "elsewhere" }], photos: [], queuedAt: 2 });
+    await reloaded.pickUp();
+    for (let i = 0; i < 30 && !live("/attempts/elsewhere"); i++) {
+      await wait(1000);
+      await imported();
+    }
+    expect(live("/attempts/elsewhere")).toBe(true);
+    expect(stored.get("build")).toMatchObject({ back: 1, attempts: [{ note: print.note }] });
+    vi.doUnmock("../../src/client/lib/outbox-late.ts");
+    for (let i = 0; i < 60 && stored.size; i++) {
+      await wait(10_000);
+      await imported();
+    }
+    expect(live("/items/build") && live("/attempts/print")).toBe(true);
+  });
+});
+
+describe("a photo removed while it is being resized", () => {
+  it("is never sent", async () => {
+    let resizing = false;
+    vi.doMock("../../src/client/lib/images.ts", () => ({
+      processPhoto: async () => {
+        resizing = true;
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        return photo.processed;
+      },
+      UnreadablePhotoError: class extends Error {},
+    }));
+    await outbox.add({ itemId: "build", photos: [{ id: "big", file: photo.processed.large }], queuedAt: 1 });
+    for (let i = 0; i < 50 && !resizing; i++) {
+      await wait(10);
+      await imported();
+    }
+    expect(resizing).toBe(true);
+    outbox.removePhoto("big");
+    await wait(60_000);
+    expect(has.has("/photos/big")).toBe(false);
+    expect(outbox.getSnapshot().entries).toEqual([]);
   });
 });

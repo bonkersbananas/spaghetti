@@ -1,9 +1,27 @@
+/**
+ * What the outbox (lib/outbox.ts) needs only now and then, so that it isn't in every screen's first load: preparing a
+ * photo, sending a slicer file, and reading an entry an older version saved.
+ */
 import { type Attempt, type AttemptResponse, ONE_REQUEST_FILE_BYTES } from "@shared/api";
-import { type PendingFile, RetryLater, send } from "./outbox";
+import type { ProcessedPhoto } from "./images";
+import { type BeforeAsks, type OutboxEntry, type PendingFile, RetryLater, send } from "./outbox";
+
+/**
+ * A photo resized for upload, or why it can't be, in words. Throws only when the resizer can't load (offline, a new
+ * build): that is no unreadable photo, and it must not drop it.
+ */
+export async function preparePhoto(file: Blob = new Blob()): Promise<ProcessedPhoto | string> {
+  const { processPhoto, UnreadablePhotoError } = await import("./images");
+  try {
+    return await processPhoto(file);
+  } catch (error) {
+    return error instanceof UnreadablePhotoError ? error.message : "A photo couldn't be prepared for upload.";
+  }
+}
 
 /**
  * Sends a slicer file that waited in the outbox: the attempt that has it now, or that it can't be had: "gone" (its
- * attempt is deleted) or "refused". Throws RetryLater for anything else. Loaded with the first file there is to send.
+ * attempt is deleted) or "refused". Throws RetryLater for anything else.
  */
 export async function sendFile(pending: PendingFile, retry: () => void): Promise<Attempt | "gone" | "refused"> {
   const big = !!pending.file && pending.file.size > ONE_REQUEST_FILE_BYTES;
@@ -66,4 +84,24 @@ export async function sendFile(pending: PendingFile, retry: () => void): Promise
   if ([400, 413, 415].includes(response.status)) return settled("refused");
   if (response.status < 200 || response.status >= 300) throw new RetryLater(undefined, response.status);
   return settled((JSON.parse(response.body) as AttemptResponse).attempt);
+}
+
+/**
+ * An entry saved by the version before `asks` (January 1, 2027), with what it marked as Undos to send. The first
+ * step of such an entry: it can go once no device has one left.
+ */
+export function withAsks(entry: OutboxEntry): OutboxEntry {
+  const { back, ...rest } = entry as OutboxEntry & BeforeAsks;
+  const { create, attempts } = rest as BeforeAsks;
+  const paths = [
+    ...(back || create?.undone ? [`/items/${entry.itemId}`] : []),
+    ...(attempts ?? []).filter((attempt) => attempt.undone).map((attempt) => `/attempts/${attempt.id}`),
+  ];
+  const read = <T extends object>(thing: T): T => ({ ...thing, undone: undefined });
+  return {
+    ...rest,
+    asks: [...(entry.asks ?? []), ...paths.map((path) => ({ path, back: true, key: crypto.randomUUID() }))],
+    create: entry.create && read(entry.create),
+    attempts: entry.attempts?.map(read),
+  };
 }
