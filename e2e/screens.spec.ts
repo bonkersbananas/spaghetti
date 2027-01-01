@@ -95,6 +95,8 @@ async function clearSpools(page: Page) {
 async function screen(page: Page, path: string, heading: string | RegExp) {
   await page.goto(path);
   await expect(page.getByRole("heading", { level: 1, name: heading }).first()).toBeVisible();
+  // The styleguide loads its Wrapped slides late: the check reads them every time, not only when they were quick.
+  if (path === "/styleguide") await expect(page.locator(".wr-page").first()).toBeVisible();
   expect(await strayFonts(page), `${path}: text in a font that isn't ours`).toEqual([]);
 }
 

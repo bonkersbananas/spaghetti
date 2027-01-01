@@ -178,6 +178,7 @@ function smallTargetsNow(page: Page, within: string) {
 /**
  * Text on screen in a font that isn't ours: Figtree, Fraunces, the emoji's or the monospace's (docs/design.md). A
  * library's stylesheet can win over app.css without anything looking wrong in the code, as sonner's did for the toasts.
+ * 2026 Wrapped has a face of its own (design.md), on its own pages only.
  */
 export async function strayFonts(page: Page) {
   return page.evaluate(() => {
@@ -189,6 +190,7 @@ export async function strayFonts(page: Page) {
           .trim() || (el as HTMLInputElement).placeholder;
       if (!words || !el.checkVisibility()) continue;
       const font = getComputedStyle(el).fontFamily;
+      if (el.closest(".wr-page") && /^"?Wrapped\b/.test(font)) continue;
       if (!/^"?(Figtree Variable|Fraunces Variable|Apple Color Emoji|ui-monospace)\b/.test(font))
         stray.add(`"${words.slice(0, 40)}" in ${font}`);
     }
