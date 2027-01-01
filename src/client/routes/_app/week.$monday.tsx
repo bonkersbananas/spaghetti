@@ -64,7 +64,9 @@ function WeekPage({ monday }: { monday: string }) {
 
   const noteLeads = week?.note?.status === "done";
   const named = weekName(monday);
-  const dated = monday < addWeeks(mondayOf(Date.now()), -1);
+  // Titled by its dates already: any week but this one and the last, also one still to come (a typed address).
+  const current = mondayOf(Date.now());
+  const dated = monday !== current && monday !== addWeeks(current, -1);
   return (
     <>
       <PageHeader title={named} subtitle={dated ? undefined : weekRangeLabel(monday)} />

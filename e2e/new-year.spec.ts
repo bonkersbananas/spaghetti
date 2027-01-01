@@ -58,3 +58,18 @@ test("the week over New Year has a title of two lines on a phone", { tag: "@phon
     expect(Math.round(lines)).toBe(2);
   }
 });
+
+test("a week says its dates once when they are its title, also a week still to come", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-01-20T10:00:00+01:00"));
+  const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
+  for (const [monday, title, dates] of [
+    ["2026-02-02", /^Feb\s2\s–\s8,\s2026$/, 0],
+    ["2026-01-05", /^Jan\s5\s–\s11,\s2026$/, 0],
+    ["2026-01-12", "Last week", 1],
+    ["2026-01-19", "This week", 1],
+  ] as const) {
+    await page.goto(`/week/${monday}`);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
+    await expect(header.getByText(/^January \d+|^February \d+/)).toHaveCount(dates);
+  }
+});
