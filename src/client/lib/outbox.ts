@@ -51,6 +51,8 @@ export interface PendingAttempt {
   parts?: AttemptPart[];
   /** What its first send carried (see `createAttempt`). */
   sent?: Omit<PendingAttempt, "sent">;
+  /** Deleted here, on the server too, and brought back with Undo: a try that finds it deleted restores it (see `createAttempt`). */
+  undone?: boolean;
   createdBy: string;
   createdAt: number;
 }
@@ -119,6 +121,8 @@ export interface OutboxEntry {
      * then the server ignores the try's words: edits made here since the first send are sent after it as a PATCH.
      */
     sent?: { title: string | null; note: string; stage: "idea" | "building"; tags?: string[] };
+    /** Deleted here, on the server too, and brought back with Undo: a try that finds it deleted restores it (see `createItem`). */
+    undone?: boolean;
   };
   /** Attempts to log, sent after the item and before the photos. */
   attempts?: PendingAttempt[];
@@ -279,6 +283,8 @@ class Outbox {
   private resumed = false;
   /** Removed while their request was in flight: undone on the server when it lands. */
   private cancelledItems = new Set<string>();
+  /** Items and attempts this device deleted on the server as their first send landed: only these does an Undo restore there. */
+  private deletedThere = new Set<string>();
   private cancelledPhotos = new Set<string>();
   private cancelledAttempts = new Set<string>();
   private cancelledFiles = new Set<string>();
@@ -447,7 +453,21 @@ class Outbox {
     for (const photo of entry.photos) this.cancelledPhotos.delete(photo.id);
     for (const attempt of entry.attempts ?? []) this.cancelledAttempts.delete(attempt.id);
     for (const file of entry.files ?? []) this.cancelledFiles.delete(file.id);
-    void this.add({ ...entry, photos: freshKeys(entry.photos) });
+    void this.add({
+      ...entry,
+      ...(entry.create
+        ? { create: { ...entry.create, undone: entry.create.undone || this.deletedThere.has(entry.itemId) } }
+        : {}),
+      ...(entry.attempts
+        ? {
+            attempts: entry.attempts.map((attempt) => ({
+              ...attempt,
+              undone: attempt.undone || this.deletedThere.has(attempt.id),
+            })),
+          }
+        : {}),
+      photos: freshKeys(entry.photos),
+    });
   }
 
   /** Takes one pending photo out. Returns what undo needs to put it back. */
@@ -535,7 +555,7 @@ class Outbox {
     for (const file of removed.files) this.cancelledFiles.delete(file.id);
     void this.add({
       itemId: removed.itemId,
-      attempts: [removed.attempt],
+      attempts: [{ ...removed.attempt, undone: removed.attempt.undone || this.deletedThere.has(removed.attempt.id) }],
       files: removed.files,
       photos: freshKeys(removed.photos),
       queuedAt: Date.now(),
@@ -790,6 +810,16 @@ class Outbox {
     void this.store.delete(itemId).catch(() => undefined);
   }
 
+  /** Undo on the server, for something deleted there. Undefined when it is gone for good; anything else is tried again. */
+  private async bringBack<T>(path: string): Promise<T | undefined> {
+    try {
+      return await api<T>(`${path}/restore`, { method: "POST" });
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) return undefined;
+      throw new RetryLater(error);
+    }
+  }
+
   private async createItem(entry: OutboxEntry) {
     const create = entry.create;
     if (!create) return;
@@ -820,24 +850,25 @@ class Outbox {
         },
       }));
     } catch (error) {
-      // Deleted elsewhere before it got here: nothing left to send.
-      if (error instanceof ApiError && error.status === 409) return this.finish(entry.itemId);
-      // Refused (the server keeps what it can, so this shouldn't happen): never dropped, since nothing could put it
-      // back. It waits here with its words and photos, parked, and is tried again (a fixed server takes it).
-      if (isRefusedHere(error)) this.tellRefused(entry.itemId, error);
-      throw new RetryLater(error);
+      if (error instanceof ApiError && error.status === 409) {
+        // Deleted while its first send was on its way (so on the server too), and brought back here since.
+        const restored = create.undone && (await this.bringBack<ItemResponse>(`/items/${entry.itemId}`));
+        // Deleted elsewhere before it got here: nothing left to send.
+        if (!restored) return this.finish(entry.itemId);
+        item = restored.item;
+      } else {
+        // Refused (the server keeps what it can, so this shouldn't happen): never dropped, since nothing could put it
+        // back. It waits here with its words and photos, parked, and is tried again (a fixed server takes it).
+        if (isRefusedHere(error)) this.tellRefused(entry.itemId, error);
+        throw new RetryLater(error);
+      }
     }
     if (this.cancelledItems.has(entry.itemId)) {
-      // Deleted while its request was in flight: delete it on the server too.
+      // Deleted while its request was in flight: delete it on the server too. Undone while that delete was on its way,
+      // it is back in the queue, and its next try brings it back.
+      this.deletedThere.add(entry.itemId);
       await api(`/items/${entry.itemId}`, { method: "DELETE" }).catch(() => undefined);
-      // Undone while that delete was on its way: the entry is back in the queue, and a second create would meet the
-      // deleted row (409) and be dropped as "gone", leaving the idea on screen and deleted on the server.
-      if (this.cancelledItems.has(entry.itemId)) return;
-      const restored = await api<ItemResponse>(`/items/${entry.itemId}/restore`, { method: "POST" }).catch(
-        () => undefined,
-      );
-      if (!restored) throw new RetryLater();
-      item = restored.item;
+      return;
     }
     // Edits made here meanwhile went into the entry; send them now. Only those: the server's copy may hold the other
     // device's edits, made while this create's answer was lost (it was sent again and found the item there).
@@ -932,18 +963,27 @@ class Outbox {
       if (error instanceof ApiError && [404, 409].includes(error.status)) {
         // Its build was deleted meanwhile, or the attempt was (409 "deleted"): its photos can't go anywhere. One that
         // landed and was moved since isn't refused: the server answers it from where it is now.
-        this.dropAttempt(entry.itemId, pending.id);
-        return;
+        // Deleted here while its first send was on its way, and brought back since: it comes back on the server too.
+        const restored =
+          error.code === "deleted" &&
+          pending.undone &&
+          (await this.bringBack<AttemptResponse>(`/attempts/${pending.id}`));
+        if (!restored) {
+          this.dropAttempt(entry.itemId, pending.id);
+          return;
+        }
+        attempt = restored.attempt;
+      } else {
+        // Refused: it carries typed words and photos, so it waits here as a refused capture does, held on its own
+        // clock while the build's other prints and photos go.
+        if (isRefusedHere(error)) {
+          this.tellRefused(pending.id, error, "print");
+          this.refusedStep(`attempt:${pending.id}`);
+          this.set({ retrying: true });
+          return;
+        }
+        throw new RetryLater(error);
       }
-      // Refused: it carries typed words and photos, so it waits here as a refused capture does, held on its own
-      // clock while the build's other prints and photos go.
-      if (isRefusedHere(error)) {
-        this.tellRefused(pending.id, error, "print");
-        this.refusedStep(`attempt:${pending.id}`);
-        this.set({ retrying: true });
-        return;
-      }
-      throw new RetryLater(error);
     }
     if (this.cancelledAttempts.has(pending.id)) {
       // Removed here while its request was on its way. Still in this build: deleted on the server too. Moved to another
@@ -951,7 +991,10 @@ class Outbox {
       // here was this build's copy of it (the build itself, or the attempt as it showed in it), so it stays. Deleting
       // it would take it from the other build, and an Undo here could never bring it back (its retry meets "deleted").
       if (attempt.itemId === entry.itemId) {
+        this.deletedThere.add(pending.id);
         await api(`/attempts/${pending.id}`, { method: "DELETE" }).catch(() => undefined);
+        // Undone while that delete was on its way: it is back in the queue, and its next try brings it back.
+        if (!this.cancelledAttempts.has(pending.id)) return;
       } else this.handlers.attemptSaved?.(attempt, { sentTo: entry.itemId });
       this.dropAttempt(entry.itemId, pending.id);
       return;
