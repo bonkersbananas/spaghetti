@@ -6,14 +6,6 @@ import { api } from "./api";
 import { cachedItem, type ItemView, itemKeys, patchCachedItem } from "./items";
 import { canEdit } from "./read-only";
 
-/** The queued ideas in queue order, and the ideas that aren't queued in the order they came in. */
-export function splitQueue<T extends Pick<Item, "id" | "upNext">>(ideas: T[]): { queue: T[]; rest: T[] } {
-  const queue = ideas
-    .filter((idea) => idea.upNext !== null)
-    .sort((a, b) => (a.upNext ?? 0) - (b.upNext ?? 0) || (a.id > b.id ? 1 : -1));
-  return { queue, rest: ideas.filter((idea) => idea.upNext === null) };
-}
-
 function endOfQueue(queryClient: QueryClient): number {
   const ideas = queryClient.getQueryData<Item[]>(itemKeys.list("ideas")) ?? [];
   return ideas.reduce((last, idea) => Math.max(last, idea.upNext ?? 0), 0) + 1;
@@ -22,10 +14,14 @@ function endOfQueue(queryClient: QueryClient): number {
 /** Queue changes still on their way: a reorder waits for them, or the server would order places it doesn't have yet. */
 const sending = new Set<Promise<unknown>>();
 
+/** Each idea's newest change of place made here, to tell one made since from an older read that put the old place back. */
+const newest = new Map<string, object>();
+
 /**
  * Sends a place in the queue (true: the end, null: off it, a number: that place) and keeps the server's answer,
  * unless the place was moved again meanwhile (`shown` is what this change put in the cache): a late answer must not
- * undo a reorder.
+ * undo a reorder. A place put back by an idea's read that was asked before the tap (the page had just opened) is no
+ * such move: the answer puts the tap back on screen. One read after it (the other person's move) is newer, and stays.
  */
 function sendUpNext(
   queryClient: QueryClient,
@@ -34,12 +30,21 @@ function sendUpNext(
   before: number | null,
   shown: number | null,
 ) {
+  const change = {};
+  newest.set(id, change);
   const job = (async () => {
     try {
       const { item } = await api<ItemResponse>(`/items/${id}`, { method: "PATCH", json: { upNext } });
       patchCachedItem(queryClient, id, (cached) => ({
         ...cached,
-        upNext: cached.upNext === shown ? item.upNext : cached.upNext,
+        upNext:
+          cached.upNext === shown ||
+          (newest.get(id) === change &&
+            cached.updatedAt <= item.updatedAt &&
+            cached.stage === "idea" &&
+            !cached.archivedAt)
+            ? item.upNext
+            : cached.upNext,
         updatedAt: item.updatedAt,
       }));
     } catch (error) {
@@ -112,8 +117,10 @@ export function setUpNext(queryClient: QueryClient, item: Pick<ItemView, "id" | 
 export async function reorderUpNext(queryClient: QueryClient, ids: string[]) {
   if (!canEdit()) return;
   const before = queryClient.getQueryData<Item[]>(itemKeys.list("ideas"));
-  for (const [index, id] of ids.entries())
+  for (const [index, id] of ids.entries()) {
+    newest.delete(id);
     patchCachedItem(queryClient, id, (cached) => ({ ...cached, upNext: index + 1 }));
+  }
   try {
     await Promise.all(sending);
     await api<ItemsResponse>("/items/up-next/order", { method: "PUT", json: { ids } });
