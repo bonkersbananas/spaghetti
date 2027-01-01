@@ -841,7 +841,9 @@ const handOff = (page: Page) =>
     const compact = Array.from(document.querySelectorAll("span")).find(
       (e) => e.textContent === "Offline" && e.getBoundingClientRect().width > 0,
     );
-    return { stripSeen: !!rect && rect.bottom > covered, compact: !!compact };
+    // At the top of the page the strip's edge meets that line exactly (both 56 px), which an IntersectionObserver, and so
+    // the app, takes for in view.
+    return { stripSeen: !!rect && rect.bottom >= covered, compact: !!compact };
   });
 
 test.describe("the notice's compact form", () => {
