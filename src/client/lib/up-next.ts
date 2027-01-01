@@ -21,7 +21,7 @@ const newest = new Map<string, object>();
  * Sends a place in the queue (true: the end, null: off it, a number: that place) and keeps the server's answer,
  * unless the place was moved again meanwhile (`shown` is what this change put in the cache): a late answer must not
  * undo a reorder. A place put back by an idea's read that was asked before the tap (the page had just opened) is no
- * such move: the answer puts the tap back on screen.
+ * such move: the answer puts the tap back on screen. One read after it (the other person's move) is newer, and stays.
  */
 function sendUpNext(
   queryClient: QueryClient,
@@ -38,7 +38,11 @@ function sendUpNext(
       patchCachedItem(queryClient, id, (cached) => ({
         ...cached,
         upNext:
-          cached.upNext === shown || (newest.get(id) === change && cached.stage === "idea" && !cached.archivedAt)
+          cached.upNext === shown ||
+          (newest.get(id) === change &&
+            cached.updatedAt <= item.updatedAt &&
+            cached.stage === "idea" &&
+            !cached.archivedAt)
             ? item.upNext
             : cached.upNext,
         updatedAt: item.updatedAt,
