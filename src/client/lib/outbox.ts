@@ -285,6 +285,8 @@ class Outbox {
   private resumed = false;
   /** Removed while their request was in flight: undone on the server when it lands. */
   private cancelledItems = new Set<string>();
+  /** Items brought back while their delete is still on its way: nothing of them goes until it is settled. */
+  private deleting = new Map<string, Promise<unknown>>();
   /** Items and attempts this device deleted on the server as their first send landed: only these does an Undo restore there. */
   private deletedThere = new Set<string>();
   private cancelledPhotos = new Set<string>();
@@ -450,8 +452,17 @@ class Outbox {
     return entry;
   }
 
-  /** Undo for remove(). `back`: the item was deleted on the server too, or may have been. */
-  restore(entry: OutboxEntry, back = false) {
+  /** Undo for remove(). `back`: the item was deleted on the server too, or may have been; `deleted` settles with that delete. */
+  restore(entry: OutboxEntry, back = false, deleted?: Promise<unknown>) {
+    if (deleted) {
+      const { itemId } = entry;
+      this.deleting.set(itemId, deleted);
+      const settled = () => {
+        if (this.deleting.get(itemId) === deleted) this.deleting.delete(itemId);
+        void this.run();
+      };
+      deleted.then(settled, settled);
+    }
     this.cancelledItems.delete(entry.itemId);
     for (const photo of entry.photos) this.cancelledPhotos.delete(photo.id);
     for (const attempt of entry.attempts ?? []) this.cancelledAttempts.delete(attempt.id);
@@ -641,7 +652,7 @@ class Outbox {
    * held until later and what waits on a held attempt. `due`: nothing else can go, and the earliest held step is due then.
    */
   private step(entry: OutboxEntry): { run?: () => Promise<void>; due?: number } {
-    if (entry.back) return { run: () => this.bringItemBack(entry) };
+    if (entry.back) return this.deleting.has(entry.itemId) ? {} : { run: () => this.bringItemBack(entry) };
     if (entry.create) return { run: () => this.createItem(entry) };
     const now = Date.now();
     let due: number | undefined;

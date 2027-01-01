@@ -6,7 +6,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  * outbox (a print with its note, a photo, a slicer file) must reach the server all the same, and never go without a word.
  */
 vi.mock("../../src/client/lib/idb.ts", () => ({
-  openStore: () => ({ all: async () => [], put: async () => undefined, delete: async () => undefined }),
+  openStore: () => ({
+    all: async () => [],
+    put: async (entry: Entry) => void stored.set(entry.itemId, structuredClone(entry)),
+    delete: async (key: string) => void stored.delete(key),
+  }),
 }));
 vi.mock("../../src/client/lib/connection.ts", () => ({
   isOnline: () => true,
@@ -18,6 +22,8 @@ vi.mock("../../src/client/lib/connection.ts", () => ({
 vi.mock("../../src/client/lib/previews.ts", () => ({ setPreview: () => undefined }));
 vi.mock("../../src/client/lib/read-only.ts", () => ({ canEdit: () => true }));
 vi.mock("../../src/client/lib/recent.ts", () => ({ forgetItem: () => undefined }));
+/** What a page opened after this one would find. */
+const stored = new Map<string, Entry>();
 const undo: { tap?: () => unknown } = {};
 vi.mock("@/components/ui/Toast", () => ({
   toast: {
@@ -37,7 +43,11 @@ async function server(method: string, path: string, json?: { id?: string }) {
   const failed = fail(method, path);
   const handle = () => {
     if (failed) return failed;
-    if (path.endsWith("/restore")) return gone.delete(path.replace("/restore", "")) ? 200 : 404;
+    if (path.endsWith("/restore")) {
+      // Harmless for something that isn't deleted, as the Worker has it.
+      gone.delete(path.replace("/restore", ""));
+      return has.has(path.replace("/restore", "")) ? 200 : 404;
+    }
     if (method === "DELETE") {
       if (!has.has(path)) return 404;
       gone.add(path);
@@ -103,6 +113,7 @@ const { outbox } = (await import(outboxPath)) as {
   outbox: {
     add(entry: Entry): Promise<void>;
     remove(itemId: string): unknown;
+    restore(entry: Entry, back: boolean, deleted?: Promise<unknown>): void;
     removePhoto(id: string): { itemId: string; photo: unknown };
     restorePhoto(itemId: string, photo: unknown): void;
     removeFile(attemptId: string): { itemId: string; file: unknown };
@@ -138,6 +149,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal("XMLHttpRequest", FakeXhr);
   vi.spyOn(console, "error").mockImplementation(() => undefined);
+  stored.clear();
   gone.clear();
   has.clear();
   has.add("/items/build");
@@ -174,6 +186,32 @@ describe("a build deleted with a print waiting to be sent", () => {
     expect(outbox.getSnapshot().entries).toEqual([]);
   });
 
+  it("has it on the device from the tap on, and lets other builds' prints go while the delete hangs", async () => {
+    await undoneAfter(0);
+    await wait(10);
+    expect(gone.has("/items/build")).toBe(false);
+    expect(stored.get("build")).toMatchObject({ back: true, attempts: [{ note: print.note }] });
+    await wait(60_000);
+    expect(stored.size).toBe(0);
+
+    fail = (method) => (method === "POST" ? 500 : undefined);
+    await outbox.add({ itemId: "build", attempts: [{ ...print, id: "second" }], photos: [], queuedAt: 1 });
+    await wait(500);
+    fail = () => undefined;
+    let answer: (value?: unknown) => void = () => undefined;
+    const hanging = new Promise((resolve) => {
+      answer = resolve;
+    });
+    outbox.restore(outbox.remove("build") as Entry, true, hanging);
+    await outbox.add({ itemId: "other", attempts: [{ ...print, id: "elsewhere" }], photos: [], queuedAt: 2 });
+    await wait(60_000);
+    expect(live("/attempts/elsewhere")).toBe(true);
+    expect(live("/attempts/second")).toBe(false);
+    answer();
+    await wait(60_000);
+    expect(live("/attempts/second")).toBe(true);
+  });
+
   it("keeps it on the device, and says so, while the server won't bring the build back", async () => {
     await undoneAfter(150);
     fail = (_method, path) => (path.endsWith("/restore") ? 404 : undefined);
@@ -208,8 +246,7 @@ describe("a build deleted with a print waiting to be sent", () => {
     fail = (method, path) => (method === "POST" && path.endsWith("/attempts") ? 404 : undefined);
     gone.add("/items/build");
     outbox.remove("build");
-    const entry = { itemId: "build", attempts: [print], photos: [], queuedAt: 1 };
-    (outbox as unknown as { restore(entry: Entry, back: boolean): void }).restore(entry, true);
+    outbox.restore({ itemId: "build", attempts: [print], photos: [], queuedAt: 1 }, true);
     await wait(500);
     fail = () => undefined;
     await wait(60_000);
