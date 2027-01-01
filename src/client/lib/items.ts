@@ -367,7 +367,10 @@ export function connectOutbox(queryClient: QueryClient) {
   // What an attempt used comes off its spools on the server: ask for their grams again once it lands.
   const spoolsMoved = () => void queryClient.invalidateQueries({ queryKey: ["spools"] });
   outbox.handlers = {
-    itemDeleted: (id) => void deletedHere.set(id, Date.now() + HOLD_AFTER_DELETE_MS),
+    itemDeleted: (id) => {
+      // Not when its Undo is waiting behind this delete: lists go on showing it.
+      if (!outbox.asked(id)) deletedHere.set(id, Date.now() + HOLD_AFTER_DELETE_MS);
+    },
     itemSaved: (item, { sharedTitle }) => {
       // Edits made on the server copy since win over the outbox's.
       const cached = queryClient.getQueryData<Item | null>(itemKeys.detail(item.id));

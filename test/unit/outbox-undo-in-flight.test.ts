@@ -44,6 +44,8 @@ vi.mock("@/lib/couldnt", () => ({ couldnt: () => undefined }));
 const gone = new Set<string>();
 const has = new Set<string>();
 let slow = 0;
+/** What the server's list answers. */
+let listing: unknown[] = [];
 let fail: (method: string, path: string) => number | undefined = () => undefined;
 async function server(method: string, path: string, json?: { id?: string }) {
   await new Promise((resolve) => setTimeout(resolve, 200));
@@ -92,7 +94,7 @@ vi.mock("../../src/client/lib/api.ts", () => {
       const status = await server(init.method ?? "GET", path, init.json);
       if (status >= 400) throw new ApiError(status);
       return {
-        items: [],
+        items: listing,
         item: { ...build, id: init.json?.id ?? path.split("/")[2] },
         attempt: { id: init.json?.id, itemId: path.split("/")[2] },
       };
@@ -153,7 +155,8 @@ const { outbox } = (await import(outboxPath)) as {
 const latePath = "../../src/client/lib/outbox-late.ts";
 await import(latePath);
 const itemsPath = "../../src/client/lib/items.ts";
-const { deleteItem, ideasQuery } = (await import(itemsPath)) as {
+const { connectOutbox, deleteItem, ideasQuery } = (await import(itemsPath)) as {
+  connectOutbox: (client: QueryClient) => void;
   deleteItem: (client: QueryClient, item: unknown) => void;
   ideasQuery: { queryKey: string[]; queryFn: () => Promise<unknown[]> };
 };
@@ -185,6 +188,7 @@ beforeEach(() => {
   stored.clear();
   said.length = 0;
   slow = 0;
+  listing = [];
   gone.clear();
   has.clear();
   has.add("/items/build");
@@ -519,5 +523,28 @@ describe("a request about something in a build, while the build is deleted", () 
     vi.stubGlobal("XMLHttpRequest", FakeXhr);
     await wait(60_000);
     expect(live("/photos/photo")).toBe(false);
+  });
+});
+
+describe("an idea brought back while its delete is on its way", () => {
+  it("stays in its list when the delete and then the Undo are answered", async () => {
+    const client = new QueryClient();
+    vi.stubGlobal("document", new EventTarget());
+    vi.stubGlobal("window", new EventTarget());
+    connectOutbox(client);
+    // The others draw what was sent, which needs a page.
+    outbox.handlers = { itemDeleted: outbox.handlers.itemDeleted as never };
+    const saved = { ...build, stage: "idea", note: "Tugboat" };
+    client.setQueryData(ideasQuery.queryKey, [saved]);
+    listing = [saved];
+    await outbox.add({ itemId: "build", photos: [photo], queuedAt: 1 });
+    deleteItem(client, { ...saved, pending: false });
+    await wait(100);
+    void undo.tap?.();
+    await wait(1000);
+    expect(live("/items/build")).toBe(true);
+    const read = client.fetchQuery({ ...ideasQuery, staleTime: 0 });
+    await wait(1000);
+    expect(await read).toHaveLength(1);
   });
 });
