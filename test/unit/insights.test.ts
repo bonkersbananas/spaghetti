@@ -119,6 +119,14 @@ describe("computeInsights", () => {
     2026,
   );
 
+  it("credits a fix to the year of the failure, also when it worked only after New Year", () => {
+    const failed = { ...at("nye", 1, "failed", { brim: false }, ["warping"]), printedAt: Date.UTC(2026, 11, 31, 12) };
+    const worked = { ...at("nye", 2, "success", { brim: true }), printedAt: Date.UTC(2027, 0, 2, 12) };
+    const year = (of: number) => computeInsights([failed, worked], new Map(), [], of).failures;
+    expect(year(2026)).toMatchObject([{ slug: "warping", count: 1, fixes: [{ phrase: "a brim", count: 1 }] }]);
+    expect(year(2027)).toEqual([]);
+  });
+
   it("counts a year's outcomes and months, leaving out prints still printing", () => {
     expect(result.prints).toBe(7);
     expect(result.outcomes).toEqual({ success: 3, partial: 1, failed: 3 });

@@ -175,6 +175,14 @@ function Journal() {
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new day groups (and names) the same entries anew.
   const months = useMemo(() => groupJournal(shown), [shown, today]);
 
+  // Any print with a verdict gives the Year page something to say (in January, last year's). The notebook's own builds
+  // mostly know of one, so the link is there from the start rather than with the builds.
+  const printed = useMemo(
+    () =>
+      [...items.values(), ...builds.items].some((item) => item.attempts.some((attempt) => attempt.outcome !== null)),
+    [items, builds.items],
+  );
+
   const nothingAtAll = !query.isPending && !entries.length && !filtered;
   // On a phone the notebook also waits for the builds, which Now draws the prints on the bed from (not offline, where
   // they may never come: the notebook then shows every entry).
@@ -278,6 +286,7 @@ function Journal() {
                 key={month.key}
                 month={month}
                 first={index === 0}
+                printed={printed}
                 items={items}
                 people={byId}
                 selected={selected}
@@ -349,6 +358,8 @@ const weekOf = (start: number | undefined) => (start === undefined ? null : mond
 interface MonthProps {
   month: JournalMonth<Entry>;
   first: boolean;
+  /** Some print, of any month, has a verdict. */
+  printed: boolean;
   items: Map<string, Item>;
   people: Map<string, Person>;
   selected: string | null;
@@ -356,7 +367,7 @@ interface MonthProps {
 }
 
 /** A month: a quiet heading that sums it up, then its days or weeks. */
-function Month({ month, first, items, people, selected, refs }: MonthProps) {
+function Month({ month, first, printed, items, people, selected, refs }: MonthProps) {
   const now = Date.now();
   const current = now >= month.start && now <= month.end;
   const { data: summary } = useQuery(summaryQuery(month.start, month.end));
@@ -369,7 +380,7 @@ function Month({ month, first, items, people, selected, refs }: MonthProps) {
             {monthLabel(month.start)}
             {current && " so far"}
           </Overline>
-          {first && line && (
+          {first && (line || printed) && (
             <Link
               to="/year"
               search={{ year: new Date(month.start).getFullYear() }}
@@ -407,7 +418,7 @@ function Group({
   people,
   selected,
   refs,
-}: Omit<MonthProps, "month" | "first"> & { group: JournalGroup<Entry>; weekEnds: boolean }) {
+}: Omit<MonthProps, "month" | "first" | "printed"> & { group: JournalGroup<Entry>; weekEnds: boolean }) {
   const via = useVia();
   return (
     <section
