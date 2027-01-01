@@ -286,6 +286,12 @@ const scenes = {
     entry: { attempts: [print], photos: [] },
     stage: "building",
   },
+  "a build with a photo waiting": {
+    path: "/items/home",
+    typed: ["/items/home", "/photos/photo"],
+    entry: { photos: [{ id: "photo", file: pixels.large }] },
+    stage: "building",
+  },
   print: { path: "/attempts/print", typed: ["/attempts/print"], entry: { attempts: [print], photos: [] } },
   photo: { path: "/photos/photo", typed: ["/photos/photo"], entry: { photos: [{ id: "photo", file: pixels.large }] } },
   "a slicer file": {
@@ -394,6 +400,10 @@ async function run(seed: number): Promise<string[]> {
       tap = undefined;
     }
   }
+  // Kept or brought back with its build, and then taken out by itself.
+  const taken =
+    name === "a build with a photo waiting" && want === "here" && chance() < 0.5 && !!outbox.removePhoto("photo");
+  if (taken) log.push("remove the photo");
   healed = true;
   await vi.advanceTimersByTimeAsync(5 * 60_000);
   if (said.some((words) => words.startsWith("Couldn't delete")) && want === "gone") want = "here";
@@ -402,8 +412,11 @@ async function run(seed: number): Promise<string[]> {
   if (want === "gone" && left(path) && !left(path)?.deletedBy) broken.push("deleted here, and live on the server");
   if (want === "here" && !others) {
     if (left(path)?.deletedBy) broken.push("asked for, and deleted on the server");
-    for (const one of typed) if (!left(one)) broken.push(`typed, and gone: ${one}`);
+    for (const one of typed)
+      if (!left(one) && !(taken && one === "/photos/photo")) broken.push(`typed, and gone: ${one}`);
   }
+  if (taken && left("/photos/photo") && !left("/photos/photo")?.deletedBy)
+    broken.push("a photo removed, and live on the server");
   // With the other person's delete it may be deleted, but what was typed is still in Deleted.
   if (want === "here" && others && !left(path)) broken.push(`typed, and gone: ${path}`);
   if (outbox.getSnapshot().entries.length) broken.push("still in the queue");

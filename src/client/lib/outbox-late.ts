@@ -1,10 +1,11 @@
 /**
  * What the outbox (lib/outbox.ts) needs only now and then, so that it isn't in every screen's first load: preparing a
- * photo, sending a slicer file, and reading an entry an older version saved.
+ * photo, sending a slicer file or the edits made during a first send, and reading an entry an older version saved.
  */
-import { type Attempt, type AttemptResponse, ONE_REQUEST_FILE_BYTES } from "@shared/api";
+import { type Attempt, type AttemptResponse, type Item, type ItemResponse, ONE_REQUEST_FILE_BYTES } from "@shared/api";
+import { ApiError, api } from "./api";
 import type { ProcessedPhoto } from "./images";
-import { type BeforeAsks, type OutboxEntry, type PendingFile, RetryLater, send } from "./outbox";
+import { type BeforeAsks, type OutboxEntry, outbox, type PendingFile, RetryLater, send } from "./outbox";
 
 /**
  * A photo resized for upload, or why it can't be, in words. Throws only when the resizer can't load (offline, a new
@@ -17,6 +18,67 @@ export async function preparePhoto(file: Blob = new Blob()): Promise<ProcessedPh
   } catch (error) {
     return error instanceof UnreadablePhotoError ? error.message : "A photo couldn't be prepared for upload.";
   }
+}
+
+type Create = NonNullable<OutboxEntry["create"]>;
+
+/**
+ * What changed here in a capture while its first send was on its way. Only that: the server's copy may hold the other
+ * device's edits, made while this create's answer was lost (it was sent again and found the item there).
+ */
+export async function sendEdits(
+  itemId: string,
+  item: Item,
+  first: NonNullable<Create["sent"]>,
+  latest: () => Create | undefined,
+): Promise<Item> {
+  const current = latest();
+  // Moved into a build meanwhile (the answer is that build): its photos follow it there, and the words it had when the
+  // other person moved it are in the build's note. Words changed here since go after them, as a move adds them.
+  if (item.id !== itemId) {
+    try {
+      const moving = await import("./idea-moved");
+      // Words too long for the build's note become an idea of their own, made once (its id comes from this one's).
+      const keep = async (words: { title: string | null; note: string }) => {
+        const now = Date.now();
+        await outbox.add({
+          itemId: await moving.keptWordsId(itemId),
+          create: { ...words, createdAt: now, createdBy: current?.createdBy ?? item.createdBy },
+          photos: [],
+          queuedAt: now,
+        });
+      };
+      return await moving.followIdea(itemId, item, current, first, keep);
+    } catch (error) {
+      throw new RetryLater(error);
+    }
+  }
+  if (!current) return item;
+  const edits: { title?: string | null; note?: string; stage?: "idea" | "building" } = {};
+  if (current.title !== first.title) edits.title = current.title;
+  if (current.note !== first.note) edits.note = current.note;
+  const stage = (current.stage ?? "idea") === "idea" ? "idea" : "building";
+  if (stage !== first.stage) edits.stage = stage;
+  if (Object.keys(edits).length) {
+    try {
+      ({ item } = await api<ItemResponse>(`/items/${itemId}`, { method: "PATCH", json: edits }));
+    } catch (error) {
+      // Refused (the words can't be saved): nothing to retry. Otherwise the create is tried again, and with it this.
+      // Gone (404): the other person may have moved the idea since the create answered. Its create is sent again to find
+      // out where it is: the build (the words go to its note), or "deleted" (nothing left to send).
+      if (!(error instanceof ApiError && error.status < 500 && error.status !== 404)) throw new RetryLater(error);
+    }
+  }
+  // Tags added or taken off here after the first send: each is its own idempotent write (rare: loaded then).
+  if ((current.tags ?? []).join("\n") !== (first.tags ?? []).join("\n")) {
+    try {
+      const tags = await (await import("./outbox-tags")).sendTagEdits(itemId, first.tags ?? [], current.tags ?? []);
+      if (tags) item = { ...item, tags };
+    } catch (error) {
+      if (!(error instanceof ApiError && error.status < 500 && error.status !== 404)) throw new RetryLater(error);
+    }
+  }
+  return item;
 }
 
 /**

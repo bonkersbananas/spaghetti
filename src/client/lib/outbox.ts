@@ -247,6 +247,14 @@ function isGlobalFailure(error: unknown) {
   return error instanceof ApiError && GLOBAL_STATUSES.has(error.status);
 }
 
+/** What a capture's first send carries. */
+const carried = ({ title, note, stage, tags }: NonNullable<OutboxEntry["create"]>) => ({
+  title,
+  note,
+  stage: (stage ?? "idea") === "idea" ? ("idea" as const) : ("building" as const),
+  tags: tags ?? [],
+});
+
 /** A capture's title and note as the server will keep them (shared/item-words.ts). */
 const keptWords = (create: { title: string | null; note: string }) => {
   let title: string | null;
@@ -280,6 +288,10 @@ class Outbox {
   private state: OutboxState = { entries: [], progress: {}, retrying: false };
   private listeners = new Set<() => void>();
   private store = openStore<OutboxEntry>("spaghetti", "outbox", "itemId");
+  /** The item whose print, finish, file or photo is being sent now. */
+  private inside = "";
+  /** Deletes and Undos on their way, by key. */
+  private asking = new Map<string, Promise<void>>();
   private running = false;
   private attempt = 0;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -477,6 +489,7 @@ class Outbox {
     const asks = !entry.create || entry.create.sent ? this.ask(entry.asks, `/items/${itemId}`) : [];
     if (asks.length) void this.save({ itemId, photos: [], queuedAt: entry.queuedAt, asks });
     else this.finish(itemId);
+    void this.sendAhead(itemId);
     return entry;
   }
 
@@ -484,6 +497,7 @@ class Outbox {
   restore(entry: OutboxEntry) {
     const asks = this.ask(this.entry(entry.itemId)?.asks, `/items/${entry.itemId}`, true);
     void this.add({ ...entry, asks, photos: freshKeys(entry.photos) });
+    void this.sendAhead(entry.itemId);
   }
 
   /** Takes one pending photo out. Returns what undo needs to put it back. */
@@ -646,7 +660,7 @@ class Outbox {
    * The entry's next step, in order (its deletes and Undos, create, attempts, finishes, files, photos), passing over
    * refused steps held until later and what waits on them. `due`: nothing else can go, and the earliest held step is due then.
    */
-  private step(entry: OutboxEntry): { run?: () => Promise<void>; due?: number } {
+  private step(entry: OutboxEntry): { run?: () => Promise<void>; due?: number; inside?: boolean } {
     const { back, create, attempts } = entry as BeforeAsks;
     if (back || create?.undone || attempts?.some((a) => a.undone)) return { run: () => this.readOld(entry) };
     const now = Date.now();
@@ -667,13 +681,13 @@ class Outbox {
     if (entry.create) return { run: () => this.createItem(entry) };
     const heldAttempt = (id: string | undefined) => !!id && (asked.has(`/attempts/${id}`) || waits(`attempt:${id}`));
     const attempt = entry.attempts?.find((a) => !heldAttempt(a.id));
-    if (attempt) return { run: () => this.createAttempt(entry, attempt) };
+    if (attempt) return { run: () => this.createAttempt(entry, attempt), inside: true };
     const finish = entry.finishes?.find((f) => !heldAttempt(f.attemptId) && !waits(`finish:${f.attemptId}`));
-    if (finish) return { run: () => this.sendFinish(entry, finish) };
+    if (finish) return { run: () => this.sendFinish(entry, finish), inside: true };
     const file = entry.files?.find((f) => !heldAttempt(f.attemptId) && !asked.has(`/attempts/${f.attemptId}/file`));
-    if (file) return { run: () => this.uploadFile(entry, file) };
+    if (file) return { run: () => this.uploadFile(entry, file), inside: true };
     const photo = entry.photos.find((p) => !heldAttempt(p.attemptId) && !asked.has(`/photos/${p.id}`));
-    if (photo) return { run: () => this.uploadPhoto(entry, photo) };
+    if (photo) return { run: () => this.uploadPhoto(entry, photo), inside: true };
     if (due !== undefined) return { due };
     return { run: async () => this.finish(entry.itemId) };
   }
@@ -767,7 +781,8 @@ class Outbox {
           throw new Parked(due);
         }
         try {
-          const { run } = this.step(entry);
+          const { run, inside } = this.step(entry);
+          this.inside = inside ? entry.itemId : "";
           if (run) await run();
           else continue;
         } catch (error) {
@@ -775,7 +790,7 @@ class Outbox {
           if (isGlobalFailure(error)) throw error;
           if (!(error instanceof RetryLater)) console.error(error);
           // Removed while its request was on its way (the person deleted it): nothing is held against it.
-          if (this.entry(entry.itemId)?.asks !== entry.asks || !this.entry(entry.itemId)) {
+          if (this.crossed(entry) || !this.entry(entry.itemId)) {
             this.forgive(entry.itemId);
             continue;
           }
@@ -819,6 +834,7 @@ class Outbox {
       this.set({ retrying: true });
       this.retryTimer = setTimeout(() => void this.run(), seconds * 1000);
     } finally {
+      this.inside = "";
       this.running = false;
     }
   }
@@ -835,7 +851,38 @@ class Outbox {
     if (latest) await this.save(withAsks(latest));
   }
 
-  private async sendAsk(entry: OutboxEntry, { path, back, key }: Ask) {
+  /**
+   * The delete or Undo of a whole item doesn't wait for a request about something in it (a big photo on a slow line):
+   * what reaches the server after the delete is refused, and sent again after an Undo (`crossed`).
+   */
+  private async sendAhead(itemId: string) {
+    const path = `/items/${itemId}`;
+    while (this.inside === itemId && !this.held.has(path)) {
+      const entry = this.entry(itemId);
+      const one = entry?.asks?.find((ask) => ask.path === path);
+      if (!entry || !one) return;
+      try {
+        await this.sendAsk(entry, one);
+      } catch {
+        // The queue tries it again.
+        return;
+      }
+    }
+  }
+
+  /** Whether something of the entry was deleted or brought back here while this step was on its way: a "not found" may be of then. */
+  private crossed(entry: OutboxEntry) {
+    return this.entry(entry.itemId)?.asks !== entry.asks;
+  }
+
+  /** Sends a delete or an Undo, or waits for the one already on its way. */
+  private sendAsk(entry: OutboxEntry, one: Ask): Promise<void> {
+    const sending = this.asking.get(one.key) ?? this.sendOneAsk(entry, one).finally(() => this.asking.delete(one.key));
+    this.asking.set(one.key, sending);
+    return sending;
+  }
+
+  private async sendOneAsk(entry: OutboxEntry, { path, back, key }: Ask) {
     const keep = async (change: (asks: Ask[]) => Ask[]) => {
       const latest = this.entry(entry.itemId);
       if (latest) await this.save({ ...latest, asks: change(latest.asks ?? []) });
@@ -870,9 +917,8 @@ class Outbox {
     const create = entry.create;
     if (!create) return;
     let item: Item;
-    const sentStage = (create.stage ?? "idea") === "idea" ? "idea" : "building";
     // The first send's words are what the server has if any try landed: kept, so that edits are measured from them.
-    const first = create.sent ?? { title: create.title, note: create.note, stage: sentStage, tags: create.tags ?? [] };
+    const first = create.sent ?? carried(create);
     if (!create.sent) {
       const latest = this.entry(entry.itemId);
       if (latest?.create) await this.save({ ...latest, create: { ...latest.create, sent: first } });
@@ -886,7 +932,7 @@ class Outbox {
           note: create.note,
           createdAt: create.createdAt,
           // A capture is an idea unless it says otherwise; a build finished offline is created as a build.
-          stage: sentStage,
+          stage: carried(create).stage,
           // Left out of the JSON when undefined.
           twistId: create.twistId,
           tags: first.tags,
@@ -906,59 +952,11 @@ class Outbox {
       throw new RetryLater(error);
     }
     if (!this.entry(entry.itemId)?.create) return;
-    // Edits made here meanwhile went into the entry; send them now. Only those: the server's copy may hold the other
-    // device's edits, made while this create's answer was lost (it was sent again and found the item there).
-    const current = this.entry(entry.itemId)?.create;
-    // Moved into a build meanwhile (the answer is that build): its photos follow it there, and the words it had when the
-    // other person moved it are in the build's note. Words changed here since go after them, as a move adds them.
-    const moved = item.id !== entry.itemId;
-    if (moved) {
-      try {
-        const moving = await import("./idea-moved");
-        // Words too long for the build's note become an idea of their own, made once (its id comes from this one's).
-        const keep = async (words: { title: string | null; note: string }) => {
-          const now = Date.now();
-          await this.add({
-            itemId: await moving.keptWordsId(entry.itemId),
-            create: { ...words, createdAt: now, createdBy: create.createdBy },
-            photos: [],
-            queuedAt: now,
-          });
-        };
-        item = await moving.followIdea(entry.itemId, item, current, first, keep);
-      } catch (error) {
-        throw new RetryLater(error);
-      }
-    }
-    if (current && !moved) {
-      const edits: { title?: string | null; note?: string; stage?: "idea" | "building" } = {};
-      if (current.title !== first.title) edits.title = current.title;
-      if (current.note !== first.note) edits.note = current.note;
-      const stage = (current.stage ?? "idea") === "idea" ? "idea" : "building";
-      if (stage !== first.stage) edits.stage = stage;
-      if (Object.keys(edits).length) {
-        try {
-          ({ item } = await api<ItemResponse>(`/items/${entry.itemId}`, { method: "PATCH", json: edits }));
-        } catch (error) {
-          // Refused (the words can't be saved): nothing to retry. Otherwise the create is tried again, and with it this.
-          // Gone (404): the other person may have moved the idea since the create answered. Its create is sent again to find
-          // out where it is: the build (the words go to its note), or "deleted" (nothing left to send).
-          if (!(error instanceof ApiError && error.status < 500 && error.status !== 404)) throw new RetryLater(error);
-        }
-      }
-      // Tags added or taken off here after the first send: each is its own idempotent write (rare: loaded then).
-      if ((current.tags ?? []).join("\n") !== (first.tags ?? []).join("\n")) {
-        try {
-          const tags = await (await import("./outbox-tags")).sendTagEdits(
-            entry.itemId,
-            first.tags ?? [],
-            current.tags ?? [],
-          );
-          if (tags) item = { ...item, tags };
-        } catch (error) {
-          if (!(error instanceof ApiError && error.status < 500 && error.status !== 404)) throw new RetryLater(error);
-        }
-      }
+    // Edits made here meanwhile went into the entry, or the idea was moved: send them now, by code that loads then.
+    const now = this.entry(entry.itemId)?.create;
+    if (item.id !== entry.itemId || (now && JSON.stringify(carried(now)) !== JSON.stringify(first))) {
+      const { sendEdits } = await import("./outbox-late");
+      item = await sendEdits(entry.itemId, item, first, () => this.entry(entry.itemId)?.create);
     }
     const sharedTitle = this.entry(entry.itemId)?.create?.titleShared ? item.title : null;
     this.handlers.itemSaved?.(item, { sharedTitle });
@@ -999,6 +997,7 @@ class Outbox {
       if (error instanceof ApiError && [404, 409].includes(error.status)) {
         // Its build was deleted meanwhile, or the attempt was (409 "deleted"): its photos can't go anywhere. One that
         // landed and was moved since isn't refused: the server answers it from where it is now.
+        if (this.crossed(entry)) throw new RetryLater(error);
         this.dropAttempt(entry.itemId, pending.id);
         return;
       }
@@ -1046,7 +1045,7 @@ class Outbox {
         ({ attempt } = await api<AttemptResponse>(`/attempts/${pending.id}`, { method: "PATCH", json: edits }));
       } catch (error) {
         // Refused: nothing to retry. Otherwise the attempt is tried again, its edits measured from the first send.
-        if (!(error instanceof ApiError && error.status < 500)) throw new RetryLater(error);
+        if (!(error instanceof ApiError && error.status < 500) || this.crossed(entry)) throw new RetryLater(error);
       }
     }
     this.handlers.attemptSaved?.(attempt, { sentTo: entry.itemId });
@@ -1072,6 +1071,7 @@ class Outbox {
     } catch (error) {
       if (error instanceof ApiError && error.status === 404) {
         // Deleted meanwhile (its photos will find that out too): nothing to send.
+        if (this.crossed(entry)) throw new RetryLater(error);
         this.dropFinish(entry.itemId, pending.attemptId);
         return;
       }
@@ -1125,6 +1125,7 @@ class Outbox {
     // Its code isn't in the first load: it comes with the first file.
     const { sendFile } = await import("./outbox-late");
     const answer = await sendFile(pending, () => this.retryNow());
+    if (answer === "gone" && this.crossed(entry)) throw new RetryLater();
     if (answer === "refused") {
       this.handlers.photoDropped?.("The slicer file was refused by the server and couldn't be kept.");
     } else if (answer !== "gone" && this.entry(entry.itemId)?.files?.some((f) => f.id === pending.id)) {
@@ -1169,6 +1170,8 @@ class Outbox {
     // Removed while it was prepared: nothing was sent, so nothing will delete it there.
     const waiting = this.entry(entry.itemId)?.photos.find((p) => p.id === pending.id);
     if (!waiting) return this.setProgress(pending.id, null);
+    // Deleted and brought back with its build meanwhile: those go first.
+    if (this.crossed(entry)) throw new RetryLater();
     const form = new FormData();
     form.set("width", String(processed.width));
     form.set("height", String(processed.height));
@@ -1201,6 +1204,7 @@ class Outbox {
     );
     if (response.status === 404 || response.status === 409) {
       // Its item or attempt was deleted meanwhile.
+      if (this.crossed(entry)) throw new RetryLater();
       this.dropPhoto(entry.itemId, pending.id);
       return;
     }
@@ -1234,8 +1238,10 @@ class Outbox {
 /**
  * Photos brought back by an Undo: new requests, with new keys. The old key may hold the server's answer to the
  * upload before the Undo ("not found", its attempt or build deleted first), which would be replayed and drop them.
+ * One without a key was never sent, and stays so: a key says that the server may have the photo (`removePhoto`).
  */
-const freshKeys = (photos: PendingPhoto[]) => photos.map((photo) => ({ ...photo, sendKey: undefined }));
+const freshKeys = (photos: PendingPhoto[]) =>
+  photos.map((photo) => ({ ...photo, sendKey: photo.sendKey && crypto.randomUUID() }));
 
 /** The `error.code` of an answer's JSON body, if it has one. */
 function errorCode(body: string): string | undefined {

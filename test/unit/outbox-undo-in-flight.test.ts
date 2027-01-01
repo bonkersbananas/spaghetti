@@ -121,6 +121,18 @@ class FakeXhr {
   }
 }
 
+/** Its request is answered when the test says so. */
+class SlowXhr extends FakeXhr {
+  static answer?: (status: number) => void;
+  override send() {
+    SlowXhr.answer = (status) => {
+      this.status = status;
+      this.responseText = JSON.stringify({ photo: { id: "photo", itemId: "build" } });
+      this.onload?.();
+    };
+  }
+}
+
 const build = { id: "build", stage: "building", title: "Tugboat", note: "", photos: [], attempts: [], createdAt: 1 };
 type Entry = { itemId: string; photos: unknown[]; queuedAt: number; [key: string]: unknown };
 const outboxPath = "../../src/client/lib/outbox.ts";
@@ -472,5 +484,40 @@ describe("a photo removed while it is being resized", () => {
     await wait(60_000);
     expect(has.has("/photos/big")).toBe(false);
     expect(outbox.getSnapshot().entries).toEqual([]);
+  });
+});
+
+describe("a request about something in a build, while the build is deleted", () => {
+  it('doesn\'t hold up the delete or its Undo, and its "not found" loses nothing', async () => {
+    vi.stubGlobal("XMLHttpRequest", SlowXhr);
+    await outbox.add({ itemId: "build", photos: [photo], queuedAt: 1 });
+    await wait(1000);
+    deleteItem(new QueryClient(), { ...build, pending: false });
+    await wait(1000);
+    expect(live("/items/build")).toBe(false);
+    void undo.tap?.();
+    await wait(1000);
+    expect(live("/items/build")).toBe(true);
+    // The first upload is answered as it got there: its build was deleted.
+    SlowXhr.answer?.(404);
+    vi.stubGlobal("XMLHttpRequest", FakeXhr);
+    await wait(60_000);
+    expect(live("/photos/photo")).toBe(true);
+    expect(outbox.getSnapshot().entries).toEqual([]);
+  });
+
+  it("leaves no photo on the server that was removed after the Undo, while its upload was on its way", async () => {
+    vi.stubGlobal("XMLHttpRequest", SlowXhr);
+    await outbox.add({ itemId: "build", photos: [photo], queuedAt: 1 });
+    await wait(1000);
+    deleteItem(new QueryClient(), { ...build, pending: false });
+    void undo.tap?.();
+    await wait(1000);
+    outbox.removePhoto("photo");
+    has.add("/photos/photo");
+    SlowXhr.answer?.(201);
+    vi.stubGlobal("XMLHttpRequest", FakeXhr);
+    await wait(60_000);
+    expect(live("/photos/photo")).toBe(false);
   });
 });
