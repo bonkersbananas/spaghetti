@@ -23,8 +23,8 @@ async function view(page: Page, message: string) {
 /**
  * Puts away what a test brought back, or the worker's later specs find it: the spool, recipe and task came back to
  * the pantry and the printer (Add a spool is the empty pantry's button, Add spool the one with spools). The idea, build and
- * twist stay live on purpose (deleting them would fill Deleted); ideas.spec empties the inbox itself. Runs in a
- * finally, so a timeout cleans up too.
+ * twist stay live on purpose (deleting them would fill Deleted): the next spec's first signIn takes the idea and the
+ * build away. Runs in a finally, so a timeout cleans up too.
  */
 async function putAway(page: Page, made: Awaited<ReturnType<typeof deleteOneOfEach>>) {
   const headers = { Origin: new URL(page.url()).origin };

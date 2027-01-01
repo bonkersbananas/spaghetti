@@ -1,10 +1,16 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { SEED_PASSWORD, SEED_USERS } from "../scripts/lib/local-app.ts";
 
+/** The spec file this worker last signed in for: the first sign-in of each file empties the inbox (see `signIn`). */
+let emptiedFor = "";
+
 /**
  * Signs in as `user` and lands on the Ideas inbox (what most tests start from). The session is made through the
  * API: the browser context keeps its cookie, so the sign-in form's page loads (two of them, about three seconds on
  * CI, for hundreds of tests) are skipped. The form itself is tested in smoke.spec.ts and passkeys.spec.ts.
+ *
+ * A worker's specs share its database, and which spec ran before this one changes with every test added anywhere: a
+ * file's first sign-in takes away the ideas and builds other specs left.
  */
 export async function signIn(
   page: Page,
@@ -16,6 +22,10 @@ export async function signIn(
     data: { username: user.username, password: SEED_PASSWORD },
   });
   expect(response.ok(), "signing in through the API").toBe(true);
+  if (emptiedFor !== test.info().file) {
+    await clearIdeas(page, origin);
+    emptiedFor = test.info().file;
+  }
   await page.goto("/ideas");
   await expect(page.getByRole("heading", { level: 1, name: "Ideas" })).toBeVisible();
 }
@@ -61,8 +71,7 @@ export async function restOnToast(page: Page, words: string) {
 }
 
 /** Removes every idea and build through the API, so the next test starts with an empty inbox. */
-export async function clearIdeas(page: Page) {
-  const origin = new URL(page.url()).origin;
+export async function clearIdeas(page: Page, origin = new URL(page.url()).origin) {
   const response = await page.request.get("/api/items?stage=idea,building,done,shelved&archived=include");
   if (!response.ok()) return;
   const { items } = await response.json();
