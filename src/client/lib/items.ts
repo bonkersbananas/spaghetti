@@ -868,7 +868,8 @@ export function deleteItem(queryClient: QueryClient, item: ItemView, { silent = 
           if (silent) return;
           couldnt(error, `Couldn't delete that ${noun}`, "It's back where it was.");
           if (cached) insertCachedItem(queryClient, cached);
-          if (pendingEntry) outbox.restore(pendingEntry);
+          // With no answer it may be deleted there: the outbox brings it back before it sends what waited.
+          if (pendingEntry) outbox.restore(pendingEntry, !wasAnswered(error));
           throw error;
         })
     : Promise.resolve();
@@ -877,16 +878,18 @@ export function deleteItem(queryClient: QueryClient, item: ItemView, { silent = 
   toast.undo(noun === "idea" ? "Idea deleted" : "Build deleted", {
     description: item.title || undefined,
     onUndo: async () => {
-      if (pendingEntry) outbox.restore(pendingEntry);
-      if (!onServer) return;
+      if (!onServer) return pendingEntry && outbox.restore(pendingEntry);
       try {
         await deleted;
       } catch (error) {
-        // Refused: it was never deleted. With no answer it may have been: bring it back on the server all the same.
-        if (wasAnswered(error)) return;
+        // Refused: it was never deleted. With no answer it may have been: bring it back on the server all the same
+        // (with something waiting in the outbox that is under way: it went back there as the delete failed).
+        if (wasAnswered(error) || pendingEntry) return;
       }
       deletedHere.delete(item.id);
       if (cached) insertCachedItem(queryClient, cached);
+      // A print, photo or file of it still on this device goes only once the item is back: the outbox sees to both.
+      if (pendingEntry) return outbox.restore(pendingEntry, true);
       try {
         const { item: restored } = await api<ItemResponse>(`/items/${item.id}/restore`, { method: "POST" });
         insertCachedItem(queryClient, restored);
