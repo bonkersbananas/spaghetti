@@ -853,16 +853,10 @@ class Outbox {
       }
     }
     if (this.cancelledItems.has(entry.itemId)) {
-      // Deleted while its request was in flight: delete it on the server too.
+      // Deleted while its request was in flight: delete it on the server too. Undone while that delete was on its way,
+      // it is back in the queue, and its next try brings it back.
       await api(`/items/${entry.itemId}`, { method: "DELETE" }).catch(() => undefined);
-      // Undone while that delete was on its way: the entry is back in the queue, and a second create would meet the
-      // deleted row (409) and be dropped as "gone", leaving the idea on screen and deleted on the server.
-      if (this.cancelledItems.has(entry.itemId)) return;
-      const restored = await api<ItemResponse>(`/items/${entry.itemId}/restore`, { method: "POST" }).catch(
-        () => undefined,
-      );
-      if (!restored) throw new RetryLater();
-      item = restored.item;
+      return;
     }
     // Edits made here meanwhile went into the entry; send them now. Only those: the server's copy may hold the other
     // device's edits, made while this create's answer was lost (it was sent again and found the item there).
