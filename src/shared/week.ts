@@ -22,7 +22,7 @@ const iso = (utc: number) => {
   return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`;
 };
 /** A YYYY-MM-DD string as UTC midnight (calendar arithmetic only: nothing here depends on a zone). */
-const utcOf = (day: string) => {
+export const utcOf = (day: string) => {
   const [year = 0, month = 1, date = 1] = day.split("-").map(Number);
   return Date.UTC(year, month - 1, date);
 };
@@ -116,14 +116,6 @@ export function weekRangeLabel(monday: string): string {
     month: "long",
     year: "numeric",
   }).formatRange(utcOf(monday), utcOf(sundayOf(monday)));
-}
-
-/** "This week", "Last week", or the dates. */
-export function weekName(monday: string, now = Date.now()): string {
-  const current = mondayOf(now);
-  if (monday === current) return "This week";
-  if (monday === addWeeks(current, -1)) return "Last week";
-  return weekRangeLabel(monday);
 }
 
 /** Whether the zone's clock is within the hours "Your week" goes out: Sunday from 19:00 until 22:00. */

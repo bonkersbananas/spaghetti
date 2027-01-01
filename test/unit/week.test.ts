@@ -12,9 +12,9 @@ import {
   weekBounds,
   weekIsReadyToWrite,
   weekMessage,
-  weekName,
   weekRangeLabel,
 } from "../../src/shared/week.ts";
+import { weekName } from "../../src/shared/week-name.ts";
 
 const stockholm = (iso: string) => Date.parse(iso);
 
@@ -76,6 +76,10 @@ describe("the Sunday evening moment", () => {
     expect(weekName("2026-11-09", now)).toBe("This week");
     expect(weekName("2026-11-02", now)).toBe("Last week");
     expect(weekName("2026-10-26", now)).toMatch(/26/);
+    // Short months, and each date holds together: the title only turns its line at the dash.
+    const later = Date.parse("2027-01-12T10:00:00+01:00");
+    expect(weekName("2026-12-28", later)).toBe("Dec\u00A028,\u00A02026\u00A0– Jan\u00A03,\u00A02027");
+    expect(weekName("2026-12-21", later)).toBe("Dec\u00A021\u00A0– 27,\u00A02026");
   });
 });
 

@@ -1,5 +1,6 @@
 import type { Person } from "@shared/api";
-import { addWeeks, isMonday, mondayOf, mondayOfDay, weekName, weekRangeLabel } from "@shared/week";
+import { addWeeks, isMonday, mondayOf, mondayOfDay, weekRangeLabel } from "@shared/week";
+import { weekName } from "@shared/week-name";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Navigate, useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useMemo } from "react";
@@ -63,7 +64,9 @@ function WeekPage({ monday }: { monday: string }) {
 
   const noteLeads = week?.note?.status === "done";
   const named = weekName(monday);
-  const dated = named === weekRangeLabel(monday);
+  // Titled by its dates already: any week but this one and the last, also one still to come (a typed address).
+  const current = mondayOf(Date.now());
+  const dated = monday !== current && monday !== addWeeks(current, -1);
   return (
     <>
       <PageHeader title={named} subtitle={dated ? undefined : weekRangeLabel(monday)} />

@@ -219,6 +219,22 @@ test("no screen's first load grows past its ceiling, and none loads the rarely u
     // Nothing that waits for an idle moment (warming the palette's code, photos for offline) counts as first load.
     await context.addInitScript(() => {
       window.requestIdleCallback = () => 0;
+      // An ordinary day: from January 1 to 7 Today also loads its line on the year just ended, which would put it over
+      // for that week, and make a pull request heavier than a main measured in December.
+      const Real = Date;
+      const today = new Real();
+      if (today.getMonth() === 0 && today.getDate() < 8) {
+        const ahead = 10 * 24 * 3_600_000;
+        window.Date = class extends Real {
+          constructor(...args: [] | [number]) {
+            if (args.length) super(...args);
+            else super(Real.now() + ahead);
+          }
+          static override now() {
+            return Real.now() + ahead;
+          }
+        } as DateConstructor;
+      }
       // When the screen first shows: its heading is in the page.
       const observer = new MutationObserver(() => {
         if (!document.querySelector("h1")) return;

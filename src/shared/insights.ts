@@ -211,7 +211,8 @@ export function changePhrases(before: AttemptSettings, after: AttemptSettings): 
  * For each failure tag: the changes made right before an attempt of the same
  * build that worked. A failed (or partly failed) attempt followed by one that
  * worked counts each of its tags once per change; several changes at once all
- * get the credit, which is honest enough for "most often came before".
+ * get the credit, which is honest enough for "most often came before". The range is the failure's: one from December
+ * that January fixed is fixed on December's page, where it is counted.
  */
 export function whatFixed(attempts: readonly InsightAttempt[], inRange: (attempt: InsightAttempt) => boolean) {
   const byBuild = new Map<string, InsightAttempt[]>();
@@ -222,7 +223,7 @@ export function whatFixed(attempts: readonly InsightAttempt[], inRange: (attempt
     for (let i = 1; i < ordered.length; i++) {
       const before = ordered[i - 1];
       const after = ordered[i];
-      if (!before || !after || after.outcome !== "success" || !inRange(after)) continue;
+      if (!before || !after || after.outcome !== "success" || !inRange(before)) continue;
       if (before.outcome !== "failed" && before.outcome !== "partial") continue;
       const phrases = changePhrases(before.settings, after.settings);
       for (const tag of before.failureTags) {
