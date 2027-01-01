@@ -274,6 +274,22 @@ describe("a build deleted with a print waiting to be sent", () => {
     },
   );
 
+  it("keeps it when the first Undo is from before a reload", async () => {
+    vi.resetModules();
+    const { outbox: reloaded } = (await import(outboxPath)) as { outbox: typeof outbox };
+    gone.add("/items/build");
+    // The first Undo of the earlier visit, were they counted from one.
+    await reloaded.add({ itemId: "build", attempts: [print], photos: [], queuedAt: 1, back: 1 });
+    await wait(300);
+    // Its restore has landed and the answer is on its way: deleted there again, and undone.
+    const removed = reloaded.remove("build") as Entry;
+    gone.add("/items/build");
+    reloaded.restore(removed, true);
+    await wait(60_000);
+    expect(live("/items/build")).toBe(true);
+    expect(live("/attempts/print")).toBe(true);
+  });
+
   it("stays deleted when it is deleted again while the Undo is on its way", async () => {
     await undoneAfter(0);
     await wait(500);

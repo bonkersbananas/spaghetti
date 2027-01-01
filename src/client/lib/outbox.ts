@@ -285,7 +285,8 @@ class Outbox {
   private resumed = false;
   /** Removed while their request was in flight: undone on the server when it lands. */
   private cancelledItems = new Set<string>();
-  private undos = 0;
+  /** Numbers the Undos. From the time on: one saved by an earlier visit never has the number of one made here. */
+  private undos = Date.now();
   /** The Undos (`back`) whose delete is still on its way: nothing of their items goes until it is settled. */
   private early = new Set<number>();
   /** Items and attempts this device deleted on the server as their first send landed: only these does an Undo restore there. */
@@ -847,8 +848,10 @@ class Outbox {
     // Deleted again meanwhile: that delete may have got there first.
     if (this.cancelledItems.has(entry.itemId))
       return void (await this.deleteThere(this.cancelledItems, entry.itemId, path));
-    if (isRefusedHere(failed)) this.tellRefused(entry.itemId, failed, "print");
-    if (failed) throw new RetryLater(failed);
+    if (failed) {
+      if (isRefusedHere(failed)) this.tellRefused(entry.itemId, failed, "print");
+      throw new RetryLater(failed);
+    }
     const latest = this.entry(entry.itemId);
     // Deleted and undone once more meanwhile: that Undo is still to be sent.
     if (latest && latest.back === entry.back) await this.save({ ...latest, back: undefined });
@@ -916,7 +919,7 @@ class Outbox {
       // Deleted while its request was in flight: delete it on the server too. Undone while that delete was on its way,
       // it is back in the queue, and its next try brings it back.
       this.deletedThere.add(entry.itemId);
-      await api(`/items/${entry.itemId}`, { method: "DELETE" }).catch(() => undefined);
+      await this.deleteThere(this.cancelledItems, entry.itemId, `/items/${entry.itemId}`);
       return;
     }
     // Edits made here meanwhile went into the entry; send them now. Only those: the server's copy may hold the other
@@ -1042,9 +1045,7 @@ class Outbox {
       // it would take it from the other build, and an Undo here could never bring it back (its retry meets "deleted").
       if (attempt.itemId === entry.itemId) {
         this.deletedThere.add(pending.id);
-        await api(`/attempts/${pending.id}`, { method: "DELETE" }).catch(() => undefined);
-        // Undone while that delete was on its way: it is back in the queue, and its next try brings it back.
-        if (!this.cancelledAttempts.has(pending.id)) return;
+        if (!(await this.deleteThere(this.cancelledAttempts, pending.id, `/attempts/${pending.id}`))) return;
       } else this.handlers.attemptSaved?.(attempt, { sentTo: entry.itemId });
       this.dropAttempt(entry.itemId, pending.id);
       return;
