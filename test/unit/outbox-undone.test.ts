@@ -194,6 +194,16 @@ describe("a capture deleted while its first send is on its way", () => {
     expect(outbox.getSnapshot().entries).toEqual([]);
   });
 
+  it("comes back when it is deleted and undone once more after a reload, which forgets what was deleted there", async () => {
+    rows.set(`/items/${id}`, "deleted");
+    const entry = capture(id);
+    // As the last visit saved it: undone, and not restored on the server yet.
+    outbox.restore({ ...entry, create: { ...(entry.create as object), undone: true } });
+    outbox.restore(outbox.remove(id) as Entry);
+    await settled();
+    expect(rows.get(`/items/${id}`)).toBe("live");
+  });
+
   it("stays deleted when the other person deleted it and nobody here undid that", async () => {
     rows.set(`/items/${id}`, "deleted");
     await outbox.add(capture(id));

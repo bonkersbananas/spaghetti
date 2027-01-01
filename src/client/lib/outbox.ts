@@ -455,9 +455,16 @@ class Outbox {
     for (const file of entry.files ?? []) this.cancelledFiles.delete(file.id);
     void this.add({
       ...entry,
-      ...(entry.create ? { create: { ...entry.create, undone: this.deletedThere.has(entry.itemId) } } : {}),
+      ...(entry.create
+        ? { create: { ...entry.create, undone: entry.create.undone || this.deletedThere.has(entry.itemId) } }
+        : {}),
       ...(entry.attempts
-        ? { attempts: entry.attempts.map((attempt) => ({ ...attempt, undone: this.deletedThere.has(attempt.id) })) }
+        ? {
+            attempts: entry.attempts.map((attempt) => ({
+              ...attempt,
+              undone: attempt.undone || this.deletedThere.has(attempt.id),
+            })),
+          }
         : {}),
       photos: freshKeys(entry.photos),
     });
@@ -548,7 +555,7 @@ class Outbox {
     for (const file of removed.files) this.cancelledFiles.delete(file.id);
     void this.add({
       itemId: removed.itemId,
-      attempts: [{ ...removed.attempt, undone: this.deletedThere.has(removed.attempt.id) }],
+      attempts: [{ ...removed.attempt, undone: removed.attempt.undone || this.deletedThere.has(removed.attempt.id) }],
       files: removed.files,
       photos: freshKeys(removed.photos),
       queuedAt: Date.now(),
