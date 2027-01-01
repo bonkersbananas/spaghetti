@@ -77,6 +77,8 @@ test("shows who asks and what it can do, and Allow hands the app a code that bec
   await expect.poll(() => callback).toContain("code=spc_");
   const url = new URL(callback);
   expect(url.searchParams.get("state")).toBe("xyz");
+  // That navigation is over before the next one starts.
+  await page.waitForURL("http://127.0.0.1:53682/**");
 
   const tokens = await page.request.post("/oauth/token", {
     form: {
@@ -138,6 +140,8 @@ test("Not now sends the person back with access_denied, and a broken link says s
   await page.getByRole("button", { name: "Not now" }).click();
   await expect.poll(() => callback).toContain("error=access_denied");
   expect(callback).not.toContain("code=");
+  // The request is only the start of that navigation: a goto made as its page comes in is cut off by it.
+  await page.waitForURL("http://127.0.0.1:53682/**");
 
   await page.goto(`${connection.path}&redirect_uri=${encodeURIComponent("https://evil.example/cb")}`);
   await expect(page.getByRole("heading", { name: "That link doesn't look right" })).toBeVisible();
