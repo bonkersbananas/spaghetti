@@ -1,11 +1,26 @@
 /**
  * What the outbox (lib/outbox.ts) needs only now and then, so that it isn't in every screen's first load: preparing a
- * photo, sending a slicer file or the edits made during a first send, and reading an entry an older version saved.
+ * photo, sending a delete, an Undo, a slicer file or the edits made during a first send, and reading an entry an older version saved.
  */
 import { type Attempt, type AttemptResponse, type Item, type ItemResponse, ONE_REQUEST_FILE_BYTES } from "@shared/api";
-import { ApiError, api } from "./api";
+import { ApiError, api, notifyReplay } from "./api";
 import type { ProcessedPhoto } from "./images";
-import { type BeforeAsks, type OutboxEntry, outbox, type PendingFile, RetryLater, send } from "./outbox";
+import { viewAttempts } from "./items";
+import {
+  type Ask,
+  type BeforeAsks,
+  carried,
+  isGlobalFailure,
+  isRefusedHere,
+  type Outbox,
+  type OutboxEntry,
+  outbox,
+  type PendingAttempt,
+  type PendingFile,
+  RetryLater,
+  send,
+} from "./outbox";
+import { itemName } from "./recent";
 
 /**
  * A photo resized for upload, or why it can't be, in words. Throws only when the resizer can't load (offline, a new
@@ -32,7 +47,7 @@ export async function sendEdits(
   first: NonNullable<Create["sent"]>,
   latest: () => Create | undefined,
 ): Promise<Item> {
-  const current = latest();
+  let current = latest();
   // Moved into a build meanwhile (the answer is that build): its photos follow it there, and the words it had when the
   // other person moved it are in the build's note. Words changed here since go after them, as a move adds them.
   if (item.id !== itemId) {
@@ -53,32 +68,139 @@ export async function sendEdits(
       throw new RetryLater(error);
     }
   }
-  if (!current) return item;
-  const edits: { title?: string | null; note?: string; stage?: "idea" | "building" } = {};
-  if (current.title !== first.title) edits.title = current.title;
-  if (current.note !== first.note) edits.note = current.note;
-  const stage = (current.stage ?? "idea") === "idea" ? "idea" : "building";
-  if (stage !== first.stage) edits.stage = stage;
-  if (Object.keys(edits).length) {
+  // Again until nothing changed: words typed while these are on their way go too.
+  let sent = { ...first, tags: first.tags ?? [] };
+  for (; current; current = latest()) {
+    const next = carried(current);
+    if (JSON.stringify(next) === JSON.stringify(sent)) break;
+    const { tags, ...words } = next;
+    const edits: { title?: string | null; note?: string; stage?: "idea" | "building" } = {};
+    if (words.title !== sent.title) edits.title = words.title;
+    if (words.note !== sent.note) edits.note = words.note;
+    if (words.stage !== sent.stage) edits.stage = words.stage;
     try {
-      ({ item } = await api<ItemResponse>(`/items/${itemId}`, { method: "PATCH", json: edits }));
+      if (Object.keys(edits).length)
+        ({ item } = await api<ItemResponse>(`/items/${itemId}`, { method: "PATCH", json: edits }));
     } catch (error) {
       // Refused (the words can't be saved): nothing to retry. Otherwise the create is tried again, and with it this.
       // Gone (404): the other person may have moved the idea since the create answered. Its create is sent again to find
       // out where it is: the build (the words go to its note), or "deleted" (nothing left to send).
       if (!(error instanceof ApiError && error.status < 500 && error.status !== 404)) throw new RetryLater(error);
     }
-  }
-  // Tags added or taken off here after the first send: each is its own idempotent write (rare: loaded then).
-  if ((current.tags ?? []).join("\n") !== (first.tags ?? []).join("\n")) {
-    try {
-      const tags = await (await import("./outbox-tags")).sendTagEdits(itemId, first.tags ?? [], current.tags ?? []);
-      if (tags) item = { ...item, tags };
-    } catch (error) {
-      if (!(error instanceof ApiError && error.status < 500 && error.status !== 404)) throw new RetryLater(error);
+    // Tags added or taken off here after the first send: each is its own idempotent write (rare: loaded then).
+    if (tags.join("\n") !== sent.tags.join("\n")) {
+      try {
+        const saved = await (await import("./outbox-tags")).sendTagEdits(itemId, sent.tags, tags);
+        if (saved) item = { ...item, tags: saved };
+      } catch (error) {
+        if (!(error instanceof ApiError && error.status < 500 && error.status !== 404)) throw new RetryLater(error);
+      }
     }
+    sent = next;
   }
   return item;
+}
+
+/**
+ * What changed here in a print while its first send was on its way, and while those edits were: sent until the server's
+ * copy has the latest. Only the fields changed here: the server's copy may hold the other device's edits, made while an
+ * answer was lost. Measured from what the first send carried: a later try that found it made sent words the server ignored.
+ */
+export async function sendAttemptEdits(
+  itemId: string,
+  attempt: Attempt,
+  pending: PendingAttempt,
+  latest: () => PendingAttempt | undefined,
+  crossed: () => boolean,
+): Promise<Attempt> {
+  const fields = ["outcome", "printedAt", "note", "failureTags", "successNotes", "settings", "parts"] as const;
+  let sent: PendingAttempt = pending.sent ? { ...pending, ...pending.sent } : pending;
+  for (;;) {
+    const current = latest();
+    if (!current || current === sent) return attempt;
+    const edits = Object.fromEntries(
+      fields
+        .filter(
+          (field) => current[field] !== undefined && JSON.stringify(current[field]) !== JSON.stringify(sent[field]),
+        )
+        .map((field) => [field, current[field]]),
+    );
+    sent = current;
+    // Moved to another build meanwhile (a retry found it there): the parts counted here are this build's, not that one's.
+    if (attempt.itemId !== itemId) delete edits.parts;
+    if (!Object.keys(edits).length) continue;
+    try {
+      ({ attempt } = await api<AttemptResponse>(`/attempts/${pending.id}`, { method: "PATCH", json: edits }));
+    } catch (error) {
+      // Refused: nothing to retry. Otherwise the attempt is tried again, its edits measured from the first send.
+      if (!(error instanceof ApiError && error.status < 500) || crossed()) throw new RetryLater(error);
+    }
+  }
+}
+
+/** A delete that didn't get through for this long may meet the other person's newer work: it is called off if the thing is there. */
+const STALE_MS = 60 * 60 * 1000;
+
+/** Sends a delete or the Undo of one (`Ask`), and settles it once it is answered. */
+export async function sendAsk(
+  outbox: Outbox,
+  entry: OutboxEntry,
+  { path, back, key, at, mine, kept, query = "" }: Ask,
+) {
+  const keep = async (change: (asks: Ask[]) => Ask[]) => {
+    const latest = outbox.entry(entry.itemId);
+    if (latest) await outbox.save({ ...latest, asks: change(latest.asks ?? []) });
+  };
+  const settle = () => {
+    outbox.held.delete(path);
+    return keep((asks) => asks.filter((one) => one.key !== key));
+  };
+  /** A server's item brought back: nothing else of it gets through before. Anything else is made again if it is gone. */
+  const first = back && !mine && path === `/items/${entry.itemId}` && outbox.asked(path);
+  try {
+    if (!back && !mine && Date.now() - at > STALE_MS) {
+      // Too long ago: the other person may have gone on with it. An Undo since says it all; else it stays if it is there.
+      const name = outbox.asked(path) ? null : await nameIfThere(entry.itemId, path);
+      await settle();
+      if (name === null) return;
+      if (kept)
+        await outbox.add({ queuedAt: entry.queuedAt, ...kept, itemId: entry.itemId, photos: kept.photos ?? [] });
+      return outbox.handlers.stayed?.(path, name);
+    }
+    await keep((asks) => asks.map((one) => (one.key === key ? { ...one, tried: true } : one)));
+    await api(back ? `${path}/restore${query}` : path, { method: back ? "POST" : "DELETE", idempotencyKey: key });
+  } catch (error) {
+    if (isGlobalFailure(error)) throw error;
+    const refused = isRefusedHere(error);
+    if (first && refused) outbox.tellRefused(path, error, "print");
+    // Kept, and tried again on its own clock; what isn't about the same thing goes on.
+    if (first || !refused) {
+      outbox.refusedStep(path);
+      outbox.set({ retrying: true });
+      return;
+    }
+  }
+  await settle();
+  if (back) notifyReplay();
+  outbox.handlers.settled?.(path, back);
+}
+
+/** What something is called, if the server still has it: null when it is gone, or was moved or replaced. */
+export async function nameIfThere(itemId: string, path: string): Promise<string | null> {
+  const [, kind, id, file] = path.split("/");
+  let item: Item;
+  try {
+    ({ item } = await api<ItemResponse>(`/items/${itemId}`));
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
+  }
+  const name = itemName(item, item.stage === "idea" ? "idea" : "build");
+  if (kind === "items") return name;
+  if (kind === "photos") return item.photos.some((photo) => photo.id === id) ? `That photo of ${name}` : null;
+  const attempt = viewAttempts(item.attempts).find((one) => one.id === id);
+  if (file) return attempt?.file?.name ?? null;
+  return attempt ? `Attempt ${attempt.number} of ${name}` : null;
 }
 
 /**
@@ -162,7 +284,10 @@ export function withAsks(entry: OutboxEntry): OutboxEntry {
   const read = <T extends object>(thing: T): T => ({ ...thing, undone: undefined });
   return {
     ...rest,
-    asks: [...(entry.asks ?? []), ...paths.map((path) => ({ path, back: true, key: crypto.randomUUID() }))],
+    asks: [
+      ...(entry.asks ?? []),
+      ...paths.map((path) => ({ path, back: true, key: crypto.randomUUID(), at: Date.now() })),
+    ],
     create: entry.create && read(entry.create),
     attempts: entry.attempts?.map(read),
   };

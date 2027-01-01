@@ -2,54 +2,64 @@ import { QueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 /**
- * Made-up runs of the outbox: an idea, a build with a print waiting, a print, a photo or a slicer
- * file is saved, deleted, undone and
- * deleted again in any order, while requests are slow, lost on the way there or back, or answered 500, 401 or 429, the
- * page is reloaded and the other person deletes it too. Then the connection heals. Whatever happened, the server must
- * hold what was asked for last, nothing typed may be gone, an Undo may not bring back the other person's delete, and an
- * Undo that takes long is said once. OUTBOX_RUNS=20000 tries more of them; a failing run is named by its seed.
+ * Made-up runs of the outbox (decision 0112), the same ones every time: an idea, a build with something waiting, a
+ * print, a photo or a slicer file is saved, deleted, undone and deleted again through the functions the screens call,
+ * while answers are slow, lost or errors (also after the write has landed), the signal goes, the page is reloaded or
+ * closed for three days, another build uploads, and the other person deletes things too. However a run went: the server
+ * holds what the person last asked for, nothing typed is gone without a word, and a delete from hours ago is not
+ * carried out. OUTBOX_RUNS=20000 tries more of them; a failing run is named by its seed.
  */
 const RUNS = Number(process.env.OUTBOX_RUNS) || 400;
+const FIRST = Number(process.env.OUTBOX_FIRST) || 1;
 const RELOADS = process.env.OUTBOX_RELOADS !== "0";
+const HOUR = 60 * 60_000;
 
 // --- chance, the same every time ---
 let state = 0;
-const chance = () => {
+/** mulberry32 */
+function chance() {
   state = (state + 0x6d2b79f5) | 0;
   let t = Math.imul(state ^ (state >>> 15), 1 | state);
   t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-};
-const upTo = (ms: number) => Math.floor(chance() * ms);
+}
+const upTo = (n: number) => Math.floor(chance() * n);
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-// --- the server: rows by path, and the answers it remembers by key (src/worker/idempotency.ts) ---
+// --- the server: what it holds, and by whom it was deleted ---
 type Row = { deletedBy?: "me" | "other" };
 type Answer = { status: number; replayed?: boolean };
 const rows = new Map<string, Row>();
 const answers = new Map<string, number>();
 const broken: string[] = [];
 let log: string[] = [];
-function handle(method: string, path: string, id?: string): number {
-  const bring = (row: Row) => {
-    if (row.deletedBy === "other") broken.push("brought back what the other person deleted");
-    row.deletedBy = undefined;
-  };
+/** When the last delete here was tapped, for something the server had confirmed. */
+let confirmedDeleteAt: number | undefined;
+/** Undos tapped, and restores done whose answer is remembered: one more would undo what the other person did since. */
+let taps = 0;
+let restored = 0;
+const live = (path: string) => rows.has(path) && !rows.get(path)?.deletedBy;
+function handle(method: string, full: string, id?: string): number {
+  const path = full.split("?")[0] as string;
   if (path.endsWith("/restore")) {
     const row = rows.get(path.replace("/restore", ""));
     if (!row) return 404;
-    bring(row);
+    if (restored >= taps && row.deletedBy === "other")
+      broken.push("an Undo done twice undid the other person's delete");
+    row.deletedBy = undefined;
     return 200;
   }
   if (method === "DELETE") {
     const row = rows.get(path);
     if (!row || row.deletedBy) return 404;
+    if (confirmedDeleteAt !== undefined && Date.now() - confirmedDeleteAt > HOUR + 60_000)
+      broken.push("a delete from hours ago was carried out");
     row.deletedBy = "me";
     return 204;
   }
-  if (method === "PATCH") return rows.has(path) ? 200 : 404;
   const [, item] = /^\/items\/([^/]+)/.exec(path) ?? [];
-  if (item && (!rows.has(`/items/${item}`) || rows.get(`/items/${item}`)?.deletedBy)) return 404;
+  if (item && !live(`/items/${item}`)) return 404;
+  if (method === "GET" || method === "PATCH") return 200;
   const made = path.endsWith("/file")
     ? path
     : method === "PUT"
@@ -57,16 +67,27 @@ function handle(method: string, path: string, id?: string): number {
       : path.endsWith("/attempts")
         ? `/attempts/${id}`
         : `/items/${id}`;
+  if (made.endsWith("/file") && !(live("/attempts/print") && live("/items/home"))) return 404;
   const row = rows.get(made);
   if (!row) rows.set(made, {});
-  // A photo sent again comes back; an item or an attempt doesn't.
-  else if (row.deletedBy && method === "PUT") bring(row);
+  // A photo or a file sent again comes back; an item or an attempt doesn't.
+  else if (row.deletedBy && method === "PUT") row.deletedBy = undefined;
   else if (row.deletedBy) return 409;
   return 201;
 }
+/** What a read of the build or idea answers. */
+const drawn = () => ({
+  ...item,
+  photos: live("/photos/photo") ? [photoRow] : [],
+  attempts: live("/attempts/print")
+    ? [{ ...print, itemId: "home", file: live("/attempts/print/file") ? fileRow : null }]
+    : [],
+});
 
 // --- the way there and back ---
 let healed = false;
+/** No signal at all: nothing gets through, and the app knows. */
+let signal = true;
 /** Raised by a reload: nothing the page before it does reaches anything any more. */
 let page = 0;
 const never = new Promise<never>(() => undefined);
@@ -84,8 +105,13 @@ async function request(
   id?: string,
 ): Promise<Answer | "lost"> {
   if (from !== page) return never;
-  const fate = healed || chance() < 0.6 ? undefined : fates[upTo(fates.length)];
-  const slow = healed ? 50 : chance() < 0.3 ? 4000 : 400;
+  if (!signal) {
+    await sleep(50);
+    return from === page ? "lost" : never;
+  }
+  const big = path.includes("/items/busy/photos");
+  const fate = healed || big || chance() < 0.6 ? undefined : fates[upTo(fates.length)];
+  const slow = big ? 60_000 : healed ? 50 : chance() < 0.3 ? 4000 : 400;
   const arrived = await new Promise<boolean>((arrives) => {
     onTheWay.add(arrives);
     setTimeout(() => {
@@ -99,10 +125,15 @@ async function request(
   else if (fate !== "lost there") {
     const known = key === undefined ? undefined : answers.get(key);
     const status = known ?? handle(method, path, id);
-    log.push(`${method} ${path} ${status}${known ? " again" : ""}${fate ? ` (${fate})` : ""}`);
-    if (key !== undefined) answers.set(key, status);
-    if (!fate) answer = { status, replayed: known !== undefined };
+    if (method !== "GET" && !big)
+      log.push(`${method} ${path} ${status}${known ? " again" : ""}${fate ? ` (${fate})` : ""}`);
+    // An error after the write landed isn't remembered (worker/idempotency.ts): sent again, it is done again.
     if (fate === "500 back") answer = { status: 500 };
+    else {
+      if (key !== undefined && method !== "GET") answers.set(key, status);
+      if (path.includes("/restore") && known === undefined) restored += 1;
+      if (!fate) answer = { status, replayed: known !== undefined };
+    }
   }
   await sleep(upTo(slow));
   return from === page ? answer : never;
@@ -113,17 +144,22 @@ const listeners = new Set<() => void>();
 function unreachable() {
   if (!online) return;
   online = false;
-  setTimeout(() => {
+  const back = () => {
+    if (!signal) return void setTimeout(back, 1000);
     online = true;
     for (const listener of listeners) listener();
-  }, 1000);
+  };
+  setTimeout(back, 1000);
 }
 vi.mock("../../src/client/lib/connection.ts", () => ({
   isOnline: () => online,
   reportReachable: () => undefined,
   reportUnreachable: unreachable,
   isFlapping: () => false,
-  subscribeConnection: (listener: () => void) => listeners.add(listener),
+  subscribeConnection: (listener: () => void) => {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  },
 }));
 type Entry = { itemId: string; photos: unknown[]; queuedAt: number; [key: string]: unknown };
 const stored = new Map<string, Entry>();
@@ -154,7 +190,7 @@ const api = (mine: number) => {
       const send = () => request(mine, init.method ?? "GET", path, key, init.json?.id);
       let answer = await send();
       // lib/api.ts asks once more, under the same key.
-      if (answer === "lost") {
+      if (answer === "lost" && online) {
         await sleep(500);
         answer = await send();
       }
@@ -163,8 +199,9 @@ const api = (mine: number) => {
         throw new TypeError("Failed to fetch");
       }
       if (answer.status >= 400) throw new ApiError(answer.status);
-      const id = init.json?.id ?? path.split("/")[2];
-      return { item: { id, title: null, photos: [], attempts: [] }, attempt: { id, itemId: "home" } };
+      if (path.startsWith("/items?")) return { items: live("/items/home") ? [drawn()] : [] };
+      if (path.startsWith("/items")) return { item: drawn(), attempt: { ...print, itemId: "home", file: null } };
+      return { attempt: { ...print, itemId: "home", file: null } };
     },
   };
 };
@@ -177,8 +214,8 @@ vi.mock("../../src/client/lib/images.ts", () => ({
   UnreadablePhotoError: class extends Error {},
 }));
 vi.mock("../../src/client/lib/previews.ts", () => ({ setPreview: () => undefined }));
-vi.mock("../../src/client/lib/read-only.ts", () => ({ canEdit: () => true }));
-vi.mock("../../src/client/lib/recent.ts", () => ({ forgetItem: () => undefined }));
+vi.mock("../../src/client/lib/read-only.ts", () => ({ canEdit: () => true, useReadOnly: () => false }));
+vi.mock("../../src/client/lib/drafts.ts", () => ({ draftSavedCapture: () => undefined }));
 const said: string[] = [];
 let tap: (() => unknown) | undefined;
 vi.mock("@/components/ui/Toast", () => ({
@@ -186,6 +223,7 @@ vi.mock("@/components/ui/Toast", () => ({
     undo: (_words: string, options: { onUndo: () => unknown }) => {
       tap = options.onUndo;
     },
+    message: () => undefined,
     error: (words: string) => said.push(words),
   },
 }));
@@ -217,7 +255,10 @@ class FakeXhr {
       }
       this.status = answer.status;
       this.replayed = !!answer.replayed;
-      this.responseText = JSON.stringify({ photo: { id: this.path.split("/").pop() }, attempt: { id: "print" } });
+      this.responseText = JSON.stringify({
+        photo: { ...photoRow, id: this.path.split("/").pop(), itemId: this.path.split("/")[2] },
+        attempt: { ...print, itemId: "home", file: fileRow },
+      });
       this.onload?.();
     });
   }
@@ -227,39 +268,49 @@ class FakeXhr {
 type Outbox = {
   add(entry: Entry): Promise<void>;
   pickUp(): Promise<void>;
-  remove(itemId: string): unknown;
-  removeAttempt(id: string): unknown;
-  restoreAttempt(removed: unknown): void;
-  removeFile(attemptId: string): { itemId: string; file: unknown } | undefined;
-  restoreFile(itemId: string, file: unknown): void;
-  removePhoto(id: string): { itemId: string; photo: unknown } | undefined;
-  restorePhoto(itemId: string, photo: unknown): void;
   getSnapshot(): { entries: Entry[] };
-  handlers: Record<string, (...args: never[]) => void>;
 };
+type Act = (client: QueryClient, ...rest: unknown[]) => void;
 let outbox: Outbox;
-let deleteItem: (client: QueryClient, item: unknown) => void;
-const paths = { outbox: "../../src/client/lib/outbox.ts", items: "../../src/client/lib/items.ts" };
-async function open() {
+let client: QueryClient;
+let acts: { deleteItem: Act; deleteAttempt: Act; removePhoto: Act; removeSlicerFile: Act };
+let ideas: { queryKey: string[]; queryFn: () => Promise<{ id: string }[]> };
+const lib = "../../src/client/lib";
+async function open(daysLater = 0) {
   for (const arrives of onTheWay) arrives(chance() < 0.5);
   onTheWay.clear();
   // What those do on the server.
   await vi.advanceTimersByTimeAsync(0);
   vi.clearAllTimers();
   page += 1;
+  if (daysLater) {
+    vi.setSystemTime(Date.now() + daysLater * 24 * HOUR);
+    // The server keeps an answer for two days.
+    answers.clear();
+    restored = 0;
+  }
   tap = undefined;
   online = true;
+  if (!signal) unreachable();
   listeners.clear();
   vi.resetModules();
   // Each page has its own, so that what the last one still had on its way stays with it.
   const mine = page;
   vi.doMock("../../src/client/lib/idb.ts", () => idb(mine));
   vi.doMock("../../src/client/lib/api.ts", () => api(mine));
-  ({ outbox } = (await import(paths.outbox)) as { outbox: Outbox });
-  ({ deleteItem } = (await import(paths.items)) as { deleteItem: typeof deleteItem });
+  ({ outbox } = (await import(`${lib}/outbox.ts`)) as { outbox: Outbox });
+  const items = await import(`${lib}/items.ts`);
+  const { deleteAttempt } = await import(`${lib}/builds.ts`);
+  const { removeSlicerFile } = await import(`${lib}/slicer-files.ts`);
+  acts = { deleteItem: items.deleteItem, removePhoto: items.removePhoto, deleteAttempt, removeSlicerFile };
+  ideas = items.ideasQuery;
   // What the outbox loads as it needs it, here before: an import takes real time, which the runs' clock doesn't wait for.
-  for (const late of ["images", "outbox-late"]) await import(`../../src/client/lib/${late}.ts`);
-  outbox.handlers = { writeRefused: (() => said.push("refused")) as never };
+  // (Not every version has the later ones.)
+  for (const late of ["images", "drafts", "outbox-late", "idea-moved"])
+    await import(`${lib}/${late}.ts`).catch(() => undefined);
+  client = new QueryClient();
+  client.setQueryData(["items", "detail", "home"], live("/items/home") ? drawn() : null);
+  items.connectOutbox(client);
   await outbox.pickUp();
 }
 
@@ -271,161 +322,217 @@ const print = {
   failureTags: [],
   successNotes: [],
   settings: {},
+  parts: [],
+  createdBy: "u",
+  createdAt: 1,
 };
+const item = {
+  id: "home",
+  stage: "building",
+  title: "Cable chain",
+  note: "",
+  coverPhotoId: null,
+  createdAt: 1,
+  parts: [],
+};
+const photoRow = { id: "photo", itemId: "home", attemptId: null, position: 0, createdAt: 1 };
+const fileRow = { id: "file", name: "hull.3mf", size: 1 };
 const pixels = { large: new Blob(["l"]), thumb: new Blob(["t"]), width: 1, height: 1, color: "#000000", takenAt: null };
-const scenes = {
-  idea: {
+const waiting = {
+  photo: { photos: [{ id: "photo", file: pixels.large }] },
+  print: { attempts: [print], photos: [] },
+  file: {
+    files: [{ ...fileRow, attemptId: "print", plate: 1, plateCount: 1, prefill: {}, queuedAt: 1 }],
+    photos: [],
+  },
+};
+const view = { ...print, number: 1, pending: false, file: null as unknown };
+/** What is deleted, what was typed or photographed, what the server has at first, and how it is deleted. */
+const scenes: Record<
+  string,
+  { path: string; typed: string[]; has: string[]; entry: object; remove: () => void; offline?: boolean }
+> = {
+  "an idea": {
     path: "/items/home",
     typed: ["/items/home"],
+    has: [],
     entry: { create: { title: null, note: "Cable chain", createdAt: 1, createdBy: "u" }, photos: [] },
-    stage: "idea",
+    remove: () => acts.deleteItem(client, { ...item, stage: "idea", photos: [], attempts: [] }),
   },
   "a build with a print waiting": {
     path: "/items/home",
-    typed: ["/items/home", "/attempts/print"],
-    entry: { attempts: [print], photos: [] },
-    stage: "building",
+    typed: ["/attempts/print"],
+    has: ["/items/home"],
+    entry: waiting.print,
+    remove: () => acts.deleteItem(client, { ...item, photos: [], attempts: [] }),
   },
   "a build with a photo waiting": {
     path: "/items/home",
-    typed: ["/items/home", "/photos/photo"],
-    entry: { photos: [{ id: "photo", file: pixels.large }] },
-    stage: "building",
+    typed: ["/photos/photo"],
+    has: ["/items/home"],
+    entry: waiting.photo,
+    remove: () => acts.deleteItem(client, { ...item, photos: [], attempts: [] }),
   },
-  print: { path: "/attempts/print", typed: ["/attempts/print"], entry: { attempts: [print], photos: [] } },
-  photo: { path: "/photos/photo", typed: ["/photos/photo"], entry: { photos: [{ id: "photo", file: pixels.large }] } },
+  "a print": {
+    path: "/attempts/print",
+    typed: ["/attempts/print"],
+    has: ["/items/home"],
+    entry: waiting.print,
+    remove: () => acts.deleteAttempt(client, "home", view),
+  },
+  "a saved print with a photo waiting": {
+    path: "/attempts/print",
+    typed: ["/photos/photo"],
+    has: ["/items/home", "/attempts/print"],
+    entry: { photos: [{ id: "photo", attemptId: "print", file: pixels.large }] },
+    remove: () => acts.deleteAttempt(client, "home", view),
+  },
+  "a photo": {
+    path: "/photos/photo",
+    typed: ["/photos/photo"],
+    has: ["/items/home"],
+    entry: waiting.photo,
+    remove: () => acts.removePhoto(client, photoRow),
+  },
+  "a saved photo, with a print waiting": {
+    path: "/photos/photo",
+    typed: ["/attempts/print"],
+    has: ["/items/home", "/photos/photo"],
+    entry: waiting.print,
+    remove: () => acts.removePhoto(client, photoRow),
+  },
   "a slicer file": {
     path: "/attempts/print/file",
     typed: ["/attempts/print/file"],
-    entry: {
-      files: [
-        {
-          id: "file",
-          attemptId: "print",
-          name: "hull.3mf",
-          size: 1,
-          plate: 1,
-          plateCount: 1,
-          prefill: {},
-          queuedAt: 1,
-        },
-      ],
-      photos: [],
-    },
+    has: ["/items/home", "/attempts/print"],
+    entry: waiting.file,
+    remove: () =>
+      acts.removeSlicerFile(client, "home", { ...view, file: { ...fileRow, pending: !live("/attempts/print/file") } }),
   },
 };
-type Scene = keyof typeof scenes;
-const names = Object.keys(scenes) as Scene[];
+const names = Object.keys(scenes);
 
 async function run(seed: number): Promise<string[]> {
   state = seed;
-  const name = names[seed % names.length] as Scene;
-  const { path, typed, entry, ...rest } = scenes[name];
+  const name = names[seed % names.length] as string;
+  const { path, typed, has, entry, remove } = scenes[name] as (typeof scenes)[string];
   for (const store of [rows, answers, stored]) store.clear();
   broken.length = 0;
   said.length = 0;
   log = [];
   healed = false;
+  restored = 0;
+  taps = 0;
+  confirmedDeleteAt = undefined;
   onTheWay.clear();
-  if (name !== "idea") rows.set("/items/home", {});
+  vi.setSystemTime(Date.UTC(2027, 0, 2));
+  for (const row of has) rows.set(row, {});
+  rows.set("/items/busy", {});
+  // Saved without a signal, sometimes.
+  signal = chance() > 0.2;
   await open();
 
   let want: "here" | "gone" = "here";
+  /** The other person deleted it, or the build it is in, with nothing asked here since. */
   let others = false;
-  /** An Undo that hadn't got there 8 s on, with nothing else done meanwhile, must have been said, once. */
-  let undo: { words: number; at: number; was: Row | undefined } | undefined;
-  const item = { id: "home", title: "Cable chain", note: "", photos: [], attempts: [], createdAt: 1, pending: false };
-  const remove = () => {
-    // Saved and settled, its delete isn't the outbox's any more.
-    if (!outbox.getSnapshot().entries.some((one) => one.itemId === "home")) return false;
-    tap = undefined;
-    if ("stage" in rest) deleteItem(new QueryClient(), { ...item, stage: rest.stage });
-    else if (name === "print") {
-      const removed = outbox.removeAttempt("print");
-      if (!removed) return false;
-      tap = () => outbox.restoreAttempt(removed);
-    } else if (name === "a slicer file") {
-      const removed = outbox.removeFile("print");
-      if (!removed) return false;
-      tap = () => outbox.restoreFile(removed.itemId, removed.file);
-    } else {
-      const removed = outbox.removePhoto("photo");
-      if (!removed) return false;
-      tap = () => outbox.restorePhoto(removed.itemId, removed.photo);
-    }
-    return true;
-  };
-
-  await outbox.add({ itemId: "home", queuedAt: 1, ...structuredClone(entry) });
+  /** What was said since the last delete. */
+  let since = 0;
+  const stayed = () =>
+    said.slice(since).some((words) => words.startsWith("Couldn't delete") || words.includes("still here"));
+  const saved = () => live(path);
+  const queued = () => outbox.getSnapshot().entries.some((one) => one.itemId === "home");
+  // Another build's photos, uploading for minutes.
+  if (chance() < 0.3)
+    await outbox.add({
+      itemId: "busy",
+      photos: Array.from({ length: 4 }, (_, i) => ({ id: `busy${i}`, processed: pixels })),
+      queuedAt: 0,
+    });
+  await outbox.add({ itemId: "home", queuedAt: 1, ...structuredClone(entry) } as unknown as Entry);
   const steps = 2 + upTo(6);
   for (let i = 0; i < steps; i++) {
-    const pause = chance() < 0.2 ? 9000 : upTo(1500);
-    await vi.advanceTimersByTimeAsync(pause);
-    if (
-      said.includes(`Couldn't delete that ${rest && "stage" in rest && rest.stage === "idea" ? "idea" : "build"}`) &&
-      want === "gone"
-    )
-      want = "here";
-    if (undo && pause >= 8000 && "stage" in rest) {
-      const late =
-        rows.get(path)?.deletedBy === "me" &&
-        undo.was?.deletedBy === "me" &&
-        !log.slice(undo.at).some((line) => line.includes("restore 200"));
-      const words = said.slice(undo.words).filter((one) => one !== "refused").length;
-      if (late ? words !== 1 : words > 1) broken.push(`an Undo still not through was said ${words} times`);
-    }
-    undo = undefined;
+    const words = said.length;
+    const nothing = log.length;
+    await vi.advanceTimersByTimeAsync(chance() < 0.2 ? 9000 : upTo(1500));
+    const late = said.slice(words).filter((one) => one.startsWith("Couldn't bring it back"));
+    if (late.length > 1) broken.push("a late Undo was said twice");
+    if (late.length && !signal && log.length === nothing) broken.push("a late Undo was said with no signal");
+    if (want === "gone" && stayed()) want = "here";
     const dice = chance();
-    if (RELOADS && dice < 0.15) {
+    if (RELOADS && dice < 0.12) {
       log.push("reload");
       await open();
-    } else if (dice < 0.25) {
-      const row = rows.get(path);
-      // Not a file: sent again it comes back whoever deleted it, which is the server's rule for files.
-      if (row && !row.deletedBy && name !== "a slicer file") {
+    } else if (RELOADS && dice < 0.16) {
+      log.push("closed for three days");
+      await open(3);
+    } else if (dice < 0.22) {
+      signal = !signal;
+      if (!signal) unreachable();
+      log.push(signal ? "the signal is back" : "the signal is gone");
+      // Hours without one, sometimes.
+      if (!signal && chance() < 0.4) {
+        log.push("three hours");
+        await vi.advanceTimersByTimeAsync(3 * HOUR);
+      }
+    } else if (dice < 0.32) {
+      // The thing itself, or the build it is in.
+      const what = chance() < 0.5 ? path : "/items/home";
+      const row = rows.get(what);
+      if (row && !row.deletedBy) {
         row.deletedBy = "other";
         others = true;
-        log.push("the other person deletes it");
+        log.push(`the other person deletes ${what}`);
       }
     } else if (want === "here") {
-      if (remove()) {
-        want = "gone";
-        log.push("delete");
-      }
+      // Saved and settled, its delete isn't the outbox's any more.
+      if (!queued()) continue;
+      tap = undefined;
+      const entries = outbox.getSnapshot().entries.find((one) => one.itemId === "home");
+      const own =
+        entries?.create || (entry as { create?: object }).create
+          ? true
+          : typed.includes(path) &&
+            JSON.stringify([entries?.attempts, entries?.photos, entries?.files]).includes(path.split("/")[2] ?? "");
+      confirmedDeleteAt = own ? undefined : Date.now();
+      log.push("delete");
+      since = said.length;
+      remove();
+      want = "gone";
     } else if (tap) {
-      undo = { words: said.length, at: log.length, was: rows.get(path) };
       log.push("undo");
       want = "here";
+      confirmedDeleteAt = undefined;
+      taps += 1;
+      // Brought back whoever deleted it; the build around it stays as the other person left it.
+      others = path !== "/items/home" && !live("/items/home") && rows.has("/items/home");
       void tap();
       tap = undefined;
     }
   }
-  // Kept or brought back with its build, and then taken out by itself.
-  const taken =
-    name === "a build with a photo waiting" && want === "here" && chance() < 0.5 && !!outbox.removePhoto("photo");
-  if (taken) log.push("remove the photo");
+  log.push("all is well again");
   healed = true;
-  await vi.advanceTimersByTimeAsync(5 * 60_000);
-  if (said.some((words) => words.startsWith("Couldn't delete")) && want === "gone") want = "here";
-
-  const left = (one: string) => rows.get(one);
-  if (want === "gone" && left(path) && !left(path)?.deletedBy) broken.push("deleted here, and live on the server");
-  if (want === "here" && !others) {
-    if (left(path)?.deletedBy) broken.push("asked for, and deleted on the server");
+  signal = true;
+  await vi.advanceTimersByTimeAsync(12 * 60_000);
+  if (want === "gone" && stayed()) want = "here";
+  if (want === "gone" && saved() && live("/items/home")) broken.push("deleted here, and live on the server");
+  const word = said.some((words) => words.startsWith("Couldn't add that") || words === "Photo not saved");
+  if (want === "here") {
+    if (!others && !saved()) broken.push("asked for, and not on the server");
     for (const one of typed)
-      if (!left(one) && !(taken && one === "/photos/photo")) broken.push(`typed, and gone: ${one}`);
+      if (!rows.has(one) && !(others && word)) broken.push(`typed, and gone${others ? " without a word" : ""}: ${one}`);
   }
-  if (taken && left("/photos/photo") && !left("/photos/photo")?.deletedBy)
-    broken.push("a photo removed, and live on the server");
-  // With the other person's delete it may be deleted, but what was typed is still in Deleted.
-  if (want === "here" && others && !left(path)) broken.push(`typed, and gone: ${path}`);
   if (outbox.getSnapshot().entries.length) broken.push("still in the queue");
+  const listed = client.fetchQuery({ ...ideas, staleTime: 0 });
+  await vi.advanceTimersByTimeAsync(1000);
+  if (((await listed).length === 1) !== live("/items/home")) broken.push("the list doesn't have what the server has");
   return [...new Set(broken)];
 }
 
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal("XMLHttpRequest", FakeXhr);
+  vi.stubGlobal("document", new EventTarget());
+  vi.stubGlobal("window", new EventTarget());
   vi.spyOn(console, "error").mockImplementation(() => undefined);
 });
 afterEach(() => {
@@ -437,7 +544,7 @@ afterEach(() => {
 it(`${RUNS} made-up runs end as they were asked to`, { timeout: 20_000 + RUNS * 60 }, async () => {
   const failed: string[] = [];
   const kinds = new Map<string, number>();
-  for (let seed = 1; seed <= RUNS; seed++) {
+  for (let seed = FIRST; seed < FIRST + RUNS; seed++) {
     const faults = await run(seed);
     if (!faults.length) continue;
     for (const fault of faults) {

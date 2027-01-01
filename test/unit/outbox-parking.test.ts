@@ -109,13 +109,16 @@ class FakeXhr {
 }
 
 // Imported by a computed path: the outbox reaches the app's components, which this project's tsconfig can't resolve.
+// Loaded as it is needed: here before, as an import takes real time, which the tests' clock doesn't wait for.
+const latePath = "../../src/client/lib/outbox-late.ts";
+await import(latePath);
 const outboxPath = "../../src/client/lib/outbox.ts";
 type Entry = { itemId: string; photos: unknown[]; queuedAt: number; [key: string]: unknown };
 const { outbox } = (await import(outboxPath)) as {
   outbox: {
     add(entry: Entry): Promise<void>;
-    remove(itemId: string): Entry | undefined;
-    restore(entry: Entry): void;
+    remove(itemId: string): unknown;
+    restore(removed: unknown): void;
     removePhoto(photoId: string): unknown;
     retryNow(): void;
     resume(): Promise<void>;
