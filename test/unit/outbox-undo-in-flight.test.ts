@@ -112,22 +112,34 @@ vi.mock("../../src/client/lib/api.ts", () => {
 });
 /** The keys the uploads went under. */
 const keys: string[] = [];
+/** Answers the server remembers by key: it repeats them, and does nothing. */
+const remembered = new Map<string, number>();
 class FakeXhr {
   status = 0;
   responseText = "";
   upload = {};
   onload: (() => void) | null = null;
   private url = "";
+  private key = "";
   open(_method: string, url: string) {
     this.url = url;
   }
   setRequestHeader(name: string, value: string) {
-    if (name === "Idempotency-Key") keys.push(value);
+    if (name !== "Idempotency-Key") return;
+    this.key = value;
+    keys.push(value);
   }
   getResponseHeader() {
-    return null;
+    return String(remembered.has(this.key));
   }
   send() {
+    const known = remembered.get(this.key);
+    if (known) {
+      this.status = known;
+      this.responseText = JSON.stringify({ photo: { id: "photo", itemId: "build" } });
+      setTimeout(() => this.onload?.(), 400);
+      return;
+    }
     void server("PUT", this.url).then((status) => {
       this.status = status;
       this.responseText = JSON.stringify({ photo: { id: "photo", itemId: "build" }, attempt: { id: "print" } });
@@ -205,6 +217,7 @@ beforeEach(() => {
   slow = 0;
   movedTo = undefined;
   keys.length = 0;
+  remembered.clear();
   patched = () => undefined;
   online = true;
   listing = [];
@@ -841,16 +854,28 @@ describe("a delete asked for hours ago that had landed, its answer lost", () => 
     await wait(3 * HOUR);
   };
 
-  it("sends what waited under a new key once the other person has brought the build back", async () => {
+  it("sends the photo that waited once the other person has brought the build back", async () => {
     await landed(page());
-    const before = new Set(keys);
+    // What its upload met while the build was deleted, its answer lost.
+    for (const key of keys) remembered.set(key, 404);
     gone.delete("/items/build");
     fail = () => undefined;
     await wait(5 * 60_000);
     expect(said).toEqual(["Tugboat is still here"]);
-    expect(before.size).toBeGreaterThan(0);
-    expect(keys.filter((key) => !before.has(key))).toHaveLength(1);
     expect(live("/photos/photo")).toBe(true);
+    expect(outbox.getSnapshot().entries).toEqual([]);
+  });
+
+  it("leaves a photo removed that had landed, and that the other person removed since", async () => {
+    await landed(page());
+    for (const key of keys) remembered.set(key, 201);
+    has.add("/photos/photo");
+    gone.add("/photos/photo");
+    gone.delete("/items/build");
+    fail = () => undefined;
+    await wait(5 * 60_000);
+    expect(live("/photos/photo")).toBe(false);
+    expect(outbox.getSnapshot().entries).toEqual([]);
   });
 
   it("lists it again when it is brought back after that", async () => {

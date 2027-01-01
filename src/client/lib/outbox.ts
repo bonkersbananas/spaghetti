@@ -1205,6 +1205,11 @@ export class Outbox {
       const latest = this.entry(entry.itemId)?.photos.find((p) => p.id === pending.id);
       // Not when an Undo brought it back meanwhile (with a new key): this answer is of before.
       if (this.crossed(entry) || (latest && latest.sendKey !== key)) throw new RetryLater();
+      // Nor when the server only repeats what it once answered under this key: its item may be back since.
+      if (latest && response.replayed) {
+        const now = this.entry(entry.itemId) ?? entry;
+        return this.save({ ...now, photos: now.photos.map((p) => (p === latest ? { ...p, sendKey: undefined } : p)) });
+      }
       if (latest) this.handlers.dropped?.(entry.itemId);
       this.dropPhoto(entry.itemId, pending.id);
       return;
@@ -1241,7 +1246,7 @@ export class Outbox {
  * upload before the Undo ("not found", its attempt or build deleted first), which would be replayed and drop them.
  * One without a key was never sent, and stays so: a key says that the server may have the photo (`removePhoto`).
  */
-export const freshKeys = (photos: PendingPhoto[]) =>
+const freshKeys = (photos: PendingPhoto[]) =>
   photos.map((photo) => ({ ...photo, sendKey: photo.sendKey && crypto.randomUUID() }));
 
 /** Two lists of things with ids, the later one's where both have it. */

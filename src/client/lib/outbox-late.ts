@@ -10,7 +10,6 @@ import {
   type Ask,
   type BeforeAsks,
   carried,
-  freshKeys,
   isGlobalFailure,
   isRefusedHere,
   type Outbox,
@@ -177,9 +176,9 @@ export async function sendAsk(
       const name = outbox.asked(path) ? null : await nameIfThere(entry.itemId, path);
       await settle();
       if (name === null) return outbox.handlers.settled?.(path, false);
-      // The photos under new keys: the old ones may hold a "not found" of when the delete had landed.
-      const photos = freshKeys(kept?.photos ?? []);
-      if (kept) await outbox.add({ queuedAt: entry.queuedAt, ...kept, itemId: entry.itemId, photos });
+      // The photos under their own keys: one that had landed isn't brought back if the other person removed it since.
+      if (kept)
+        await outbox.add({ queuedAt: entry.queuedAt, ...kept, itemId: entry.itemId, photos: kept.photos ?? [] });
       return outbox.handlers.stayed?.(path, name);
     }
     await keep((asks) => asks.map((one) => (one.key === key ? { ...one, tried: true } : one)));
