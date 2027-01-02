@@ -1,4 +1,4 @@
-import { toast } from "@/components/ui/Toast";
+import { show } from "@/components/ui/Toast";
 
 /**
  * A page still running an old build (the Home Screen app stays suspended in memory for days) imports a route chunk
@@ -102,6 +102,24 @@ async function run(): Promise<boolean> {
   return true;
 }
 
+/** The update toast's words when there is no note about what changed. */
+const UPDATE_TEXT = "Refresh to get it. Nothing you captured is lost.";
+
+/**
+ * A new version of the app is installed and waiting: stays until it is taken or dismissed. `sentence` says what
+ * changed (lib/whats-new.ts); calling this again with the same id swaps the words in place.
+ */
+export const updateToast = (onRefresh: () => void, sentence?: string) =>
+  show((t) =>
+    t("A new version is ready", {
+      id: "app-update",
+      description: sentence ?? UPDATE_TEXT,
+      duration: Number.POSITIVE_INFINITY,
+      dismissible: true,
+      action: { label: "Refresh", onClick: onRefresh },
+    }),
+  );
+
 /**
  * Offers a new version that is installed and waiting; `onTaken` runs as it is taken. The toast waits at most a second
  * for the note about what changed (lib/whats-new.ts, loaded only now); without one it says what it always said. While
@@ -115,7 +133,7 @@ export async function offerRefresh(worker: ServiceWorker, onTaken: () => void) {
   await nothingOnlyHere();
   // A newer version came meanwhile, with an offer of its own.
   if (worker.state === "redundant") return;
-  toast.update(() => {
+  updateToast(() => {
     // Since the offer: it comes again once that is kept or sent.
     if (onlyHere()) return void offerRefresh(worker, onTaken);
     onTaken();

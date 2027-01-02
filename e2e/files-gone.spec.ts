@@ -62,3 +62,22 @@ test("a screen whose file is missing doesn't reload away a photo the phone could
   await expect.poll(notes, { timeout: 30_000 }).toContain("Only in memory");
   await clearIdeas(page);
 });
+
+test("a page whose files are all gone after a deploy still takes the new version, once", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.requestIdleCallback = () => 0;
+  });
+  await signIn(page);
+  await page.goto("/ideas");
+  await expect(page.getByRole("heading", { level: 1, name: "Ideas" })).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  const shells: string[] = [];
+  page.on("request", (request) => {
+    if (request.isNavigationRequest()) shells.push(request.url());
+  });
+  await page.route("**/assets/*.js", (route) => route.fulfill({ status: 404, body: "" }));
+  await page.getByRole("link", { name: "Twists" }).first().click();
+  await expect.poll(() => shells.length).toBe(1);
+  await page.waitForTimeout(2000);
+  expect(shells).toHaveLength(1);
+});

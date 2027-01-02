@@ -4,7 +4,10 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 let onlyHere = false;
 vi.mock("../../src/client/lib/whats-new.ts", () => ({ fetchSentence: async () => undefined }));
 const offers: (() => void)[] = [];
-vi.mock("@/components/ui/Toast", () => ({ toast: { update: (refresh: () => void) => void offers.push(refresh) } }));
+vi.mock("@/components/ui/Toast", () => ({
+  show: (run: (toast: (words: string, options: { action: { onClick: () => void } }) => void) => void) =>
+    run((_words, { action }) => void offers.push(action.onClick)),
+}));
 
 const lib = "../../src/client/lib";
 const reload = vi.fn();
