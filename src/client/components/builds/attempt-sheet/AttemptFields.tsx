@@ -1,9 +1,9 @@
 import type { Part } from "@shared/api";
-import { type AttemptSettings, describeChanges, OUTCOMES, type Outcome } from "@shared/attempts";
+import { type AttemptSettings, describeChanges, type Outcome } from "@shared/attempts";
 import { showsNotEnoughNote } from "@shared/not-enough-rule";
 import type { AttemptPart } from "@shared/parts";
 import { printerHints } from "@shared/spools";
-import { Fragment, type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, type KeyboardEvent, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { Caution, FromFileMark } from "@/components/ui/Caution";
 import { CutName } from "@/components/ui/CutName";
 import { Disclosure } from "@/components/ui/Disclosure";
@@ -79,6 +79,23 @@ export interface FieldsProps {
   estimate?: ReactNode;
   /** The build's parts and what the plate holds of them; nothing is shown for a build without parts. */
   plate?: { parts: readonly Part[]; value: readonly AttemptPart[]; onChange: (value: AttemptPart[]) => void };
+}
+
+/** A key from a sheet opened from inside the element that hears it: React sends a portal's keys up there too. */
+export const fromElsewhere = (event: KeyboardEvent<HTMLElement>) => !event.currentTarget.contains(event.target as Node);
+
+/** 1, 2 and 3 answer "How did it go?" from anywhere inside, but a field (a note's digits are the note's). */
+export function answerByKey(event: KeyboardEvent<HTMLElement>) {
+  if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || fromElsewhere(event)) return;
+  if ((event.target as HTMLElement).closest("input, textarea, select, [contenteditable]")) return;
+  // Through the button itself, as a tap: the outcome's own moment plays and focus moves to the picked one.
+  const button = event.currentTarget.querySelectorAll<HTMLElement>('[role="radiogroup"] [role="radio"]')[
+    Number(event.key) - 1
+  ];
+  if (!button) return;
+  event.preventDefault();
+  button.focus();
+  button.click();
 }
 
 export function AttemptFields(props: FieldsProps) {
@@ -404,19 +421,7 @@ export function AttemptFields(props: FieldsProps) {
       className="flex flex-col gap-5 max-md:pb-2"
       data-capture
       onKeyDown={(event) => {
-        // 1, 2, 3 answer "How did it go?" when focus isn't in a field (a note's digits are the note's).
-        if (props.readOnly === "all" || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey)
-          return;
-        const target = event.target as HTMLElement;
-        if (target.closest("input, textarea, select, [contenteditable]")) return;
-        const index = Number(event.key) - 1;
-        if (!OUTCOMES[index]) return;
-        // Through the button itself, as a tap: the outcome's own moment plays and focus moves to the picked one.
-        const button = event.currentTarget.querySelectorAll<HTMLElement>('[role="radiogroup"] [role="radio"]')[index];
-        if (!button) return;
-        event.preventDefault();
-        button.focus();
-        button.click();
+        if (props.readOnly !== "all") answerByKey(event);
       }}
     >
       {blocks}

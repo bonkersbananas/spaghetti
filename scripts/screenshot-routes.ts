@@ -12822,6 +12822,91 @@ const reprintShots = (asking: boolean): Shot[] => {
     },
   ];
 };
+/** The run's one step for prints that are the same (decision 0110): as it opens, then answered with one taken out. */
+const togetherShot = (name: string, count: number, after?: (sheet: Locator) => Promise<void>): Shot => ({
+  name,
+  path: "/printer",
+  prepare: async (page) => {
+    const browser = page.context().browser();
+    if (!browser) throw new Error("The reprints need a browser to draw their photos");
+    const origin = new URL(page.url()).origin;
+    const id = await seedReprints({
+      browser,
+      request: page.request,
+      origin,
+      stateDir: shotApp.stateDir,
+      now: SEED_NOW,
+      waiting: count,
+    });
+    modelItems.push(id);
+    await onlyOnTheBed(page, [id]);
+    await page.goto("/printer", { waitUntil: "networkidle" });
+    await page.getByRole("button", { name: `${count} to answer` }).click();
+    const sheet = page.getByRole("dialog");
+    await sheet.getByText(`${count} of the same`).waitFor();
+    await page.waitForTimeout(900);
+    await after?.(sheet);
+  },
+  cleanup: async (page) => {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await removeModelItems(page);
+  },
+});
+const oneOut = async (sheet: Locator) => {
+  await sheet.getByRole("button", { name: "Attempt 6" }).click();
+  await sheet.getByRole("radio", { name: "Worked" }).click();
+  await sheet.page().waitForTimeout(1200);
+};
+shots.push(
+  togetherShot("together", 3),
+  togetherShot("together-answered", 3, oneOut),
+  togetherShot("together-two", 2),
+  togetherShot("together-four", 4),
+  togetherShot("together-five", 5),
+  togetherShot("together-seven", 7),
+  togetherShot("together-gone", 3, async (sheet) => {
+    const page = sheet.page();
+    const { item } = (await (await page.request.get(`/api/items/${modelItems.at(-1)}`)).json()) as {
+      item: { attempts: Array<{ id: string; outcome: string | null }> };
+    };
+    const second = item.attempts.filter((attempt) => attempt.outcome === null)[1];
+    await page.request.patch(`/api/attempts/${second?.id}`, {
+      headers: { Origin: new URL(page.url()).origin },
+      data: { outcome: "failed" },
+    });
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await sheet.getByText("Answered already").waitFor({ timeout: 20_000 });
+    await page.waitForTimeout(600);
+  }),
+  // The build still asks which build it is: its one question, above the outcomes.
+  togetherShot("together-asking", 3, async (sheet) => {
+    const page = sheet.page();
+    const { item } = (await (await page.request.get(`/api/items/${modelItems.at(-1)}`)).json()) as {
+      item: { attempts: Array<{ id: string; outcome: string | null }> };
+    };
+    const first = item.attempts.find((attempt) => attempt.outcome === null);
+    executeSql(`UPDATE print_jobs SET asking = 1 WHERE attempt_id = '${first?.id}';`, {
+      persistTo: shotApp.stateDir,
+    });
+    await page.reload({ waitUntil: "networkidle" });
+    await page.getByRole("button", { name: "3 to answer" }).click();
+    await sheet.getByRole("button", { name: /^(Which build\?|Another build)$/ }).waitFor();
+    await page.waitForTimeout(900);
+  }),
+  // A name as long as the real ones, on the step's header.
+  togetherShot("together-long", 3, async (sheet) => {
+    const page = sheet.page();
+    const id = modelItems.at(-1);
+    await page.request.patch(`/api/items/${id}`, {
+      headers: { Origin: new URL(page.url()).origin },
+      data: { title: "Pocket Slide Box (T1) 40x70x15 mm R10 1R2C, the headband stand remix with lid" },
+    });
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await sheet.getByRole("heading", { name: /Pocket Slide Box/ }).waitFor();
+    await page.waitForTimeout(600);
+  }),
+);
+
 shots.push(...reprintShots(false), ...reprintShots(true), {
   // Two weeks back, where the Journal groups by week: the small pictures say their day, and the time where two share it.
   name: "reprints-journal-week",

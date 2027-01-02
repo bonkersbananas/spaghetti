@@ -31,6 +31,11 @@ interface AttemptSheetProps {
    * one does (it goes on to the next print; `answered` is false when this one is left waiting).
    */
   run?: { more: number; stepped: boolean; onDone: (answered: boolean) => void };
+  /**
+   * In a run, this step is several prints that are the same (components/builds/AnswerTogether.tsx): how many, and what
+   * is drawn in place of the one print's fields.
+   */
+  together?: { count: number; body: (footerHost: HTMLElement | null) => React.ReactNode };
 }
 
 // The printer's "which build is this?" (decision 0076): its code comes only with such a print.
@@ -45,7 +50,7 @@ const toTop = (step: HTMLDivElement | null) => {
 };
 
 /** One attempt's fields, crossfading in and out; while it leaves it is inert, so a key pressed then never reaches it. */
-function Step({ children, reduce }: { children: React.ReactNode; reduce: boolean }) {
+function Step({ children, reduce, fill }: { children: React.ReactNode; reduce: boolean; fill?: boolean }) {
   const present = useIsPresent();
   return (
     <m.div
@@ -55,6 +60,8 @@ function Step({ children, reduce }: { children: React.ReactNode; reduce: boolean
       exit={{ opacity: 0 }}
       transition={{ duration: reduce ? 0 : duration.fast / 2, ease: ease.out }}
       inert={!present}
+      // Several prints at once put their question at the foot of the sheet: the step is as tall as the sheet's body.
+      className={fill ? "h-full" : undefined}
     >
       {children}
     </m.div>
@@ -82,6 +89,7 @@ export function AttemptSheet({
   incomingFile,
   onStep,
   run,
+  together,
 }: AttemptSheetProps) {
   const attempt = attemptId ? item.attempts.find((a) => a.id === attemptId) : undefined;
   // The attempt was deleted (here or elsewhere) while open.
@@ -110,9 +118,9 @@ export function AttemptSheet({
         tall
         // Away from its build's own page (answering in place, a run) the build leads, with its picture, so each print
         // reads as another at a glance; on the build's page it is "Attempt N" under the build's name, as before.
-        title={away ? itemName(item).text : `Attempt ${attempt.number}`}
+        title={away || together ? itemName(item).text : `Attempt ${attempt.number}`}
         titleMark={
-          away ? (
+          away && !together ? (
             <CoverPicture
               small
               cover={printCoverOf(item, attempt)}
@@ -124,13 +132,18 @@ export function AttemptSheet({
         }
         // The build's name, as the new attempt's sheet says it: when it printed is the when line's to say.
         description={
-          away
-            ? [`Attempt ${attempt.number}`, attempt.endedAt !== null ? lowerFirst(offTheBedLabel(attempt.endedAt)) : ""]
-                .filter(Boolean)
-                .join(" · ")
-            : [item.title, printing && attempt.endedAt !== null ? lowerFirst(offTheBedLabel(attempt.endedAt)) : ""]
-                .filter(Boolean)
-                .join(" · ") || undefined
+          together
+            ? `${together.count} of the same`
+            : away
+              ? [
+                  `Attempt ${attempt.number}`,
+                  attempt.endedAt !== null ? lowerFirst(offTheBedLabel(attempt.endedAt)) : "",
+                ]
+                  .filter(Boolean)
+                  .join(" · ")
+              : [item.title, printing && attempt.endedAt !== null ? lowerFirst(offTheBedLabel(attempt.endedAt)) : ""]
+                  .filter(Boolean)
+                  .join(" · ") || undefined
         }
         headerActions={
           <>
@@ -160,49 +173,53 @@ export function AttemptSheet({
         {/* Crossfades between attempts over duration.fast (half out, half in; none with reduced motion). The
             one leaving saves what was typed as it goes: autosave makes stepping away mid-edit safe. */}
         <AnimatePresence mode="wait" initial={false}>
-          <Step key={attempt.id} reduce={!!reduce}>
+          <Step key={together ? `together:${attempt.id}` : attempt.id} reduce={!!reduce} fill={!!together}>
             {/* A finish queued on this device remounts it, so it starts again from the finished attempt rather than autosaving its draft. */}
-            <EditAttempt
-              key={`${attempt.id}${attempt.finishQueued ? ":queued" : ""}`}
-              item={item}
-              attempt={attempt}
-              open={open}
-              onOpenChange={onOpenChange}
-              initialOutcome={initialOutcome}
-              incomingFile={incomingFile}
-              run={run}
-              footerHost={footerHost}
-              menuHost={menuHost}
-              // The printer's question, with the outcome and right above it (the sheet's foot on a phone, in the
-              // thumb's reach): answering the outcome leaves it be, and a move takes the sheet along to the build the
-              // print went to, which opens it again there.
-              ask={
-                asksWhichBuild(item, attempt) && (
-                  <Suspense fallback={<div aria-hidden className="bg-ink/4 h-12 rounded-md" />}>
-                    <PrintPlace
-                      item={item}
-                      attempt={attempt}
-                      where="sheet"
-                      // In a run the sheet stays where it is (it finds its print in the build it moved to), and the move's
-                      // own rule follows the print when the page behind is the build that went with it.
-                      follow={
-                        run
-                          ? undefined
-                          : (buildId, fromGoes) =>
-                              void navigate({
-                                to: "/builds/$buildId",
-                                params: { buildId },
-                                search: { attempt: attempt.id, finish: "open" },
-                                // Taking the place of the page of a build that went with its print: back must not
-                                // lead to it.
-                                replace: fromGoes && window.location.pathname === `/builds/${item.id}`,
-                              })
-                      }
-                    />
-                  </Suspense>
-                )
-              }
-            />
+            {together ? (
+              together.body(footerHost)
+            ) : (
+              <EditAttempt
+                key={`${attempt.id}${attempt.finishQueued ? ":queued" : ""}`}
+                item={item}
+                attempt={attempt}
+                open={open}
+                onOpenChange={onOpenChange}
+                initialOutcome={initialOutcome}
+                incomingFile={incomingFile}
+                run={run}
+                footerHost={footerHost}
+                menuHost={menuHost}
+                // The printer's question, with the outcome and right above it (the sheet's foot on a phone, in the
+                // thumb's reach): answering the outcome leaves it be, and a move takes the sheet along to the build the
+                // print went to, which opens it again there.
+                ask={
+                  asksWhichBuild(item, attempt) && (
+                    <Suspense fallback={<div aria-hidden className="bg-ink/4 h-12 rounded-md" />}>
+                      <PrintPlace
+                        item={item}
+                        attempt={attempt}
+                        where="sheet"
+                        // In a run the sheet stays where it is (it finds its print in the build it moved to), and the move's
+                        // own rule follows the print when the page behind is the build that went with it.
+                        follow={
+                          run
+                            ? undefined
+                            : (buildId, fromGoes) =>
+                                void navigate({
+                                  to: "/builds/$buildId",
+                                  params: { buildId },
+                                  search: { attempt: attempt.id, finish: "open" },
+                                  // Taking the place of the page of a build that went with its print: back must not
+                                  // lead to it.
+                                  replace: fromGoes && window.location.pathname === `/builds/${item.id}`,
+                                })
+                        }
+                      />
+                    </Suspense>
+                  )
+                }
+              />
+            )}
           </Step>
         </AnimatePresence>
       </Sheet>

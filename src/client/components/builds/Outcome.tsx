@@ -29,7 +29,7 @@ export const outcomeTones: Record<Outcome, Exclude<ChipTone, "neutral">> = {
   failed: "tomato",
 };
 
-const selectedStyles: Record<Outcome, string> = {
+export const selectedStyles: Record<Outcome, string> = {
   success: "bg-basil-soft text-basil-ink ring-basil",
   partial: "bg-semolina-soft text-semolina-ink ring-semolina",
   failed: "bg-tomato-soft text-tomato-ink ring-tomato",
