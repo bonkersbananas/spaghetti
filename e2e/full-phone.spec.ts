@@ -5,10 +5,14 @@ import { clearIdeas, signIn } from "./helpers";
  * Principle 7 on a phone whose storage is full: what it can't keep waits in the page and is sent from there. Without a
  * signal, or when that takes long, the person hears that Spaghetti has to stay open.
  */
+// The app is on the phone, as after a first visit: the toast's code too.
+test.use({ serviceWorkers: "allow" });
 test.beforeEach(async ({ page }) => {
   await signIn(page);
   await clearIdeas(page);
   await page.goto("/ideas");
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
 });
 test.afterEach(async ({ page, context }) => {
   await context.setOffline(false);
