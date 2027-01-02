@@ -81,7 +81,29 @@ declare module "@tanstack/react-router" {
 
 // A chunk of this build is gone (a deploy): the app takes the new version once (lib/stale-build.ts, loaded only now).
 // The error still reaches the router's error screen, which does the same (and says what is happening).
-addEventListener("vite:preloadError", () => void import("./lib/stale-build").then((m) => m.reloadIntoNewBuild()));
+// One at a time: that file may not load either, which is a preload error too.
+let recovering: Promise<unknown> | undefined;
+/** Not even that file is there (and no service worker kept it): reloads as it would, if the server has a new build. */
+async function reloadWithoutIt() {
+  if (Date.now() - Number(sessionStorage.getItem("sg-stale-reload")) < 60_000) return;
+  const shell = await fetch("/?shell", { cache: "no-store" });
+  const entry = document.querySelector("script[type=module][src]")?.getAttribute("src");
+  if (!shell.ok || !entry || (await shell.text()).includes(entry)) return;
+  if (!document.dispatchEvent(new Event("sg-reload", { cancelable: true }))) return;
+  sessionStorage.setItem("sg-stale-reload", String(Date.now()));
+  location.reload();
+}
+addEventListener("vite:preloadError", (event) => {
+  // The router would reload for a missing screen whatever the page still holds: it takes it that it has already.
+  sessionStorage.setItem(`tanstack_router_reload:${(event as Event & { payload: Error }).payload.message}`, "1");
+  recovering ??= import("./lib/stale-build")
+    .then((m) => m.reloadIntoNewBuild())
+    .catch(reloadWithoutIt)
+    .catch(() => undefined)
+    .finally(() => {
+      recovering = undefined;
+    });
+});
 initTheme();
 trackVisibleViewport();
 stopPageZoom();

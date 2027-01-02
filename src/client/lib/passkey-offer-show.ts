@@ -1,3 +1,4 @@
+import { offer } from "@/components/ui/OfferToast";
 import { toast } from "@/components/ui/Toast";
 import { PENDING } from "./passkey-offer";
 import { addPasskeyHere, biometric, canOfferPasskey, isCancelled, offerSettled } from "./passkeys";
@@ -20,7 +21,7 @@ export function offerPasskeyLater(): ReturnType<typeof setTimeout> | undefined {
       // Nothing to clear.
     }
     offerSettled();
-    toast.offer(`Next time, just ${biometric()}?`, "Sign in with a touch instead of a password.", {
+    offer(`Next time, just ${biometric()}?`, "Sign in with a touch instead of a password.", {
       label: "Set it up",
       onClick: () => {
         void addPasskeyHere().then(

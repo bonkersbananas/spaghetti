@@ -9,6 +9,7 @@ import { PickRow } from "@/components/ui/PickRow";
 import { Sheet } from "@/components/ui/Sheet";
 import { RowSkeleton, Skeleton } from "@/components/ui/Skeleton";
 import { toast } from "@/components/ui/Toast";
+import { updateToast } from "@/lib/stale-build";
 import { Label, Panel, Section } from "./shared";
 
 export function SheetSection() {
@@ -52,7 +53,7 @@ export function SheetSection() {
           Toast with an action
         </Button>
         <Button
-          onClick={() => toast.update(() => undefined, "You can react to comments now. Photos open faster on phones.")}
+          onClick={() => updateToast(() => undefined, "You can react to comments now. Photos open faster on phones.")}
         >
           Update toast (with a note)
         </Button>

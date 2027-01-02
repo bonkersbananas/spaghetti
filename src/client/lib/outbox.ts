@@ -439,6 +439,8 @@ export class Outbox {
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible") this.retryNow();
     });
+    // The app is about to reload by itself (lib/stale-build.ts).
+    document.addEventListener("sg-reload", (event) => this.onlyHere() && event.preventDefault());
     await this.pickUp();
   }
 

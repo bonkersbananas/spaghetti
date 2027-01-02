@@ -72,7 +72,7 @@ export function Toaster() {
 }
 
 /** Runs `show` with sonner's toast as soon as the Toaster is there. */
-function show<T = undefined>(run: (toast: Sonner["toast"], extra: T) => void, extra?: Promise<T>) {
+export function show<T = undefined>(run: (toast: Sonner["toast"], extra: T) => void, extra?: Promise<T>) {
   wantHost();
   void Promise.all([loadSonner(), ready, extra]).then(([module, , more]) => run(module.toast, more as T));
 }
@@ -93,9 +93,6 @@ interface UndoOptions {
  * Toasts. Deletes never ask "are you sure?": do the delete optimistically and
  * call `toast.undo("Idea deleted", { onUndo })` so it can be taken back.
  */
-/** The update toast's words when there is no note about what changed. */
-const UPDATE_TEXT = "Refresh to get it. Nothing you captured is lost.";
-
 export const toast = {
   message: (message: string, description?: string) => show((t) => t(message, { description })),
   success: (message: string, description?: string) => show((t) => t.success(message, { description })),
@@ -120,55 +117,6 @@ export const toast = {
   /** A toast with one action, such as "View" after saving from another screen. */
   action: (message: string, action: { label: string; onClick: () => void }, description?: string, id?: string) =>
     show((t) => t(message, { description, action, id })),
-  /**
-   * A quiet offer that stays until answered: the words on a full-width line, one action and "Not now" in a row
-   * beneath (the person's choice; the caller never repeats it).
-   */
-  offer: (message: string, description: string, action: { label: string; onClick: () => void }) =>
-    show((t) =>
-      t.custom(
-        (id) => (
-          <div role="status" className="bg-toast text-toast-fg shadow-float w-full rounded-md p-4">
-            <p className="text-body font-semibold">{message}</p>
-            <p className="text-small mt-0.5 opacity-70">{description}</p>
-            <div className="mt-3 flex gap-2">
-              <button
-                type="button"
-                className="pressable focus-ring touch-target bg-toast-fg text-toast text-small relative h-9 rounded-sm px-4 font-semibold"
-                onClick={() => {
-                  t.dismiss(id);
-                  action.onClick();
-                }}
-              >
-                {action.label}
-              </button>
-              <button
-                type="button"
-                className="pressable focus-ring touch-target hover:bg-toast-fg/15 text-small relative h-9 rounded-sm px-4 font-semibold"
-                onClick={() => t.dismiss(id)}
-              >
-                Not now
-              </button>
-            </div>
-          </div>
-        ),
-        { duration: Number.POSITIVE_INFINITY, dismissible: true },
-      ),
-    ),
-  /**
-   * A new version of the app is installed and waiting: stays until it is taken or dismissed. `sentence` says what
-   * changed (lib/whats-new.ts); calling this again with the same id swaps the words in place.
-   */
-  update: (onRefresh: () => void, sentence?: string) =>
-    show((t) =>
-      t("A new version is ready", {
-        id: "app-update",
-        description: sentence ?? UPDATE_TEXT,
-        duration: Number.POSITIVE_INFINITY,
-        dismissible: true,
-        action: { label: "Refresh", onClick: onRefresh },
-      }),
-    ),
   undo: (message: string, { onUndo, description, duration = 6000, id, view }: UndoOptions) =>
     show((t) =>
       t(message, {
