@@ -98,7 +98,7 @@ const UPDATE_TEXT = "Refresh to get it. Nothing you captured is lost.";
 
 export const toast = {
   message: (message: string, description?: string) => show((t) => t(message, { description })),
-  success: (message: string, description?: string, id?: string) => show((t) => t.success(message, { description, id })),
+  success: (message: string, description?: string) => show((t) => t.success(message, { description })),
   error: (message: string, description?: string) => show((t) => t.error(message, { description })),
   /**
    * One of the rare moments of delight, such as the very first idea or a
@@ -179,6 +179,18 @@ export const toast = {
         cancel: view,
       }),
     ),
-  /** Puts one toast away. Before sonner has loaded there is nothing to put away, so this never loads it. */
-  dismiss: (id: string) => void sonner?.then((module) => module.toast.dismiss(id)),
+  /** What is true until something changes: stays until it is closed, or the caller puts it away by its id. */
+  stay: (id: string, message: string, description: string) =>
+    show((t) =>
+      t.error(message, {
+        id,
+        description,
+        duration: Number.POSITIVE_INFINITY,
+        action: { label: "OK", onClick: () => undefined },
+      }),
+    ),
+  /** Puts one toast away, also one still to be shown. Before sonner is asked for there is none, so this never loads it. */
+  dismiss: (id: string) => {
+    if (sonner) show((t) => t.dismiss(id));
+  },
 };

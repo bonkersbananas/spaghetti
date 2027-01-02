@@ -5,13 +5,12 @@ import { addedFits, MAX_NOTE, withAdded } from "@shared/item-words";
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "@/components/ui/Toast";
-import type { Returned } from "./capture-return";
 import { isOnline } from "./connection";
 import { couldnt } from "./couldnt";
 import { openStore } from "./idb";
 import type { ProcessedPhoto } from "./images";
 import { cachedItem, type ItemView, ideasQuery, saveItemChanges } from "./items";
-import { type OutboxEntry, outbox } from "./outbox";
+import { outbox } from "./outbox";
 import { setPreview } from "./previews";
 import { sessionQuery } from "./queries";
 import { canEdit } from "./read-only";
@@ -61,7 +60,7 @@ interface CaptureContextValue {
   /** Saves the capture to the outbox and closes the sheet at once, with the suggested tags dismissed in it. Returns the new id. */
   save: (dismissedTags?: string[]) => string | null;
   /** Adds the capture to an item or an attempt. Returns false when there was nothing to add. */
-  saveTo: (target: Exclude<CaptureTarget, { kind: "idea" }>, sheet: SheetTarget) => boolean;
+  saveTo: (target: Exclude<CaptureTarget, { kind: "idea" }>) => boolean;
   /**
    * Saves something shared into Spaghetti (the share target, the bookmarklet) as an idea, at once, and opens the
    * "Captured" sheet on it. Returns the idea's id, or null when there was nothing to save.
@@ -70,11 +69,6 @@ interface CaptureContextValue {
   /** The idea the "Captured" sheet shows, while it is open. */
   shared: string | null;
   closeShared: () => void;
-  /**
-   * The last capture could neither be kept on this device nor sent: it is back in the sheet, which says why, and this is
-   * where it was going. Null once the sheet is empty again.
-   */
-  returned: SheetTarget | null;
   /** The idea saved last in this visit, so the inbox can welcome it. */
   landed: string | null;
   /** The idea or build on screen: captures go there while it shows. */
@@ -91,12 +85,6 @@ export interface SharedInput {
   url?: string | null;
   files?: Iterable<File>;
 }
-
-/** Where the sheet's capture goes, with the names it shows. */
-export type SheetTarget =
-  | { kind: "idea" }
-  | { kind: "item"; itemId: string; name: string; isBuild: boolean }
-  | { kind: "attempt"; itemId: string; attemptId: string; name: string; number: number };
 
 /** A print on the bed, as the capture sheet needs it. */
 export interface PrintAim {
@@ -354,42 +342,12 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
     [addFiles],
   );
 
-  const [returned, setReturned] = useState<SheetTarget | null>(null);
-  useEffect(() => {
-    if (!draft.trim() && !photos.length && !printDraft) setReturned(null);
-  }, [draft, photos, printDraft]);
-  /** Puts a capture that could be neither kept nor sent back in the sheet, as it was. */
-  const putBack = useCallback(
-    ({ target, files, text, tags }: Returned) => {
-      toast.dismiss("captured");
-      setShared(null);
-      if (tags) setDraftTags(tags);
-      if (files.length) void addFiles(files as File[], true);
-      setReturned(target);
-      openWith({ text });
-    },
-    [addFiles, openWith, setDraftTags],
-  );
-  /**
-   * Queues a capture. On a device that can't keep it (its storage is full) it goes straight to the server; without a
-   * signal for that, it leaves the queue and is back in the sheet, before a closed app can lose it.
-   */
-  const queue = useCallback(
-    async (entry: OutboxEntry, back: Returned) => {
-      if (await outbox.add(entry)) return;
-      const left = await (await import("./capture-return")).unkept(entry, back);
-      if (left) putBack(left);
-    },
-    [putBack],
-  );
-
   const save = useCallback(
     (dismissedTags?: string[]) => {
       const note = draft.trim();
       const current = photosRef.current;
       const user = queryClient.getQueryData(sessionQuery.queryKey);
       if ((!note && !current.length) || !user) return null;
-      setReturned(null);
 
       const itemId = crypto.randomUUID();
       // The ideas may not have answered yet (a capture right after opening the app): ask, before this one is sent.
@@ -409,7 +367,7 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
             : false
           : isFirstIdea(cachedIdeas, nothingQueued);
       const now = Date.now();
-      const entry = {
+      void outbox.add({
         itemId,
         create: {
           title: null,
@@ -426,9 +384,7 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
           ...(photo.processed ? { processed: photo.processed } : { file: photo.file }),
         })),
         queuedAt: now,
-      };
-      const files = current.map((photo) => photo.file);
-      void queue(entry, { target: { kind: "idea" }, files, text: note, tags: draftTags });
+      });
       setDraft("");
       setDraftTags([]);
       clearPhotos();
@@ -444,7 +400,7 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
       });
       return itemId;
     },
-    [draft, draftTags, queryClient, setDraft, setDraftTags, photosRef, clearPhotos, queue],
+    [draft, draftTags, queryClient, setDraft, setDraftTags, photosRef, clearPhotos],
   );
 
   /**
@@ -453,7 +409,7 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
    * item's notes or the attempt's line, and an outcome finishes the attempt.
    */
   const saveTo = useCallback(
-    (target: Exclude<CaptureTarget, { kind: "idea" }>, sheet: SheetTarget) => {
+    (target: Exclude<CaptureTarget, { kind: "idea" }>) => {
       const note = draft.trim();
       const current = photosRef.current;
       if (!note && !current.length && !(target.kind === "attempt" && target.outcome)) return false;
@@ -495,9 +451,8 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
           return false;
         }
       }
-      setReturned(null);
       if (current.length) {
-        const entry = {
+        void outbox.add({
           itemId: target.itemId,
           photos: current.map((photo) => ({
             id: photo.id,
@@ -505,8 +460,7 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
             ...(photo.processed ? { processed: photo.processed } : { file: photo.file }),
           })),
           queuedAt: Date.now(),
-        };
-        void queue(entry, { target: sheet, files: current.map((photo) => photo.file) });
+        });
       }
       if (target.kind === "item" && note) {
         void saveItemChanges(queryClient, target.itemId, { note: withAdded(itemBefore, note, "\n\n") }).catch((error) =>
@@ -525,13 +479,6 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
           };
           void attemptSaves()
             .then(({ queueFinish }) => queueFinish(itemId, attempt, finish))
-            .then((kept) => {
-              if (kept) return;
-              // No signal (it is why this is queued) and no room: the answer and its words are back in the sheet.
-              outbox.dropFinish(itemId, attempt.id);
-              setPrintDraft({ attemptId: attempt.id, outcome: finish.outcome, failureTags: finish.failureTags });
-              putBack({ target: sheet, files: [], text: note });
-            })
             .catch((error) => couldnt(error, "Couldn't save that finish", "Open the build and answer it there."));
           setDraft("");
           setDraftTags([]);
@@ -563,7 +510,7 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
       return true;
     },
     // Tags are for a new idea only (the sheet offers them there): a capture added to something else drops them too.
-    [draft, queryClient, setDraft, setDraftTags, photosRef, clearPhotos, queue, putBack],
+    [draft, queryClient, setDraft, setDraftTags, photosRef, clearPhotos],
   );
 
   const shareIn = useCallback(
@@ -581,19 +528,18 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
         setPreview(photoId, file, file);
         return { id: photoId, position, file };
       });
-      const entry = {
+      void outbox.add({
         itemId,
         create: { title: name, note, createdAt: now, createdBy: user.id, titleShared: !!name },
         photos: pending,
         queuedAt: now,
-      };
-      void queue(entry, { target: { kind: "idea" }, files: images, text: [name, note].filter(Boolean).join("\n") });
+      });
       capturedHere.add(itemId);
       setLanded(itemId);
       setShared(itemId);
       return itemId;
     },
-    [queryClient, queue],
+    [queryClient],
   );
   const closeShared = useCallback(() => setShared(null), []);
 
@@ -618,7 +564,6 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
       shareIn,
       shared,
       closeShared,
-      returned,
       landed,
       pageItem,
       setPageItem,
@@ -641,7 +586,6 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
       shareIn,
       shared,
       closeShared,
-      returned,
       landed,
       pageItem,
     ],

@@ -31,7 +31,7 @@ export function queueFinish(
   attempt: Pick<AttemptView, "id" | "note">,
   draft: { outcome: Outcome; note: string; failureTags: string[]; successNotes: string[] },
 ) {
-  return outbox.addFinish(itemId, {
+  void outbox.addFinish(itemId, {
     attemptId: attempt.id,
     outcome: draft.outcome,
     finishedAt: Date.now(),

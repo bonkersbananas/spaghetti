@@ -6,7 +6,6 @@ import type {
   ItemStage,
   ItemsResponse,
   JournalResponse,
-  Person,
   Photo,
   PhotoResponse,
   UnscrapRequest,
@@ -22,6 +21,7 @@ import { ApiError, api, wasAnswered } from "./api";
 import { isOnline } from "./connection";
 import { type ItemList, itemKeys } from "./item-keys";
 import {
+  late,
   type OutboxEntry,
   type OutboxState,
   outbox,
@@ -32,7 +32,6 @@ import {
   type UploadProgress,
   useOutbox,
 } from "./outbox";
-import { peopleQuery } from "./queries";
 import { canEdit } from "./read-only";
 import { forgetItem, itemName } from "./recent";
 
@@ -428,19 +427,8 @@ export function connectOutbox(queryClient: QueryClient) {
         ...item,
         attempts: item.attempts.map((a) => (a.id === attempt.id ? withAttemptEdits(attempt, sentAt) : a)),
       }));
-      if (finished) return;
       // Someone else gave it an outcome first: theirs stands, and what was added is said once.
-      const people = queryClient.getQueryData<Person[]>(peopleQuery.queryKey);
-      const who = people?.find((person) => person.id === attempt.finishedBy)?.name ?? "Someone";
-      const saved = cachedItem(queryClient, attempt.itemId);
-      const number = saved ? viewAttempts(saved.attempts).find((a) => a.id === attempt.id)?.number : undefined;
-      const added = [photos > 0 && (photos === 1 ? "photo" : "photos"), pending.note.trim() && "note"].filter(Boolean);
-      toast.message(
-        `${who} had already finished attempt ${number ?? ""}`.trim(),
-        added.length
-          ? `Your ${added.join(" and ")} ${added.length > 1 || photos > 1 ? "were" : "was"} added.`
-          : undefined,
-      );
+      if (!finished) void late().then((code) => code.sayFinishedBefore(queryClient, attempt, pending.note, photos));
     },
     photoSaved: (photo) => {
       patchCachedItem(queryClient, photo.itemId, (item) => ({
@@ -467,6 +455,15 @@ export function connectOutbox(queryClient: QueryClient) {
         `Couldn't send ${what === "capture" ? "this idea" : "that print"} yet`,
         "It's kept on this device with its words and photos. Spaghetti keeps trying.",
       ),
+    unkept: (is) => {
+      if (!is) return toast.dismiss("unkept");
+      const device = matchMedia("(pointer: coarse)").matches ? "phone" : "device";
+      toast.stay(
+        "unkept",
+        `Couldn't keep this on ${device === "phone" ? "your phone" : "this device"}`,
+        `Leave Spaghetti open until it's sent. If the ${device} is full, free up some space.`,
+      );
+    },
   };
   // What they are called, while they can still be read: the other person may delete one that something waits for.
   outbox.subscribe(() => {

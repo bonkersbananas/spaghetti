@@ -9,10 +9,13 @@ import {
   type Item,
   type ItemResponse,
   ONE_REQUEST_FILE_BYTES,
+  type Person,
 } from "@shared/api";
+import type { QueryClient } from "@tanstack/react-query";
+import { toast } from "@/components/ui/Toast";
 import { ApiError, api, notifyReplay } from "./api";
 import type { ProcessedPhoto } from "./images";
-import { viewAttempts } from "./items";
+import { cachedItem, viewAttempts } from "./items";
 import {
   type Ask,
   type BeforeAsks,
@@ -28,6 +31,7 @@ import {
   RetryLater,
   send,
 } from "./outbox";
+import { peopleQuery } from "./queries";
 import { itemName } from "./recent";
 
 /**
@@ -160,7 +164,11 @@ export async function sendAttemptEdits(
 }
 
 /** Sends a print's finish that waited (answered while the server was out of reach). */
-export async function sendFinish(outbox: Outbox, entry: OutboxEntry, pending: PendingFinish) {
+export async function sendFinish(outbox: Outbox, entry: OutboxEntry, { attemptId }: PendingFinish) {
+  // As it is now: this code took a moment to load.
+  if (outbox.crossed(entry)) throw new RetryLater();
+  const pending = outbox.entry(entry.itemId)?.finishes?.find((f) => f.attemptId === attemptId);
+  if (!pending) return;
   let result: FinishAttemptResponse;
   const sentAt = Date.now();
   try {
@@ -194,6 +202,19 @@ export async function sendFinish(outbox: Outbox, entry: OutboxEntry, pending: Pe
     outbox.entry(entry.itemId)?.photos.filter((photo) => photo.attemptId === pending.attemptId).length ?? 0;
   outbox.handlers.attemptFinished?.(result.attempt, { finished: result.finished, pending, photos, sentAt });
   outbox.dropFinish(entry.itemId, pending.attemptId);
+}
+
+/** Says that the other person had given a print its outcome before, and what this finish added to it. */
+export function sayFinishedBefore(queryClient: QueryClient, attempt: Attempt, note: string, photos: number) {
+  const people = queryClient.getQueryData<Person[]>(peopleQuery.queryKey);
+  const who = people?.find((person) => person.id === attempt.finishedBy)?.name ?? "Someone";
+  const saved = cachedItem(queryClient, attempt.itemId);
+  const number = saved ? viewAttempts(saved.attempts).find((a) => a.id === attempt.id)?.number : undefined;
+  const added = [photos > 0 && (photos === 1 ? "photo" : "photos"), note.trim() && "note"].filter(Boolean);
+  toast.message(
+    `${who} had already finished attempt ${number ?? ""}`.trim(),
+    added.length ? `Your ${added.join(" and ")} ${added.length > 1 || photos > 1 ? "were" : "was"} added.` : undefined,
+  );
 }
 
 /** What a deleted build or idea refuses is tried again after this long: the other person may bring it back with Undo. */
@@ -243,7 +264,9 @@ export async function sendAsk(
   try {
     if (!back && !mine && Date.now() - at > STALE_MS) {
       // Too long ago: the other person may have gone on with it. An Undo since says it all; else it stays if it is there.
-      const name = outbox.asked(path) ? null : await nameIfThere(entry.itemId, path);
+      // So does a newer delete.
+      const last = outbox.entry(entry.itemId)?.asks?.findLast((one) => one.path === path);
+      const name = last?.key !== key ? null : await nameIfThere(entry.itemId, path);
       await settle();
       if (name === null) return outbox.handlers.settled?.(path, false);
       // The photos under their own keys: one that had landed isn't brought back if the other person removed it since.
@@ -288,11 +311,14 @@ export async function nameIfThere(itemId: string, path: string): Promise<string 
 }
 
 /** Sends a waiting slicer file, and settles it. */
-export async function uploadFile(outbox: Outbox, entry: OutboxEntry, pending: PendingFile) {
-  if (!pending.sent) {
-    const files = entry.files?.map((f) => (f.id === pending.id ? { ...f, sent: true } : f));
-    await outbox.save({ ...entry, files });
-  }
+export async function uploadFile(outbox: Outbox, entry: OutboxEntry, { id }: PendingFile) {
+  const now = outbox.entry(entry.itemId);
+  const pending = now?.files?.find((f) => f.id === id);
+  if (outbox.crossed(entry)) throw new RetryLater();
+  // Another was put in its place while this code loaded: that one is next.
+  if (!now || !pending) return;
+  if (!pending.sent)
+    await outbox.save({ ...now, files: now.files?.map((f) => (f === pending ? { ...f, sent: true } : f)) });
   const answer = await sendFile(pending, () => outbox.retryNow());
   if (answer === "gone" && (await outbox.refusedAsGone(entry, `file:${pending.id}`))) return;
   if (answer === "refused") {

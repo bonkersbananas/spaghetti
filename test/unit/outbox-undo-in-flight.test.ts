@@ -52,6 +52,7 @@ let slow = 0;
 /** The build an idea was moved into by the other person. */
 let movedTo: string | undefined;
 let patched: (json: unknown) => void = () => undefined;
+let finished: (json: unknown) => void = () => undefined;
 /** What the server's list answers. */
 let listing: unknown[] = [];
 let fail: (method: string, path: string) => number | undefined = () => undefined;
@@ -100,6 +101,7 @@ vi.mock("../../src/client/lib/api.ts", () => {
     wasAnswered: (error: unknown) => error instanceof ApiError && error.status < 500,
     api: async (path: string, init: { method?: string; json?: { id?: string } } = {}) => {
       if (init.method === "PATCH" || path.endsWith("/moved-words")) patched(init.json);
+      if (path.endsWith("/finish")) finished(init.json);
       const status = await server(init.method ?? "GET", path, init.json);
       if (status >= 400) throw new ApiError(status);
       return {
@@ -165,7 +167,8 @@ type Entry = { itemId: string; photos: unknown[]; queuedAt: number; [key: string
 const outboxPath = "../../src/client/lib/outbox.ts";
 const { outbox } = (await import(outboxPath)) as {
   outbox: {
-    add(entry: Entry): Promise<boolean>;
+    add(entry: Entry): Promise<void>;
+    addFinish(itemId: string, finish: object): Promise<void>;
     remove(itemId: string): unknown;
     restore(removed: unknown): void;
     pickUp(): Promise<void>;
@@ -182,10 +185,6 @@ const { outbox } = (await import(outboxPath)) as {
 // Loaded as it is needed: here before, as an import takes real time, which the tests' clock doesn't wait for.
 const latePath = "../../src/client/lib/outbox-late.ts";
 await import(latePath);
-const returnPath = "../../src/client/lib/capture-return.ts";
-const { unkept } = (await import(returnPath)) as {
-  unkept: (entry: Entry, back: object) => Promise<object | null>;
-};
 const itemsPath = "../../src/client/lib/items.ts";
 const { connectOutbox, deleteItem, ideasQuery } = (await import(itemsPath)) as {
   connectOutbox: (client: QueryClient) => void;
@@ -224,6 +223,7 @@ beforeEach(() => {
   keys.length = 0;
   remembered.clear();
   patched = () => undefined;
+  finished = () => undefined;
   online = true;
   listing = [];
   gone.clear();
@@ -642,6 +642,16 @@ describe("a delete asked for hours ago", () => {
     expect(outbox.getSnapshot().entries).toEqual([]);
   });
 
+  it("says nothing of it when the build was brought back and deleted again since", async () => {
+    await offline();
+    await undo.tap?.();
+    deleteItem(page({ ...build }), { ...build, pending: false });
+    fail = () => undefined;
+    await wait(5 * 60_000);
+    expect(said).toEqual([]);
+    expect(live("/items/build")).toBe(false);
+  });
+
   it("is done when the build is gone", async () => {
     await offline();
     gone.add("/items/build");
@@ -769,6 +779,19 @@ describe("what was typed for a build the other person deleted", () => {
     gone.delete("/items/build");
     await wait(3 * 60_000);
     expect(live("/photos/photo")).toBe(true);
+  });
+
+  it("also when the second answer was lost, the build came back after it, and the server repeats it", async () => {
+    page();
+    gone.add("/items/build");
+    await outbox.add({ itemId: "build", photos: [photo], queuedAt: 1 });
+    await wait(5000);
+    const second = (stored.get("build") as { photos: { sendKey: string }[] }).photos[0]?.sendKey as string;
+    remembered.set(second, 404);
+    gone.delete("/items/build");
+    await wait(3 * 60_000);
+    expect(live("/photos/photo")).toBe(true);
+    expect(said).toEqual([]);
   });
 });
 
@@ -923,68 +946,103 @@ describe("a delete asked for hours ago that had landed, its answer lost", () => 
   });
 });
 
-describe("a device whose storage is full", () => {
-  const capture = (itemId: string): Entry => ({
-    itemId,
+describe("a device that can't keep what waits", () => {
+  const told = vi.fn();
+  let room: { mockRestore(): void };
+  const capture: Entry = {
+    itemId: "capture",
     create: { title: null, note: "Cable", createdAt: 1, createdBy: "u" },
     photos: [],
     queuedAt: 1,
-  });
-  const second = { ...photo, id: "second" };
-  const idea = { target: { kind: "idea" }, files: [], text: "Cable" };
-  const target = { kind: "item", itemId: "build", name: "Tugboat", isBuild: true };
-  const later = (ms: number, answer: Promise<object | null>) => wait(ms).then(() => answer);
-
-  it("says that it can't keep a capture", async () => {
-    const room = vi.spyOn(stored, "set").mockImplementation(() => {
+  };
+  beforeEach(() => {
+    told.mockClear();
+    outbox.handlers.unkept = told as never;
+    room = vi.spyOn(stored, "set").mockImplementation(() => {
       throw new DOMException("full", "QuotaExceededError");
     });
-    expect(await outbox.add(capture("capture"))).toBe(false);
-    room.mockRestore();
-    expect(await outbox.add(capture("third"))).toBe(true);
-    await wait(5000);
   });
+  afterEach(() => outbox.remove("capture"));
 
-  it("waits for a capture's own tries while something else is held, and through a passing error", async () => {
-    gone.add("/items/build");
-    await outbox.add({ itemId: "build", photos: [photo], queuedAt: 1 });
-    await wait(5000);
-    let tries = 0;
-    fail = (method) => (method === "POST" && ++tries === 1 ? 500 : undefined);
-    await outbox.add(capture("capture"));
-    expect(await later(12_000, unkept(capture("capture"), idea))).toBeNull();
+  it("sends it from memory, and says nothing", async () => {
+    await outbox.add(capture);
+    await wait(20_000);
     expect(live("/items/capture")).toBe(true);
+    expect(told.mock.calls.flat()).not.toContain(true);
   });
 
-  it("leaves a new idea that is on the server there, and brings back only the photos that aren't, for it", async () => {
-    fail = (_method, path) => (path.endsWith("/second") ? 500 : undefined);
-    const entry = { ...capture("capture"), photos: [photo, second] };
-    await outbox.add(entry);
-    const last = new Blob(["2"]);
-    expect(await later(30_000, unkept(entry, { ...idea, files: [new Blob(["1"]), last] }))).toEqual({
-      target: { kind: "item", itemId: "capture", name: "Cable", isBuild: false },
-      files: [last],
-    });
+  it("says it once after ten seconds unsent, and no more once it is sent", async () => {
+    fail = () => 500;
+    await outbox.add(capture);
+    await wait(9000);
+    expect(told).not.toHaveBeenCalled();
+    await wait(60_000);
+    expect(told.mock.calls).toEqual([[true]]);
     fail = () => undefined;
     await wait(60_000);
     expect(live("/items/capture")).toBe(true);
-    expect(outbox.getSnapshot().entries).toEqual([]);
+    expect(told.mock.calls).toEqual([[true], [false]]);
   });
 
-  it("gives up when the queue stands still, and only on what is still here", async () => {
-    fail = (_method, path) => (path.endsWith("/second") ? 500 : undefined);
-    const entry = { itemId: "build", photos: [photo, second], queuedAt: 1 };
-    await outbox.add(entry);
-    const [first, last] = [new Blob(["1"]), new Blob(["2"])];
-    expect(await later(30_000, unkept(entry, { target, files: [first, last] }))).toEqual({ target, files: [last] });
+  it("says it at once without a signal, also for a print's finish, and keeps it once there is room", async () => {
+    online = false;
+    fail = () => 503;
+    const finish = {
+      attemptId: "print",
+      outcome: "success",
+      finishedAt: 1,
+      note: "",
+      failureTags: [],
+      successNotes: [],
+    };
+    await outbox.add({ itemId: "build", finishes: [finish], photos: [], queuedAt: 1 });
+    expect(told.mock.calls).toEqual([[true]]);
+    await wait(20_000);
+    expect(stored.size).toBe(0);
+    room.mockRestore();
+    await wait(60_000);
+    expect(told.mock.calls).toEqual([[true], [false]]);
+    expect(stored.get("build")?.finishes).toEqual([finish]);
+  });
+});
+
+describe("what changed while the outbox's late code loads", () => {
+  const load = () => vi.importActual<Record<string, (...args: unknown[]) => Promise<unknown>>>(latePath);
+  /** Queued without a signal, so that the test sends it itself, from the entry as it was. */
+  const queued = async (entry: object) => {
+    fail = () => 503;
+    await outbox.add({ itemId: "build", photos: [], queuedAt: 1, ...entry });
+    await wait(1000);
+    return outbox.getSnapshot().entries.find((one) => one.itemId === "build") as Entry;
+  };
+
+  it("a photo added to the build stays when its slicer file is sent", async () => {
+    const before = await queued({ files: [file] });
+    await outbox.add({ itemId: "build", photos: [photo], queuedAt: 2 });
+    fail = () => undefined;
+    void (await load()).uploadFile?.(outbox, before, file);
+    await wait(2 * 60_000);
     expect(live("/photos/photo")).toBe(true);
-    // A print of the build that is refused says nothing about photos that went.
-    fail = (method) => (method === "POST" ? 500 : undefined);
-    await outbox.add({ itemId: "other", attempts: [print], photos: [], queuedAt: 2 });
-    await outbox.add({ itemId: "build", photos: [{ ...photo, id: "last" }], queuedAt: 3 });
-    const own = { itemId: "build", photos: [{ ...photo, id: "last" }], queuedAt: 3 };
-    expect(await later(30_000, unkept(own, { target, files: [first] }))).toBeNull();
-    outbox.remove("other");
+  });
+
+  it("a print's finish answered again goes as it is now", async () => {
+    const sent: unknown[] = [];
+    const finish = {
+      attemptId: "print",
+      outcome: "failed",
+      finishedAt: 1,
+      note: "",
+      failureTags: [],
+      successNotes: [],
+    };
+    const before = await queued({ finishes: [finish] });
+    await outbox.addFinish("build", { ...finish, outcome: "success" });
+    await wait(500);
+    finished = (json) => void sent.push(json);
+    fail = () => undefined;
+    void (await load()).sendFinish?.(outbox, before, finish);
+    await wait(1000);
+    expect(sent[0]).toMatchObject({ outcome: "success" });
   });
 });
 

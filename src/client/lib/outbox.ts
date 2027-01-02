@@ -209,6 +209,11 @@ export interface OutboxHandlers {
    * on this device, waiting with its words and photos, and is tried again. Said once a session for each.
    */
   writeRefused: (error: unknown, what: "capture" | "print") => void;
+  /**
+   * Something waiting is only in this page's memory, as the device couldn't keep it (true): said once for each, when
+   * there is no signal or it isn't sent within ten seconds. False once all of it is kept or sent.
+   */
+  unkept: (is: boolean) => void;
 }
 
 const RETRY_SECONDS = [2, 4, 8, 15, 30, 60];
@@ -222,7 +227,7 @@ const RETRY_SECONDS = [2, 4, 8, 15, 30, 60];
 export const PARK_AFTER = 3;
 
 /** What is needed only now and then, apart from every screen's first load. */
-const late = () => import("./outbox-late");
+export const late = () => import("./outbox-late");
 
 /** This many different entries failing on their own, with nothing getting through between, is the server failing. */
 const OUTAGE_ENTRIES = 3;
@@ -315,7 +320,7 @@ export class Outbox {
   private busy = "";
   /** Deletes and Undos on their way, by key. */
   private asking = new Map<string, Promise<void>>();
-  running = false;
+  private running = false;
   private attempt = 0;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
   /**
@@ -337,6 +342,8 @@ export class Outbox {
   /** While the whole queue is failing: no request before this. */
   private gate = 0;
   private resumed = false;
+  /** Entries this device couldn't keep: sent from memory. The timer is until it is said, undefined once it has been. */
+  private unkept = new Map<string, ReturnType<typeof setTimeout> | undefined>();
   handlers: Partial<OutboxHandlers> = {};
   /** The refused writes already told about (tellRefused). */
   private toldRefused = new Set<string>();
@@ -370,7 +377,41 @@ export class Outbox {
 
   async save(entry: OutboxEntry) {
     this.setEntries(this.state.entries.map((e) => (e.itemId === entry.itemId ? entry : e)));
-    await this.store.put(entry).catch(() => undefined);
+    await this.keep(entry);
+  }
+
+  /** Puts an entry on the device. One that it can't keep is sent from memory all the same; that is said if it takes long. */
+  private async keep(entry: OutboxEntry) {
+    const { itemId } = entry;
+    try {
+      await this.store.put(entry);
+      this.settleUnkept(itemId);
+    } catch {
+      if (!this.entry(itemId) || this.unkept.has(itemId)) return;
+      this.unkept.set(
+        itemId,
+        setTimeout(() => this.sayUnkept(itemId), 10_000),
+      );
+      if (!isOnline()) this.sayUnkept(itemId);
+    }
+  }
+
+  private keepAgain() {
+    for (const entry of this.state.entries) if (this.unkept.has(entry.itemId)) void this.keep(entry);
+  }
+
+  private sayUnkept(itemId: string) {
+    const timer = this.unkept.get(itemId);
+    if (!timer) return;
+    clearTimeout(timer);
+    this.unkept.set(itemId, undefined);
+    this.handlers.unkept?.(true);
+  }
+
+  /** It is on the device now, or sent. */
+  private settleUnkept(itemId: string) {
+    clearTimeout(this.unkept.get(itemId));
+    if (this.unkept.delete(itemId) && !this.unkept.size) this.handlers.unkept?.(false);
   }
 
   /** Loads what an earlier visit left behind and sends it. */
@@ -381,6 +422,7 @@ export class Outbox {
       // A connection that comes back for a moment between failures (small requests get through, an upload doesn't)
       // is tried at once, but the backoff goes on from where it was instead of starting over at 2 s.
       if (isOnline()) this.retryNow(isFlapping());
+      else for (const itemId of this.unkept.keys()) this.sayUnkept(itemId);
     });
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible") this.retryNow();
@@ -427,8 +469,8 @@ export class Outbox {
     void this.run();
   }
 
-  /** Queues a new item or more photos for one; resolves once it is on the device, or with false when that couldn't keep it. */
-  async add(added: OutboxEntry): Promise<boolean> {
+  /** Queues a new item or more photos for one; resolves once it is on the device (or that couldn't keep it). */
+  async add(added: OutboxEntry) {
     // Kept as the server keeps them from the start (a long title's rest starts the note), so the edits measured from
     // the first send compare like with like.
     const kept = added.create ? keptWords(added.create) : {};
@@ -465,18 +507,13 @@ export class Outbox {
       this.attempt = 0;
       this.setEntries([...this.state.entries, merged]);
     }
-    const stored = this.store.put(merged).then(
-      () => true,
-      () => false,
-    );
-    await stored;
+    await this.keep(merged);
     void this.run();
-    return stored;
   }
 
   /** Queues finishing a print that is saved on the server; sent when it can be. */
   async addFinish(itemId: string, finish: PendingFinish) {
-    return this.add({ itemId, finishes: [finish], photos: [], queuedAt: Date.now() });
+    await this.add({ itemId, finishes: [finish], photos: [], queuedAt: Date.now() });
   }
 
   /** The finish still waiting for one attempt, if any. */
@@ -677,6 +714,7 @@ export class Outbox {
   }
 
   retryNow(keepBackoff = false) {
+    this.keepAgain();
     if (!this.state.retrying && !this.anyParked()) return;
     if (!keepBackoff) this.attempt = 0;
     // The connection is back, or the person is looking: one try now (the first parked entry's, or the whole queue's
@@ -888,7 +926,10 @@ export class Outbox {
         this.attempt += 1;
       }
       this.set({ retrying: true });
-      this.retryTimer = setTimeout(() => void this.run(), seconds * 1000);
+      this.retryTimer = setTimeout(() => {
+        this.keepAgain();
+        void this.run();
+      }, seconds * 1000);
     } finally {
       this.running = false;
     }
@@ -896,6 +937,7 @@ export class Outbox {
 
   private finish(itemId: string) {
     this.forgive(itemId);
+    this.settleUnkept(itemId);
     this.setEntries(this.state.entries.filter((e) => e.itemId !== itemId));
     void this.store.delete(itemId).catch(() => undefined);
   }
@@ -931,8 +973,9 @@ export class Outbox {
 
   /** Whether a step refused as its build is gone waits for another try (held); false: drop it. */
   async refusedAsGone(entry: OutboxEntry, step: string) {
+    const code = await late();
     if (this.crossed(entry)) throw new RetryLater();
-    return (await late()).refusedAsGone(this, entry, step);
+    return code.refusedAsGone(this, entry, step);
   }
 
   /** Sends a delete or an Undo, or waits for the one already on its way. */
@@ -1165,6 +1208,11 @@ export class Outbox {
       const latest = this.entry(entry.itemId)?.photos.find((p) => p.id === pending.id);
       // Not when an Undo brought it back meanwhile (with a new key): this answer is of before.
       if (this.crossed(entry) || (latest && latest.sendKey !== key)) throw new RetryLater();
+      // Nor when the server only repeats what it once answered under this key: its item may be back since.
+      if (latest && response.replayed) {
+        const now = this.entry(entry.itemId) ?? entry;
+        return this.save({ ...now, photos: now.photos.map((p) => (p === latest ? { ...p, sendKey: undefined } : p)) });
+      }
       if (latest && (await this.refusedAsGone(entry, `photo:${pending.id}`)))
         return this.setProgress(pending.id, { status: "waiting", progress: 0 });
       this.dropPhoto(entry.itemId, pending.id);

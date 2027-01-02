@@ -2,34 +2,67 @@
  * A tiny promise wrapper around one IndexedDB object store. Used for the
  * outbox (captures stay on the device until the server has them) and for the
  * persisted query cache.
+ *
+ * The browser may end the connection by itself (iOS does in the background), and nothing works on it after that: it is
+ * forgotten and opened again, and what failed on it is done once more. Not when the device is full.
  */
 export function openStore<T>(dbName: string, storeName: string, keyPath: string) {
   let dbPromise: Promise<IDBDatabase> | null = null;
+  /** One thing at a time: what is done once more must not land after what was asked for later. */
+  let last: Promise<unknown> = Promise.resolve();
 
   function db(): Promise<IDBDatabase> {
-    dbPromise ??= new Promise((resolve, reject) => {
+    if (dbPromise) return dbPromise;
+    const opening = new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open(dbName, 1);
       request.onupgradeneeded = () => {
         if (!request.result.objectStoreNames.contains(storeName)) {
           request.result.createObjectStore(storeName, { keyPath });
         }
       };
-      request.onsuccess = () => resolve(request.result);
+      request.onsuccess = () => {
+        const database = request.result;
+        const forget = () => {
+          database.close();
+          if (dbPromise === opening) dbPromise = null;
+        };
+        database.onclose = forget;
+        database.onversionchange = forget;
+        resolve(database);
+      };
       request.onerror = () => {
         dbPromise = null;
         reject(request.error);
       };
     });
-    return dbPromise;
+    dbPromise = opening;
+    return opening;
   }
 
-  async function run<R>(mode: IDBTransactionMode, action: (store: IDBObjectStore) => IDBRequest<R>): Promise<R> {
-    const database = await db();
+  type Action<R> = (store: IDBObjectStore) => IDBRequest<R>;
+  function run<R>(mode: IDBTransactionMode, action: Action<R>): Promise<R> {
+    const done = last.then(async () => {
+      const connection = db();
+      try {
+        return await transact(await connection, mode, action);
+      } catch (error) {
+        if ((error as DOMException | null)?.name === "QuotaExceededError") throw error;
+        if (dbPromise === connection) dbPromise = null;
+        void connection.then((database) => database.close()).catch(() => undefined);
+        return transact(await db(), mode, action);
+      }
+    });
+    last = done.catch(() => undefined);
+    return done;
+  }
+
+  function transact<R>(database: IDBDatabase, mode: IDBTransactionMode, action: Action<R>): Promise<R> {
     return new Promise((resolve, reject) => {
       const tx = database.transaction(storeName, mode);
       const request = action(tx.objectStore(storeName));
       tx.oncomplete = () => resolve(request.result);
-      tx.onerror = () => reject(tx.error);
+      // As a request fails, its transaction doesn't have the reason yet.
+      tx.onerror = () => reject(request.error ?? tx.error);
       tx.onabort = () => reject(tx.error);
     });
   }

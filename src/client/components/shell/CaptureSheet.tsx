@@ -7,7 +7,6 @@ import { useLocation, useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { OutcomePicker } from "@/components/builds/Outcome";
 import { Button } from "@/components/ui/Button";
-import { Caution } from "@/components/ui/Caution";
 import { ToggleChip } from "@/components/ui/Chip";
 import { TextArea } from "@/components/ui/Field";
 import { ChipRow } from "@/components/ui/FilterChips";
@@ -22,9 +21,7 @@ import { TagButton, TagChip } from "@/components/ui/Tags";
 import { toast } from "@/components/ui/Toast";
 import { loadTagField, tagField } from "@/components/ui/tag-field-load";
 import { printingAttempts, usePrintingNow } from "@/lib/builds";
-import { type CaptureTarget, type SheetTarget as Target, useCapture } from "@/lib/capture";
-// Here before a capture that can't be kept needs it, perhaps without a signal (lib/capture.tsx loads it then).
-import "@/lib/capture-return";
+import { type CaptureTarget, useCapture } from "@/lib/capture";
 import { cn } from "@/lib/cn";
 import { useHasCamera } from "@/lib/has-camera";
 import { useBuilds, useIdeas } from "@/lib/items";
@@ -37,18 +34,21 @@ import { useWarmSoon } from "@/lib/warm-soon";
 /** Only a print that went wrong asks what, so the tags load then. */
 const FailureTags = lazy(() => import("@/components/builds/FailureTags"));
 
+type Target =
+  | { kind: "idea" }
+  | { kind: "item"; itemId: string; name: string; isBuild: boolean }
+  | { kind: "attempt"; itemId: string; attemptId: string; name: string; number: number };
+
 /**
  * What a capture could be added to instead of a new idea, by context: the idea or build on
  * screen, the print running now (on its build's page, or anywhere). It is only offered, as the
  * second segment: the sheet always opens on "New idea".
  */
 function useCaptureTarget(): Target {
-  const { pageItem, aim, returned } = useCapture();
+  const { pageItem, aim } = useCapture();
   const printingNow = usePrintingNow();
   // Opened from "Snap this print": that print, whatever else is on the bed or on screen.
   if (aim) return { kind: "attempt", itemId: aim.itemId, attemptId: aim.attemptId, name: aim.name, number: aim.number };
-  // Back because it couldn't be kept: to where it was going.
-  if (returned && returned.kind !== "idea") return returned;
   if (pageItem?.printing) {
     return {
       kind: "attempt",
@@ -105,7 +105,6 @@ export function CaptureSheet() {
     setPrintDraft,
     draftTags,
     setDraftTags,
-    returned,
   } = useCapture();
   // Suggested tags dismissed in this capture (decision 0101): sent with it, so its page never offers them either.
   const [draftDismissed, setDraftDismissed] = useState<string[]>([]);
@@ -136,8 +135,8 @@ export function CaptureSheet() {
     if (!open) {
       setAsIdea(true);
       setPickedPrint(null);
-    } else if (aim || (returned && returned.kind !== "idea")) setAsIdea(false);
-  }, [open, aim, returned]);
+    } else if (aim) setAsIdea(false);
+  }, [open, aim]);
   // A restored draft opens with the caret after its last word (autofocus alone leaves it at the start), until the
   // person places it themselves.
   const caretAtEnd = useRef(true);
@@ -230,15 +229,10 @@ export function CaptureSheet() {
       const id = save(draftDismissed);
       setDraftDismissed([]);
       if (id && pathname !== "/ideas") {
-        toast.action(
-          "Saved to Ideas",
-          {
-            label: "View",
-            onClick: () => navigate({ to: "/ideas/$ideaId", params: { ideaId: id } }),
-          },
-          undefined,
-          "captured",
-        );
+        toast.action("Saved to Ideas", {
+          label: "View",
+          onClick: () => navigate({ to: "/ideas/$ideaId", params: { ideaId: id } }),
+        });
       }
       return;
     }
@@ -252,7 +246,7 @@ export function CaptureSheet() {
             failureTags: outcome === "success" ? [] : failureTags,
           }
         : { kind: "item", itemId: target.itemId };
-    if (!saveTo(to, target)) return;
+    if (!saveTo(to)) return;
     setDraftDismissed([]);
     const here = pathname.endsWith(target.itemId);
     const message =
@@ -261,21 +255,16 @@ export function CaptureSheet() {
           ? `Attempt ${target.number} finished`
           : `Added to attempt ${target.number}`
         : `Added to ${target.name}`;
-    if (here) toast.success(message, undefined, "captured");
+    if (here) toast.success(message);
     else {
       const isIdea = target.kind === "item" && !target.isBuild;
-      toast.action(
-        message,
-        {
-          label: "View",
-          onClick: () =>
-            isIdea
-              ? navigate({ to: "/ideas/$ideaId", params: { ideaId: target.itemId } })
-              : navigate({ to: "/builds/$buildId", params: { buildId: target.itemId } }),
-        },
-        undefined,
-        "captured",
-      );
+      toast.action(message, {
+        label: "View",
+        onClick: () =>
+          isIdea
+            ? navigate({ to: "/ideas/$ideaId", params: { ideaId: target.itemId } })
+            : navigate({ to: "/builds/$buildId", params: { buildId: target.itemId } }),
+      });
     }
   }
 
@@ -365,13 +354,6 @@ export function CaptureSheet() {
               </ToggleChip>
             ))}
           </ChipRow>
-        )}
-        {returned && (
-          <div role="status">
-            <Caution>
-              {`This ${isDesktop ? "device" : "phone"} is full, so this isn't saved yet. Free up some space, or save it when there's a signal.`}
-            </Caution>
-          </div>
         )}
         {photos.length > 0 ? (
           <div className="-mx-5 flex gap-2.5 overflow-x-auto px-5 pt-1 pb-1 md:-mx-6 md:px-6">
