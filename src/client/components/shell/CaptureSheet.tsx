@@ -22,7 +22,9 @@ import { TagButton, TagChip } from "@/components/ui/Tags";
 import { toast } from "@/components/ui/Toast";
 import { loadTagField, tagField } from "@/components/ui/tag-field-load";
 import { printingAttempts, usePrintingNow } from "@/lib/builds";
-import { type CaptureTarget, useCapture } from "@/lib/capture";
+import { type CaptureTarget, type SheetTarget as Target, useCapture } from "@/lib/capture";
+// Here before a capture that can't be kept needs it, perhaps without a signal (lib/capture.tsx loads it then).
+import "@/lib/capture-return";
 import { cn } from "@/lib/cn";
 import { useHasCamera } from "@/lib/has-camera";
 import { useBuilds, useIdeas } from "@/lib/items";
@@ -35,19 +37,16 @@ import { useWarmSoon } from "@/lib/warm-soon";
 /** Only a print that went wrong asks what, so the tags load then. */
 const FailureTags = lazy(() => import("@/components/builds/FailureTags"));
 
-type Target =
-  | { kind: "idea" }
-  | { kind: "item"; itemId: string; name: string; isBuild: boolean }
-  | { kind: "attempt"; itemId: string; attemptId: string; name: string; number: number };
-
 /**
  * What a capture could be added to instead of a new idea, by context: the idea or build on
  * screen, the print running now (on its build's page, or anywhere). It is only offered, as the
  * second segment: the sheet always opens on "New idea".
  */
 function useCaptureTarget(): Target {
-  const { pageItem, aim } = useCapture();
+  const { pageItem, aim, returned } = useCapture();
   const printingNow = usePrintingNow();
+  // Back because it couldn't be kept: to where it was going.
+  if (returned && returned.kind !== "idea") return returned;
   // Opened from "Snap this print": that print, whatever else is on the bed or on screen.
   if (aim) return { kind: "attempt", itemId: aim.itemId, attemptId: aim.attemptId, name: aim.name, number: aim.number };
   if (pageItem?.printing) {
@@ -106,7 +105,7 @@ export function CaptureSheet() {
     setPrintDraft,
     draftTags,
     setDraftTags,
-    noRoom,
+    returned,
   } = useCapture();
   // Suggested tags dismissed in this capture (decision 0101): sent with it, so its page never offers them either.
   const [draftDismissed, setDraftDismissed] = useState<string[]>([]);
@@ -137,8 +136,8 @@ export function CaptureSheet() {
     if (!open) {
       setAsIdea(true);
       setPickedPrint(null);
-    } else if (aim || noRoom === "here") setAsIdea(false);
-  }, [open, aim, noRoom]);
+    } else if (aim || (returned && returned.kind !== "idea")) setAsIdea(false);
+  }, [open, aim, returned]);
   // A restored draft opens with the caret after its last word (autofocus alone leaves it at the start), until the
   // person places it themselves.
   const caretAtEnd = useRef(true);
@@ -253,7 +252,7 @@ export function CaptureSheet() {
             failureTags: outcome === "success" ? [] : failureTags,
           }
         : { kind: "item", itemId: target.itemId };
-    if (!saveTo(to)) return;
+    if (!saveTo(to, target)) return;
     setDraftDismissed([]);
     const here = pathname.endsWith(target.itemId);
     const message =
@@ -367,7 +366,7 @@ export function CaptureSheet() {
             ))}
           </ChipRow>
         )}
-        {noRoom && (
+        {returned && (
           <div role="status">
             <Caution>
               {`This ${isDesktop ? "device" : "phone"} is full, so this isn't saved yet. Free up some space, or save it when there's a signal.`}

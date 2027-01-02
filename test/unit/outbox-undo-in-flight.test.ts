@@ -166,7 +166,6 @@ const outboxPath = "../../src/client/lib/outbox.ts";
 const { outbox } = (await import(outboxPath)) as {
   outbox: {
     add(entry: Entry): Promise<boolean>;
-    sent(itemId: string): Promise<boolean>;
     remove(itemId: string): unknown;
     restore(removed: unknown): void;
     pickUp(): Promise<void>;
@@ -183,6 +182,10 @@ const { outbox } = (await import(outboxPath)) as {
 // Loaded as it is needed: here before, as an import takes real time, which the tests' clock doesn't wait for.
 const latePath = "../../src/client/lib/outbox-late.ts";
 await import(latePath);
+const returnPath = "../../src/client/lib/capture-return.ts";
+const { unkept } = (await import(returnPath)) as {
+  unkept: (entry: Entry, files: Blob[]) => Promise<Blob[] | null>;
+};
 const itemsPath = "../../src/client/lib/items.ts";
 const { connectOutbox, deleteItem, ideasQuery } = (await import(itemsPath)) as {
   connectOutbox: (client: QueryClient) => void;
@@ -921,34 +924,50 @@ describe("a delete asked for hours ago that had landed, its answer lost", () => 
 });
 
 describe("a device whose storage is full", () => {
-  it("says so, and whether the capture got to the server all the same", async () => {
-    const capture = (itemId: string) => ({
-      itemId,
-      create: { title: null, note: "Cable", createdAt: 1, createdBy: "u" },
-      photos: [],
-      queuedAt: 1,
-    });
+  const capture = (itemId: string): Entry => ({
+    itemId,
+    create: { title: null, note: "Cable", createdAt: 1, createdBy: "u" },
+    photos: [],
+    queuedAt: 1,
+  });
+  const second = { ...photo, id: "second" };
+  const later = (ms: number, answer: Promise<Blob[] | null>) => wait(ms).then(() => answer);
+
+  it("says that it can't keep a capture", async () => {
     const room = vi.spyOn(stored, "set").mockImplementation(() => {
       throw new DOMException("full", "QuotaExceededError");
     });
-    // Something else is held meanwhile: that says nothing about this one.
+    expect(await outbox.add(capture("capture"))).toBe(false);
+    room.mockRestore();
+    expect(await outbox.add(capture("third"))).toBe(true);
+    await wait(5000);
+  });
+
+  it("waits for a capture's own tries while something else is held, and through a passing error", async () => {
     gone.add("/items/build");
     await outbox.add({ itemId: "build", photos: [photo], queuedAt: 1 });
     await wait(5000);
-    expect(await outbox.add(capture("capture"))).toBe(false);
-    const sent = outbox.sent("capture");
-    await wait(2000);
-    expect(await sent).toBe(true);
+    let tries = 0;
+    fail = (method) => (method === "POST" && ++tries === 1 ? 500 : undefined);
+    await outbox.add(capture("capture"));
+    expect(await later(12_000, unkept(capture("capture"), []))).toBeNull();
     expect(live("/items/capture")).toBe(true);
+  });
 
-    fail = () => 503;
-    expect(await outbox.add(capture("second"))).toBe(false);
-    const second = outbox.sent("second");
-    await wait(2000);
-    expect(await second).toBe(false);
-    outbox.remove("second");
-    room.mockRestore();
-    expect(await outbox.add(capture("third"))).toBe(true);
+  it("gives up when the queue stands still, and only on what is still here", async () => {
+    fail = (_method, path) => (path.endsWith("/second") ? 500 : undefined);
+    const entry = { itemId: "build", photos: [photo, second], queuedAt: 1 };
+    await outbox.add(entry);
+    const [first, last] = [new Blob(["1"]), new Blob(["2"])];
+    expect(await later(30_000, unkept(entry, [first, last]))).toEqual([last]);
+    expect(live("/photos/photo")).toBe(true);
+    // A print of the build that is refused says nothing about photos that went.
+    fail = (method) => (method === "POST" ? 500 : undefined);
+    await outbox.add({ itemId: "other", attempts: [print], photos: [], queuedAt: 2 });
+    await outbox.add({ itemId: "build", photos: [{ ...photo, id: "last" }], queuedAt: 3 });
+    const own = { itemId: "build", photos: [{ ...photo, id: "last" }], queuedAt: 3 };
+    expect(await later(30_000, unkept(own, []))).toBeNull();
+    outbox.remove("other");
   });
 });
 

@@ -315,7 +315,7 @@ export class Outbox {
   private busy = "";
   /** Deletes and Undos on their way, by key. */
   private asking = new Map<string, Promise<void>>();
-  private running = false;
+  running = false;
   private attempt = 0;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
   /**
@@ -472,12 +472,6 @@ export class Outbox {
     await stored;
     void this.run();
     return stored;
-  }
-
-  /** Whether everything of an item got sent, once it has, or once the queue has stopped with some of it left. */
-  async sent(itemId: string) {
-    while (this.entry(itemId) && this.running) await new Promise((resolve) => setTimeout(resolve, 250));
-    return !this.entry(itemId);
   }
 
   /** Queues finishing a print that is saved on the server; sent when it can be. */
