@@ -422,7 +422,7 @@ describe("a refused capture", () => {
     const [a] = fresh("a");
     answer = (call) => (call.method === "POST" && call.id === a ? 409 : 200);
     await outbox.add(capture(a, 1));
-    await vi.advanceTimersByTimeAsync(10_000);
+    await vi.advanceTimersByTimeAsync(150_000);
     expect(entryIds()).toEqual([]);
     expect(photoPuts(a)).toHaveLength(0);
     expect(told).toEqual([]);

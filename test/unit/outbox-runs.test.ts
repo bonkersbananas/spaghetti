@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
  * Made-up runs of the outbox (decision 0112), the same ones every time: an idea, a build with something waiting, a
  * print, a photo or a slicer file is saved, deleted, undone and deleted again through the functions the screens call,
  * while answers are slow, lost or errors (also after the write has landed), the signal goes, the page is reloaded or
- * closed for three days, another build uploads, and the other person deletes things too. However a run went: the server
+ * closed for three days, the device keeps nothing for a while, another build uploads, and the other person deletes things too. However a run went: the server
  * holds what the person last asked for, nothing typed is gone without a word, and a delete from hours ago is not
  * carried out. OUTBOX_RUNS=7000 tries more of them (OUTBOX_FIRST=7001 goes on); a failing run is named by its seed.
  */
@@ -169,11 +169,18 @@ vi.mock("../../src/client/lib/connection.ts", () => ({
 }));
 type Entry = { itemId: string; photos: unknown[]; queuedAt: number; [key: string]: unknown };
 const stored = new Map<string, Entry>();
+/** Whether the device keeps what is put on it. */
+let room = true;
+/** Whether the page says that it couldn't keep something. */
+let unkept = false;
 const idb = (mine: number) => {
   return {
     openStore: () => ({
       all: async () => [...stored.values()].map((entry) => structuredClone(entry)),
-      put: async (entry: Entry) => void (mine === page && stored.set(entry.itemId, structuredClone(entry))),
+      put: async (entry: Entry) => {
+        if (!room) throw new DOMException("full", "QuotaExceededError");
+        if (mine === page) stored.set(entry.itemId, structuredClone(entry));
+      },
       delete: async (key: string) => void (mine === page && stored.delete(key)),
     }),
   };
@@ -231,6 +238,12 @@ vi.mock("@/components/ui/Toast", () => ({
     },
     message: () => undefined,
     error: (words: string) => said.push(words),
+    stay: () => {
+      unkept = true;
+    },
+    dismiss: () => {
+      unkept = false;
+    },
   },
 }));
 vi.mock("@/lib/couldnt", () => ({ couldnt: (_error: unknown, words: string) => said.push(words) }));
@@ -274,6 +287,8 @@ class FakeXhr {
 type Outbox = {
   add(entry: Entry): Promise<void>;
   pickUp(): Promise<void>;
+  retryNow(): void;
+  pendingFile(attemptId: string): object | undefined;
   getSnapshot(): { entries: Entry[] };
   updatePending(id: string, changes: Body): boolean;
   updatePendingAttempt(id: string, changes: Body): boolean;
@@ -289,10 +304,12 @@ async function open(daysLater = 0) {
   onTheWay.clear();
   // What those do on the server.
   await vi.advanceTimersByTimeAsync(0);
+  // Clearing the timers sets the clock back.
+  const now = Date.now();
   vi.clearAllTimers();
+  vi.setSystemTime(now + daysLater * 24 * HOUR);
   page += 1;
   if (daysLater) {
-    vi.setSystemTime(Date.now() + daysLater * 24 * HOUR);
     // The server keeps an answer for two days.
     answers.clear();
     restored = 0;
@@ -304,6 +321,7 @@ async function open(daysLater = 0) {
   // Nothing holds on to the page before (thousands of runs would fill the memory).
   vi.stubGlobal("document", new EventTarget());
   vi.stubGlobal("window", new EventTarget());
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
   vi.mocked(console.error).mockClear();
   vi.resetModules();
   // Each page has its own, so that what the last one still had on its way stays with it.
@@ -419,7 +437,8 @@ const scenes: Record<
     has: ["/items/home", "/attempts/print"],
     entry: waiting.file,
     remove: () =>
-      acts.removeSlicerFile(client, "home", { ...view, file: { ...fileRow, pending: !live("/attempts/print/file") } }),
+      // As the page shows it, which may not know yet that the file got there.
+      acts.removeSlicerFile(client, "home", { ...view, file: { ...fileRow, pending: !!outbox.pendingFile("print") } }),
   },
 };
 const names = Object.keys(scenes);
@@ -442,6 +461,9 @@ async function run(seed: number): Promise<string[]> {
   rows.set("/items/busy", {});
   // Saved without a signal, sometimes.
   signal = chance() > 0.2;
+  room = chance() > 0.15;
+  unkept = false;
+  if (!room) log.push("the device keeps nothing");
   await open();
 
   let want: "here" | "gone" = "here";
@@ -449,6 +471,7 @@ async function run(seed: number): Promise<string[]> {
   let others = false;
   /** The other person brought back what was deleted here. */
   let broughtBack = false;
+  let theirs: { what: string; at: number; want: string } | undefined;
   /** The last words typed into it while it waited, and how much had been said by then. */
   let words: { note: string; path: string; said: number } | undefined;
   /** What was said since the last delete. */
@@ -457,6 +480,19 @@ async function run(seed: number): Promise<string[]> {
     said.slice(since).some((words) => words.startsWith("Couldn't delete") || words.includes("still here"));
   const saved = () => live(path);
   const queued = () => outbox.getSnapshot().entries.some((one) => one.itemId === "home");
+  /** There is room again, and the app is looked at: what waits is on the device from here, and nothing says otherwise. */
+  const recover = async () => {
+    // What was put there just now has its answer.
+    await vi.advanceTimersByTimeAsync(0);
+    log.push("the device has room again");
+    room = true;
+    outbox.retryNow();
+    await vi.advanceTimersByTimeAsync(0);
+    const words = (one?: Entry) => JSON.stringify(one);
+    for (const one of outbox.getSnapshot().entries)
+      if (words(stored.get(one.itemId)) !== words(one)) broken.push("still not on the device, which has room again");
+    if (unkept) broken.push("said not to be on the device, which has it");
+  };
   // Another build's photos, uploading for minutes.
   if (chance() < 0.3)
     await outbox.add({
@@ -475,10 +511,20 @@ async function run(seed: number): Promise<string[]> {
     if (late.length && !signal && log.length === nothing) broken.push("a late Undo was said with no signal");
     if (want === "gone" && stayed()) want = "here";
     const dice = chance();
-    if (RELOADS && dice < 0.12) {
+    if (!room && chance() < 0.3) await recover();
+    else if (room && chance() < 0.05) {
+      room = false;
+      log.push("the device keeps nothing");
+    }
+    // Saved without a signal, or unsent for long, and not on the device: that is said (and the page isn't closed then).
+    if (!room && !signal && !stored.has("home") && queued()) {
+      await vi.advanceTimersByTimeAsync(10_000);
+      if (queued() && !stored.has("home") && !unkept) broken.push("not on the device, without a word");
+    }
+    if (RELOADS && room && dice < 0.12) {
       log.push("reload");
       await open();
-    } else if (RELOADS && dice < 0.16) {
+    } else if (RELOADS && room && dice < 0.16) {
       log.push("closed for three days");
       await open(3);
     } else if (dice < 0.22) {
@@ -497,14 +543,19 @@ async function run(seed: number): Promise<string[]> {
       if (row && !row.deletedBy) {
         row.deletedBy = "other";
         others = true;
+        // Nothing of it was asked here since: if they undo it within seconds, it is as if they never had.
+        theirs = { what, at: Date.now(), want };
         log.push(`the other person deletes ${what}`);
       }
     } else if (dice < 0.38) {
-      const row = rows.get(path);
+      const what = theirs && rows.get(theirs.what)?.deletedBy === "other" ? theirs.what : path;
+      const row = rows.get(what);
       if (row?.deletedBy) {
         row.deletedBy = undefined;
         broughtBack = true;
-        log.push("the other person brings it back");
+        if (want === "here" && theirs?.want === "here" && theirs.what === what && Date.now() - theirs.at < 100_000)
+          others = [...rows.values()].some((one) => one.deletedBy === "other");
+        log.push(`the other person brings ${what} back`);
       }
     } else if (want === "here" && dice < 0.6) {
       const note = `Typed at step ${i}`;
@@ -528,6 +579,7 @@ async function run(seed: number): Promise<string[]> {
       confirmedDeleteAt = own ? undefined : Date.now();
       log.push("delete");
       since = said.length;
+      theirs = undefined;
       remove();
       want = "gone";
     } else if (tap) {
@@ -541,6 +593,7 @@ async function run(seed: number): Promise<string[]> {
       tap = undefined;
     }
   }
+  if (!room) await recover();
   log.push("all is well again");
   healed = true;
   signal = true;
@@ -548,6 +601,7 @@ async function run(seed: number): Promise<string[]> {
   if (want === "gone" && stayed()) want = "here";
   if (want === "gone" && saved() && live("/items/home") && !broughtBack)
     broken.push("deleted here, and live on the server");
+  // Words for something dropped before they brought it back don't excuse what is gone now.
   const word = said.some((words) => words.startsWith("Couldn't add that") || words === "Photo not saved");
   if (want === "here") {
     if (!others && !saved()) broken.push("asked for, and not on the server");
@@ -563,6 +617,7 @@ async function run(seed: number): Promise<string[]> {
   )
     broken.push("words typed while it was sent are gone without a word");
   if (outbox.getSnapshot().entries.length) broken.push("still in the queue");
+  if (unkept) broken.push("still said not to be on the device");
   const listed = client.fetchQuery({ ...ideas, staleTime: 0 });
   await vi.advanceTimersByTimeAsync(1000);
   if (((await listed).length === 1) !== live("/items/home")) broken.push("the list doesn't have what the server has");
