@@ -66,6 +66,25 @@ export function nameUses(
     }));
 }
 
+/**
+ * Neither of the two people is folded away: those among these names count among the first `first`, and others give
+ * way to them. The first ones stay in the order they came, by use.
+ */
+export function peopleFirst(uses: readonly NameUse[], first: number): NameUse[] {
+  const people = uses.filter((use) => use.personId);
+  const others = uses.filter((use) => !use.personId).slice(0, Math.max(0, first - people.length));
+  const head = uses.filter((use) => people.includes(use) || others.includes(use));
+  return [...head, ...uses.filter((use) => !head.includes(use))];
+}
+
+/** "you" typed on a line is the reader: stored under their name, or it would read "for you" to both people. */
+export const spellYou = (line: string, reader: string) =>
+  line
+    .split(JOINER)
+    .map((part) => (part.trim().toLowerCase() === "you" ? reader : part))
+    .join("")
+    .slice(0, 80);
+
 /** "Sam", "Sam & Mila", "Sam, Mila & Jo". */
 export function joinNames(names: readonly string[]): string {
   const last = names.at(-1) ?? "";

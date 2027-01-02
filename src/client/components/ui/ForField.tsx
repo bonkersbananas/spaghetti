@@ -1,5 +1,6 @@
 import { type ComponentPropsWithRef, useEffect, useId, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
+import { useSpellYou } from "@/lib/spell-you";
 import { useWarmSoon } from "@/lib/warm-soon";
 import { forNames, loadForNames } from "./for-names-load";
 import { PICK_GRACE, useChipPick } from "./offers";
@@ -49,6 +50,7 @@ export function ForField({
   latest.current = value;
   const { picking, pick, end } = useChipPick(input);
   const field = forNames.use();
+  const spellYou = useSpellYou();
   useWarmSoon(loadForNames);
   // The line as it reads to others is drawn over the field, which keeps the names as typed and shows them while edited.
   const shown = !editing && shownAs && shownAs !== value.trim() ? shownAs : undefined;
@@ -64,6 +66,13 @@ export function ForField({
   const close = () => {
     closing.current = undefined;
     setEditing(false);
+    // "you" typed on the line: the field takes the name it is stored as. One that was there before isn't the reader's
+    // to rename by looking.
+    const said = latest.current === opened.current ? latest.current : spellYou(latest.current);
+    if (said !== latest.current) {
+      latest.current = said;
+      names?.onPick(said);
+    }
     onBlur?.();
     if (!latest.current.trim()) onDone?.();
   };

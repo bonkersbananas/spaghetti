@@ -204,6 +204,30 @@ test("offline, the line being edited takes a name and saves it once back online 
   expect(sent).toEqual(["Mila"]);
 });
 
+test('your own chip is never folded away, and "you" typed is stored as your name @phone', async ({
+  page,
+  isMobile,
+}) => {
+  for (const name of ["A", "B", "C", "D", "E", "F", "G", "H", "I"]) await makeIdea(page, name, name);
+  // Used once and longest ago: last by use.
+  await makeIdea(page, "Old", "Alex", 400 * DAY);
+  const id = await makeIdea(page, "Stand");
+  await page.goto(`/ideas/${id}`);
+  await page.getByRole("button", { name: "For someone else" }).click();
+  await expect(chips(page).getByRole("button")).toHaveCount(6);
+  await expect(chip(page, "You")).toBeVisible();
+  await line(page).pressSequentially("you");
+  await expect(chips(page).getByRole("button")).toHaveText(["You"]);
+  await line(page).press("Enter");
+  await expect(line(page)).toHaveValue(/^Alex/);
+  await expect.poll(() => saved(page, id)).toBe("Alex Rivera");
+  await line(page).click();
+  await line(page).fill("you & Mila");
+  if (isMobile) await page.getByRole("button", { name: "Up next" }).tap();
+  else await line(page).press("Escape");
+  await expect.poll(() => saved(page, id)).toBe("Alex Rivera & Mila");
+});
+
 // Only the lists the app holds are read, with no request of the line's own: so arrived through the app.
 test("a build's page offers the same names @phone", async ({ page, isMobile }) => {
   await makeIdea(page, "Badge", "Mila");

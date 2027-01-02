@@ -86,7 +86,9 @@ export function FieldSection() {
           <ForField defaultValue="Sam" aria-label="For, naming the reader" shownAs="you" />
           {/* As ForNames draws them from the notebook: one on the line is picked. */}
           <div className="flex flex-wrap gap-2">
-            <ToggleChip selected>You</ToggleChip>
+            <ToggleChip selected tone="semolina">
+              You
+            </ToggleChip>
             <ToggleChip>Mila</ToggleChip>
             <ToggleChip>the kitchen</ToggleChip>
           </div>

@@ -1,4 +1,4 @@
-import { joinNames, type NameUse, nameKey, namesIn, nameUses } from "@shared/for-names";
+import { joinNames, type NameUse, nameKey, namesIn, nameUses, peopleFirst } from "@shared/for-names";
 import { JOINER } from "@shared/people";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -84,11 +84,13 @@ export default function ForNames({ line, opened, typed, itemId, chips, onPick, o
   if (last) {
     const part = last.toLocaleLowerCase("en");
     const open = uses.filter((use) => !named.has(use.key));
-    const starts = open.filter((use) => use.key.startsWith(part));
-    const holds = open.filter((use) => !use.key.startsWith(part) && use.key.includes(part));
+    // The chip's own words count too: "you" finds your chip.
+    const says = (use: NameUse) => [use.key, label(use).toLocaleLowerCase("en")];
+    const starts = open.filter((use) => says(use).some((words) => words.startsWith(part)));
+    const holds = open.filter((use) => !starts.includes(use) && says(use).some((words) => words.includes(part)));
     offers = [...starts, ...holds].slice(0, 8);
   } else {
-    ({ shown: offers, hidden } = foldOffers(uses, {
+    ({ shown: offers, hidden } = foldOffers(peopleFirst(uses, FOLD), {
       fold: FOLD,
       label,
       picked: (use) => named.has(use.key),
@@ -132,6 +134,8 @@ export default function ForNames({ line, opened, typed, itemId, chips, onPick, o
             <ToggleChip
               key={use.key}
               selected={on}
+              // A status of this idea or build, as Up next is: ink means a picked filter.
+              tone="semolina"
               className="max-w-full"
               disabled={next.length > MAX_FOR}
               {...chips.pick}

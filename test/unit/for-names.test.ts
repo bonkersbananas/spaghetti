@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { joinNames, nameKey, namesIn, nameUses } from "../../src/shared/for-names.ts";
+import { joinNames, nameKey, namesIn, nameUses, peopleFirst, spellYou } from "../../src/shared/for-names.ts";
 import { asYou } from "../../src/shared/people.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -70,6 +70,25 @@ describe("nameUses", () => {
 
   it("has nothing with no name used", () => {
     expect(names([used(null), used("  ")])).toEqual([]);
+  });
+});
+
+describe("peopleFirst", () => {
+  it("never leaves one of the two people behind the fold, and keeps the order of use", () => {
+    const uses = nameUses(
+      [used("A"), used("B", 1), used("C", 2), used("D", 3), used("E", 4), used("F", 5), used("Alex", 900)],
+      [sam, alex],
+    );
+    expect(peopleFirst(uses, 5).map((use) => use.name)).toEqual(["A", "B", "C", "D", "Alex", "E", "F"]);
+  });
+});
+
+describe("spellYou", () => {
+  it("stores the reader's name for you, alone or beside others", () => {
+    expect(spellYou("you", "Sam")).toBe("Sam");
+    expect(spellYou("You & Mila", "Sam")).toBe("Sam & Mila");
+    expect(spellYou("Mila and you", "Sam")).toBe("Mila and Sam");
+    expect(spellYou("Youssef & your mum", "Sam")).toBe("Youssef & your mum");
   });
 });
 
