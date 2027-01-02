@@ -7,6 +7,7 @@ import { useLocation, useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { OutcomePicker } from "@/components/builds/Outcome";
 import { Button } from "@/components/ui/Button";
+import { Caution } from "@/components/ui/Caution";
 import { ToggleChip } from "@/components/ui/Chip";
 import { TextArea } from "@/components/ui/Field";
 import { ChipRow } from "@/components/ui/FilterChips";
@@ -105,6 +106,7 @@ export function CaptureSheet() {
     setPrintDraft,
     draftTags,
     setDraftTags,
+    noRoom,
   } = useCapture();
   // Suggested tags dismissed in this capture (decision 0101): sent with it, so its page never offers them either.
   const [draftDismissed, setDraftDismissed] = useState<string[]>([]);
@@ -229,10 +231,15 @@ export function CaptureSheet() {
       const id = save(draftDismissed);
       setDraftDismissed([]);
       if (id && pathname !== "/ideas") {
-        toast.action("Saved to Ideas", {
-          label: "View",
-          onClick: () => navigate({ to: "/ideas/$ideaId", params: { ideaId: id } }),
-        });
+        toast.action(
+          "Saved to Ideas",
+          {
+            label: "View",
+            onClick: () => navigate({ to: "/ideas/$ideaId", params: { ideaId: id } }),
+          },
+          undefined,
+          "captured",
+        );
       }
       return;
     }
@@ -255,16 +262,21 @@ export function CaptureSheet() {
           ? `Attempt ${target.number} finished`
           : `Added to attempt ${target.number}`
         : `Added to ${target.name}`;
-    if (here) toast.success(message);
+    if (here) toast.success(message, undefined, "captured");
     else {
       const isIdea = target.kind === "item" && !target.isBuild;
-      toast.action(message, {
-        label: "View",
-        onClick: () =>
-          isIdea
-            ? navigate({ to: "/ideas/$ideaId", params: { ideaId: target.itemId } })
-            : navigate({ to: "/builds/$buildId", params: { buildId: target.itemId } }),
-      });
+      toast.action(
+        message,
+        {
+          label: "View",
+          onClick: () =>
+            isIdea
+              ? navigate({ to: "/ideas/$ideaId", params: { ideaId: target.itemId } })
+              : navigate({ to: "/builds/$buildId", params: { buildId: target.itemId } }),
+        },
+        undefined,
+        "captured",
+      );
     }
   }
 
@@ -354,6 +366,13 @@ export function CaptureSheet() {
               </ToggleChip>
             ))}
           </ChipRow>
+        )}
+        {noRoom && (
+          <div role="status">
+            <Caution>
+              {`This ${isDesktop ? "device" : "phone"} is full, so this isn't saved yet. Free up some space, or save it when there's a signal.`}
+            </Caution>
+          </div>
         )}
         {photos.length > 0 ? (
           <div className="-mx-5 flex gap-2.5 overflow-x-auto px-5 pt-1 pb-1 md:-mx-6 md:px-6">

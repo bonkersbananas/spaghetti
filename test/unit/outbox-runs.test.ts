@@ -289,10 +289,12 @@ async function open(daysLater = 0) {
   onTheWay.clear();
   // What those do on the server.
   await vi.advanceTimersByTimeAsync(0);
+  // Clearing the timers sets the clock back.
+  const now = Date.now();
   vi.clearAllTimers();
+  vi.setSystemTime(now + daysLater * 24 * HOUR);
   page += 1;
   if (daysLater) {
-    vi.setSystemTime(Date.now() + daysLater * 24 * HOUR);
     // The server keeps an answer for two days.
     answers.clear();
     restored = 0;
@@ -449,6 +451,7 @@ async function run(seed: number): Promise<string[]> {
   let others = false;
   /** The other person brought back what was deleted here. */
   let broughtBack = false;
+  let theirs: { what: string; at: number; want: string } | undefined;
   /** The last words typed into it while it waited, and how much had been said by then. */
   let words: { note: string; path: string; said: number } | undefined;
   /** What was said since the last delete. */
@@ -497,14 +500,19 @@ async function run(seed: number): Promise<string[]> {
       if (row && !row.deletedBy) {
         row.deletedBy = "other";
         others = true;
+        // Nothing of it was asked here since: if they undo it within seconds, it is as if they never had.
+        theirs = { what, at: Date.now(), want };
         log.push(`the other person deletes ${what}`);
       }
     } else if (dice < 0.38) {
-      const row = rows.get(path);
+      const what = theirs && rows.get(theirs.what)?.deletedBy === "other" ? theirs.what : path;
+      const row = rows.get(what);
       if (row?.deletedBy) {
         row.deletedBy = undefined;
         broughtBack = true;
-        log.push("the other person brings it back");
+        if (want === "here" && theirs?.want === "here" && theirs.what === what && Date.now() - theirs.at < 100_000)
+          others = [...rows.values()].some((one) => one.deletedBy === "other");
+        log.push(`the other person brings ${what} back`);
       }
     } else if (want === "here" && dice < 0.6) {
       const note = `Typed at step ${i}`;
@@ -528,6 +536,7 @@ async function run(seed: number): Promise<string[]> {
       confirmedDeleteAt = own ? undefined : Date.now();
       log.push("delete");
       since = said.length;
+      theirs = undefined;
       remove();
       want = "gone";
     } else if (tap) {
@@ -548,6 +557,7 @@ async function run(seed: number): Promise<string[]> {
   if (want === "gone" && stayed()) want = "here";
   if (want === "gone" && saved() && live("/items/home") && !broughtBack)
     broken.push("deleted here, and live on the server");
+  // Words for something dropped before they brought it back don't excuse what is gone now.
   const word = said.some((words) => words.startsWith("Couldn't add that") || words === "Photo not saved");
   if (want === "here") {
     if (!others && !saved()) broken.push("asked for, and not on the server");

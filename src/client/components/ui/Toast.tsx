@@ -98,7 +98,7 @@ const UPDATE_TEXT = "Refresh to get it. Nothing you captured is lost.";
 
 export const toast = {
   message: (message: string, description?: string) => show((t) => t(message, { description })),
-  success: (message: string, description?: string) => show((t) => t.success(message, { description })),
+  success: (message: string, description?: string, id?: string) => show((t) => t.success(message, { description, id })),
   error: (message: string, description?: string) => show((t) => t.error(message, { description })),
   /**
    * One of the rare moments of delight, such as the very first idea or a

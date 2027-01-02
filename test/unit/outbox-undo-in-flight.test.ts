@@ -165,10 +165,12 @@ type Entry = { itemId: string; photos: unknown[]; queuedAt: number; [key: string
 const outboxPath = "../../src/client/lib/outbox.ts";
 const { outbox } = (await import(outboxPath)) as {
   outbox: {
-    add(entry: Entry): Promise<void>;
+    add(entry: Entry): Promise<boolean>;
+    sent(itemId: string): Promise<boolean>;
     remove(itemId: string): unknown;
     restore(removed: unknown): void;
     pickUp(): Promise<void>;
+    held: Map<string, unknown>;
     removePhoto(id: string): unknown;
     removeAttempt(id: string): unknown;
     updatePending(id: string, changes: object): boolean;
@@ -230,6 +232,8 @@ beforeEach(() => {
 });
 afterEach(async () => {
   outbox.remove("build");
+  // The next test uses the same ids, at an earlier time.
+  outbox.held.clear();
   fail = () => undefined;
   await wait(5 * 60_000);
   vi.restoreAllMocks();
@@ -724,19 +728,44 @@ describe("a saved print deleted while something of its build waits", () => {
 });
 
 describe("what was typed for a build the other person deleted", () => {
-  it("is dropped with a word that names the build, once", async () => {
+  it("is tried again two minutes later, and then dropped with a word that names the build, once", async () => {
     const client = page();
-    vi.stubGlobal("XMLHttpRequest", SlowXhr);
-    await outbox.add({ itemId: "build", photos: [photo, { ...photo, id: "second" }], queuedAt: 1 });
-    await wait(500);
+    await outbox.add({ itemId: "build", attempts: [print], photos: [photo, { ...photo, id: "second" }], queuedAt: 1 });
     gone.add("/items/build");
     client.setQueryData(["items", "detail", "build"], null);
-    SlowXhr.answer?.(404);
-    await wait(500);
-    SlowXhr.answer?.(404);
-    await wait(5000);
+    await wait(100_000);
+    expect(outbox.getSnapshot().entries).toMatchObject([{ attempts: [{ note: print.note }], photos: [{}, {}] }]);
+    expect(said).toEqual([]);
+    await wait(60_000);
     expect(outbox.getSnapshot().entries).toEqual([]);
     expect(said).toEqual(["Couldn't add that to Tugboat"]);
+  });
+
+  it("is added after all when the other person taps Undo seconds later", async () => {
+    page();
+    gone.add("/items/build");
+    await outbox.add({ itemId: "build", attempts: [print], photos: [photo], queuedAt: 1 });
+    await wait(5000);
+    for (const key of keys) remembered.set(key, 404);
+    gone.delete("/items/build");
+    await wait(3 * 60_000);
+    expect(live("/attempts/print") && live("/photos/photo")).toBe(true);
+    expect(said).toEqual([]);
+    expect(outbox.getSnapshot().entries).toEqual([]);
+  });
+
+  it("also a photo alone, under a new key", async () => {
+    page();
+    gone.add("/items/build");
+    await outbox.add({ itemId: "build", photos: [photo], queuedAt: 1 });
+    await wait(5000);
+    for (const key of keys) remembered.set(key, 404);
+    const kept = stored.get("build") as { refused?: object; photos: { sendKey?: string }[] };
+    expect(kept.refused).toEqual({ "photo:photo": expect.any(Number) });
+    expect(keys).not.toContain(kept.photos[0]?.sendKey);
+    gone.delete("/items/build");
+    await wait(3 * 60_000);
+    expect(live("/photos/photo")).toBe(true);
   });
 });
 
@@ -769,7 +798,7 @@ describe("words typed on while a save is on its way, for something the other per
     has.add("/items/capture");
     gone.add("/items/capture");
     fail = () => undefined;
-    await wait(60_000);
+    await wait(3 * 60_000);
     expect(outbox.getSnapshot().entries).toEqual([]);
     expect(said).toEqual(["Couldn't add that to Cable chain for the desk"]);
   });
@@ -779,7 +808,7 @@ describe("words typed on while a save is on its way, for something the other per
     has.add("/items/capture");
     gone.add("/items/capture");
     await outbox.add({ itemId: "capture", create: capture, photos: [], queuedAt: 1 });
-    await wait(60_000);
+    await wait(3 * 60_000);
     expect(outbox.getSnapshot().entries).toEqual([]);
     expect(said).toEqual([]);
   });
@@ -794,7 +823,7 @@ describe("words typed on while a save is on its way, for something the other per
       gone.add(path);
       return 404;
     };
-    await wait(60_000);
+    await wait(3 * 60_000);
     expect(outbox.getSnapshot().entries).toEqual([]);
     expect(said).toEqual(["Couldn't add that to Tugboat"]);
   });
@@ -827,7 +856,7 @@ describe("words typed while the edits before them are on their way", () => {
     await outbox.add({ itemId: "capture", create: capture, photos: [], queuedAt: 1 });
     await wait(100);
     outbox.updatePending("capture", { note: "Cable chain" });
-    await wait(60_000);
+    await wait(3 * 60_000);
     expect(sent).toEqual([{ note: "Cable chain" }, { note: "Cable chain" }]);
   });
 });
@@ -837,9 +866,9 @@ describe("a second thing dropped for the same build, later", () => {
     page();
     gone.add("/items/build");
     await outbox.add({ itemId: "build", photos: [photo], queuedAt: 1 });
-    await wait(60_000);
+    await wait(3 * 60_000);
     await outbox.add({ itemId: "build", attempts: [print], photos: [], queuedAt: 1 });
-    await wait(60_000);
+    await wait(3 * 60_000);
     expect(said).toEqual(["Couldn't add that to Tugboat", "Couldn't add that to Tugboat"]);
   });
 });
@@ -888,6 +917,38 @@ describe("a delete asked for hours ago that had landed, its answer lost", () => 
     const read = client.fetchQuery({ ...ideasQuery, staleTime: 0 });
     await wait(1000);
     expect(await read).toHaveLength(1);
+  });
+});
+
+describe("a device whose storage is full", () => {
+  it("says so, and whether the capture got to the server all the same", async () => {
+    const capture = (itemId: string) => ({
+      itemId,
+      create: { title: null, note: "Cable", createdAt: 1, createdBy: "u" },
+      photos: [],
+      queuedAt: 1,
+    });
+    const room = vi.spyOn(stored, "set").mockImplementation(() => {
+      throw new DOMException("full", "QuotaExceededError");
+    });
+    // Something else is held meanwhile: that says nothing about this one.
+    gone.add("/items/build");
+    await outbox.add({ itemId: "build", photos: [photo], queuedAt: 1 });
+    await wait(5000);
+    expect(await outbox.add(capture("capture"))).toBe(false);
+    const sent = outbox.sent("capture");
+    await wait(2000);
+    expect(await sent).toBe(true);
+    expect(live("/items/capture")).toBe(true);
+
+    fail = () => 503;
+    expect(await outbox.add(capture("second"))).toBe(false);
+    const second = outbox.sent("second");
+    await wait(2000);
+    expect(await second).toBe(false);
+    outbox.remove("second");
+    room.mockRestore();
+    expect(await outbox.add(capture("third"))).toBe(true);
   });
 });
 

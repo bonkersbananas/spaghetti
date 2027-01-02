@@ -12,6 +12,8 @@ An outbox entry keeps them in `asks` (`lib/outbox.ts`), saved on the device with
 
 **A delete asked for more than an hour ago isn't carried out any more.** The other person may have gone on with the thing since. The server is asked whether it is still there: gone is done; still there, it stays, with what waited in it, and that is said once. A capture, print or photo of this device's own whose first save was never confirmed is the exception: nobody else knows it yet, so its delete always goes.
 
+**What a deleted build or idea refuses is tried once more, after two minutes.** The other person may delete a build and tap Undo seconds later, and what this phone sent in between was dropped for good. It is held (`refused`, kept with the entry), goes again under a new key, and is only dropped, and said, when it is refused a second time.
+
 **What is said:** an Undo that takes more than five seconds, once, and not while there is no signal or for a capture that is still to be sent; a delete called off as above; and something typed or photographed that is dropped because the other person deleted what it belongs to, once for all that is dropped together. Words typed on after a first save count as well; the words of that save don't, as they are in Deleted.
 
 **Why:** deletes used to go out beside the queue, and each way an Undo could cross one had a guard of its own. Every guard fixed one order and left another: 986 and 988 took four rounds of review, and prints, photos and ideas could still be lost or come back.

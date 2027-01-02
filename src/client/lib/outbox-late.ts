@@ -1,8 +1,15 @@
 /**
  * What the outbox (lib/outbox.ts) needs only now and then, so that it isn't in every screen's first load: preparing a
- * photo, sending a delete, an Undo, a slicer file or the edits made during a first send, and reading an entry an older version saved.
+ * photo, sending a delete, an Undo, a finish, a slicer file or the edits made during a first send, and reading an entry an older version saved.
  */
-import { type Attempt, type AttemptResponse, type Item, type ItemResponse, ONE_REQUEST_FILE_BYTES } from "@shared/api";
+import {
+  type Attempt,
+  type AttemptResponse,
+  type FinishAttemptResponse,
+  type Item,
+  type ItemResponse,
+  ONE_REQUEST_FILE_BYTES,
+} from "@shared/api";
 import { ApiError, api, notifyReplay } from "./api";
 import type { ProcessedPhoto } from "./images";
 import { viewAttempts } from "./items";
@@ -17,6 +24,7 @@ import {
   outbox,
   type PendingAttempt,
   type PendingFile,
+  type PendingFinish,
   RetryLater,
   send,
 } from "./outbox";
@@ -151,6 +159,68 @@ export async function sendAttemptEdits(
   }
 }
 
+/** Sends a print's finish that waited (answered while the server was out of reach). */
+export async function sendFinish(outbox: Outbox, entry: OutboxEntry, pending: PendingFinish) {
+  let result: FinishAttemptResponse;
+  const sentAt = Date.now();
+  try {
+    result = await api<FinishAttemptResponse>(`/attempts/${pending.attemptId}/finish`, {
+      method: "POST",
+      json: {
+        outcome: pending.outcome,
+        finishedAt: pending.finishedAt,
+        note: pending.note,
+        failureTags: pending.failureTags,
+        successNotes: pending.successNotes,
+      },
+    });
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) {
+      // Deleted meanwhile (its photos will find that out too): nothing to send.
+      if (!(await outbox.refusedAsGone(entry, `finish:${pending.attemptId}`)))
+        outbox.dropFinish(entry.itemId, pending.attemptId);
+      return;
+    }
+    // Refused: it carries the outcome and typed words, so it waits here as a refused capture does.
+    if (isRefusedHere(error)) {
+      outbox.tellRefused(pending.attemptId, error, "print");
+      outbox.refusedStep(`finish:${pending.attemptId}`);
+      outbox.set({ retrying: true });
+      return;
+    }
+    throw new RetryLater(error);
+  }
+  const photos =
+    outbox.entry(entry.itemId)?.photos.filter((photo) => photo.attemptId === pending.attemptId).length ?? 0;
+  outbox.handlers.attemptFinished?.(result.attempt, { finished: result.finished, pending, photos, sentAt });
+  outbox.dropFinish(entry.itemId, pending.attemptId);
+}
+
+/** What a deleted build or idea refuses is tried again after this long: the other person may bring it back with Undo. */
+const GONE_MS = 2 * 60_000;
+
+/**
+ * A step answered "not found" or "deleted": what it belongs to was deleted by the other person, who may still tap
+ * Undo. The first time it is held, and true: it goes again in two minutes, a photo under a new key (the old one holds
+ * this answer). The second time it is said, and false: the caller drops it.
+ */
+export async function refusedAsGone(outbox: Outbox, entry: OutboxEntry, step: string) {
+  const latest = outbox.entry(entry.itemId);
+  if (!latest) return false;
+  // Not after now: a clock that was set back would hold it for as long.
+  const since = Math.min(latest.refused?.[step] ?? Date.now(), Date.now());
+  const until = since + GONE_MS;
+  if (until <= Date.now()) {
+    outbox.handlers.dropped?.(entry.itemId);
+    return false;
+  }
+  outbox.held.set(step, { count: 0, until });
+  outbox.set({ retrying: true });
+  const photos = latest.photos.map((p) => (`photo:${p.id}` === step ? { ...p, sendKey: crypto.randomUUID() } : p));
+  await outbox.save({ ...latest, photos, refused: { ...latest.refused, [step]: since } });
+  return true;
+}
+
 /** A delete that didn't get through for this long may meet the other person's newer work: it is called off if the thing is there. */
 const STALE_MS = 60 * 60 * 1000;
 
@@ -217,11 +287,29 @@ export async function nameIfThere(itemId: string, path: string): Promise<string 
   return attempt ? `Attempt ${attempt.number} of ${name}` : null;
 }
 
+/** Sends a waiting slicer file, and settles it. */
+export async function uploadFile(outbox: Outbox, entry: OutboxEntry, pending: PendingFile) {
+  if (!pending.sent) {
+    const files = entry.files?.map((f) => (f.id === pending.id ? { ...f, sent: true } : f));
+    await outbox.save({ ...entry, files });
+  }
+  const answer = await sendFile(pending, () => outbox.retryNow());
+  if (answer === "gone" && (await outbox.refusedAsGone(entry, `file:${pending.id}`))) return;
+  if (answer === "refused") {
+    outbox.handlers.photoDropped?.("The slicer file was refused by the server and couldn't be kept.");
+  } else if (answer !== "gone" && outbox.entry(entry.itemId)?.files?.some((f) => f.id === pending.id)) {
+    // Not when it was removed here meanwhile: its delete goes next.
+    outbox.handlers.fileSaved?.(answer);
+  }
+  const latest = outbox.entry(entry.itemId);
+  if (latest) void outbox.save({ ...latest, files: latest.files?.filter((file) => file.id !== pending.id) });
+}
+
 /**
  * Sends a slicer file that waited in the outbox: the attempt that has it now, or that it can't be had: "gone" (its
  * attempt is deleted) or "refused". Throws RetryLater for anything else.
  */
-export async function sendFile(pending: PendingFile, retry: () => void): Promise<Attempt | "gone" | "refused"> {
+async function sendFile(pending: PendingFile, retry: () => void): Promise<Attempt | "gone" | "refused"> {
   const big = !!pending.file && pending.file.size > ONE_REQUEST_FILE_BYTES;
   // Its code comes with the first big file.
   const upload = big ? await import("./big-upload") : undefined;

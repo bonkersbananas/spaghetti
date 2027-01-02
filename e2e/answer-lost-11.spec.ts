@@ -4,7 +4,7 @@ import { clearIdeas, signIn } from "./helpers";
 /**
  * Principle 7, the answer-lost case for an attempt whose build is deleted: the attempt's first send lands and its
  * answer is lost. A retry for a build that is gone is refused (409 "deleted"), nothing waiting behind it is shown as
- * saved, and what waits is dropped. An Undo of the build's delete, pressed in time, sends it all again.
+ * saved, and what waits is dropped after one more try. An Undo of the build's delete, pressed in time, sends it all again.
  */
 const headers = (page: Page) => ({ Origin: new URL(page.url()).origin });
 
@@ -91,9 +91,10 @@ async function logAttempt(
   return () => attemptId;
 }
 
-test("a retried attempt whose build the other phone deleted is refused, and its photo is dropped, not shown as saved", async ({
+test("a retried attempt whose build the other phone deleted is refused, tried again after two minutes, and then dropped with its photo and a word", async ({
   page,
 }) => {
+  await page.clock.install();
   const id = await build(page);
   let refused = 0;
   const attemptId = await logAttempt(
@@ -111,6 +112,11 @@ test("a retried attempt whose build the other phone deleted is refused, and its 
   );
   await expect.poll(() => refused, { timeout: 30_000 }).toBe(1);
   expect(attemptId()).not.toBe("");
+  // Held: the other person may bring the build back with Undo.
+  await expect.poll(() => waiting(page), { timeout: 10_000 }).toEqual({ attempts: 1, photos: 1 });
+  await page.clock.fastForward("02:05");
+  await expect.poll(() => refused, { timeout: 15_000 }).toBe(2);
+  await expect(page.getByText("Couldn't add that to Towel hook")).toBeVisible();
   // Nothing waits any more, and the server has neither the build nor a photo of it.
   await expect.poll(() => waiting(page), { timeout: 10_000 }).toEqual({ attempts: 0, photos: 0 });
   expect((await getItem(page, id)).status()).toBe(404);

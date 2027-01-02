@@ -311,7 +311,7 @@ describe("an attempt that landed, lost its answer and was moved before the retry
     const ids = fresh();
     answer = (call) => (call.method === "POST" ? { status: 409 } : { status: 201 });
     await outbox.add(logged(ids.from, ids.attemptId, ids.photoId));
-    await vi.advanceTimersByTimeAsync(30_000);
+    await vi.advanceTimersByTimeAsync(150_000);
     expect(calls.filter((call) => call.method === "PUT")).toEqual([]);
     expect(saved).toEqual([]);
     expect(entryIds()).toEqual([]);
