@@ -62,7 +62,7 @@ A print's own reason or success note is only a slug on the print, so its words a
 - A spool's photo: `client/lib/spool-photo-store.ts` (IndexedDB `spaghetti-spool-photos`), replayed from `client/lib/pantry.ts`, which skips a photo another one replaced since (`basePhotoId`, newest per spool) and drops entries older than a day.
 - The capture sheet keeps its picked photos in IndexedDB too (`spaghetti-capture`, `client/lib/capture.tsx`), until the capture is queued in the outbox.
 - What the device can't keep (it is full, or its storage fails) stays in the outbox's memory, shows as waiting and is sent from there, whatever queued it. The outbox says so in one place (`unkept` in `outbox.ts`, `e2e/full-phone.spec.ts`): at once without a signal, else when it is still unsent after ten seconds, once for each entry, in a toast that goes away as soon as everything is kept or sent. It is put on the device again with each later try of the queue and when the app is looked at.
-- `client/lib/idb.ts` forgets a connection the browser ended (iOS does in the background), opens it again and does what failed once more, except when the device is full. It does one thing at a time, so that nothing done once more lands after what came later.
+- `client/lib/idb.ts` forgets a connection the browser ended (iOS does in the background), opens it again and does what failed once more, except when the device is full. On an open connection a write starts at once, so that one asked for as the page closes isn't lost, and nothing is done once more over a later write of the same key.
 
 ### 7. The connection and the read-only window
 

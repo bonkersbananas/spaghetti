@@ -33,6 +33,7 @@ class Connection {
       objectStore: () => ({
         put: (value: { id: string }) => act(() => void held.set(value.id, structuredClone(value))),
         delete: (id: string) => act(() => void held.delete(id)),
+        clear: () => act(() => held.clear()),
         getAll: () => act(() => [...held.values()]),
       }),
     });
@@ -98,13 +99,47 @@ it("doesn't try again when the device is full", async () => {
   expect(opened).toHaveLength(1);
 });
 
-it("keeps the order when the first is done once more", async () => {
+it("starts a write at once, also while another is under way: a page that is going gets no later moment", async () => {
+  const store = open();
+  await store.put({ id: "a" });
+  const transaction = vi.spyOn(opened[0] as Connection, "transaction");
+  const both = [store.put({ id: "b" }), store.put({ id: "c" })];
+  expect(transaction).toHaveBeenCalledTimes(2);
+  expect([...held.keys()]).toEqual(["a"]);
+  await Promise.all(both);
+});
+
+it("doesn't do a failed put again over a later put or delete that got through", async () => {
   const store = open();
   await store.put({ id: "a", n: 0 });
   (opened[0] as Connection).once = died("UnknownError");
   await Promise.all([store.put({ id: "a", n: 1 }), store.put({ id: "a", n: 2 })]);
+  await store.put({ id: "b" });
   (opened[1] as Connection).once = died("UnknownError");
-  await Promise.all([store.put({ id: "b" }), store.delete("b")]);
+  await Promise.all([store.put({ id: "b", n: 1 }), store.delete("b")]);
   expect(await store.all()).toEqual([{ id: "a", n: 2 }]);
-  expect(opened).toHaveLength(3);
+});
+
+it("keeps the order when both fail, and around the opening", async () => {
+  const store = open();
+  await store.put({ id: "a", n: 0 });
+  (opened[0] as Connection).dead = { later: died("UnknownError") };
+  const first = store.put({ id: "a", n: 1 });
+  const other = store.put({ id: "b", n: 1 });
+  await vi.waitFor(() => expect(opened).toHaveLength(2));
+  await Promise.all([first, other, store.put({ id: "b", n: 2 }), store.put({ id: "a", n: 2 })]);
+  expect(await store.all()).toEqual(
+    expect.arrayContaining([
+      { id: "a", n: 2 },
+      { id: "b", n: 2 },
+    ]),
+  );
+});
+
+it("doesn't clear again what was put since", async () => {
+  const store = open();
+  await store.put({ id: "a" });
+  (opened[0] as Connection).once = died("UnknownError");
+  await Promise.all([expect(store.clear()).rejects.toThrow(), store.put({ id: "b" })]);
+  expect(held.has("b")).toBe(true);
 });

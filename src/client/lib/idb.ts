@@ -1,3 +1,8 @@
+/** A put or a delete of one key, or a clear of them all (no key). */
+type Write = { key?: string; done?: Promise<void> };
+const overlaps = (a: Write, b: Write) => a.key === undefined || b.key === undefined || a.key === b.key;
+const isFull = (error: unknown) => (error as DOMException | null)?.name === "QuotaExceededError";
+
 /**
  * A tiny promise wrapper around one IndexedDB object store. Used for the
  * outbox (captures stay on the device until the server has them) and for the
@@ -8,12 +13,22 @@
  */
 export function openStore<T>(dbName: string, storeName: string, keyPath: string) {
   let dbPromise: Promise<IDBDatabase> | null = null;
-  /** One thing at a time: what is done once more must not land after what was asked for later. */
-  let last: Promise<unknown> = Promise.resolve();
+  /** The open connection, and how many wait for one. */
+  let current: IDBDatabase | undefined;
+  let waiting = 0;
+  /** The writes asked for while anything is under way, in order. */
+  let writes: Write[] = [];
+  let running = 0;
+
+  function forget(database: IDBDatabase) {
+    database.close();
+    if (current !== database) return;
+    current = undefined;
+    dbPromise = null;
+  }
 
   function db(): Promise<IDBDatabase> {
-    if (dbPromise) return dbPromise;
-    const opening = new Promise<IDBDatabase>((resolve, reject) => {
+    dbPromise ??= new Promise((resolve, reject) => {
       const request = indexedDB.open(dbName, 1);
       request.onupgradeneeded = () => {
         if (!request.result.objectStoreNames.contains(storeName)) {
@@ -22,12 +37,8 @@ export function openStore<T>(dbName: string, storeName: string, keyPath: string)
       };
       request.onsuccess = () => {
         const database = request.result;
-        const forget = () => {
-          database.close();
-          if (dbPromise === opening) dbPromise = null;
-        };
-        database.onclose = forget;
-        database.onversionchange = forget;
+        database.onclose = database.onversionchange = () => forget(database);
+        current = database;
         resolve(database);
       };
       request.onerror = () => {
@@ -35,25 +46,54 @@ export function openStore<T>(dbName: string, storeName: string, keyPath: string)
         reject(request.error);
       };
     });
-    dbPromise = opening;
-    return opening;
+    return dbPromise;
   }
 
   type Action<R> = (store: IDBObjectStore) => IDBRequest<R>;
-  function run<R>(mode: IDBTransactionMode, action: Action<R>): Promise<R> {
-    const done = last.then(async () => {
-      const connection = db();
+  /**
+   * Starts at once on an open connection (a write of a page that is going must), also while others are under way: the
+   * browser keeps those in order. Only while it is opened do things wait, each for its turn.
+   */
+  async function start<R>(mode: IDBTransactionMode, action: Action<R>): Promise<R> {
+    let database = current;
+    if (!database || waiting) {
+      waiting += 1;
       try {
-        return await transact(await connection, mode, action);
-      } catch (error) {
-        if ((error as DOMException | null)?.name === "QuotaExceededError") throw error;
-        if (dbPromise === connection) dbPromise = null;
-        void connection.then((database) => database.close()).catch(() => undefined);
-        return transact(await db(), mode, action);
+        database = await db();
+      } finally {
+        waiting -= 1;
       }
-    });
-    last = done.catch(() => undefined);
-    return done;
+    }
+    try {
+      return await transact(database, mode, action);
+    } catch (error) {
+      if (!isFull(error)) forget(database);
+      throw error;
+    }
+  }
+
+  async function run<R>(mode: IDBTransactionMode, action: Action<R>, write?: Write): Promise<R> {
+    if (write) writes.push(write);
+    running += 1;
+    try {
+      return await start(mode, action);
+    } catch (error) {
+      if (isFull(error)) throw error;
+      // Done once more, unless the same was written since: that one counts, and mustn't be undone.
+      const later = write && writes.slice(writes.indexOf(write) + 1).findLast((one) => overlaps(one, write));
+      if (!later) return await start(mode, action);
+      if (write.key !== undefined || later.key === undefined) return (await later.done) as R;
+      throw error;
+    } finally {
+      running -= 1;
+      if (!running) writes = [];
+    }
+  }
+
+  function write<R>(action: Action<R>, key?: string): Promise<void> {
+    const one: Write = { key };
+    one.done = run("readwrite", action, one).then(() => undefined);
+    return one.done;
   }
 
   function transact<R>(database: IDBDatabase, mode: IDBTransactionMode, action: Action<R>): Promise<R> {
@@ -69,9 +109,9 @@ export function openStore<T>(dbName: string, storeName: string, keyPath: string)
 
   return {
     all: () => run("readonly", (store) => store.getAll() as IDBRequest<T[]>),
-    put: (value: T) => run("readwrite", (store) => store.put(value)).then(() => undefined),
+    put: (value: T) => write((store) => store.put(value), String(value[keyPath as keyof T])),
     get: (key: string) => run("readonly", (store) => store.get(key) as IDBRequest<T | undefined>),
-    delete: (key: string) => run("readwrite", (store) => store.delete(key)).then(() => undefined),
-    clear: () => run("readwrite", (store) => store.clear()).then(() => undefined),
+    delete: (key: string) => write((store) => store.delete(key), key),
+    clear: () => write((store) => store.clear()),
   };
 }

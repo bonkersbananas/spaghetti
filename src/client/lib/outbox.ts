@@ -342,8 +342,11 @@ export class Outbox {
   /** While the whole queue is failing: no request before this. */
   private gate = 0;
   private resumed = false;
-  /** Entries this device couldn't keep: sent from memory. The timer is until it is said, undefined once it has been. */
-  private unkept = new Map<string, ReturnType<typeof setTimeout> | undefined>();
+  /**
+   * Entries this device couldn't keep: sent from memory. The timer is until it is said, undefined once it
+   * has been, null when only the outbox's own notes are missing there, which is no matter: put there again, unsaid.
+   */
+  private unkept = new Map<string, ReturnType<typeof setTimeout> | undefined | null>();
   handlers: Partial<OutboxHandlers> = {};
   /** The refused writes already told about (tellRefused). */
   private toldRefused = new Set<string>();
@@ -375,19 +378,22 @@ export class Outbox {
     return this.state.entries.find((entry) => entry.itemId === itemId);
   }
 
-  async save(entry: OutboxEntry) {
+  /** `own`: only the outbox's notes on a photo change. A device that holds the entry without them loses nothing. */
+  async save(entry: OutboxEntry, own = false) {
     this.setEntries(this.state.entries.map((e) => (e.itemId === entry.itemId ? entry : e)));
-    await this.keep(entry);
+    await this.keep(entry, own);
   }
 
   /** Puts an entry on the device. One that it can't keep is sent from memory all the same; that is said if it takes long. */
-  private async keep(entry: OutboxEntry) {
+  private async keep(entry: OutboxEntry, own = false) {
     const { itemId } = entry;
     try {
       await this.store.put(entry);
       this.settleUnkept(itemId);
     } catch {
-      if (!this.entry(itemId) || this.unkept.has(itemId)) return;
+      if (!this.entry(itemId)) return;
+      if (own && !this.unkept.has(itemId)) this.unkept.set(itemId, null);
+      if (own || (this.unkept.has(itemId) && this.unkept.get(itemId) !== null)) return;
       this.unkept.set(
         itemId,
         setTimeout(() => this.sayUnkept(itemId), 10_000),
@@ -396,8 +402,14 @@ export class Outbox {
     }
   }
 
+  /** Whether something waiting is only in this page's memory: gone if the page is. */
+  onlyHere() {
+    return [...this.unkept.values()].some((timer) => timer !== null);
+  }
+
   private keepAgain() {
-    for (const entry of this.state.entries) if (this.unkept.has(entry.itemId)) void this.keep(entry);
+    for (const entry of this.state.entries)
+      if (this.unkept.has(entry.itemId)) void this.keep(entry, this.unkept.get(entry.itemId) === null);
   }
 
   private sayUnkept(itemId: string) {
@@ -410,8 +422,8 @@ export class Outbox {
 
   /** It is on the device now, or sent. */
   private settleUnkept(itemId: string) {
-    clearTimeout(this.unkept.get(itemId));
-    if (this.unkept.delete(itemId) && !this.unkept.size) this.handlers.unkept?.(false);
+    clearTimeout(this.unkept.get(itemId) ?? undefined);
+    if (this.unkept.delete(itemId) && !this.onlyHere()) this.handlers.unkept?.(false);
   }
 
   /** Loads what an earlier visit left behind and sends it. */
@@ -1157,14 +1169,12 @@ export class Outbox {
       registerPreview({ ...pending, processed });
       const latest = this.entry(entry.itemId);
       if (latest) {
-        await this.save({
-          ...latest,
-          photos: latest.photos.map((p) =>
-            p.id === pending.id
-              ? { id: p.id, position: p.position, attemptId: p.attemptId, sendKey: p.sendKey, processed }
-              : p,
-          ),
-        });
+        const photos = latest.photos.map((p) =>
+          p.id === pending.id
+            ? { id: p.id, position: p.position, attemptId: p.attemptId, sendKey: p.sendKey, processed }
+            : p,
+        );
+        await this.save({ ...latest, photos }, true);
       }
     }
 
@@ -1190,10 +1200,8 @@ export class Outbox {
       key = made;
       const latest = this.entry(entry.itemId);
       if (latest) {
-        await this.save({
-          ...latest,
-          photos: latest.photos.map((p) => (p.id === pending.id ? { ...p, sendKey: made } : p)),
-        });
+        const photos = latest.photos.map((p) => (p.id === pending.id ? { ...p, sendKey: made } : p));
+        await this.save({ ...latest, photos }, true);
       }
     }
     this.setProgress(pending.id, { status: "uploading", progress: 0 });
@@ -1241,7 +1249,7 @@ export class Outbox {
   private dropPhoto(itemId: string, photoId: string) {
     this.setProgress(photoId, null);
     const latest = this.entry(itemId);
-    if (latest) void this.save({ ...latest, photos: latest.photos.filter((p) => p.id !== photoId) });
+    if (latest) void this.save({ ...latest, photos: latest.photos.filter((p) => p.id !== photoId) }, true);
   }
 }
 

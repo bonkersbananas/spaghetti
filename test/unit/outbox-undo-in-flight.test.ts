@@ -183,6 +183,7 @@ const { outbox } = (await import(outboxPath)) as {
   };
 };
 // Loaded as it is needed: here before, as an import takes real time, which the tests' clock doesn't wait for.
+const imagesPath = "../../src/client/lib/images.ts";
 const latePath = "../../src/client/lib/outbox-late.ts";
 await import(latePath);
 const itemsPath = "../../src/client/lib/items.ts";
@@ -982,6 +983,35 @@ describe("a device that can't keep what waits", () => {
     await wait(60_000);
     expect(live("/items/capture")).toBe(true);
     expect(told.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it("says nothing when only its notes on a photo don't fit: the photo is on the device", async () => {
+    room.mockRestore();
+    fail = (_method, path) => (path.includes("/photos/") ? 503 : undefined);
+    const raw = { id: "photo", file: new Blob(["raw"]) };
+    vi.doMock("../../src/client/lib/images.ts", () => ({
+      processPhoto: async () => photo.processed,
+      UnreadablePhotoError: Error,
+    }));
+    await import(imagesPath);
+    await outbox.add({ itemId: "build", photos: [raw], queuedAt: 1 });
+    room = vi.spyOn(stored, "set").mockImplementation(() => {
+      throw new DOMException("full", "QuotaExceededError");
+    });
+    await wait(30_000);
+    expect(keys.length).toBeGreaterThan(0);
+    expect(stored.get("build")?.photos).toEqual([raw]);
+    expect(told.mock.calls.flat()).not.toContain(true);
+    room.mockRestore();
+    await wait(60_000);
+    expect(stored.get("build")?.photos).toEqual([expect.objectContaining({ sendKey: expect.any(String) })]);
+    room = vi.spyOn(stored, "set").mockImplementation(() => {
+      throw new DOMException("full", "QuotaExceededError");
+    });
+    // What the person adds since is another matter.
+    await outbox.add({ itemId: "build", photos: [{ ...photo, id: "second" }], queuedAt: 2 });
+    await wait(11_000);
+    expect(told.mock.calls.flat()).toContain(true);
   });
 
   it("says it at once without a signal, also for a print's finish, and keeps it once there is room", async () => {

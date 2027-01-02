@@ -288,6 +288,7 @@ type Outbox = {
   add(entry: Entry): Promise<void>;
   pickUp(): Promise<void>;
   retryNow(): void;
+  pendingFile(attemptId: string): object | undefined;
   getSnapshot(): { entries: Entry[] };
   updatePending(id: string, changes: Body): boolean;
   updatePendingAttempt(id: string, changes: Body): boolean;
@@ -436,7 +437,8 @@ const scenes: Record<
     has: ["/items/home", "/attempts/print"],
     entry: waiting.file,
     remove: () =>
-      acts.removeSlicerFile(client, "home", { ...view, file: { ...fileRow, pending: !live("/attempts/print/file") } }),
+      // As the page shows it, which may not know yet that the file got there.
+      acts.removeSlicerFile(client, "home", { ...view, file: { ...fileRow, pending: !!outbox.pendingFile("print") } }),
   },
 };
 const names = Object.keys(scenes);
