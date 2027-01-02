@@ -49,6 +49,7 @@ import type { AppEnv } from "../env.ts";
 import { apiError, toApiFile, toApiItem, toApiPhoto } from "../http.ts";
 import { ideaHome, noteFollowed } from "../idea-moves.ts";
 import { linkTitles } from "../link-titles.ts";
+import { livePhoto } from "../live-photo.ts";
 import { modelTimesOf } from "../model-time.ts";
 import { photoReadsEnabled, readsByAttempt, runRead, startRead, toApiPhotoRead } from "../photo-read/run.ts";
 import { photoKey, photoOwner } from "../photos.ts";
@@ -246,7 +247,7 @@ async function twistPictures(db: Db, twistIds: string[]) {
         db
           .select()
           .from(photos)
-          .where(and(inArray(photos.id, ids), isNull(photos.deletedAt))),
+          .where(and(inArray(photos.id, ids), livePhoto())),
       ),
     )
   ).flat();

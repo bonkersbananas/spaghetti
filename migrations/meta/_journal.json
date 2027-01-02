@@ -512,6 +512,13 @@
       "when": 1798374172804,
       "tag": "0072_photos-from-printer",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "6",
+      "when": 1798445974089,
+      "tag": "0073_frames-are-no-saved-covers",
+      "breakpoints": true
     }
   ]
 }

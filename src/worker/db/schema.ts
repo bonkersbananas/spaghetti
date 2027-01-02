@@ -406,7 +406,7 @@ export const photos = sqliteTable(
     needsResize: integer("needs_resize", { mode: "boolean" }).notNull().default(false),
     /** When a browser took the job of resizing it, so two people's browsers don't both do it. */
     resizeClaimedAt: integer("resize_claimed_at", { mode: "timestamp_ms" }),
-    /** The printer bridge added it: a frame from the printer's camera, not a photo a person took. */
+    /** The printer bridge added it: a frame from the printer's camera, which a person's photo outranks as a cover. */
     fromPrinter: integer("from_printer", { mode: "boolean" }).notNull().default(false),
   },
   (table) => [index("photos_item_idx").on(table.itemId, table.position)],

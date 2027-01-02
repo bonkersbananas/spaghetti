@@ -40,6 +40,7 @@ import { WORKSPACE_TIME_ZONE } from "../../shared/week.ts";
 import type { Db } from "../db/index.ts";
 import { items, linkPreviews, photos, recipes, tags, twistFiles, twists } from "../db/schema.ts";
 import { toApiFile } from "../http.ts";
+import { livePhoto } from "../live-photo.ts";
 import { loadItem } from "../routes/items.ts";
 
 /**
@@ -568,7 +569,7 @@ export async function loadTwistView(db: Db, id: string): Promise<GuestTwist | nu
           })
           .from(photos)
           .innerJoin(items, eq(items.id, photos.itemId))
-          .where(and(eq(photos.id, twist.sourcePhotoId), isNull(photos.deletedAt), isNull(items.deletedAt)))
+          .where(and(eq(photos.id, twist.sourcePhotoId), livePhoto(), isNull(items.deletedAt)))
           .get()
       : undefined,
     twist.recipeId

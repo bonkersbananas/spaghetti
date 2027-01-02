@@ -5,6 +5,7 @@ import type { NewTokenResponse } from "../../src/shared/agents.ts";
 import type { ItemResponse, TwistResponse } from "../../src/shared/api.ts";
 import type { ShareResponse, SharesResponse } from "../../src/shared/shares.ts";
 import { guestRoute } from "../../src/worker/guest/index.tsx";
+import { findPreview } from "../../src/worker/previews.ts";
 import { hashShareToken } from "../../src/worker/shares.ts";
 import { ascii, be16, cameraJpeg, ICC, le32, safariJpeg, withSegments } from "../support/photo-fixtures.ts";
 import { addUser, ORIGIN, request, resetDb, signIn } from "./helpers.ts";
@@ -499,6 +500,44 @@ describe("photos through a link", () => {
     const { html } = await guest(`/s/${made.token}`);
     expect(html).not.toContain(second);
     expect(html).not.toContain(idea.id);
+  });
+
+  it("shows a twist's photo of a print only while that print is there, on its page, its link and its preview", async () => {
+    const item = await createItem({ title: "Towel hook" });
+    await request(`/api/items/${item.id}`, { method: "PATCH", json: { stage: "building" }, cookie });
+    const attemptId = await addAttempt(item.id, { outcome: "success" });
+    const picture = await addPhoto(item.id, { attemptId });
+    const response = await request("/api/twists", {
+      method: "POST",
+      json: { id: uuid(), name: "Hook, wider", fromItemId: item.id },
+      cookie,
+    });
+    const { twist } = await response.json<TwistResponse>();
+    expect(twist.source.photo?.id).toBe(picture);
+    const made = await share("twists", twist.id);
+    const printing = await request("/api/items", {
+      method: "POST",
+      json: { id: uuid(), title: "Wider hook", stage: "building", twistId: twist.id },
+      cookie,
+    });
+    const printed = (await printing.json<ItemResponse>()).item.id;
+    const shown = async () => {
+      const read = await (await request(`/api/twists/${twist.id}`, { cookie })).json<TwistResponse>();
+      const build = await (await request(`/api/items/${printed}`, { cookie })).json<ItemResponse>();
+      return {
+        app: !!read.twist.source.photo,
+        build: !!build.item.twistPhoto,
+        link: (await guest(`/s/${made.token}`)).html.includes(picture),
+        file: (await guest(`/s/${made.token}/photos/${picture}/large`)).response.status === 200,
+        preview: (await findPreview(env, "twists", twist.id))?.photoId === picture,
+      };
+    };
+    const everywhere = { app: true, build: true, link: true, file: true, preview: true };
+    expect(await shown()).toEqual(everywhere);
+    expect((await request(`/api/attempts/${attemptId}`, { method: "DELETE", cookie })).ok).toBe(true);
+    expect(await shown()).toEqual({ app: false, build: false, link: false, file: false, preview: false });
+    expect((await request(`/api/attempts/${attemptId}/restore`, { method: "POST", cookie })).ok).toBe(true);
+    expect(await shown()).toEqual(everywhere);
   });
 });
 

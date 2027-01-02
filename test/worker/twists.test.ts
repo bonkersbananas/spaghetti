@@ -1,3 +1,4 @@
+import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Item, ItemResponse, TwistResponse, TwistsResponse } from "../../src/shared/api.ts";
 import { addUser, request, resetDb, signIn } from "./helpers.ts";
@@ -50,6 +51,28 @@ describe("twists", () => {
     expect(twist.source.place).toBe("MakerWorld");
     expect(twist.source.title).toBe("Gridfinity bin");
     expect(twist.fromItemId).toBe(source.id);
+  });
+
+  it("takes the picture a build leads with, also the printer's frame of its print", async () => {
+    const source = await idea("Print this");
+    const logged = await request(`/api/items/${source.id}/attempts`, {
+      method: "POST",
+      cookie,
+      json: { id: uuid(), outcome: "success" },
+    });
+    const { attempt } = await logged.json<{ attempt: { id: string } }>();
+    const frame = uuid();
+    await env.DB.prepare(
+      "INSERT INTO photos (id, item_id, position, width, height, color, content_type, created_by, created_at, attempt_id, from_printer) SELECT ?, id, 0, 1600, 900, '#4b453c', 'image/jpeg', created_by, 1, ?, 1 FROM items WHERE id = ?",
+    )
+      .bind(frame, attempt.id, source.id)
+      .run();
+    const made = await request("/api/twists", {
+      method: "POST",
+      cookie,
+      json: { id: uuid(), name: "Smaller", fromItemId: source.id },
+    });
+    expect((await made.json<TwistResponse>()).twist.source.photo?.id).toBe(frame);
   });
 
   it("lets the request's own source win, and refuses a link that isn't safe", async () => {

@@ -1,5 +1,6 @@
 import type { Item, PhotoVariant } from "@shared/api";
 import { photoUrl } from "@shared/api";
+import { bestPhoto } from "@shared/cover";
 import { itemKeys } from "./item-keys";
 
 /**
@@ -18,7 +19,7 @@ const queue: string[] = [];
 let running = 0;
 
 function hero(item: Item) {
-  return item.photos.find((p) => p.id === item.coverPhotoId) ?? item.photos.find((p) => !p.attemptId) ?? item.photos[0];
+  return bestPhoto(item.photos, item.attempts, item.coverPhotoId);
 }
 
 function newest(item: Item) {

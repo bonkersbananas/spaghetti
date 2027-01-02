@@ -147,7 +147,7 @@ export function heroPhoto(item: Pick<ItemView, "photos" | "attempts" | "coverPho
   return bestPhoto(item.photos, item.attempts, item.coverPhotoId);
 }
 
-/** The newest photo of the latest attempt that worked, else the newest of any attempt. */
+/** The photo finishing a build picks, if any (`finalPhoto` in shared/cover.ts says which). */
 export function finalPhotoGuess(item: Pick<ItemView, "photos" | "attempts">): PhotoView | undefined {
   return finalPhoto(item.photos, item.attempts);
 }
@@ -160,7 +160,9 @@ export function finishBuild(queryClient: QueryClient, item: ItemView) {
   if (!canEdit(item.pending)) return;
   const previousCover = item.coverPhotoId;
   const final = finalPhotoGuess(item);
-  void changeStage(queryClient, item.id, "done", final && !final.upload ? { coverPhotoId: final.id } : {});
+  // The printer's own frame leads without being saved as the cover, so a photo somebody takes later takes its place.
+  const keep = final && !final.upload && !final.fromPrinter;
+  void changeStage(queryClient, item.id, "done", keep ? { coverPhotoId: final.id } : {});
   // "Finish build" sits at the bottom of a long page: show the finished build (its final photo and "Done"), not the foot of it.
   window.scrollTo({ top: 0, behavior: scrollBehavior() });
   const undo = () => void changeStage(queryClient, item.id, "building", { coverPhotoId: previousCover });
