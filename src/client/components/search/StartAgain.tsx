@@ -61,7 +61,7 @@ export function StartAgain({
         toast.undo("Started again", {
           description: `${title}, from attempt ${hit.number}'s settings.`,
           onUndo: () => {
-            if (outbox.removeAttempt(id)) return;
+            if (outbox.removeAttempt(id, hit.item.id)) return;
             void api(`/attempts/${id}`, { method: "DELETE" }).finally(() =>
               queryClient.invalidateQueries({ queryKey: itemKeys.detail(hit.item.id) }),
             );

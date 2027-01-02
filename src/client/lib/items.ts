@@ -19,6 +19,7 @@ import { useMemo } from "react";
 import { toast } from "@/components/ui/Toast";
 import { couldnt } from "@/lib/couldnt";
 import { ApiError, api, wasAnswered } from "./api";
+import { isOnline } from "./connection";
 import { type ItemList, itemKeys } from "./item-keys";
 import {
   type OutboxEntry,
@@ -27,12 +28,13 @@ import {
   type PendingAttempt,
   type PendingFile,
   type PendingFinish,
+  type Removed,
   type UploadProgress,
   useOutbox,
 } from "./outbox";
 import { peopleQuery } from "./queries";
 import { canEdit } from "./read-only";
-import { forgetItem } from "./recent";
+import { forgetItem, itemName } from "./recent";
 
 /** Ideas live in one list, builds (building, done, shelved) in the other. */
 export const listOf = (stage: ItemStage): ItemList => (stage === "idea" ? "ideas" : "builds");
@@ -48,7 +50,19 @@ export { type ItemList, itemKeys };
  */
 const deletedHere = new Map<string, number>();
 const HOLD_AFTER_DELETE_MS = 5000;
-const withoutDeletedHere = (items: Item[]) => {
+/** Brought back with Undo while the outbox still has to tell the server: a list read meanwhile keeps them. */
+const backHere = new Map<string, Item>();
+/** What the items with something in the outbox are called, and the ones whose delete by the other person was said. */
+const names = new Map<string, string>();
+const toldDropped = new Set<string>();
+/** An Undo that takes longer than this is said, once for an item however often it is deleted and undone meanwhile. */
+const LATE_UNDO_MS = 5000;
+const lateUndos = new Map<string, ReturnType<typeof setTimeout>>();
+const withoutDeletedHere = (items: Item[], list: ItemList) => {
+  for (const [id, item] of backHere) {
+    if (!outbox.asked(`/items/${id}`)) backHere.delete(id);
+    else if (listOf(item.stage) === list && !items.some((one) => one.id === id)) items.push(item);
+  }
   const now = Date.now();
   for (const [id, until] of deletedHere) if (until <= now) deletedHere.delete(id);
   return deletedHere.size ? items.filter((item) => !deletedHere.has(item.id)) : items;
@@ -86,13 +100,16 @@ const withArchivedHere = (items: Item[]) => {
 export const ideasQuery = queryOptions({
   queryKey: itemKeys.list("ideas"),
   queryFn: async () =>
-    withArchivedHere(withoutDeletedHere((await api<ItemsResponse>("/items?stage=idea&archived=include")).items)),
+    withArchivedHere(
+      withoutDeletedHere((await api<ItemsResponse>("/items?stage=idea&archived=include")).items, "ideas"),
+    ),
 });
 
 /** Every build, whatever its stage; the builds screen sorts and groups them. */
 export const buildsQuery = queryOptions({
   queryKey: itemKeys.list("builds"),
-  queryFn: async () => withoutDeletedHere((await api<ItemsResponse>("/items?stage=building,done,shelved")).items),
+  queryFn: async () =>
+    withoutDeletedHere((await api<ItemsResponse>("/items?stage=building,done,shelved")).items, "builds"),
   // Today's print card shows Claude's suggestion too: ask again while it is looking, as the build page does.
   refetchInterval: (current) => whileReading(current.state.data ?? []),
 });
@@ -194,7 +211,8 @@ export function itemQuery(id: string) {
         const fetched = (await api<ItemResponse>(`/items/${id}`)).item;
         return withEditedAttempts(withSavedWords(id, keepFilesAddedHere(client, fetched, askedAt), sentAt), askedAt);
       } catch (error) {
-        if (error instanceof ApiError && error.status === 404) return null;
+        if (error instanceof ApiError && error.status === 404)
+          return (outbox.asked(`/items/${id}`) && backHere.get(id)) || null;
         throw error;
       }
     },
@@ -355,6 +373,28 @@ export function connectOutbox(queryClient: QueryClient) {
   // What an attempt used comes off its spools on the server: ask for their grams again once it lands.
   const spoolsMoved = () => void queryClient.invalidateQueries({ queryKey: ["spools"] });
   outbox.handlers = {
+    settled: (path, back) => {
+      const [, kind, id = "", file] = path.split("/");
+      if (kind === "attempts" && !file) {
+        spoolsMoved();
+        if (!back) void queryClient.invalidateQueries({ queryKey: itemKeys.all });
+      }
+      // Not when its Undo is waiting behind this delete, or it is still to be made: lists go on showing it.
+      if (kind === "items" && !back && !outbox.asked(path) && !outbox.isPending(id))
+        deletedHere.set(id, Date.now() + HOLD_AFTER_DELETE_MS);
+    },
+    stayed: (path, name) => {
+      deletedHere.delete(path.split("/")[2] ?? "");
+      toast.error(`${name} is still here`, "Deleting it didn't get through.");
+      void queryClient.invalidateQueries({ queryKey: itemKeys.all });
+    },
+    dropped: (id) => {
+      // Once for everything that waited for it, which is dropped one after another.
+      if (toldDropped.has(id)) return;
+      toldDropped.add(id);
+      setTimeout(() => toldDropped.delete(id), 10_000);
+      toast.error(`Couldn't add that to ${names.get(id) ?? "its build"}`, "It was deleted before this got there.");
+    },
     itemSaved: (item, { sharedTitle }) => {
       // Edits made on the server copy since win over the outbox's.
       const cached = queryClient.getQueryData<Item | null>(itemKeys.detail(item.id));
@@ -428,6 +468,14 @@ export function connectOutbox(queryClient: QueryClient) {
         "It's kept on this device with its words and photos. Spaghetti keeps trying.",
       ),
   };
+  // What they are called, while they can still be read: the other person may delete one that something waits for.
+  outbox.subscribe(() => {
+    for (const { itemId, create } of outbox.getSnapshot().entries) {
+      if (names.has(itemId) && !create) continue;
+      const item = cachedItem(queryClient, itemId) ?? create;
+      if (item) names.set(itemId, itemName(item, (item.stage ?? "idea") === "idea" ? "idea" : "build"));
+    }
+  });
   void outbox.resume();
 }
 
@@ -537,15 +585,24 @@ function followedPhotos(item: Item, state: OutboxState): PhotoView[] {
 
 function withOutbox(item: Item, state: OutboxState): ItemView {
   const entry = state.entries.find((e) => e.itemId === item.id);
+  // Deleted here while that is still to be sent: an answer that has it doesn't draw it again.
+  const left = <T extends { id: string }>(kind: string, things: T[]) =>
+    things.filter(({ id }) => outbox.asked(`/${kind}/${id}`) !== false);
   const followed = followedPhotos(item, state);
-  const photos = [...item.photos, ...pendingPhotos(entry, state, item.photos), ...followed];
+  const attempts = left("attempts", item.attempts).map((attempt) =>
+    outbox.asked(`/attempts/${attempt.id}/file`) === false ? { ...attempt, file: null } : attempt,
+  );
+  const shown = left("photos", item.photos).filter(
+    ({ attemptId }) => !attemptId || outbox.asked(`/attempts/${attemptId}`) !== false,
+  );
+  const photos = [...shown, ...pendingPhotos(entry, state, item.photos), ...followed];
   return {
     ...item,
     // A pending attempt on an idea makes it a build straight away, as the server will.
     stage: item.stage === "idea" && entry?.attempts?.length ? "building" : item.stage,
     photos: entry || followed.length ? sortPhotos(photos) : photos,
     parts: item.parts ?? [],
-    attempts: withAttempts(item.id, item.attempts, entry),
+    attempts: withAttempts(item.id, attempts, entry),
     pending: false,
   };
 }
@@ -582,7 +639,7 @@ function useList(list: ItemList, archived = false) {
   const query = useQuery(list === "ideas" ? ideasQuery : buildsQuery);
   const state = useOutbox();
   const items = useMemo(() => {
-    const server = query.data ?? [];
+    const server = (query.data ?? []).filter((item) => outbox.asked(`/items/${item.id}`) !== false);
     const onServer = new Set(server.map((item) => item.id));
     const pending = state.entries
       .filter((entry) => !onServer.has(entry.itemId))
@@ -841,6 +898,18 @@ export function discardIfUntouched(queryClient: QueryClient, item: ItemView) {
   deleteItem(queryClient, item, { silent: true });
 }
 
+/** Undo of a delete that went through the outbox: said when it takes long, unless that is only for want of a signal. */
+export function bringBack(removed: Removed) {
+  const { path, itemId } = removed;
+  outbox.restore(removed);
+  clearTimeout(lateUndos.get(path));
+  const say = () => {
+    if (isOnline() && outbox.asked(path) && !outbox.isPending(itemId))
+      toast.error("Couldn't bring it back yet", "It's kept on this device. Spaghetti keeps trying.");
+  };
+  lateUndos.set(path, setTimeout(say, LATE_UNDO_MS));
+}
+
 /**
  * Deletes an item at once and offers Undo. Works for items the server
  * doesn't have yet, which simply leave the outbox.
@@ -849,21 +918,16 @@ export function deleteItem(queryClient: QueryClient, item: ItemView, { silent = 
   if (!canEdit(item.pending)) return;
   forgetFresh(item.id);
   const noun = item.stage === "idea" ? "idea" : "build";
-  const cached = queryClient.getQueryData<Item | null>(itemKeys.detail(item.id));
-  const pendingEntry = outbox.remove(item.id);
-  const onServer = !pendingEntry?.create;
-  /** What waited in the outbox goes back into it once: as Undo is tapped (so a closed page keeps it), or the delete fails. */
-  let waits = pendingEntry;
-  const putBack = (back: boolean, after?: Promise<unknown>) => {
-    if (waits) outbox.restore(waits, back, after);
-    waits = undefined;
-  };
+  const cached = cachedItem(queryClient, item.id);
+  // With something of it in the outbox, its delete and its Undo go there too, in order, and are tried until they land.
+  const queued = outbox.remove(item.id);
   patchCachedItem(queryClient, item.id, () => null);
   // Gone from the palette's Recent too (it comes back when the item is next opened).
   forgetItem(item.id);
-  if (onServer) deletedHere.set(item.id, Number.POSITIVE_INFINITY);
-  const deleted = onServer
-    ? api(`/items/${item.id}`, { method: "DELETE" })
+  if (!queued?.kept.create) deletedHere.set(item.id, Number.POSITIVE_INFINITY);
+  const deleted = queued
+    ? Promise.resolve()
+    : api(`/items/${item.id}`, { method: "DELETE" })
         .then(() => void deletedHere.set(item.id, Date.now() + HOLD_AFTER_DELETE_MS))
         .catch((error) => {
           if (error instanceof ApiError && error.status === 404) {
@@ -874,29 +938,27 @@ export function deleteItem(queryClient: QueryClient, item: ItemView, { silent = 
           if (silent) return;
           couldnt(error, `Couldn't delete that ${noun}`, "It's back where it was.");
           if (cached) insertCachedItem(queryClient, cached);
-          // With no answer it may be deleted there: the outbox brings it back before it sends what waited.
-          putBack(!wasAnswered(error));
           throw error;
-        })
-    : Promise.resolve();
+        });
 
   if (silent) return;
   toast.undo(noun === "idea" ? "Idea deleted" : "Build deleted", {
     description: item.title || undefined,
     onUndo: async () => {
-      // The outbox brings the item back before it sends the rest, once the delete is settled.
-      if (!onServer) return putBack(false);
-      putBack(true, deleted);
+      if (queued) {
+        deletedHere.delete(item.id);
+        if (cached) backHere.set(item.id, cached);
+        if (cached) insertCachedItem(queryClient, cached);
+        return bringBack(queued);
+      }
       try {
         await deleted;
       } catch (error) {
-        // Refused: it was never deleted. With no answer it may have been: bring it back on the server all the same
-        // (with something waiting, the outbox does).
-        if (wasAnswered(error) || pendingEntry) return;
+        // Refused: it was never deleted. With no answer it may have been: bring it back on the server all the same.
+        if (wasAnswered(error)) return;
       }
       deletedHere.delete(item.id);
       if (cached) insertCachedItem(queryClient, cached);
-      if (pendingEntry) return;
       try {
         const { item: restored } = await api<ItemResponse>(`/items/${item.id}/restore`, { method: "POST" });
         insertCachedItem(queryClient, restored);
@@ -964,25 +1026,27 @@ export function scrapBuild(queryClient: QueryClient, item: ItemView) {
 /** Removes one photo at once, with Undo. */
 export function removePhoto(queryClient: QueryClient, photo: PhotoView) {
   if (!canEdit(!!photo.upload)) return;
-  const pending = outbox.removePhoto(photo.id);
+  const queued = outbox.removePhoto(photo.id, photo.itemId);
   let removed: Photo | undefined;
   patchCachedItem(queryClient, photo.itemId, (item) => {
     removed = item.photos.find((p) => p.id === photo.id);
     return { ...item, photos: item.photos.filter((p) => p.id !== photo.id) };
   });
-  const deleted = removed
-    ? api(`/photos/${photo.id}`, { method: "DELETE" }).catch(() => undefined)
-    : Promise.resolve(undefined);
+  const deleted =
+    removed && !queued
+      ? api(`/photos/${photo.id}`, { method: "DELETE" }).catch(() => undefined)
+      : Promise.resolve(undefined);
 
   toast.undo("Photo removed", {
     onUndo: async () => {
-      if (pending) outbox.restorePhoto(pending.itemId, pending.photo);
+      if (queued) bringBack(queued);
       if (!removed) return;
       const restore = removed;
       patchCachedItem(queryClient, photo.itemId, (item) => ({
         ...item,
         photos: sortPhotos([...item.photos.filter((p) => p.id !== restore.id), restore]),
       }));
+      if (queued) return;
       await deleted;
       await api<PhotoResponse>(`/photos/${photo.id}/restore`, { method: "POST" }).catch((error) =>
         couldnt(error, "Couldn't bring the photo back"),

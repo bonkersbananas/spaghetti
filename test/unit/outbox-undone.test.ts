@@ -63,15 +63,17 @@ vi.mock("../../src/client/lib/api.ts", async () => {
   };
 });
 
+// Loaded as it is needed: here before, as an import takes real time, which the tests' clock doesn't wait for.
+const latePath = "../../src/client/lib/outbox-late.ts";
+await import(latePath);
 const outboxPath = "../../src/client/lib/outbox.ts";
 type Entry = { itemId: string; photos: unknown[]; queuedAt: number; [key: string]: unknown };
 const { outbox } = (await import(outboxPath)) as {
   outbox: {
     add(entry: Entry): Promise<void>;
-    remove(itemId: string): Entry | undefined;
-    restore(entry: Entry): void;
+    remove(itemId: string): unknown;
+    restore(removed: unknown): void;
     removeAttempt(attemptId: string): unknown;
-    restoreAttempt(removed: unknown): void;
     getSnapshot(): { entries: Entry[] };
     handlers: Record<string, (...args: never[]) => void>;
   };
@@ -149,14 +151,14 @@ afterEach(() => void vi.useRealTimers());
 describe("a capture deleted while its first send is on its way", () => {
   /** Deletes it as the server has it and the page doesn't know yet. */
   const deletedOnItsWay = async () => {
-    let removed: Entry | undefined;
+    let removed: unknown;
     during = (call) => {
       if (call.method === "POST" && !removed) removed = outbox.remove(id);
     };
     await outbox.add(capture(id));
     await settled();
     expect(rows.get(`/items/${id}`)).toBe("deleted");
-    return removed as Entry;
+    return removed;
   };
 
   it("comes back on the server with an Undo after it was deleted there", async () => {
@@ -167,7 +169,7 @@ describe("a capture deleted while its first send is on its way", () => {
     expect(outbox.getSnapshot().entries).toEqual([]);
   });
 
-  it("is tried again while the server can't bring it back, and let go once it is gone for good", async () => {
+  it("is tried again while the server can't bring it back, and made again once it is gone for good", async () => {
     const removed = await deletedOnItsWay();
     const well = answer;
     answer = (call) => (call.path.endsWith("/restore") ? { status: 500 } : well(call));
@@ -176,32 +178,24 @@ describe("a capture deleted while its first send is on its way", () => {
     expect(outbox.getSnapshot().entries).toHaveLength(1);
     rows.set(`/items/${id}`, "gone");
     answer = well;
+    rows.delete(`/items/${id}`);
     await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(rows.get(`/items/${id}`)).toBe("live");
     expect(outbox.getSnapshot().entries).toEqual([]);
   });
 
-  it("stays deleted when the other person deleted it after an Undo here of what had never been sent", async () => {
+  it("comes back with an Undo that gets there after the other person deleted it: the person asked to have it back", async () => {
     const well = answer;
     answer = () => ({ status: 500 });
     await outbox.add(capture(id));
-    outbox.restore(outbox.remove(id) as Entry);
+    outbox.restore(outbox.remove(id));
     // A later try lands, its answer is lost, and the other person deletes the idea.
     await settled();
     rows.set(`/items/${id}`, "deleted");
     answer = well;
     await vi.advanceTimersByTimeAsync(5 * 60_000);
-    expect(rows.get(`/items/${id}`)).toBe("deleted");
-    expect(outbox.getSnapshot().entries).toEqual([]);
-  });
-
-  it("comes back when it is deleted and undone once more after a reload, which forgets what was deleted there", async () => {
-    rows.set(`/items/${id}`, "deleted");
-    const entry = capture(id);
-    // As the last visit saved it: undone, and not restored on the server yet.
-    outbox.restore({ ...entry, create: { ...(entry.create as object), undone: true } });
-    outbox.restore(outbox.remove(id) as Entry);
-    await settled();
     expect(rows.get(`/items/${id}`)).toBe("live");
+    expect(outbox.getSnapshot().entries).toEqual([]);
   });
 
   it("stays deleted when the other person deleted it and nobody here undid that", async () => {
@@ -220,11 +214,11 @@ describe("a print deleted while its first send is on its way", () => {
       let removed: unknown;
       during = (call) => {
         if (call.method === "POST" && !removed) removed = outbox.removeAttempt(id);
-        if (call.method === "DELETE" && when.startsWith("while")) outbox.restoreAttempt(removed);
+        if (call.method === "DELETE" && when.startsWith("while")) outbox.restore(removed);
       };
       await outbox.add(logged(id));
       await settled();
-      if (when.startsWith("after")) outbox.restoreAttempt(removed);
+      if (when.startsWith("after")) outbox.restore(removed);
       await settled();
       expect(rows.get(`/attempts/${id}`)).toBe("live");
       expect(saved).toEqual([id]);

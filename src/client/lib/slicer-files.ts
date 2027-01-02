@@ -10,7 +10,7 @@ import { toast } from "@/components/ui/Toast";
 import { couldnt } from "@/lib/couldnt";
 import { api } from "./api";
 import { tooBigForPhone } from "./big-upload";
-import { type AttemptView, patchCachedItem } from "./items";
+import { type AttemptView, bringBack, patchCachedItem } from "./items";
 import { outbox } from "./outbox";
 
 /** A file read in the browser, before it is on an attempt: a slicer's file, or a model that Spaghetti slices. */
@@ -183,25 +183,27 @@ export function queueSlicerFile(
 export function removeSlicerFile(queryClient: QueryClient, itemId: string, attempt: AttemptView) {
   const file = attempt.file;
   if (!file) return;
-  const waiting = outbox.removeFile(attempt.id);
   const saved: AttemptFile | null = file.pending ? (file.replaces ?? null) : file;
+  const queued = outbox.removeFile(attempt.id, itemId, saved?.id);
   patchCachedItem(queryClient, itemId, (item) => ({
     ...item,
     attempts: item.attempts.map((a) => (a.id === attempt.id ? { ...a, file: null } : a)),
   }));
-  const deleted = saved
-    ? api(`/attempts/${attempt.id}/file`, { method: "DELETE" }).catch(() => undefined)
-    : Promise.resolve(undefined);
+  const deleted =
+    saved && !queued
+      ? api(`/attempts/${attempt.id}/file`, { method: "DELETE" }).catch(() => undefined)
+      : Promise.resolve(undefined);
   toast.undo("Slicer file removed", {
     description: file.name,
     onUndo: async () => {
-      if (waiting) outbox.restoreFile(waiting.itemId, waiting.file);
+      if (queued) bringBack(queued);
       if (!saved) return;
       await deleted;
       patchCachedItem(queryClient, itemId, (item) => ({
         ...item,
         attempts: item.attempts.map((a) => (a.id === attempt.id ? { ...a, file: saved } : a)),
       }));
+      if (queued) return;
       // Exactly the file it removed: a remove that never landed gives a harmless 404, never another file swapped in.
       await api(`/attempts/${attempt.id}/file/restore?file=${encodeURIComponent(saved.id)}`, {
         method: "POST",

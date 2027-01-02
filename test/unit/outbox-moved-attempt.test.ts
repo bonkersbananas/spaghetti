@@ -101,15 +101,18 @@ type Entry = { itemId: string; photos: unknown[]; queuedAt: number; [key: string
 const { outbox } = (await import(outboxPath)) as {
   outbox: {
     add(entry: Entry): Promise<void>;
-    remove(itemId: string): Entry | undefined;
-    restore(entry: Entry): void;
+    remove(itemId: string): unknown;
+    restore(removed: unknown): void;
     removeAttempt(attemptId: string): unknown;
-    restoreAttempt(removed: unknown): void;
     updatePendingAttempt(attemptId: string, changes: Record<string, unknown>): boolean;
     getSnapshot(): { entries: Entry[] };
     handlers: Record<string, (...args: never[]) => void>;
   };
 };
+
+// Loaded as it is needed: here before, as an import takes real time, which the tests' clock doesn't wait for.
+const latePath = "../../src/client/lib/outbox-late.ts";
+await import(latePath);
 
 let n = 0;
 const fresh = () => {
@@ -209,7 +212,7 @@ describe("an attempt that landed, lost its answer and was moved before the retry
 
   it("doesn't delete the moved attempt when its build is deleted here during the retry, and an Undo sends the photo", async () => {
     const ids = fresh();
-    let removed: Entry | undefined;
+    let removed: unknown;
     landedThenMoved(ids);
     const moving = answer;
     let posts = 0;
@@ -220,12 +223,12 @@ describe("an attempt that landed, lost its answer and was moved before the retry
     await outbox.add(logged(ids.from, ids.attemptId, ids.photoId));
     await vi.advanceTimersByTimeAsync(30_000);
     expect(removed).toBeDefined();
-    expect(calls.filter((call) => call.method === "DELETE")).toEqual([]);
+    expect(calls.filter((call) => call.method === "DELETE" && call.path.startsWith("/attempts/"))).toEqual([]);
     expect(calls.filter((call) => call.method === "PUT")).toEqual([]);
     // In the build it was moved to, on this phone's screens too.
     expect(saved).toEqual([{ attempt: { id: ids.attemptId, itemId: ids.to }, sentTo: ids.from }]);
 
-    outbox.restore(removed as Entry);
+    outbox.restore(removed);
     await vi.advanceTimersByTimeAsync(30_000);
     expect(calls.filter((call) => call.method === "PUT").map((call) => call.form?.attemptId)).toEqual([ids.attemptId]);
     expect(entryIds()).toEqual([]);

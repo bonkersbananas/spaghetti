@@ -20,6 +20,7 @@ import { ApiError, api, wasAnswered } from "./api";
 import type { DraftPhoto } from "./capture";
 import {
   type AttemptView,
+  bringBack,
   cachedItem,
   type ItemView,
   markFresh,
@@ -243,8 +244,8 @@ export function logAttempt(item: Pick<ItemView, "id">, draft: AttemptDraft, crea
 /** Deletes an attempt and its photos at once, with Undo. */
 export function deleteAttempt(queryClient: QueryClient, itemId: string, attempt: AttemptView) {
   if (!canEdit(attempt.pending)) return;
-  const pending = outbox.removeAttempt(attempt.id);
-  const queuedPhotos = pending ? [] : outbox.dropAttemptPhotos(attempt.id);
+  // With something of its build in the outbox, its delete and its Undo go there too, in order.
+  const queued = outbox.removeAttempt(attempt.id, itemId);
   let removed: { attempt: Attempt; photos: Photo[] } | undefined;
   patchCachedItem(queryClient, itemId, (item) => {
     const found = item.attempts.find((a) => a.id === attempt.id);
@@ -264,36 +265,35 @@ export function deleteAttempt(queryClient: QueryClient, itemId: string, attempt:
       ),
     }));
   const toRestore = removed;
-  const deleted = toRestore
-    ? api(`/attempts/${attempt.id}`, { method: "DELETE" }).then(
-        () => {
-          void queryClient.invalidateQueries({ queryKey: ["spools"] });
-          return true;
-        },
-        (error) => {
-          // Already gone on the server: that's what was asked.
-          if (error instanceof ApiError && error.status === 404) return true;
-          putBack(toRestore);
-          outbox.restorePhotos(itemId, queuedPhotos);
-          couldnt(error, `Couldn't delete attempt ${attempt.number}`, "It's back where it was.");
-          // Refused: never deleted. With no answer it may have been, and Undo still brings it back on the server.
-          return wasAnswered(error) ? false : "unknown";
-        },
-      )
-    : Promise.resolve(true);
+  const deleted =
+    toRestore && !queued
+      ? api(`/attempts/${attempt.id}`, { method: "DELETE" }).then(
+          () => {
+            void queryClient.invalidateQueries({ queryKey: ["spools"] });
+            return true;
+          },
+          (error) => {
+            // Already gone on the server: that's what was asked.
+            if (error instanceof ApiError && error.status === 404) return true;
+            putBack(toRestore);
+            couldnt(error, `Couldn't delete attempt ${attempt.number}`, "It's back where it was.");
+            // Refused: never deleted. With no answer it may have been, and Undo still brings it back on the server.
+            return wasAnswered(error) ? false : "unknown";
+          },
+        )
+      : Promise.resolve(true);
 
   toast.undo(`Attempt ${attempt.number} deleted`, {
     onUndo: async () => {
-      if (pending) outbox.restoreAttempt(pending);
+      if (queued) bringBack(queued);
       if (!toRestore) return;
+      if (queued) return putBack(toRestore);
       // The delete failed and the attempt is back already.
       if ((await deleted) === false) return;
       putBack(toRestore);
       try {
         await api<AttemptResponse>(`/attempts/${attempt.id}/restore`, { method: "POST" });
         void queryClient.invalidateQueries({ queryKey: ["spools"] });
-        // Photos still on this device go up once the attempt is back.
-        outbox.restorePhotos(itemId, queuedPhotos);
       } catch (error) {
         couldnt(error, "Couldn't bring the attempt back", "Try again in a moment.");
       }
