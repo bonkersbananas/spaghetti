@@ -45,10 +45,10 @@ const FailureTags = lazy(() => import("@/components/builds/FailureTags"));
 function useCaptureTarget(): Target {
   const { pageItem, aim, returned } = useCapture();
   const printingNow = usePrintingNow();
-  // Back because it couldn't be kept: to where it was going.
-  if (returned && returned.kind !== "idea") return returned;
   // Opened from "Snap this print": that print, whatever else is on the bed or on screen.
   if (aim) return { kind: "attempt", itemId: aim.itemId, attemptId: aim.attemptId, name: aim.name, number: aim.number };
+  // Back because it couldn't be kept: to where it was going.
+  if (returned && returned.kind !== "idea") return returned;
   if (pageItem?.printing) {
     return {
       kind: "attempt",

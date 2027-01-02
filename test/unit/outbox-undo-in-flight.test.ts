@@ -184,7 +184,7 @@ const latePath = "../../src/client/lib/outbox-late.ts";
 await import(latePath);
 const returnPath = "../../src/client/lib/capture-return.ts";
 const { unkept } = (await import(returnPath)) as {
-  unkept: (entry: Entry, files: Blob[]) => Promise<Blob[] | null>;
+  unkept: (entry: Entry, back: object) => Promise<object | null>;
 };
 const itemsPath = "../../src/client/lib/items.ts";
 const { connectOutbox, deleteItem, ideasQuery } = (await import(itemsPath)) as {
@@ -931,7 +931,9 @@ describe("a device whose storage is full", () => {
     queuedAt: 1,
   });
   const second = { ...photo, id: "second" };
-  const later = (ms: number, answer: Promise<Blob[] | null>) => wait(ms).then(() => answer);
+  const idea = { target: { kind: "idea" }, files: [], text: "Cable" };
+  const target = { kind: "item", itemId: "build", name: "Tugboat", isBuild: true };
+  const later = (ms: number, answer: Promise<object | null>) => wait(ms).then(() => answer);
 
   it("says that it can't keep a capture", async () => {
     const room = vi.spyOn(stored, "set").mockImplementation(() => {
@@ -950,8 +952,23 @@ describe("a device whose storage is full", () => {
     let tries = 0;
     fail = (method) => (method === "POST" && ++tries === 1 ? 500 : undefined);
     await outbox.add(capture("capture"));
-    expect(await later(12_000, unkept(capture("capture"), []))).toBeNull();
+    expect(await later(12_000, unkept(capture("capture"), idea))).toBeNull();
     expect(live("/items/capture")).toBe(true);
+  });
+
+  it("leaves a new idea that is on the server there, and brings back only the photos that aren't, for it", async () => {
+    fail = (_method, path) => (path.endsWith("/second") ? 500 : undefined);
+    const entry = { ...capture("capture"), photos: [photo, second] };
+    await outbox.add(entry);
+    const last = new Blob(["2"]);
+    expect(await later(30_000, unkept(entry, { ...idea, files: [new Blob(["1"]), last] }))).toEqual({
+      target: { kind: "item", itemId: "capture", name: "Cable", isBuild: false },
+      files: [last],
+    });
+    fail = () => undefined;
+    await wait(60_000);
+    expect(live("/items/capture")).toBe(true);
+    expect(outbox.getSnapshot().entries).toEqual([]);
   });
 
   it("gives up when the queue stands still, and only on what is still here", async () => {
@@ -959,14 +976,14 @@ describe("a device whose storage is full", () => {
     const entry = { itemId: "build", photos: [photo, second], queuedAt: 1 };
     await outbox.add(entry);
     const [first, last] = [new Blob(["1"]), new Blob(["2"])];
-    expect(await later(30_000, unkept(entry, [first, last]))).toEqual([last]);
+    expect(await later(30_000, unkept(entry, { target, files: [first, last] }))).toEqual({ target, files: [last] });
     expect(live("/photos/photo")).toBe(true);
     // A print of the build that is refused says nothing about photos that went.
     fail = (method) => (method === "POST" ? 500 : undefined);
     await outbox.add({ itemId: "other", attempts: [print], photos: [], queuedAt: 2 });
     await outbox.add({ itemId: "build", photos: [{ ...photo, id: "last" }], queuedAt: 3 });
     const own = { itemId: "build", photos: [{ ...photo, id: "last" }], queuedAt: 3 };
-    expect(await later(30_000, unkept(own, []))).toBeNull();
+    expect(await later(30_000, unkept(own, { target, files: [first] }))).toBeNull();
     outbox.remove("other");
   });
 });

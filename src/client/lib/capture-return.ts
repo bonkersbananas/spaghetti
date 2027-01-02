@@ -1,5 +1,7 @@
+import type { SheetTarget } from "./capture";
 import { isOnline } from "./connection";
 import { type OutboxEntry, outbox } from "./outbox";
+import { itemName } from "./recent";
 
 /**
  * A capture that this device couldn't keep (its storage is full). Loaded with the capture sheet, so that it is here
@@ -20,13 +22,27 @@ async function sent({ itemId, create, photos }: OutboxEntry) {
   return !left();
 }
 
-/** Null once it is on the server all the same; else it is out of the queue, and these files go back in the sheet. */
-export async function unkept(entry: OutboxEntry, files: Blob[]): Promise<Blob[] | null> {
+/** What goes back in the sheet, and where it was going. */
+export interface Returned {
+  target: SheetTarget;
+  files: Blob[];
+  text?: string;
+  tags?: string[];
+}
+
+/** Null once it is on the server all the same; else it is out of the queue, and this goes back in the sheet. */
+export async function unkept(entry: OutboxEntry, back: Returned): Promise<Returned | null> {
+  const { itemId, create, photos } = entry;
   if (isOnline() && (await sent(entry))) return null;
-  if (entry.create) {
-    outbox.remove(entry.itemId);
-    return files;
+  if (outbox.isPending(itemId) && create) {
+    outbox.remove(itemId);
+    return back;
   }
   // Only the photos still here: the others are on the server.
-  return files.filter((_, index) => outbox.removePhoto(entry.photos[index]?.id ?? ""));
+  const files = back.files.filter((_, index) => outbox.removePhoto(photos[index]?.id ?? ""));
+  if (!files.length) return null;
+  // And so is a new idea by now: it stays, and they are for it.
+  if (!create) return { ...back, files };
+  const name = create.title || create.note ? itemName(create, "idea") : "this idea";
+  return { files, target: { kind: "item", itemId, name, isBuild: false } };
 }

@@ -222,6 +222,49 @@ test("a capture for one of two prints comes back for that print, and the next on
   await expect(page.getByText(/is full, so this isn't saved yet/)).toHaveCount(0);
 });
 
+test("an idea that got there stays, and its missing photo comes back for it", async ({ page }) => {
+  const sheet = await capture(page);
+  await fill(page);
+  await page.route("**/api/items/*/photos/*", (route) => route.fulfill({ status: 500, json: {} }));
+  await sheet.getByRole("button", { name: "Save idea" }).click();
+  const back = page.getByRole("dialog", { name: "Add to A tugboat for the bath, hull in PETG" });
+  await expect(back.getByText(/is full, so this isn't saved yet/)).toBeVisible({ timeout: 40_000 });
+  await expect(back.getByRole("textbox", { name: "Note" })).toHaveValue("");
+  await page.unroute("**/api/items/*/photos/*");
+  await back.getByRole("button", { name: "Add to idea" }).click();
+  await expect(back).toBeHidden();
+  await expect
+    .poll(async () => (await ideas(page)).map((idea) => idea.photos.length), { timeout: 20_000 })
+    .toEqual([1]);
+});
+
+test("phones: Snap this print goes before a capture that came back", { tag: "@phone" }, async ({
+  page,
+  context,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "The camera is the phone's.");
+  await build(page, [{ id: crypto.randomUUID(), outcome: null, printedAt: Date.now() }], "On the bed");
+  await build(page);
+  await page.getByRole("button", { name: "New idea" }).click();
+  await page.getByRole("radio", { name: "This build" }).click();
+  const sheet = page.getByRole("dialog", { name: "Add to Towel hook" });
+  await sheet.getByTestId("photo-input").last().setInputFiles("e2e/fixtures/tugboat.jpg");
+  await expect(sheet.getByRole("img", { name: "Photo 1" })).toBeVisible();
+  await fill(page);
+  await context.setOffline(true);
+  await sheet.getByRole("button", { name: "Add to build" }).click();
+  await expect(sheet.getByText(/is full, so this isn't saved yet/)).toBeVisible();
+  await context.setOffline(false);
+  await page.waitForTimeout(3000);
+  await page.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
+  await page.getByRole("link", { name: "Journal", exact: true }).click();
+  const card = page.locator("article").filter({ hasText: "On the bed" });
+  await card.getByTestId("snap-camera-input").setInputFiles("e2e/fixtures/tugboat.jpg");
+  await expect(page.getByRole("dialog", { name: "Add to the print" })).toContainText("On the bed, attempt 1");
+});
+
 test("something shared into the app is in the sheet when it can't be kept", async ({ page }) => {
   await page.addInitScript(`(${rollBack})()`);
   await page.route("**/api/items", (route) =>

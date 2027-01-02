@@ -5,6 +5,7 @@ import { addedFits, MAX_NOTE, withAdded } from "@shared/item-words";
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "@/components/ui/Toast";
+import type { Returned } from "./capture-return";
 import { isOnline } from "./connection";
 import { couldnt } from "./couldnt";
 import { openStore } from "./idb";
@@ -359,28 +360,27 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
   }, [draft, photos, printDraft]);
   /** Puts a capture that could be neither kept nor sent back in the sheet, as it was. */
   const putBack = useCallback(
-    (target: SheetTarget, files: Blob[], text?: string) => {
+    ({ target, files, text, tags }: Returned) => {
       toast.dismiss("captured");
       setShared(null);
+      if (tags) setDraftTags(tags);
       if (files.length) void addFiles(files as File[], true);
       setReturned(target);
       openWith({ text });
     },
-    [addFiles, openWith],
+    [addFiles, openWith, setDraftTags],
   );
   /**
    * Queues a capture. On a device that can't keep it (its storage is full) it goes straight to the server; without a
    * signal for that, it leaves the queue and is back in the sheet, before a closed app can lose it.
    */
   const queue = useCallback(
-    async (entry: OutboxEntry, files: Blob[], target: SheetTarget, text?: string) => {
+    async (entry: OutboxEntry, back: Returned) => {
       if (await outbox.add(entry)) return;
-      const left = await (await import("./capture-return")).unkept(entry, files);
-      if (!left) return;
-      if (entry.create?.tags) setDraftTags(entry.create.tags);
-      putBack(target, left, text);
+      const left = await (await import("./capture-return")).unkept(entry, back);
+      if (left) putBack(left);
     },
-    [putBack, setDraftTags],
+    [putBack],
   );
 
   const save = useCallback(
@@ -427,12 +427,8 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
         })),
         queuedAt: now,
       };
-      void queue(
-        entry,
-        current.map((photo) => photo.file),
-        { kind: "idea" },
-        note,
-      );
+      const files = current.map((photo) => photo.file);
+      void queue(entry, { target: { kind: "idea" }, files, text: note, tags: draftTags });
       setDraft("");
       setDraftTags([]);
       clearPhotos();
@@ -510,11 +506,7 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
           })),
           queuedAt: Date.now(),
         };
-        void queue(
-          entry,
-          current.map((photo) => photo.file),
-          sheet,
-        );
+        void queue(entry, { target: sheet, files: current.map((photo) => photo.file) });
       }
       if (target.kind === "item" && note) {
         void saveItemChanges(queryClient, target.itemId, { note: withAdded(itemBefore, note, "\n\n") }).catch((error) =>
@@ -538,7 +530,7 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
               // No signal (it is why this is queued) and no room: the answer and its words are back in the sheet.
               outbox.dropFinish(itemId, attempt.id);
               setPrintDraft({ attemptId: attempt.id, outcome: finish.outcome, failureTags: finish.failureTags });
-              putBack(sheet, [], note);
+              putBack({ target: sheet, files: [], text: note });
             })
             .catch((error) => couldnt(error, "Couldn't save that finish", "Open the build and answer it there."));
           setDraft("");
@@ -595,7 +587,7 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
         photos: pending,
         queuedAt: now,
       };
-      void queue(entry, images, { kind: "idea" }, [name, note].filter(Boolean).join("\n"));
+      void queue(entry, { target: { kind: "idea" }, files: images, text: [name, note].filter(Boolean).join("\n") });
       capturedHere.add(itemId);
       setLanded(itemId);
       setShared(itemId);
