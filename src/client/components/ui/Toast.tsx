@@ -72,7 +72,7 @@ export function Toaster() {
 }
 
 /** Runs `show` with sonner's toast as soon as the Toaster is there. */
-function show<T = undefined>(run: (toast: Sonner["toast"], extra: T) => void, extra?: Promise<T>) {
+export function show<T = undefined>(run: (toast: Sonner["toast"], extra: T) => void, extra?: Promise<T>) {
   wantHost();
   void Promise.all([loadSonner(), ready, extra]).then(([module, , more]) => run(module.toast, more as T));
 }
@@ -120,22 +120,6 @@ export const toast = {
   /** A toast with one action, such as "View" after saving from another screen. */
   action: (message: string, action: { label: string; onClick: () => void }, description?: string, id?: string) =>
     show((t) => t(message, { description, action, id })),
-  /**
-   * A quiet offer that stays until answered: the words on a full-width line, one action and "Not now" in a row
-   * beneath (the person's choice; the caller never repeats it).
-   */
-  offer: (message: string, description: string, action: { label: string; onClick: () => void }) =>
-    // Rare, so it comes when it is asked for.
-    show(
-      (t, { OfferToast }) =>
-        t.custom(
-          (id) => (
-            <OfferToast message={message} description={description} action={action} onClose={() => t.dismiss(id)} />
-          ),
-          { duration: Number.POSITIVE_INFINITY, dismissible: true },
-        ),
-      import("./OfferToast"),
-    ),
   /**
    * A new version of the app is installed and waiting: stays until it is taken or dismissed. `sentence` says what
    * changed (lib/whats-new.ts); calling this again with the same id swaps the words in place.

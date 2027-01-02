@@ -1,3 +1,5 @@
+import { show } from "./Toast";
+
 interface OfferToastProps {
   message: string;
   description: string;
@@ -5,8 +7,7 @@ interface OfferToastProps {
   onClose: () => void;
 }
 
-/** What `toast.offer` draws (Toast.tsx). */
-export function OfferToast({ message, description, action, onClose }: OfferToastProps) {
+function OfferToast({ message, description, action, onClose }: OfferToastProps) {
   return (
     <div role="status" className="bg-toast text-toast-fg shadow-float w-full rounded-md p-4">
       <p className="text-body font-semibold">{message}</p>
@@ -33,3 +34,15 @@ export function OfferToast({ message, description, action, onClose }: OfferToast
     </div>
   );
 }
+
+/**
+ * A quiet offer that stays until answered: the words on a full-width line, one action and "Not now" in a row
+ * beneath (the person's choice; the caller never repeats it).
+ */
+export const offer = (message: string, description: string, action: OfferToastProps["action"]) =>
+  show((t) =>
+    t.custom(
+      (id) => <OfferToast message={message} description={description} action={action} onClose={() => t.dismiss(id)} />,
+      { duration: Number.POSITIVE_INFINITY, dismissible: true },
+    ),
+  );

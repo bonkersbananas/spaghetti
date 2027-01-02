@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { signIn } from "./helpers";
+import { clearIdeas, signIn } from "./helpers";
 
 test("a phone that can't load any more of the app's files asks for the recovery once, not without end", async ({
   page,
@@ -19,4 +19,46 @@ test("a phone that can't load any more of the app's files asks for the recovery 
   await expect.poll(() => asked.size).toBeGreaterThan(0);
   await page.waitForTimeout(2000);
   expect(Math.max(...asked.values())).toBeLessThan(10);
+});
+
+test("a screen whose file is missing doesn't reload away a photo the phone couldn't keep", async ({ page }) => {
+  // Nothing is loaded ahead while the app is idle, so the next screen's file isn't there.
+  await page.addInitScript(() => {
+    window.requestIdleCallback = () => 0;
+  });
+  await signIn(page);
+  await clearIdeas(page);
+  await page.goto("/ideas");
+  await expect(page.getByRole("heading", { level: 1, name: "Ideas" })).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  // The phone is full, and the server takes nothing yet.
+  await page.evaluate(() => {
+    IDBObjectStore.prototype.put = () => {
+      throw new DOMException("No room", "QuotaExceededError");
+    };
+  });
+  await page.route("**/api/items", (route) =>
+    route.request().method() === "POST" ? route.fulfill({ status: 503, json: {} }) : route.fallback(),
+  );
+  await page.keyboard.press("c");
+  const sheet = page.getByRole("dialog", { name: "New idea" });
+  await sheet.getByRole("textbox", { name: "Note" }).fill("Only in memory");
+  await sheet.getByRole("button", { name: "Save idea" }).click();
+  await expect(sheet).toBeHidden();
+
+  await page.evaluate(() => {
+    (window as Window & { same?: boolean }).same = true;
+  });
+  await page.route("**/assets/*.js", (route) => route.abort("internetdisconnected"));
+  await page.getByRole("link", { name: "Twists" }).first().click();
+  await page.waitForTimeout(2000);
+  expect(await page.evaluate(() => (window as Window & { same?: boolean }).same)).toBe(true);
+
+  await page.unroute("**/api/items");
+  const notes = async () =>
+    ((await (await page.request.get("/api/items?stage=idea")).json()) as { items: { note: string }[] }).items.map(
+      (idea) => idea.note,
+    );
+  await expect.poll(notes, { timeout: 30_000 }).toContain("Only in memory");
+  await clearIdeas(page);
 });
