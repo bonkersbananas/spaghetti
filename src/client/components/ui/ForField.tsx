@@ -156,8 +156,18 @@ export function ForField({
             {...props}
           />
           {shown && (
-            <span aria-hidden className="text-ink pointer-events-none absolute inset-0 flex items-center font-semibold">
-              <span className="min-w-0 truncate">{shown}</span>
+            <span aria-hidden className="text-ink pointer-events-none absolute inset-0 flex items-center">
+              <span className="min-w-0 truncate">
+                {shown.split(/\b(you)\b/).map((part, index) =>
+                  index % 2 ? (
+                    <b key={part} className="font-semibold">
+                      {part}
+                    </b>
+                  ) : (
+                    part
+                  ),
+                )}
+              </span>
             </span>
           )}
         </span>

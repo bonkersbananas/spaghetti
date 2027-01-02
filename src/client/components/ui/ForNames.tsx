@@ -71,8 +71,10 @@ export default function ForNames({ line, opened, typed, itemId, chips, onPick, o
 
   const keyOf = (name: string) => nameKey(name, people);
   const names = namesIn(line);
-  // The name being typed, if one is: the chips narrow to it.
-  const last = typed ? (line.split(JOINER).at(-1)?.trim() ?? "") : "";
+  // The name being typed at the line's end, if one is: the chips narrow to it. A last name that was there when the line
+  // opened isn't being typed (an earlier one is being changed).
+  const tail = line.split(JOINER).at(-1)?.trim() ?? "";
+  const last = typed && !namesIn(opened).includes(tail) ? tail : "";
   const before = last ? names.slice(0, -1) : names;
   const named = new Set(before.map(keyOf));
   const label = (use: NameUse) => (use.personId && use.personId === me?.id ? "You" : use.name);
@@ -107,7 +109,8 @@ export default function ForNames({ line, opened, typed, itemId, chips, onPick, o
 
   if (!some) return null;
   return (
-    <div ref={box}>
+    // The room under the chips keeps them with the line, apart from the tags and toggles that follow.
+    <div ref={box} className="pb-2">
       <OfferRow
         label="Names used before"
         hidden={hidden}

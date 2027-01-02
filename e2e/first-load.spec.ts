@@ -22,6 +22,9 @@ import { SEED_PASSWORD, SEED_USERS } from "../scripts/lib/local-app.ts";
  */
 
 /**
+ * 2027-01-02: /builds up 0.5 kB. It was 0.14 kB under its ceiling, less than chunk names alone move it, and its cards
+ * now read a "for" line naming two people ("for you & Mila"). The names offered under the line load lazily.
+ *
  * 2027-01-01: /search up 0.5 kB. It was 0.26 kB under its ceiling, and the outbox, which every screen needs at once to
  * send what waits, grew 0.25 kB to keep a print whose build is deleted and brought back.
  *
@@ -124,7 +127,7 @@ const CEILING_KB = {
   "/sign-in": 176,
   "/today": 272.5,
   "/ideas": 248,
-  "/builds": 243,
+  "/builds": 243.5,
   "/journal": 257,
   "/search": 258,
   "/pantry": 235.5,

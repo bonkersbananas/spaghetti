@@ -91,6 +91,19 @@ test("typing narrows the names and a tap completes the one being typed @phone", 
   await expect.poll(() => saved(page, id)).toBe("Noor & Mila");
 });
 
+test("changing the first of two names leaves the second alone", async ({ page }) => {
+  await makeIdea(page, "Badge", "Noor");
+  const id = await makeIdea(page, "Stand", "Jo & Mila");
+  await page.goto(`/ideas/${id}`);
+  await line(page).click();
+  await line(page).press("Home");
+  await line(page).press("Delete");
+  await line(page).press("Delete");
+  await line(page).pressSequentially("Bo");
+  await chip(page, "Noor").click();
+  await expect(line(page)).toHaveValue("Bo, Mila & Noor");
+});
+
 test("a line that names you and another says so, here and on the card", async ({ page }) => {
   // Today's, so that the inbox shows it as a card.
   const id = await makeIdea(page, "Stand", "Alex & Mila", 0);
