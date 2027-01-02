@@ -1,10 +1,10 @@
-import { namesPerson } from "@shared/people";
+import { asYou } from "@shared/people";
 import { useQuery } from "@tanstack/react-query";
 import { peopleQuery, sessionQuery } from "./queries";
 
 /**
- * How a "for …" line reads to this person: "for you" when it names them, as typed otherwise ("for Mila"). Nothing
- * while nobody is named. The line is free text; only the two people's own names are understood.
+ * How a "for …" line reads to this person: "you" in place of their own name ("for you", "for you & Mila"), the rest as
+ * typed. Nothing while nobody is named. The line is free text; only the two people's own names are understood.
  */
 export function useForLine(): (forWhom: string | null | undefined) => string | undefined {
   const { data: me } = useQuery(sessionQuery);
@@ -13,7 +13,7 @@ export function useForLine(): (forWhom: string | null | undefined) => string | u
   return (forWhom) => {
     const named = forWhom?.trim();
     if (!named) return undefined;
-    return namesPerson(named, self) ? "for you" : `for ${named}`;
+    return `for ${asYou(named, self)}`;
   };
 }
 

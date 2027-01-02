@@ -4210,6 +4210,15 @@ export const shots: Shot[] = [
     },
   },
   {
+    // The "for" line being edited: the names used before under it (ForNames).
+    name: "idea-for-names",
+    path: `/ideas/${SEED_IDS.deskTidy}`,
+    prepare: async (page) => {
+      await page.getByRole("button", { name: "For someone else" }).click();
+      await page.getByRole("group", { name: "Names used before" }).waitFor();
+    },
+  },
+  {
     // The plain "Untitled idea" placeholder: a photo and no words, so no line says where a name came from.
     name: "idea-photo-only",
     path: `/ideas/${SEED_IDS.gearSet}`,

@@ -3,7 +3,7 @@ import { modelOf } from "@shared/model-mark";
 import { m } from "motion/react";
 import { lazy, type Ref, Suspense, useState } from "react";
 import { Card, coverPhoto } from "@/components/ui/Card";
-import { ForLine } from "@/components/ui/ForField";
+import { ForLine } from "@/components/ui/ForLine";
 import { ModelMark } from "@/components/ui/ModelMark";
 import { ReactionGlance } from "@/components/ui/ReactionGlance";
 import { useReflow } from "@/components/ui/Reflow";

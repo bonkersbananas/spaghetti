@@ -98,7 +98,7 @@ export function BuildCard({
   const cover = coverOf(item);
   const last = item.attempts.at(-1);
   const unread = useUnreadCount(item.id);
-  const forLine = useForLine();
+  const forLine = useForLine()(item.forWhom);
   const toThread = useUnreadThreadSearch(item.id);
   const failureOptions = useTagOptions("failure");
   // What went wrong last time, under the title: the outcome chip over the photo says how it went, this says why.
@@ -124,7 +124,7 @@ export function BuildCard({
         }
         meta={
           <>
-            {forLine(item.forWhom) && <span className="hidden md:block">{forLine(item.forWhom)}</span>}
+            {forLine && <span className="hidden md:block">{forLine}</span>}
             <ActivityLine item={item} />
           </>
         }
