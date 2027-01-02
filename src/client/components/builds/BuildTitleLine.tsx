@@ -62,7 +62,8 @@ export function BuildTitleLine({
         onFocus={keep.onFocus}
         onBlur={keep.onBlur}
         asking={asking}
-        you={forLine(forWhom) === "for you"}
+        shownAs={forLine(forWhom)?.slice("for ".length)}
+        names={{ itemId: item.id, onPick: setForWhom }}
         onOpen={() => setAsking(true)}
         onDone={() => setAsking(false)}
       />

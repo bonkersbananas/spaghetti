@@ -1,6 +1,8 @@
 import { useState } from "react";
+import { ToggleChip } from "@/components/ui/Chip";
 import { TextArea, TextField } from "@/components/ui/Field";
-import { ForField, ForLine } from "@/components/ui/ForField";
+import { ForField } from "@/components/ui/ForField";
+import { ForLine } from "@/components/ui/ForLine";
 import { ForOffer, OfferChip } from "@/components/ui/ForOffer";
 import * as Icons from "@/components/ui/icons";
 import { NoteField } from "@/components/ui/NoteField";
@@ -78,10 +80,18 @@ export function FieldSection() {
           <TextArea appearance="plain" aria-label="Note" placeholder="Jot it down…" minRows={3} />
           <Label>
             For field: who it is for, quiet under a title; it reads "for you" when it names the reader, the name as
-            typed while edited
+            typed while edited, with the names used before as chips under it (ForNames)
           </Label>
           <ForField defaultValue="Mila" aria-label="For" />
-          <ForField defaultValue="Sam" aria-label="For, naming the reader" you />
+          <ForField defaultValue="Sam" aria-label="For, naming the reader" shownAs="you" />
+          {/* As ForNames draws them from the notebook: one on the line is picked. */}
+          <div className="flex flex-wrap gap-2">
+            <ToggleChip selected tone="semolina">
+              You
+            </ToggleChip>
+            <ToggleChip>Mila</ToggleChip>
+            <ToggleChip>the kitchen</ToggleChip>
+          </div>
           <Label>
             Nobody named: one offer among the title's chips (an OfferChip: a plus and a dashed ring, never a fact or a
             toggle), "For Sam" in one tap and a pencil to write someone else; "For someone" until the other person is
@@ -95,6 +105,7 @@ export function FieldSection() {
           <p className="text-small text-ink-soft flex gap-4">
             <ForLine text="for Mila" />
             <ForLine text="for you" />
+            <ForLine text="for you & Mila" />
           </p>
           <Label>Note field: links stay clickable, tap the text to edit</Label>
           <NoteField value={linkedNote} onChange={setLinkedNote} />

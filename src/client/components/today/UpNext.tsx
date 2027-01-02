@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/Button";
 import { CoverPicture } from "@/components/ui/CoverPicture";
-import { ForLine } from "@/components/ui/ForField";
+import { ForLine } from "@/components/ui/ForLine";
 import { NoteCardThumb } from "@/components/ui/NoteCardThumb";
 import { Section } from "@/components/ui/Section";
 import { cn } from "@/lib/cn";

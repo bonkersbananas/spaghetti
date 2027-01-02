@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { wasAnswered } from "./api";
 import { type ItemView, saveItemChanges } from "./items";
 import { pendingKey, sendPending } from "./pending-key";
+import { useSpellYou } from "./spell-you";
 import { unsent } from "./unsent";
 import { useAutosave, useFollowServer } from "./use-autosave";
 
@@ -18,6 +19,7 @@ const UNKNOWN_WORDS = "\u0000unknown";
  */
 export function useItemFields(item: Pick<ItemView, "id" | "title" | "note" | "forWhom">) {
   const queryClient = useQueryClient();
+  const spellYou = useSpellYou();
   const name = `item:${item.id}`;
   // Words left unsent by an earlier visit (the page died before the save went through) come back into the fields.
   const [left] = useState(() => unsent<{ title: string; note: string; forWhom: string }>(name));
@@ -43,7 +45,7 @@ export function useItemFields(item: Pick<ItemView, "id" | "title" | "note" | "fo
       const changes: { title?: string | null; note?: string; forWhom?: string | null } = {};
       if (value.title !== known.current.title) changes.title = value.title.trim() || null;
       if (value.note !== known.current.note) changes.note = value.note;
-      if (value.forWhom !== known.current.forWhom) changes.forWhom = value.forWhom.trim() || null;
+      if (value.forWhom !== known.current.forWhom) changes.forWhom = spellYou(value.forWhom.trim()) || null;
       // Nothing left to send (typed back to what the server has): the change is over, and so is its key.
       if (!Object.keys(changes).length) return keys.current.done();
       let replayed: boolean;
