@@ -83,10 +83,12 @@ declare module "@tanstack/react-router" {
 // The error still reaches the router's error screen, which does the same (and says what is happening).
 // One at a time: that file may not load either, which is a preload error too.
 let recovering: Promise<unknown> | undefined;
-/** Not even that file is there (and no service worker kept it): reloads as it would, if the server answers. */
+/** Not even that file is there (and no service worker kept it): reloads as it would, if the server has a new build. */
 async function reloadWithoutIt() {
   if (Date.now() - Number(sessionStorage.getItem("sg-stale-reload")) < 60_000) return;
-  await fetch("/?shell", { cache: "no-store" });
+  const shell = await fetch("/?shell", { cache: "no-store" });
+  const entry = document.querySelector("script[type=module][src]")?.getAttribute("src");
+  if (!shell.ok || !entry || (await shell.text()).includes(entry)) return;
   if (!document.dispatchEvent(new Event("sg-reload", { cancelable: true }))) return;
   sessionStorage.setItem("sg-stale-reload", String(Date.now()));
   location.reload();

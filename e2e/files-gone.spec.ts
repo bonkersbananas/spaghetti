@@ -63,7 +63,7 @@ test("a screen whose file is missing doesn't reload away a photo the phone could
   await clearIdeas(page);
 });
 
-test("a page whose files are all gone after a deploy still takes the new version, once", async ({ page }) => {
+test("a page whose files are all gone takes a new version, once, and doesn't reload without one", async ({ page }) => {
   await page.addInitScript(() => {
     window.requestIdleCallback = () => 0;
   });
@@ -76,7 +76,27 @@ test("a page whose files are all gone after a deploy still takes the new version
     if (request.isNavigationRequest()) shells.push(request.url());
   });
   await page.route("**/assets/*.js", (route) => route.fulfill({ status: 404, body: "" }));
+  /** One more file that doesn't load (the error screen can't either, so there is nothing to tap). */
+  const fileFails = () =>
+    page.evaluate(
+      () => void dispatchEvent(Object.assign(new Event("vite:preloadError"), { payload: new Error("gone") })),
+    );
+  // Only a patchy line: the same build, or no real answer.
+  const ask = page.waitForResponse("**/?shell");
   await page.getByRole("link", { name: "Twists" }).first().click();
+  await ask;
+  await page.waitForTimeout(1000);
+  await page.route("**/?shell", (route) => route.fulfill({ status: 503, body: "Try later" }));
+  const failed = page.waitForResponse("**/?shell");
+  await fileFails();
+  await failed;
+  await page.waitForTimeout(1000);
+  expect(shells).toHaveLength(0);
+  // A deploy.
+  await page.route("**/?shell", (route) =>
+    route.fulfill({ contentType: "text/html", body: '<script type="module" src="/assets/index-new.js"></script>' }),
+  );
+  await fileFails();
   await expect.poll(() => shells.length).toBe(1);
   await page.waitForTimeout(2000);
   expect(shells).toHaveLength(1);
