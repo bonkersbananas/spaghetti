@@ -137,8 +137,8 @@ export function CaptureSheet() {
     if (!open) {
       setAsIdea(true);
       setPickedPrint(null);
-    } else if (aim) setAsIdea(false);
-  }, [open, aim]);
+    } else if (aim || noRoom === "here") setAsIdea(false);
+  }, [open, aim, noRoom]);
   // A restored draft opens with the caret after its last word (autofocus alone leaves it at the start), until the
   // person places it themselves.
   const caretAtEnd = useRef(true);

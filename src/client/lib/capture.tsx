@@ -69,8 +69,8 @@ interface CaptureContextValue {
   /** The idea the "Captured" sheet shows, while it is open. */
   shared: string | null;
   closeShared: () => void;
-  /** The last capture could neither be kept on this device nor sent: it is back in the sheet, which says why. */
-  noRoom: boolean;
+  /** The last capture could neither be kept on this device nor sent: it is back in the sheet, which says why, for a new idea or for what it was added to. */
+  noRoom: false | "idea" | "here";
   /** The idea saved last in this visit, so the inbox can welcome it. */
   landed: string | null;
   /** The idea or build on screen: captures go there while it shows. */
@@ -344,14 +344,14 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
     [addFiles],
   );
 
-  const [noRoom, setNoRoom] = useState(false);
+  const [noRoom, setNoRoom] = useState<CaptureContextValue["noRoom"]>(false);
   /** Puts a capture that could be neither kept nor sent back in the sheet, as it was. */
   const putBack = useCallback(
-    (files: Blob[], text?: string) => {
+    (where: "idea" | "here", files: Blob[], text?: string) => {
       toast.dismiss("captured");
       setShared(null);
       if (files.length) void addFiles(files as File[], true);
-      setNoRoom(true);
+      setNoRoom(where);
       openWith({ text });
     },
     [addFiles, openWith],
@@ -367,7 +367,7 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
       if (entry.create) outbox.remove(entry.itemId);
       else for (const photo of entry.photos) outbox.removePhoto(photo.id);
       if (entry.create?.tags) setDraftTags(entry.create.tags);
-      putBack(files, text);
+      putBack(entry.create ? "idea" : "here", files, text);
     },
     [putBack, setDraftTags],
   );
@@ -523,7 +523,7 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
               // No signal (it is why this is queued) and no room: the answer and its words are back in the sheet.
               outbox.dropFinish(itemId, attempt.id);
               setPrintDraft({ attemptId: attempt.id, outcome: finish.outcome, failureTags: finish.failureTags });
-              putBack([], note);
+              putBack("here", [], note);
             })
             .catch((error) => couldnt(error, "Couldn't save that finish", "Open the build and answer it there."));
           setDraft("");
