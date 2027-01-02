@@ -81,7 +81,16 @@ declare module "@tanstack/react-router" {
 
 // A chunk of this build is gone (a deploy): the app takes the new version once (lib/stale-build.ts, loaded only now).
 // The error still reaches the router's error screen, which does the same (and says what is happening).
-addEventListener("vite:preloadError", () => void import("./lib/stale-build").then((m) => m.reloadIntoNewBuild()));
+// One at a time: that file may not load either, which is a preload error too.
+let recovering: Promise<unknown> | undefined;
+addEventListener("vite:preloadError", () => {
+  recovering ??= import("./lib/stale-build")
+    .then((m) => m.reloadIntoNewBuild())
+    .catch(() => undefined)
+    .finally(() => {
+      recovering = undefined;
+    });
+});
 initTheme();
 trackVisibleViewport();
 stopPageZoom();

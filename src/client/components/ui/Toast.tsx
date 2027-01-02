@@ -125,35 +125,16 @@ export const toast = {
    * beneath (the person's choice; the caller never repeats it).
    */
   offer: (message: string, description: string, action: { label: string; onClick: () => void }) =>
-    show((t) =>
-      t.custom(
-        (id) => (
-          <div role="status" className="bg-toast text-toast-fg shadow-float w-full rounded-md p-4">
-            <p className="text-body font-semibold">{message}</p>
-            <p className="text-small mt-0.5 opacity-70">{description}</p>
-            <div className="mt-3 flex gap-2">
-              <button
-                type="button"
-                className="pressable focus-ring touch-target bg-toast-fg text-toast text-small relative h-9 rounded-sm px-4 font-semibold"
-                onClick={() => {
-                  t.dismiss(id);
-                  action.onClick();
-                }}
-              >
-                {action.label}
-              </button>
-              <button
-                type="button"
-                className="pressable focus-ring touch-target hover:bg-toast-fg/15 text-small relative h-9 rounded-sm px-4 font-semibold"
-                onClick={() => t.dismiss(id)}
-              >
-                Not now
-              </button>
-            </div>
-          </div>
+    // Rare, so it comes when it is asked for.
+    show(
+      (t, { OfferToast }) =>
+        t.custom(
+          (id) => (
+            <OfferToast message={message} description={description} action={action} onClose={() => t.dismiss(id)} />
+          ),
+          { duration: Number.POSITIVE_INFINITY, dismissible: true },
         ),
-        { duration: Number.POSITIVE_INFINITY, dismissible: true },
-      ),
+      import("./OfferToast"),
     ),
   /**
    * A new version of the app is installed and waiting: stays until it is taken or dismissed. `sentence` says what

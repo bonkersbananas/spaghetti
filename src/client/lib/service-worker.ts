@@ -1,5 +1,3 @@
-import { toast } from "@/components/ui/Toast";
-
 // Loaded once the page has loaded (main.tsx), not with the first screen: nothing draws from it.
 
 /**
@@ -16,18 +14,10 @@ export function registerServiceWorker() {
   navigator.serviceWorker.addEventListener("controllerchange", () => {
     if (refreshing) location.reload();
   });
-  // The toast waits at most a second for the note about what changed (lib/whats-new.ts, loaded only now); without
-  // one it says what it always said.
-  const offerRefresh = async (worker: ServiceWorker) => {
-    const sentence = await import("./whats-new").then(
-      (m) => m.fetchSentence(),
-      () => undefined,
-    );
-    toast.update(() => {
+  const offerRefresh = async (worker: ServiceWorker) =>
+    (await import("./stale-build")).offerRefresh(worker, () => {
       refreshing = true;
-      worker.postMessage("SKIP_WAITING");
-    }, sentence);
-  };
+    });
   navigator.serviceWorker
     .register("/sw.js", { updateViaCache: "none" })
     .then((registration) => {
