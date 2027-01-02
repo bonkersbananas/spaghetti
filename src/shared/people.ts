@@ -26,7 +26,7 @@ export function displayName(person: { name: string } | null | undefined, fallbac
  * What joins two names on a "for" line: "&", a comma, or the word "and"; nothing inside a name is guessed at. A line
  * split by it has its names at the even places and what joins them between.
  */
-export const JOINER = /( *[&,] *| and )/i;
+export const JOINER = /( *, *and +| *[&,] *| and )/i;
 
 /**
  * Whether the free-text "for …" on an idea or build names this person: their name as stored ("Carl Oscar") or its

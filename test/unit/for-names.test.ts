@@ -15,6 +15,8 @@ describe("namesIn", () => {
       expect(namesIn(line)).toEqual(["Mila", "Jo"]);
     }
     expect(namesIn("Mila, Jo and Noor")).toEqual(["Mila", "Jo", "Noor"]);
+    expect(namesIn("Mila, Jo, and Noor")).toEqual(["Mila", "Jo", "Noor"]);
+    expect(namesIn("Mila, Andrea")).toEqual(["Mila", "Andrea"]);
     expect(namesIn("Mila and ")).toEqual(["Mila"]);
     expect(namesIn(null)).toEqual([]);
   });
@@ -31,6 +33,7 @@ describe("asYou on a line with two names", () => {
     expect(asYou("Sam & Mila", sam)).toBe("you & Mila");
     expect(asYou("Mila and Sam Okafor", sam)).toBe("Mila and you");
     expect(asYou("Mila, alex", alex)).toBe("Mila, you");
+    expect(asYou("Mila, and Sam", sam)).toBe("Mila, and you");
     expect(asYou("Sam", sam)).toBe("you");
     expect(asYou("Samira & Jo", sam)).toBe("Samira & Jo");
     expect(asYou("the kitchen", undefined)).toBe("the kitchen");
